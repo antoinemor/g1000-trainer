@@ -21,7 +21,7 @@ const stripVariant=s=>{const drop=VARIANT==="public"?"full":"public";return s.re
 const OVERLAY=(process.argv.find(a=>a.startsWith("--overlay="))||"").split("=")[1];
 const readApp=f=> (VARIANT==="full"&&OVERLAY&&(f.startsWith("font-")||f.startsWith("textures-")))
   ? fs.readFileSync(OVERLAY+"/"+f,"utf8") : fs.readFileSync(new URL(f,import.meta.url),"utf8");
-eval([`font-${VARIANT}.js`,`textures-${VARIANT}.js`,"aircraft.js","state.js","data-faa.js","data-map.js","wx.js","charts-data.js","pfd.js","mfd.js","bezel.js","main.js","mobile.js"].map(f=>stripVariant(readApp(f))).join("\n"));
+eval([`font-${VARIANT}.js`,`textures-${VARIANT}.js`,"aircraft.js","state.js","data-faa.js","data-map.js","wx.js","charts-data.js","pfd.js","eis.js","mfd.js","bezel.js","main.js","mobile.js"].map(f=>stripVariant(readApp(f))).join("\n"));
 const G=global.window.__G1000||global.__G1000; // main.js sets window.__G1000 on global window object (same here)
 const api=global.__G1000||G; if(!api) throw new Error("no __G1000");
 const A=(cond,msg)=>{ if(!cond) throw new Error("ASSERT "+msg); console.log("ok -",msg); };

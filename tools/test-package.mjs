@@ -182,10 +182,29 @@ A(true, "softkey/key/afcs/step do not throw");
   for (const key of ["speeds", "asi", "cylinders", "fuel", "gauges", "eis", "performance"])
     A(throws(() => g.setAircraft(without(key)))?.includes(key), "refused without " + key + ": " + throws(() => g.setAircraft(without(key))));
   A(throws(() => g.setAircraft({ ...mine, id: "" })) !== null, "refused without an id");
-  A(throws(() => g.setAircraft({ ...mine, eis: { ENGINE: [["man", 6]] } }))?.includes("gauges.man"), "refused when a page shows a gauge that is not described");
-  A(throws(() => g.setAircraft({ ...mine, eis: { ENGINE: [["torque", 6]] } }))?.includes("torque"), "refused with a gauge the EIS cannot draw");
+  A(throws(() => g.setAircraft({ ...mine, eis: { ENGINE: [["man", 6]] } }))?.includes("called man"), "refused when a page shows a gauge that is not described");
+  A(throws(() => g.setAircraft({ ...mine, gauges: { ...mine.gauges, rpm: { ...mine.gauges.rpm, kind: "dial" } } }))?.includes("dial"), "refused with a kind of gauge there is none of");
+  A(throws(() => g.setAircraft({ ...mine, gauges: { ...mine.gauges, rpm: { ...mine.gauges.rpm, scale: undefined } } }))?.includes("gauges.rpm"), "refused without a scale");
   A(throws(() => g.setAircraft({ ...mine, performance: { ...mine.performance, power: [[0.5, 100, 2300, 8]] } }))?.includes("performance"), "refused when the power table does not run from 0 to 1");
   A(g.state.aircraft === "172R", "a refused airplane changes nothing");
+}
+
+// Engine gauges: a new airplane is only data, down to the reading it shows.
+{
+  const g = createG1000(), turbo = { ...g.aircraft("182T"), id: "T182T" };
+  turbo.gauges = { ...turbo.gauges, tit: { kind: "bar", label: "TIT", value: "tit", scale: [1000, 1800], bands: [[1000, 1675, "green"], [1675, 1800, "red"]], ticks: 7 } };
+  turbo.eis = { ENGINE: [["rpm", 6], ["tit", 200]] };
+  g.setAircraft(turbo);
+  const calls = []; let bad = 0;
+  const ctx = new Proxy(ctx2d(), { get: (t, k) => typeof t[k] !== "function" || k === "measureText" || k.startsWith("create") ? t[k]
+    : (...args) => { calls.push([k, ...args]); if (args.some(v => typeof v === "number" && !Number.isFinite(v))) bad++; } });
+  // The bar's pointer hangs over its line, 13 below y 200: its tip is there.
+  const tip = () => { calls.length = 0; g.drawMFD(ctx); return calls.filter(([k, , y]) => k === "moveTo" && y === 213).map(([, x]) => x); };
+  const without = tip();
+  A(bad === 0, "a gauge without its reading draws no pointer to nowhere");
+  g.state.engine.tit = 1400;
+  const pointer = tip().filter(x => !without.includes(x));
+  A(pointer.join() === "74", "the new gauge points at its reading, x=" + pointer);
 }
 
 // Core entry: no bundled data, host waypoints still work.

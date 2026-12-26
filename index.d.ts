@@ -83,11 +83,23 @@ export interface G1000StatePatch {
 /** An airplane that comes with the trainer. */
 export type AircraftId = "172S" | "182T" | "DA40";
 
+/** One engine gauge. app/eis.js draws each kind and explains its options. */
 export interface GaugeConfig {
-  /** The two ends of the scale. */
-  scale: [min: number, max: number];
-  /** Colored ranges, drawn in order. */
-  bands: [from: number, to: number, color: "white" | "green" | "yellow" | "red"][];
+  kind: "arc" | "bar" | "tank" | "columns" | "row" | "numbers" | "title";
+  label?: string;
+  /** The reading it shows: a field of state.engine. */
+  value?: string;
+  /** tank and numbers: the two readings. */
+  values?: [string, string];
+  /** The two ends of the scale (arc, bar, tank, columns). */
+  scale?: [min: number, max: number];
+  /** Colored ranges, drawn in order (arc, bar, tank). */
+  bands?: [from: number, to: number, color: "white" | "green" | "yellow" | "red"][];
+  ticks?: number;
+  /** Decimals of its number, or the step it is rounded to. */
+  digits?: number;
+  step?: number;
+  [option: string]: unknown;
 }
 
 /**
@@ -104,7 +116,7 @@ export interface AircraftConfig {
   cylinders: number;
   /** Usable gallons in both tanks, filled to the tabs and full. */
   fuel: { tabs: number; full: number };
-  /** Engine gauges by name: man, rpm, ff, oilP, oilT, cht, egt, vac, fuel. */
+  /** Engine gauges by name. fuel's scale is one tank. */
   gauges: { fuel: GaugeConfig; [name: string]: GaugeConfig };
   /** What each engine page shows, top to bottom: [name, y]. */
   eis: Record<"ENGINE", [name: string, ...y: number[]][]> & Partial<Record<"LEAN" | "SYSTEM", [name: string, ...y: number[]][]>>;

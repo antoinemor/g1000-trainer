@@ -212,6 +212,16 @@ mine.speeds = { vr: 55, vx: 60, vy: 79, vglide: 65 };  // your handbook's
 g.setAircraft(mine);        // or createG1000({ aircraft: mine })
 ```
 
+A new engine gauge is data too: its kind (`arc`, `bar`, `tank`, `columns`,
+`row`, `numbers`, `title`), the field of `state.engine` it shows, its scale
+and its colors. Then place it on a page:
+
+```js
+mine.gauges.tit = { kind: "bar", label: "TIT", value: "tit", ticks: 7,
+  scale: [1000, 1800], bands: [[1000, 1675, "green"], [1675, 1800, "red"]] };
+mine.eis.ENGINE.push(["tit", 541]);
+```
+
 An incomplete config throws a `TypeError` that names what is missing. The
 trainer page starts with an airplane from its address: `?aircraft=172S`.
 

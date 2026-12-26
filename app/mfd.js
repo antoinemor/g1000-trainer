@@ -242,113 +242,25 @@ const MFD_TITLES={NAVMAP:"MAP - NAVIGATION MAP",TRAFFIC:"MAP - TRAFFIC MAP",STRM
  NRSTINT:"NRST - NEAREST INT",NRSTNDB:"NRST - NEAREST NDB",NRSTVOR:"NRST - NEAREST VOR",
  NRSTUSR:"NRST - NEAREST USR",NRSTFREQ:"NRST - NEAREST FREQ",NRSTAIRSPACE:"NRST - NEAREST AIRSPACE",
  FPL:"FPL - ACTIVE FLIGHT PLAN",FPLCAT:"FPL - FLIGHT PLAN CATALOG",PROC:"PROCEDURES",CHKLIST:"\u2713LST - CHECKLIST"};
-// EIS strip — ported from prototype eis()/eisArc()/eisBar() (layout-audit-eis):
+// EIS strip: gauges are drawn by app/eis.js, what each page shows is in
+// app/aircraft.js.
 // panel 151x686 field coords, type41 arcs 127x127 centres (73,69)/(73,192)
 // r63 sweep225 stroke3, needle to r-16 + diamond head, label (73,ay+78),
 // digital (73,ay+99) pix25, end labels; type44 bars x10 w127 h13 at
 // y273/328/374/420/466, bands bottom half, marker triangle w23 black outline;
 // fuel double bar y510 h28 markers w25 L/R. Club electrical six-line block
 // below fuel (club wins over trainer v8 two-line volts/amps).
-function eisArc(c,ay,frac,label,bands,ticks,digital,ends){
- const cx=73,cy=ay+63,r=63;
- const pt=f=>{const t=(210-225*f)*Math.PI/180;return[cx+r*Math.cos(t),cy-r*Math.sin(t)];};
- const tick=(f,col)=>{const t=(210-225*f)*Math.PI/180;
-  LN(c,cx+r*Math.cos(t),cy-r*Math.sin(t),cx+(r-7)*Math.cos(t),cy-(r-7)*Math.sin(t),col,3);};
- c.lineWidth=3;c.strokeStyle=C.w;c.beginPath();
- for(let i=0;i<=60;i++){const[x,y]=pt(i/60);i?c.lineTo(x,y):c.moveTo(x,y);}c.stroke();
- for(let i=0;i<ticks;i++)tick(i/(ticks-1),C.w);
- for(const[f0,f1,col]of bands){c.strokeStyle=col;c.lineWidth=3;c.beginPath();
-  for(let i=0;i<=40;i++){const[x,y]=pt(f0+(f1-f0)*i/40);i?c.lineTo(x,y):c.moveTo(x,y);}c.stroke();
-  for(let i=0;i<ticks;i++){const f=i/(ticks-1);if(f>=f0&&f<=f1)tick(f,col);}}
- const f=clamp(frac,0,1),t=(210-225*f)*Math.PI/180,ux=Math.cos(t),uy=-Math.sin(t);
- LN(c,cx,cy,cx+ux*(r-16),cy+uy*(r-16),C.w,3);
- poly(c,[[cx+ux*r,cy+uy*r],[cx+ux*(r-8)-uy*4,cy+uy*(r-8)+ux*4],
-         [cx+ux*(r-16),cy+uy*(r-16)],[cx+ux*(r-8)+uy*4,cy+uy*(r-8)-ux*4]],C.w);
- txt(c,label,cx,ay+78,14,C.w,"c");
- if(digital)txt(c,digital,cx,ay+99,25,C.w,"c");
- if(ends){txt(c,ends[0],3,ay+99,10,C.w);txt(c,ends[1],148,ay+99,10,C.w,"r");}
-}
-function eisBar(c,y,frac,label,bands,tickCount,minMax){
- const x=10,w=127,h=13;
- LN(c,x,y+h,x+w,y+h,C.w,1);LN(c,x,y,x,y+h,C.w,1);LN(c,x+w,y,x+w,y+h,C.w,1);
- for(let i=1;i<=tickCount;i++){const tx=x+w*i/(tickCount+1);LN(c,tx,y+h,tx,y+h-12,C.w,1);}
- for(const[f0,f1,col]of bands){const bx=Math.round(x+w*f0);
-  rect(c,bx,y+6,Math.round(x+w*f1)-bx,7,col);}
- if(minMax){txt(c,minMax[0],x,y+h+14,10,C.w);txt(c,minMax[1],138,y+h+14,10,C.w);} // anchor (138,y+h+14) [E]; align [U], prototype left
- txt(c,label,73,y-16,14,C.w,"c");
- const mx=Math.round(x+w*clamp(frac,0,1));
- poly(c,[[mx,y+h],[mx-11,y-4],[mx+11,y-4]],C.w,C.blk,1);
-}
-const EIS_COLOR={white:C.w,green:"#008000",yellow:C.yel,red:C.red};
+// What the engine pages read. LEAN: per-cyl offsets synthetic state.
+function eisReadings(){ const e=S.engine,n=acft().cylinders;
+ const cyls=(base,step)=>[...Array(n)].map((_,i)=>base+(i-(n-1)/2)*step+((i*37)%5-2)*step*0.4);
+ const egts=cyls(e.egt,22),leanPeak=e.assist?e.leanPeak:null;
+ return{...e,egts,chts:cyls(e.cht,9),leanPeak,belowPeak:leanPeak==null?null:egts[e.cyl]-leanPeak,
+  galRem:e.galRem??e.fuelL+e.fuelR,fuelUnit:S.setup.fuelU==="L"?"L":"GAL"}; }
 function drawEIS(c){
  c.save();c.translate(0,56);
  rect(c,0,0,151,686,"#202020");rect(c,0,0,151,3,C.blk);
- const e=S.engine,{gauges,cylinders:ncyl,eis}=acft();
- const at=(k,v)=>{const[lo,hi]=gauges[k].scale;return(v-lo)/(hi-lo);};
- const bands=k=>gauges[k].bands.map(([lo,hi,col])=>[at(k,lo),at(k,hi),EIS_COLOR[col]]);
- const ends=k=>gauges[k].scale.map(String);
- const row=(l,v,y)=>{txt(c,l,10,y,14,C.w);txt(c,v,141,y,17,C.w,"r");};
- // LEAN: per-cyl offsets synthetic state; selected cyan, others white, CHT
- // warn red [guide].
- const cyls=(base,step)=>[...Array(ncyl)].map((_,i)=>base+(i-(ncyl-1)/2)*step+((i*37)%5-2)*step*0.4);
- const egts=cyls(e.egt,22),chts=cyls(e.cht,9);
- const graph=(yTop,yBot,vals,lo,hi,warnHi)=>{
-  const x0=10,w=127,pitch=w/ncyl,bw=pitch*0.72;
-  for(let i=0;i<ncyl;i++){const f=clamp((vals[i]-lo)/(hi-lo),0,1),bh=(yBot-yTop)*f;
-   const col=i===e.cyl?C.cyn:(warnHi&&vals[i]>=warnHi?C.red:C.w);
-   for(let yy=yBot-4;yy>yBot-bh;yy-=6)rect(c,x0+i*pitch+(pitch-bw)/2,yy-3,bw,3,col);
-   txt(c,String(i+1),x0+i*pitch+pitch/2,yBot+16,12,i===e.cyl?C.cyn:C.w,"c");}
-  if(e.assist&&warnHi===null&&e.leanPeak!=null){ // hollow peak block [guide]
-   const f=clamp((e.leanPeak-lo)/(hi-lo),0,1),py=yBot-(yBot-yTop)*f;
-   c.strokeStyle=C.w;c.lineWidth=3;c.strokeRect(x0+e.cyl*pitch+(pitch-bw)/2,py-5,bw,6);}};
- // What a page can show, by its name in acft().eis.
- const show={
-  man:y=>eisArc(c,y,at("man",e.man),"MAN IN",bands("man"),11,e.man.toFixed(1),ends("man")),
-  rpm:y=>eisArc(c,y,at("rpm",e.rpm),"RPM",bands("rpm"),10,String(Math.round(e.rpm/10)*10),ends("rpm")),
-  ff:y=>eisBar(c,y,at("ff",e.ff),"FFLOW GPH "+e.ff.toFixed(1),bands("ff"),10,ends("ff")),
-  oilP:y=>eisBar(c,y,at("oilP",e.oilP),"OIL PRES",bands("oilP"),0),
-  oilT:y=>eisBar(c,y,at("oilT",e.oilT),"OIL TEMP",bands("oilT"),0),
-  cht:y=>eisBar(c,y,at("cht",e.cht),"CHT",bands("cht"),0),
-  egt:y=>eisBar(c,y,at("egt",e.egt),"EGT",bands("egt"),7),
-  vac:y=>{eisBar(c,y,at("vac",e.vac),"",bands("vac"),3);txt(c,"VAC",10,y-9,14,C.w);txt(c,e.vac.toFixed(1),141,y-9,17,C.w,"r");},
-  hours:y=>{txt(c,"ENG HRS",8,y,14,C.w);txt(c,e.engHrs.toFixed(1),148,y,17,C.w,"r");},
-  hoursRow:y=>row("ENG HRS",e.engHrs.toFixed(1),y),
-  oilPRow:y=>row("OIL PSI",String(Math.round(e.oilP)),y),
-  oilTRow:y=>row("OIL °F",String(Math.round(e.oilT)),y),
-  ffRow:y=>row("FFLOW GPH",e.ff.toFixed(1),y),
-  usedRow:y=>row("GAL USED",e.fuelUsed.toFixed(1),y),
-  remRow:y=>row("GAL REM",(e.galRem??e.fuelL+e.fuelR).toFixed(1),y),
-  egtGraph:(top,bottom)=>graph(top,bottom,egts,...gauges.egt.scale,null),
-  chtGraph:(top,bottom)=>graph(top,bottom,chts,100,500,400),
-  egtRow:y=>row("EGT °F",String(Math.round(egts[e.cyl])),y),
-  chtRow:y=>row("CHT °F",String(Math.round(chts[e.cyl])),y),
-  peakRow:y=>row("ΔPEAK",e.assist&&e.leanPeak!=null?String(Math.round(egts[e.cyl]-e.leanPeak)):"___",y),
-  fuel:y=>{const x=10,w=127,h=28,fmax=gauges.fuel.scale[1],px=v=>x+w*v/fmax;
-   LN(c,x,y+h,x+w,y+h,C.w,1);LN(c,x,y,x,y+h,C.w,1);LN(c,x+w,y,x+w,y+h,C.w,1);
-   for(const f of[0.25,0.5,0.75])LN(c,x+w*f,y+h,x+w*f,y+h-25,C.w,1);
-   for(const[lo,hi,col]of gauges.fuel.bands)rect(c,Math.round(px(lo)),y+14,Math.round(px(hi))-Math.round(px(lo)),14,EIS_COLOR[col]);
-   txt(c,"FUEL QTY "+(S.setup.fuelU==="L"?"L":"GAL"),73,y-16,14,C.w,"c");
-   const tri=(v,above,letter)=>{const cx=Math.round(px(v));
-    poly(c,above?[[cx,y+14],[cx-12,y-4],[cx+12,y-4]]:[[cx,y+14],[cx-12,y+32],[cx+12,y+32]],C.w,C.blk,1);
-    txt(c,letter,cx+1,above?y+2:y+26,10,C.blk,"c");};
-   const ind=v=>{const dz=gauges.fuel.deadZone;return dz&&v>dz[0]&&v<dz[1]?dz[0]:v;};
-   tri(Math.min(ind(e.fuelL),fmax),true,"L");tri(Math.min(ind(e.fuelR),fmax),false,"R");
-   for(let v=0;v<fmax;v+=10)txt(c,String(v),px(v),y+45,10,C.w,"c");
-   txt(c,"F",px(fmax),y+45,10,C.w,"c");},
-  // Club electrical six-line block (club wins; guide M/E BUS, M/S BATT)
-  electrical:()=>{ txt(c,"- ELECTRICAL -",73,568,14,C.w,"c");
-   const colLab=(a,b,d,y)=>{txt(c,a,14,y,14,C.w,"c");txt(c,b,73,y,14,C.w,"c");txt(c,d,137,y,14,C.w,"c");};
-   colLab("M","BUS","E",595);
-   txt(c,e.volts.toFixed(1),24,622,17,C.w,"c");txt(c,"VOLTS",74,622,14,C.w,"c");
-   txt(c,e.essVolts.toFixed(1),124,622,17,C.w,"c");
-   colLab("M","BATT","S",649);
-   const amps=(e.amps>=0?"+":"")+e.amps.toFixed(1);
-   if(e.amps<0)rect(c,0,663,151,26,C.yel);
-   const acol=e.amps<0?C.blk:C.w;
-   txt(c,amps,24,676,17,acol,"c");txt(c,"AMPS",74,676,14,acol,"c");
-   txt(c,(e.sbyAmps>=0?"+":"")+e.sbyAmps.toFixed(1),124,676,17,acol,"c");},
- };
- for(const[name,...y]of eis[S.mfd.eis]||eis.ENGINE)show[name](...y);
+ const{gauges,eis}=acft(),r=eisReadings();
+ for(const[name,...at]of eis[S.mfd.eis]||eis.ENGINE)EIS_KINDS[gauges[name].kind](c,gauges[name],r,...at);
  c.restore();
 }
 function proj(p,cx,cy,scale,rotDeg){
