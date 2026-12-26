@@ -756,9 +756,9 @@ console.log("ALL PASS");
  S.ele=0;
 
  // --- Airplane configs (app/aircraft.js) ---
- A(Object.keys(api.AIRCRAFT).join()==="182T,172S","airplanes in the table");
- A(document.getElementById("selAcft").children.map(o=>o.value).join()==="182T,172S","menu lists the table");
- A(api.setAircraft("DA40")===false&&S.aircraft==="182T","an airplane without a config is refused");
+ A(Object.keys(api.AIRCRAFT).join()==="DA40,182T,172S","airplanes in the table");
+ A(document.getElementById("selAcft").children.map(o=>o.value).join()==="DA40,182T,172S","menu lists the table");
+ A(api.setAircraft("SR22")===false&&S.aircraft==="182T","an airplane without a config is refused");
  const vs=()=>["vr","vx","vy","vglide"].map(k=>S.refs[k]).join();
  S.refs.mins=640; S.engine.galRem=60;
  api.setAircraft("172S"); A(vs()==="55,62,74,68","172S V-speeds [172SPHBUS-00 sec. 4] "+vs());
@@ -768,7 +768,7 @@ console.log("ALL PASS");
  A(S.refs.vy===74,"Restore Defaults: this airplane's");
  A(api.checklistText("Engine failure - GLIDE {vglide}KT")==="Engine failure - GLIDE 68KT","checklist glide speed");
  api.setAircraft("182T"); A(vs()==="59,65,80,76","182T V-speeds [182TPHBUS-03 sec. 4] "+vs());
- A(api.startAircraft("?x=1")==="182T"&&api.startAircraft("?aircraft=DA40")==="182T"&&api.startAircraft("?aircraft=172s")==="172S","?aircraft= picks the airplane to start with");
+ A(api.startAircraft("?x=1")==="182T"&&api.startAircraft("?aircraft=DA40")==="DA40"&&api.startAircraft("?aircraft=172s")==="172S","?aircraft= picks the airplane to start with");
  // Performance at sea level against the handbooks. fly(): autopilot holds
  // the pitch we give it; altitude is put back, so the air stays the same.
  const fly=(ac,throttle,pitchFor,n=8000)=>{ api.setAircraft(ac); resetSim(); S.afcs.ap=true; S.throttle=throttle;

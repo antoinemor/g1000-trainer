@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1 — 2026-12-26
+
+DA40 (IO-360 XLS) aircraft config from Diamond AFM 6.01.01-E:
+speeds, ASI arcs, engine markings, performance table. In trainer
+dropdown and ?aircraft=DA40.
+
 ## 0.2.0 — 2026-12-26
 
 Aircraft configs (PR #9, Antoine Moreau): per-airframe speeds, ASI

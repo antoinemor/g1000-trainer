@@ -17,6 +17,30 @@
 //          With the top speed it gives what a climb costs in speed.
 //   stall  KIAS, flaps up.
 const AIRCRAFT={
+ "DA40":{ // Diamond DA 40 AFM Doc. 6.01.01-E Rev. 8/9 (IO-360 XLS, as N949KC)
+  speeds:{vr:59,vx:64,vy:66,vglide:73}, // lift-off/climb-out/glide at 1150kg; vx [U]
+  asi:{red:[0,49],low:[49,52],white:[49,91],green:[52,129],yellow:[129,178]},
+  cylinders:4,
+  fuel:{tabs:34,full:48}, // long-range tanks [U] usable
+  gauges:{
+   man:{scale:[10,35],bands:[[13,30,"green"]]},
+   rpm:{scale:[0,2700],bands:[[500,2400,"green"],[2400,2700,"yellow"]]},
+   ff:{scale:[0,20],bands:[[1,20,"green"]]},
+   oilP:{scale:[0,120],bands:[[0,25,"red"],[25,55,"yellow"],[56,95,"green"],[96,97,"yellow"]]},
+   oilT:{scale:[75,250],bands:[[149,230,"green"],[231,245,"yellow"]]},
+   cht:{scale:[100,500],bands:[[150,475,"green"],[476,500,"yellow"]]},
+   egt:{scale:[1000,1600],bands:[]},
+   fuel:{scale:[0,25],bands:[[0,1,"red"],[1,25,"green"]]}},
+  eis:{ // layout as 182T [U]
+   ENGINE:[["man",6],["rpm",129],["ff",273],["oilP",328],["oilT",374],["cht",420],["egt",466],["fuel",510],["electrical"]],
+   LEAN:[["man",6],["rpm",129],["ffRow",271],["egtGraph",290,395],["egtRow",439],["peakRow",463],["chtGraph",485,570],["chtRow",604],["fuel",640]],
+   SYSTEM:[["man",6],["rpm",129],["oilPRow",271],["oilTRow",301],["hoursRow",331],["vac",361],["ffRow",423],["usedRow",450],["remRow",480],["fuel",510],["electrical"]]},
+  performance:{ // AFM 5.3.2 best-economy FF/MP at MSL; TAS from 5.3.9 example + Diamond specs [U]
+   power:[[0,10,1000,1.5,10],
+    [0.45,105,2200,6.3,20.2],[0.55,118,2200,7.2,22.4],
+    [0.65,128,2200,8.2,24.9],[0.75,137,2400,9.5,25.8],
+    [1,142,2700,14,29]],
+   climb:780,stall:52}},
  "182T":{ // handbook 182TPHBUS-03
   speeds:{vr:59,vx:65,vy:80,vglide:76}, // sec. 3 and 4; vr within its 50-60
   asi:{red:[0,50],low:[50,60],white:[60,85],green:[75,129],yellow:[129,163]}, // placeholders [U]

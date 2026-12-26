@@ -81,7 +81,7 @@ export interface G1000StatePatch {
 }
 
 /** An airplane that comes with the trainer. */
-export type AircraftId = "172S" | "182T";
+export type AircraftId = "172S" | "182T" | "DA40";
 
 export interface GaugeConfig {
   /** The two ends of the scale. */
