@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.2 — 2026-12-26
+
+Fix duplicate script line from PR #9 merge that left aircraft.js
+unbundled (trainer froze, empty aircraft menu). Build now fails if
+any external script tag remains.
+
 ## 0.2.1 — 2026-12-26
 
 DA40 (IO-360 XLS) aircraft config from Diamond AFM 6.01.01-E:

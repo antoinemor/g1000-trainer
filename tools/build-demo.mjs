@@ -30,6 +30,7 @@ for(const f of [`font-${variant}.js`,...(variant==="public"?["font-inconsolata.j
 }
 if(variant==="full")html=html.replace('<script src="font-inconsolata.js"></script>',"");
 if(/@(?:full|public)-only|__VARIANT__|@overlay-ltng/.test(html))throw new Error("unresolved marker");
+if(/<script src=/.test(html))throw new Error("external script tag left in bundle");
 if(variant==="public"){
   if(/blitzortung/i.test(html))throw new Error("public bundle contains private lightning feed");
   if(html.includes("data:image/png"))throw new Error("public bundle contains PNG data URI");
