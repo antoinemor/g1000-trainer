@@ -704,30 +704,31 @@ function drawNavMap(c){
  // 10deg, minor 0.98r offset 5deg, labels 0.90r every 30deg halo.
  // Rose/range/heading label boxes are declutter obstacles so waypoint
  // labels near the ring (HUO, KLDJ, ...) move aside instead of stacking.
+ const px0=cx+S.mfd.panX,py0=cy+S.mfd.panY; // pan translates map+ownship together
  const r=171,mapObstacles=[[845,56,926,84],[838,98,928,114]];
  for(let d=0;d<360;d+=30){const a=(d-rot-90)*Math.PI/180,
-  lx=cx+Math.cos(a)*0.90*r,ly=cy+Math.sin(a)*0.90*r;
+  lx=px0+Math.cos(a)*0.90*r,ly=py0+Math.sin(a)*0.90*r;
   const s=d===0?"N":d===90?"E":d===180?"S":d===270?"W":String(d/10),lw=txtW(c,s,14);
   mapObstacles.push([lx-lw/2-2,ly-9,lx+lw/2+2,ly+9]);}
- {const qx0=cx+0.7071*r,qy0=cy-0.7071*r,qw0=txtW(c,RANGE_LABELS[S.mfd.rangeIdx]||"",14)+6;
+ {const qx0=px0+0.7071*r,qy0=py0-0.7071*r,qw0=txtW(c,RANGE_LABELS[S.mfd.rangeIdx]||"",14)+6;
   mapObstacles.push([qx0-qw0/2-2,qy0-13,qx0+qw0/2+2,qy0+13]);}
  drawMapSymbols(c,cx,cy,scale,null,mapObstacles);
  for(const[col,w]of[[C.blk,3],[C.w,1]]){
-  c.strokeStyle=col;c.lineWidth=w;c.beginPath();c.arc(cx,cy,r,0,7);c.stroke();
+  c.strokeStyle=col;c.lineWidth=w;c.beginPath();c.arc(px0,py0,r,0,7);c.stroke();
   for(let d=0;d<360;d+=5){const major=d%10===0,ri=major?0.95*r:0.98*r,a=(d-rot-90)*Math.PI/180;
-   LN(c,cx+Math.cos(a)*ri,cy+Math.sin(a)*ri,cx+Math.cos(a)*r,cy+Math.sin(a)*r,col,w);}}
+   LN(c,px0+Math.cos(a)*ri,py0+Math.sin(a)*ri,px0+Math.cos(a)*r,py0+Math.sin(a)*r,col,w);}}
  for(let d=0;d<360;d+=30){const a=(d-rot-90)*Math.PI/180,
-  lx=cx+Math.cos(a)*0.90*r,ly=cy+Math.sin(a)*0.90*r;
+  lx=px0+Math.cos(a)*0.90*r,ly=py0+Math.sin(a)*0.90*r;
   const s=d===0?"N":d===90?"E":d===180?"S":d===270?"W":String(d/10);
   txt(c,s,lx+1,ly+1,14,C.blk,"c");txt(c,s,lx,ly,14,C.w,"c");}
  // Quarter-range label at NE 45deg ring point: box w=text+6 h22, inner
  // (x+1,y+1,w-3,h-3), corner lines [E frame 0x1000fe60, as prototype]
- const qx=cx+0.7071*r,qy=cy-0.7071*r,qs=RANGE_LABELS[S.mfd.rangeIdx]||"",qw=txtW(c,qs,14)+6;
+ const qx=px0+0.7071*r,qy=py0-0.7071*r,qs=RANGE_LABELS[S.mfd.rangeIdx]||"",qw=txtW(c,qs,14)+6;
  rect(c,qx-qw/2,qy-11,qw,22,"#808080");rect(c,qx-qw/2+1,qy-10,qw-3,19,"#404040");
  for(const[sx,sy]of[[-1,-1],[1,-1],[-1,1],[1,1]])
   LN(c,qx+sx*qw/2,qy+sy*11,qx+sx*(qw/2-3),qy+sy*8,"#404040",1);
  txt(c,qs,qx,qy,14,C.w,"c");
- drawOwnshipMap(c,cx,cy,S.hdg-rot);
+ drawOwnshipMap(c,px0,py0,S.hdg-rot);
  // Heading box 81x28 field x845 (abs y56), same frame + corner lines,
  // arrow 24x24 quad at (846,58) redrawn, text centred x898 pix17
  rect(c,845,56,81,28,"#808080");rect(c,846,57,78,25,"#404040");
@@ -740,7 +741,7 @@ function drawNavMap(c){
  txt(c,{"N-UP":"NORTH UP","TRK-UP":"TRACK UP","DTK-UP":"DTK UP","HDG-UP":"HDG UP"}[S.mfd.orient]||S.mfd.orient,926,106,14,C.w,"r");
  // Cursor crosshair: segments centre +-10 to +-25 both axes [E 0x1001d960];
  // colour pair [U], white assumed. No CURSOR text in extracted overlays.
- if(S.mfd.cursorOn){const px=cx+S.mfd.panX,py=cy+S.mfd.panY;
+ if(S.mfd.cursorOn){const px=px0,py=py0;
   for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]])
    LN(c,px+dx*10,py+dy*10,px+dx*25,py+dy*25,C.w,1);
   const near=nearest(null)[0];

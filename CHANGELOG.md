@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.26 — 2026-12-26
+
+Map pan translates ownship and compass rose with the map (dragging
+no longer appears to slew the aircraft across the ground).
+
 ## 0.1.25 — 2026-12-26
 
 Guard aircraft-symbol texture lookup for overlay builds without the
