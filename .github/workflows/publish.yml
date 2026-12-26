@@ -33,6 +33,7 @@ jobs:
       - run: node app/harness.mjs
       - run: node tools/build-package.mjs
       - run: node tools/test-package.mjs
+      - run: node tools/build-demo.mjs /tmp/index.html --variant=public
       - run: node tools/leak-audit.mjs .
       - name: Publish (skip if this version is already on npm)
         run: |
