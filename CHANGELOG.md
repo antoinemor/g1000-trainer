@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.0 — 2026-12-26
+
+Aircraft configs (PR #9, Antoine Moreau): per-airframe speeds, ASI
+ranges, EIS gauges/layout, fuel and handbook performance in
+app/aircraft.js; createG1000/setAircraft accept custom configs,
+aircraft(id) returns a copy, trainer ?aircraft=172S. 182T now loads
+its own V-speeds.
+
 ## 0.1.26 — 2026-12-26
 
 Map pan translates ownship and compass rose with the map (dragging
