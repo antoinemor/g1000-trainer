@@ -297,8 +297,12 @@ function drawTapes(c){
   // Selected Altitude: the bug beside it, last two digits small [guide p. 53, Fig 2-1]
   {const m=S.pfd.meters??S.pfd.altUnit==="METERS",v=String(m?Math.round(S.altBug*0.3048)+"M":S.altBug),
     n=m?v.length-1:v.length>2?v.length-2:v.length,big=v.slice(0,n),small=v.slice(n),x=Math.round(763.5-(txtW(c,big,20)+txtW(c,small,17))/2);
-   rect(c,703,26,106,30,C.blk,C.w);poly(c,[[710,32],[718,32],[718,36],[714,40],[718,44],[718,48],[710,48]],C.cyn);
-   txt(c,big,x,41,20,C.cyn);txt(c,small,x+txtW(c,big,20),42.5,17,C.cyn);}
+   // Black on cyan within 1000 ft, yellow once left, flashing 5 s as each begins [guide Fig 2-36]
+   const al=S.altAlert,near=al.phase==="NEAR",col=near?C.blk:al.phase==="LEFT"?C.yel:C.cyn;
+   rect(c,703,26,106,30,near?C.cyn:C.blk,C.w);
+   if(S.time-al.at>=5||Math.floor(S.time*2)%2===0){
+    poly(c,[[710,32],[718,32],[718,36],[714,40],[718,44],[718,48],[710,48]],col);
+    txt(c,big,x,41,20,col);txt(c,small,x+txtW(c,big,20),42.5,17,col);}}
   rect(c,703,400,106,27,C.boxBg,C.w);
   txt(c,(S.pfd.baroUnit??(S.pfd.altUnit==="HPA"?"HPA":"IN"))==="HPA"?Math.round(S.baro*33.8639)+"HPA":S.baro.toFixed(2),756,413,17,C.cyn,"c"); // ALT UNIT: METERS (alt) independent of IN/HPA (baro) [guide]
   // VSI notched hexagon x809.5-854.5 y70.5-385.5, notch apex (809.5,228)
