@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0 — 2026-12-27
+
+DA40 full-page rotary ENGINE display + strip corrections,
+approach altitude restrictions from CIFP, APR scoreboard
+crash fix, plain airspace ceiling labels.
+
 ## 0.6.0 — 2026-12-27
 
 Audit leftovers: WPT/NRST pages with full frequency lists,
