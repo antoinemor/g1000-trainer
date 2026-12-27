@@ -96,15 +96,20 @@ function drawTopBar(c,unit,title){
   if(a.rollArmed)txt(c,a.rollArmed,270,41,20,C.w);
   // Lost mode: black on yellow in its field, flashing [guide Fig 7-4]
   const lost=(m,x)=>{if(Math.floor(S.time*2)%2)return;const w=txtW(c,m,20)+6;rect(c,x-w/2,31,w,21,C.yel);txt(c,m,x,41,20,C.blk,"c");};
-  if(a.rollLost)lost(a.rollLost,358);else if(a.rollCoupled)txt(c,a.rollCoupled,358,41,20,C.grn,"c");
+  // Active mode: green, and black on green flashing after an automatic change [guide p443, Fig 7-6]
+  const active=(m,x,auto)=>{const on=m===auto&&Math.floor(S.time*2)%2===0,w=txtW(c,m,20)+4;
+   if(on)rect(c,x-w/2,31,w,21,C.grn);txt(c,m,x,41,20,on?C.blk:C.grn,"c");};
+  if(a.rollLost)lost(a.rollLost,358);else if(a.rollCoupled)active(a.rollCoupled,358,a.rollAuto);
   if(a.ap)txt(c,"AP",395,41,20,C.grn);else if(a.apDiscUntil&&S.time<a.apDiscUntil&&Math.floor(S.time*2)%2===0)txt(c,"AP",395,41,20,C.yel);else if(a.fd)txt(c,"FD",395,41,20,C.grn); // AP disconnect yellow flash [oracle]
   if(a.yd)txt(c,"YD",451,41,20,C.grn);
-  if(a.pitchLost)lost(a.pitchLost,511);else if(a.pitchCoupled)txt(c,a.pitchCoupled,511,41,20,C.grn,"c");
+  if(a.pitchLost)lost(a.pitchLost,511);else if(a.pitchCoupled)active(a.pitchCoupled,511,a.pitchAuto);
   let ref=null,unit2="";
-  if(a.pitchCoupled==="VS"){ref=(a.vsRef>0?"+":"")+a.vsRef;unit2="FPM";}
+  if(a.pitchCoupled==="VS"){ref=Math.abs(a.vsRef);unit2="FPM";}
   else if(a.pitchCoupled==="FLC"){ref=S.iasBug;unit2="KT";} // FLC ref = IAS bug
-  else if(a.pitchCoupled==="ALT"){ref=a.altRef;unit2="FT";} // ALT/VS/FLC only [guide p444]
-  if(ref!=null){txt(c,ref,604,41,20,C.grn,"r");txt(c,unit2,608,44,14,C.grn);}
+  else if(["ALT","ALTS"].includes(a.pitchCoupled)){ref=a.altRef;unit2="FT";} // ALT/ALTS/VS/FLC only [guide p444, 446]
+  if(ref!=null){txt(c,ref,603,41,20,C.grn,"r");txt(c,unit2,602,44,14,C.grn);
+   if(unit2==="FPM"&&a.vsRef){const x=594-txtW(c,ref,20),d=Math.sign(a.vsRef); // up or down arrow, 11 by 18 [guide Fig 7-8]
+    poly(c,[[x,41-9*d],[x+5.5,41-3.5*d],[x+1.5,41-3.5*d],[x+1.5,41+9*d],[x-1.5,41+9*d],[x-1.5,41-3.5*d],[x-5.5,41-3.5*d]],C.grn);}}
   if(a.pitchArmed)txt(c,a.pitchArmed,640,41,20,C.w);
   if(a.pitchArmed2)txt(c,a.pitchArmed2,703,41,20,C.w);
  }

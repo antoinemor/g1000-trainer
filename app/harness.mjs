@@ -642,6 +642,17 @@ console.log("ALL PASS");
  for(let i=0;i<10;i++)api.afcsPress("UP"); step(4800);
  A(S.afcs.pitchCoupled==="ALT"&&Math.abs(S.alt-4500)<60,"and captures it coming back alt="+Math.round(S.alt));
  api.afcsPress("ALT"); A(S.afcs.pitchCoupled==="PIT"&&S.afcs.pitchArmed==="ALTS","ALT again -> PIT, ALTS armed");
+ // Capture in two steps: ALTS with ALT armed, then ALT at 50 ft, each flashing for up to 10 s [guide p446, Fig 7-6]
+ {resetSim(); S.afcs.ap=true; api.afcsPress("HDG"); S.hdgBug=360; api.setAltBug(3500);
+  api.afcsPress("VS"); for(let i=0;i<5;i++)api.afcsPress("UP");
+  const until=(m)=>{for(let i=0;i<20000&&S.afcs.pitchCoupled!==m;i++)step(1);return S.afcs.pitchCoupled===m;};
+  A(until("ALTS")&&3500-S.alt>50&&3500-S.alt<=Math.max(101,S.vs/5+2),"VS -> ALTS near the Selected Altitude alt="+Math.round(S.alt));
+  A(S.afcs.pitchArmed==="ALT"&&S.afcs.altRef===3500&&S.afcs.pitchAuto==="ALTS","ALT armed, Selected Altitude as reference, ALTS flashing");
+  api.setAltBug(4500); A(S.afcs.pitchCoupled==="PIT"&&S.afcs.pitchArmed==="ALTS","a new Selected Altitude in ALTS -> PIT, ALTS armed");
+  api.setAltBug(3500); step(1); A(!S.afcs.altLeft,"setting the altitude again allows a new capture"); A(until("ALTS"),"captures again");
+  A(until("ALT")&&Math.abs(3500-S.alt)<=50&&!S.afcs.pitchArmed&&S.afcs.pitchAuto==="ALT","ALTS -> ALT at 50 ft, flashing alt="+Math.round(S.alt));
+  const t=S.time; step(200); A(S.afcs.pitchAuto==="ALT"&&S.time-t<10,"still flashing"); step(240); A(!S.afcs.pitchAuto&&S.time-t>10,"steady after 10 s");}
+ api.afcsPress("ALT");
  {const p0=S.pitch,b0=S.altBug; api.afcsPress("UP"); A(S.pitch===p0+0.5&&S.altBug===b0,"NOSE UP in PIT moves pitch, not the bug");}
  S.throttle=0.62;
  // FLC sign: IAS above bug pitches up (slow down), below pitches down

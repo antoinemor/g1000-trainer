@@ -98,7 +98,7 @@ const S={
  fplEdit:"",fmsChapter:0, // FMS outer=chapter inner=cursor
  nrstTab:"APT", // APT VOR NDB FIX FREQ
  declutterLevel:1, // default DCLTR-1: wide-range map readable (Guy video) dtoTyped:"",dtoWin:null, // declutter: 0=No,1,2,3 [guide Table 5-3], DCLTR softkey cycles
- afcs:{fd:true,ap:false,yd:false,rollCoupled:"ROL",rollLost:"",rollLostAt:0,pitchLost:"",pitchLostAt:0,rollArmed:"",pitchCoupled:"PIT",pitchArmed:"ALTS",pitchArmed2:"",vsRef:0,altRef:3000,apDiscUntil:0}, // GFC700 kept per Guy; no WINGS mode exists
+ afcs:{fd:true,ap:false,yd:false,rollCoupled:"ROL",rollLost:"",rollLostAt:0,pitchLost:"",pitchLostAt:0,rollAuto:"",rollAutoAt:0,pitchAuto:"",pitchAutoAt:0,rollArmed:"",pitchCoupled:"PIT",pitchArmed:"ALTS",pitchArmed2:"",vsRef:0,altRef:3000,apDiscUntil:0}, // GFC700 kept per Guy; no WINGS mode exists
  pfdSoft:0,mfdSoft:0,pfd:{windMode:1,inset:true,fdFormat:"SNGL",hsiFormat:"360",altUnit:"IN",insetRangeIdx:14,insetLayers:{TRAFFIC:false,TOPO:true,TERRAIN:false,STRMSCP:false,NEXRAD:false,"XM LTNG":false},nrstWindow:false,fplWindow:false,procWindow:false,fplCursorOn:true,actConfirm:false,insetPan:false,insetPanX:0,insetPanY:0},
  mfd:{page:"NAVMAP",prevPage:"NAVMAP",range:20,rangeIdx:16,orient:"N-UP",panX:0,panY:0,cursorOn:false,menu:null,info:null,chart:false,
   layers:{TRAFFIC:false,TOPO:true,TERRAIN:false,AIRWAYS:false,STRMSCP:false,NEXRAD:false,"XM LTNG":false,RADAR:false},
@@ -122,7 +122,8 @@ let _baroSeen=29.92,_altIndSeen=2500,_hdgBugSeen=360,_altBugSeen=3000;
 const baroOffset=()=>(S.baro-29.92)*1000;
 function setBaro(v){ v=clamp(+v.toFixed(2),28.1,31); S.alt+=(v-S.baro)*1000; S.baro=v;
  _baroSeen=v; _altIndSeen=S.alt; return S.baro; }
-function setAltBug(v){ S.altBug=clamp(Math.round(v),0,15000); S.demoAlt=S.altBug; _altBugSeen=S.altBug; S.afcs.altLeft=false;
+function setAltBug(v){ S.altBug=clamp(Math.round(v),0,15000); S.demoAlt=S.altBug; _altBugSeen=S.altBug; S.afcs.altLeft=S.afcs.wasAlt=false;
+ if(S.afcs.pitchCoupled==="ALTS"){S.afcs.pitchCoupled="PIT";S.afcs.pitchAuto="";armAlts();} // back to PIT, ALTS armed [guide p446]
  return S.altBug; } // Selected Altitude only: the ALT reference stays [guide p447]
 const DEMO_MODES=["MANUAL","TRK FPL","TRK FPL+V"];
 function setDemoMode(m){ if(!DEMO_MODES.includes(m))return false;
@@ -225,7 +226,7 @@ function fdCommands(){ let rollCmd=0,pitchCmd=S.pitch; const a=S.afcs;
   rollCmd=a.rollCoupled==="GPS"?gpsSteerRoll():
    clamp(cdiDev()*18+angDiff(a.rollCoupled==="BC"?S.crs+180:S.crs,S.hdg)*0.3,-25,25);
  else if(a.rollCoupled==="ROL") rollCmd=S.roll; // ROL holds current bank [guide]
- if(a.pitchCoupled==="ALT") pitchCmd=clamp(altHoldPitch(a.altRef),-11.5,12.5); // PD on indicated, no steady-state offset
+ if(a.pitchCoupled==="ALT"||a.pitchCoupled==="ALTS") pitchCmd=clamp(altHoldPitch(a.altRef),-11.5,12.5); // PD on indicated, no steady-state offset
  else if(a.pitchCoupled==="VS") pitchCmd=clamp(Math.atan2(a.vsRef/101.27,Math.max(S.tas,30))*180/Math.PI+(a.vsRef-S.vs)*0.002,-11.5,12.5);
  else if(a.pitchCoupled==="FLC") pitchCmd=clamp(2+(S.ias-S.iasBug)*0.15,-11.5,12.5); // FLC ref = IAS bug
  else if(a.pitchCoupled==="VPTH"){const vc=vnvCalc();
@@ -239,6 +240,8 @@ function fdCommands(){ let rollCmd=0,pitchCmd=S.pitch; const a=S.afcs;
 // without disturbing the coupled roll mode; capture is continuous in
 // stepSim (deviation + intercept criteria), not on keypress.
 function afcsPress(k){ const a=S.afcs;
+ if(["HDG","NAV","APR","BC","FD"].includes(k))a.rollAuto="";
+ if(["ALT","VS","FLC","VNV","FD"].includes(k))a.pitchAuto="";
  if(["HDG","NAV","APR","BC","FD"].includes(k))a.rollLost=""; // a mode key stops the flashing [guide p443]
  if(["ALT","VS","FLC","VNV","APR","FD"].includes(k))a.pitchLost="";
  if(k==="FD"){ if(!a.fd){a.fd=true;if(!a.pitchCoupled)a.pitchCoupled="PIT";if(!a.rollCoupled)a.rollCoupled="ROL";}
@@ -269,7 +272,8 @@ function afcsPress(k){ const a=S.afcs;
 // ALTS is armed whenever PIT/VS/FLC is active [guide Table 7-2]. altLeft:
 // just left the Selected Altitude, no recapture until 50 ft away.
 function armAlts(){ const a=S.afcs,on=["PIT","VS","FLC"].includes(a.pitchCoupled);
- if(on&&!a.pitchArmed)a.pitchArmed="ALTS"; else if(!on&&a.pitchArmed==="ALTS")a.pitchArmed="";
+ if(["ALT","ALTS"].includes(a.pitchArmed))a.pitchArmed="";
+ if(!a.pitchArmed)a.pitchArmed=on?"ALTS":a.pitchCoupled==="ALTS"?"ALT":""; // capturing arms ALT [guide p446]
  return on; }
 // NOSE UP/DN adjusts the active pitch reference, clamped [guide increments
 // VS 100 fpm / FLC 1 kt / PIT 0.5deg approx - flagged U exact steps]
@@ -277,7 +281,12 @@ function noseAdjust(d){ const a=S.afcs;
  if(a.pitchCoupled==="VS")a.vsRef=clamp(a.vsRef+d*100,-2000,2000);
  else if(a.pitchCoupled==="FLC")S.iasBug=clamp(S.iasBug-d,40,200); // NOSE UP = slower ref, NOSE DN = faster [guide]
  else if(a.pitchCoupled!=="ALT"){a.pitchCoupled="PIT"; S.pitch=clamp(S.pitch+d*0.5,-15,20);} }
+// Armed to active by itself: the new mode flashes for 10 s [guide p443]
+function autoRoll(m){ const a=S.afcs; a.rollCoupled=a.rollAuto=m; a.rollAutoAt=S.time; }
+function autoPitch(m){ const a=S.afcs; a.pitchCoupled=a.pitchAuto=m; a.pitchAutoAt=S.time; }
 function afcsCapture(){ const a=S.afcs;
+ if(a.rollCoupled!==a.rollAuto||S.time-a.rollAutoAt>=10)a.rollAuto="";
+ if(a.pitchCoupled!==a.pitchAuto||S.time-a.pitchAutoAt>=10)a.pitchAuto="";
  // Data lost: back to ROL (wings level) / PIT, lost mode flashes up to 10 s [guide p443]
  if(/^(GPS|VOR|LOC|BC)/.test(a.rollCoupled)&&!navSignal(a.rollCoupled)){
   a.rollLost=a.rollCoupled;a.rollLostAt=S.time;a.rollCoupled="ROL";}
@@ -296,15 +305,20 @@ function afcsCapture(){ const a=S.afcs;
   if(a.rollArmed==="GPS")cap=Math.abs(xtkNm())<=Math.max(1.0,cdiFullScale())||dev<0.5;
   else if(a.rollArmed.startsWith("LOC")||a.rollArmed==="BC")cap=dev<0.4&&intercept<45;
   else cap=dev<0.5&&intercept<60; // VOR1/VOR2
-  if(cap){ a.rollCoupled=a.rollArmed; a.rollArmed=""; } }
+  if(cap){ autoRoll(a.rollArmed); a.rollArmed=""; } }
  if(a.pitchArmed2){ const v=vertDev();
   if(v&&Math.abs(v.dev)<0.5&&(a.rollCoupled===cdiLabel()||a.rollCoupled==="BC")){
-   a.pitchCoupled=a.pitchArmed2; a.pitchArmed2=""; } }
- const off=S.altBug-S.alt; // INDICATED alt; hold at 50 ft [guide p446]
+   autoPitch(a.pitchArmed2); a.pitchArmed2=""; } }
+ // Selected Altitude, INDICATED: ALTS as it comes near, ALT at 50 ft [guide
+ // p446, Fig 7-6]. How near is not in the guide: here a fifth of the
+ // vertical speed, 100 ft at least [U].
+ const off=S.altBug-S.alt,near=Math.max(100,Math.abs(S.vs)/5);
  if(a.wasAlt&&a.altRef===S.altBug)a.altLeft=true;
- if(Math.abs(off)>=50)a.altLeft=false;
- if(armAlts()&&Math.abs(off)<50&&off*S.vs>0&&!a.altLeft){a.pitchCoupled="ALT";a.altRef=S.altBug;armAlts();}
- a.wasAlt=a.pitchCoupled==="ALT";
+ if(Math.abs(off)>=near)a.altLeft=false;
+ if(armAlts()&&Math.abs(off)<near&&off*S.vs>0&&!a.altLeft){autoPitch("ALTS");a.altRef=S.altBug;a.altFrom=Math.sign(off);}
+ if(a.pitchCoupled==="ALTS"&&(a.altRef-S.alt)*a.altFrom<=50)autoPitch("ALT");
+ armAlts();
+ a.wasAlt=["ALT","ALTS"].includes(a.pitchCoupled);
 }
 // Demo flight drivers (afd-demo-logic §3 / gains §6): priority AP servo >
 // manual axes > demo. MANUAL holds demo heading (HDG bug polled into it)
@@ -436,9 +450,9 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
   {const burn=S.engine.ff*h/3600; S.engine.fuelUsed+=burn; S.engine.galRem=Math.max(0,(S.engine.galRem??60)-burn); const side=S.engine.fuelL>=S.engine.fuelR?"fuelL":"fuelR"; S.engine[side]=Math.max(0,S.engine[side]-burn);} // fuel burn synthetic
   if(S.xpdr.reply>0)S.xpdr.reply-=h;
   const vc=vnvCalc();
-  if(S.afcs.pitchArmed==="VPTH"&&vc&&vc.timeToTod<=0){S.afcs.pitchCoupled="VPTH";S.afcs.pitchArmed="";S.vnv.active=true;}
+  if(S.afcs.pitchArmed==="VPTH"&&vc&&vc.timeToTod<=0){autoPitch("VPTH");S.afcs.pitchArmed="";S.vnv.active=true;}
   if(S.vnv.active&&S.alt<=S.vnv.alt+20){S.vnv.active=false;
-   if(S.afcs.pitchCoupled==="VPTH"){S.afcs.pitchCoupled="ALT";S.afcs.altRef=S.demoAlt=S.vnv.alt;}} // capture at VNV target [I]
+   if(S.afcs.pitchCoupled==="VPTH"){autoPitch("ALT");S.afcs.altRef=S.demoAlt=S.vnv.alt;}} // capture at VNV target [I]
   checkAlerts(ddis);
  }
 }
