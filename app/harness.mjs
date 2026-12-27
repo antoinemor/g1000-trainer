@@ -1473,6 +1473,12 @@ console.log("ALL PASS (NRST/TMR)");
  plan("SAX","HUO","IGN");put("SAX","HUO",6);api.obsPress();S.crs=(S.crs+20)%360;const oc=S.crs;api.obsPress();A(!S.obs&&S.crs===oc&&to()==="HUO"&&Math.abs(api.angDiff(api.dtkLeg(),oc))<1,"the course set in OBS mode stays: "+api.dtkLeg().toFixed(0));
  // A loaded approach becomes active as the plan reaches it [guide p. 278]
  plan("KMMU","KCDW");api.procLoad("KCDW",api.procList("KCDW","APR").findIndex(p=>p.cifp==="R22"));A(!S.proc.active,"loaded only");put("KMMU","KCDW",1);fly(60,()=>S.fplActive>0);A(S.proc.active&&to()===S.fpl[api.aprLoaded().start],"active by itself on the way to "+to());
+ // Final: the approach's own service level to the MAP, glidepath from the leg to the FAF on
+ {const L=api.aprLoaded();A(L.service==="LPV"&&api.vertDev()===null,"KCDW RNAV 22 is an LPV, no glidepath yet");
+  S.fplActive=api.fafIdx()-1;put("DOWDY","FAAIR",1.5);S.alt=S.altTrue=2000;fly(1);A(S.phase==="LPV"&&api.vertDev()&&api.vertDev().kind==="GP","1.5 NM before the FAF: "+S.phase);
+  const m=api.wpt("RW22");Object.assign(S,api.destPt(m,api.finalCourse()+180,1.5),{alt:230+1.5*6076*Math.tan(3.1*Math.PI/180)});S.altTrue=S.alt;S.fplActive=L.mapIdx-1;fly(.1);
+  A(S.phase==="LPV"&&api.cdiFullScale()<.3,"past it still "+S.phase);A(Math.abs(api.vertDev().dev)<.06,"on its published 3.1 degrees, centered: "+api.vertDev().dev.toFixed(2));
+  const at=nm=>{Object.assign(S,api.destPt(m,api.finalCourse()+180,nm));S.altTrue=230+nm*6076*Math.tan(3.1*Math.PI/180)-100;return -api.vertDev().dev;};A(at(1.5)>2*at(4),"100 ft low shows more the closer: "+at(1.5).toFixed(2)+" "+at(4).toFixed(2));}
  A(api.procList("KTEB","APR").every(p=>!/^H/.test(p.cifp)),"RNP AR approaches are not offered");
  {const lv=(a,c)=>api.procService(api.procList(a,"APR").find(p=>p.cifp===c));A([lv("KCDW","R04"),lv("KCDW","R22"),lv("KHPN","R16-Y"),lv("KCDW","L22")].join()==="LP,LPV,LPV,","service levels "+[lv("KCDW","R04"),lv("KCDW","R22"),lv("KHPN","R16-Y"),lv("KCDW","L22")]);}
  // SUSP as the airplane crosses the MAP, not half a mile before
@@ -1503,6 +1509,40 @@ console.log("ALL PASS (NRST/TMR)");
  S.setup.cdiSel="1.00NM";A(api.cdiFullScale()===1,"1.0 enroute if set");S.setup.cdiSel="2.00NM";put("KCDW","SBJ",5);S.fplActive=0;fly(.1);A(api.cdiFullScale()===1,"2.0 doesn't widen the terminal scale");S.setup.cdiSel="AUTO";
  api.clearPlan();S.fpl=["KCDW","DOWDY","KTEB"];S.windSpd=8;
  console.log("ALL PASS (flight plan and holds)");
+}
+
+// --- Localizer, glideslope and glidepath coupling, CDI changes [guide p. 246, 280, 458, 462-465, 481] ---
+{
+ const ap=(a,c,tr="VECTORS",act=true)=>{const P=api.procList(a,"APR"),p=P.find(x=>x.cifp===c);api.clearPlan();S.fpl=["KMMU",a];S.fplActive=0;Object.assign(S,{obs:false,cdiSource:"GPS",paused:false,windSpd:0,ias:100,tas:103,gs:103,pitch:0,roll:0,vs:0,time:S.time+30});
+  S.setup.cdiSel="AUTO";Object.assign(S.afcs,{ap:true,fd:true,rollCoupled:"HDG",pitchCoupled:"ALT",rollArmed:"",pitchArmed:"",pitchArmed2:"",rollLost:"",pitchLost:""});api.procApply("APR",a,p,tr,act);if(p.freq)S.nav[0].a=+p.freq;return api.aprLoaded();};
+ const on=(nm,off,hdg,alt)=>{const L=api.aprLoaded(),m=api.wpt(S.fpl[L.mapIdx]),f=api.finalCourse(),p=api.destPt(api.destPt(m,f+180,nm),f+90,off);Object.assign(S,p,{hdg:(f+hdg+360)%360,trk:(f+hdg+360)%360,alt,altTrue:alt,altBug:alt,demoAlt:alt});S.afcs.altRef=alt;S.hdgBug=S.demoHdg=S.hdg;};
+ const fly=(s,u)=>{for(let i=0;i<s*40;i++){api.stepSim(1/40);if(u&&u())return i/40;}return s;},a=S.afcs;
+ S.demoMode="TRK FPL+V";
+ // ILS: APR with GPS still on the CDI arms LOC and GS; the CDI goes over, LOC is captured, then GS
+ ap("KTEB","I06-Z");on(9,1.5,-30,1500);a.rollCoupled="HDG";api.afcsPress("APR");
+ A(a.rollArmed==="LOC1"&&a.pitchArmed2==="GS","APR on a loaded ILS arms "+a.rollArmed+" "+a.pitchArmed2);
+ fly(200,()=>a.rollCoupled==="LOC1");A(a.rollCoupled==="LOC1"&&S.cdiSource!=="GPS","localizer captured, CDI "+api.cdiLabel());
+ fly(300,()=>a.pitchCoupled==="GS");A(a.pitchCoupled==="GS","glideslope captured");
+ let off=0;fly(60,()=>{off=Math.max(off,Math.abs(api.cdiDev()));});A(off<.35,"flown down the localizer, needle within "+off.toFixed(2));
+ // Glidepath: not before the leg to the FAF, not in SUSP, gone in the missed approach
+ {const L=ap("KCDW","R22","APART");api.activateLeg(L.start);on(7,0,0,2000);A(api.legTo()<api.fafIdx()&&api.vertDev()===null,"leg before the FAF's: no glidepath");
+  api.procVectorToFinal();on(8,0,0,2000);a.rollCoupled="GPS";api.afcsPress("APR");A(a.pitchArmed2==="GP","LPV: GP armed");fly(200,()=>a.pitchCoupled==="GP");A(a.pitchCoupled==="GP","glidepath captured");
+  fly(400,()=>S.proc.susp);A(S.proc.susp,"at the MAP");fly(1);A(a.pitchCoupled!=="GP","no glidepath past it: "+a.pitchCoupled);}
+ // GPS changed for VOR by hand: roll hold
+ on(8,0,0,2000);S.proc.susp=false;a.rollCoupled="GPS";a.pitchCoupled="PIT";S.cdiSource="GPS";api.cdiCycle();A(a.rollCoupled==="ROL","CDI changed by hand: "+a.rollCoupled);
+ // LOC capture up to 105 degrees off, not beyond
+ ap("KTEB","I06-Z");S.cdiSource="VOR1";for(const[h,ok]of[[-100,true],[-110,false]]){on(8,.05,h,1500);S.paused=false;a.rollCoupled="HDG";a.rollArmed="LOC1";api.afcsCapture();A((a.rollCoupled==="LOC1")===ok,h+" degrees: "+(ok?"captured":"not captured"));}
+ // A localizer tuned by hand, no approach loaded
+ api.clearPlan();S.fpl=["KMMU","KTEB"];{const l=api.locOf("LOC1");A(l&&l.apt==="KTEB","received without an approach");on;}
+ S.crs=60;A(Math.abs(api.cdiDev())<.2,"needle near the center on its course: "+api.cdiDev().toFixed(2));
+ // Back course: steers toward the course flown the other way
+ {const l=api.locOf("LOC1"),p=api.destPt(l.at,l.crs,5);Object.assign(S,api.destPt(p,l.crs+90,.1),{hdg:(l.crs+180)%360,trk:(l.crs+180)%360});a.rollCoupled="BC";const before=Math.abs(api.cdiDev());fly(60);A(Math.abs(api.cdiDev())<Math.max(.15,before),"back course held: "+before.toFixed(2)+" to "+api.cdiDev().toFixed(2));}
+ // Go-around: wings level, nose up, AP off, GPS, missed approach active, ALTS armed
+ {const L=ap("KCDW","R22");on(.8,0,0,500);S.altBug=2000;a.rollCoupled="GPS";a.pitchCoupled="GP";S.fplActive=L.mapIdx-1;S.proc.vtf=false;api.gaPress();
+  A(a.rollCoupled==="GA"&&a.pitchCoupled==="GA"&&!a.ap&&a.fd,"GA GA, autopilot off");A(a.pitchArmed==="ALTS","ALTS armed");A(S.proc.missedActive&&S.cdiSource==="GPS"&&api.aprLoaded().missed.includes(api.activeDest().id),"missed approach to "+api.activeDest().id);
+  A(api.fdCommands().rollCmd===0&&api.fdCommands().pitchCmd>4,"bars: wings level, nose up");api.afcsPress("HDG");A(a.rollCoupled==="HDG"&&a.pitchCoupled==="GA","HDG takes the roll");}
+ api.clearPlan();S.fpl=["KCDW","DOWDY","KTEB"];S.windSpd=8;S.cdiSource="GPS";S.demoMode="TRK FPL";Object.assign(a,{ap:false,fd:false,rollCoupled:"ROL",pitchCoupled:"PIT",rollArmed:"",pitchArmed:"",pitchArmed2:""});
+ console.log("ALL PASS (coupling)");
 }
 
 // --- Approach system end-to-end (guide: region/activate/VTF/SUSP/missed) ---
@@ -1588,15 +1628,19 @@ console.log("ALL PASS (NRST/TMR)");
  for(let i=0;i<40;i++)api.stepSim(1/40);
  A(S.afcs.rollArmed==="GPS"||S.afcs.rollCoupled==="GPS","NAV armed/captured state coherent");
  // APR with GPS already coupled arms GP only, no duplicate roll arm
+ // [GP: only with an approach that has vertical guidance, guide p. 465]
  S.afcs.rollCoupled="GPS";S.afcs.rollArmed="";S.afcs.pitchArmed2="";
+ api.afcsPress("APR");A(!S.afcs.pitchArmed2,"no approach loaded: no GP");
+ {const was=[...S.fpl];api.procLoad("KCDW",api.procList("KCDW","APR").findIndex(p=>p.cifp==="R22"));S.afcs.rollCoupled="GPS";S.testFpl=was;}
  api.afcsPress("APR");
- A(!S.afcs.rollArmed&&!S.afcs.pitchArmed2,"APR enroute GPS: GP not armed without approach");
+ A(!S.afcs.rollArmed&&S.afcs.pitchArmed2==="GP","an approach with vertical guidance is loaded: GP armed");
  api.afcsPress("APR");
  A(!S.afcs.pitchArmed2,"APR again disarms GP");
  // APR with NAV armed arms the approach instead of cancelling both [guide p. 465]
  S.afcs.rollCoupled="HDG";S.afcs.rollArmed="";S.hdg=S.hdgBug=360;api.afcsPress("NAV");A(S.afcs.rollArmed==="GPS","NAV armed");
- api.afcsPress("APR");A(S.afcs.rollArmed==="GPS"&&!S.afcs.pitchArmed2&&S.afcs.apr,"then APR: GPS stays armed, GP only with approach");
+ api.afcsPress("APR");A(S.afcs.rollArmed==="GPS"&&S.afcs.pitchArmed2==="GP"&&S.afcs.apr,"then APR: GPS stays armed, GP with it");
  api.afcsPress("APR");A(!S.afcs.rollArmed&&!S.afcs.pitchArmed2,"APR again disarms both"); S.afcs.rollCoupled="GPS";
+ api.procRemoveApproach();S.fpl=S.testFpl;delete S.testFpl;
  // NAV deselect coupled -> ROL
  api.afcsPress("NAV"); A(S.afcs.rollCoupled==="ROL","NAV deselect -> ROL");
  // Signal lost: ROL wings level, lost mode flagged up to 10 s [guide p443]
@@ -1616,8 +1660,8 @@ console.log("ALL PASS (NRST/TMR)");
  // An armed mode captured meanwhile ends it too
  S.cdiSource="GPS";S.afcs.rollCoupled="VOR1";step(1);A(S.afcs.rollLost==="VOR1","flagged again");
  S.afcs.rollCoupled="GPS";step(2);A(S.afcs.rollCoupled==="GPS"&&!S.afcs.rollLost,"captured mode clears the flag");S.cdiSource="VOR1";
- // LOC: only from the active approach, on its frequency
- S.nav[0].a=110.3;
+ // LOC: only near a localizer, on its frequency
+ S.nav[0].a=111.95;
  S.afcs.rollCoupled="LOC1";S.afcs.pitchCoupled="GS";step(1);
  A(S.afcs.rollLost==="LOC1"&&S.afcs.pitchCoupled==="PIT"&&S.afcs.pitchLost==="GS","GS lost -> PIT, flagged");
  api.afcsPress("ALT");A(!S.afcs.pitchLost,"a pitch mode key clears the GS flag");

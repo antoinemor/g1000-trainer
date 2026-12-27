@@ -237,11 +237,20 @@ function isLocFreq(f){ return f>=108.1&&f<=111.95&&Math.floor(f*10+0.001)%2===1;
 const navIdx=lab=>lab.endsWith("2")?1:0; // VORn/LOCn share the NAVn receiver
 function cdiLabel(){ if(S.cdiSource==="GPS")return "GPS";
  const i=navIdx(S.cdiSource); return (isLocFreq(S.nav[i].a)?"LOC":"VOR")+(i+1); }
-// The approach whose localizer NAVn receives. FAA data lacks some
-// frequencies: those take any LOC frequency.
-function locApr(lab){ const L=aprLoaded(); return lab.startsWith("LOC")&&L&&S.proc.active&&
- (!L.freq||Math.abs(+L.freq-S.nav[navIdx(lab)].a)<0.005)?L:null; }
-function cdiCycle(){ const o=["GPS","VOR1","VOR2"]; // LOC1 is not a cycle stop: it annunciates on VOR1 when ILS freq tuned
+// Every localizer in the data by its frequency: the loaded approach's, else the
+// one within 18 NM whose approach side the airplane is on (two ends of a runway may share one).
+let _locs=null;
+function locOf(lab){ const f=S.nav[navIdx(lab)].a,L=aprLoaded(),own={lat:S.lat,lon:S.lon},key=x=>(+x).toFixed(2);
+ if(!_locs){_locs={};for(const[apt,e]of Object.entries(PROCDB))for(const p of e.APR||[])if(p.freq&&p.rw&&/^[IL]/.test(p.cifp)){
+  const at={lat:p.rw[0],lon:p.rw[1],elev:p.rw[2]},faf=wpt(p.faf);(_locs[key(p.freq)]||=[]).push({apt,p,at,ils:/^I/.test(p.cifp),crs:faf?brgTo(faf,at):p.crs||0});}}
+ if(L&&!L.p)return S.proc.active&&wpt(S.fpl[L.mapIdx])?{apt:L.apt,p:L,at:wpt(S.fpl[L.mapIdx]),ils:/ILS/.test(L.name),crs:finalCourse()}:null; // an approach given from outside, without FAA data
+ const all=_locs[key(f)]||[],mine=L&&L.freq&&Math.abs(+L.freq-f)<0.005&&all.find(x=>x.apt===L.apt&&x.p.rwy===L.p.rwy&&x.p.cifp===L.p.cifp);
+ if(mine)return mine;
+ const near=all.map(x=>({...x,nm:distNm(own,x.at),off:Math.abs(angDiff(brgTo(own,x.at),x.crs))})).filter(x=>x.nm<=18).sort((a,b)=>(a.off>90)-(b.off>90)||a.nm-b.nm||b.ils-a.ils);
+ return near[0]||null; }
+function cdiCycle(){ const o=["GPS","VOR1","VOR2"],a=S.afcs; // LOC1 is not a cycle stop: it annunciates on VOR1 when ILS freq tuned
+ if(/^(GPS|VOR|LOC|BC)/.test(a.rollCoupled)){a.rollCoupled="ROL";if(["GS","GP"].includes(a.pitchCoupled))a.pitchCoupled="PIT";} // changed by hand: roll hold [guide p. 462, 465]
+ a.rollArmed=a.pitchArmed2="";
  setCdi(o[(o.indexOf(S.cdiSource==="LOC1"?"VOR1":S.cdiSource)+1)%3]); return cdiLabel(); }
 // S.crs is what the course pointer shows: the DTK with GPS, the Selected
 // Course with VOR/LOC/OBS [guide p58, p463]. crsKept holds the other one.
@@ -281,44 +290,42 @@ function cdiDev(){ const lab=cdiLabel();
   // xtkNm + = right of course; needle deflects toward the course (left),
   // so GPS dev sign is -xtk (VOR dev below is already needle-side).
   return clamp(-xtkNm()/cdiFullScale(),-1.25,1.25); }
- if(locApr(lab)){ const L=locApr(lab),m=wpt(S.fpl[L.mapIdx]);
-  if(m){ const xtk=xtkFrom(destPt(m,finalCourse()+180,30),m); // the final approach course, whatever leg is active
-   const d=Math.max(distNm({lat:S.lat,lon:S.lon},m),0.2);
-   return clamp(-xtk/(d*Math.tan(2.5*Math.PI/180)),-1.25,1.25); } } // LOC 2.5deg FS [E/I]
+ const loc=lab.startsWith("LOC")&&locOf(lab);
+ if(loc){ const m=loc.at,xtk=xtkFrom(destPt(m,loc.crs+180,30),m); // the final approach course, whatever leg is active
+  const d=Math.max(distNm({lat:S.lat,lon:S.lon},m),0.2);
+  return clamp(-xtk/(d*Math.tan(2.5*Math.PI/180)),-1.25,1.25); } // LOC 2.5deg FS [E/I]
  const t=navStation(navIdx(lab)); if(!t)return 0;
  const b=brgTo({lat:S.lat,lon:S.lon},t);
  const fs=lab.startsWith("LOC")?2.5:10; // degrees full-scale [guide approx]
- let dev=angDiff(b,S.crs)/fs; if(S.afcs.rollCoupled==="BC"||S.afcs.rollArmed==="BC")dev=-dev; // BC reverse sensing
- return clamp(dev,-1.25,1.25); }
-// Valid deviation data for a source [guide p62, p462]: a tuned VOR, the
-// active approach's localizer (the only ones known here), or a GPS waypoint.
+ return clamp(angDiff(b,S.crs)/fs,-1.25,1.25); }
+// Valid deviation data for a source [guide p62, p462]: a tuned VOR or localizer,
+// or a GPS waypoint.
 function navSignal(lab=cdiLabel()){
  if(lab==="GPS")return !!activeDest()&&!(failOn("gps1")&&failOn("gps2"))
   &&!(failOn("gia1")&&failOn("gia2")); // GPS takeover: one GIA/GPS suffices
  if(lab==="BC")lab=cdiLabel();
- const gi=lab.endsWith("2")?1:0;
- if(failOn("gia"+(gi+1))||failOn("nav"+(gi+1)))return false;
- const i=gi,L=aprLoaded();
- if(lab.startsWith("LOC"))return !!L&&S.proc.active&&(!L.freq||Math.abs(+L.freq-S.nav[i].a)<0.005);
- return !!navStation(i); }
-// Vertical deviation is NOT lateral CDI: GS (LOC) / GP (GPS LPV-style,
-// synthetic profile to destination elev+50) computed separately.
+ const i=navIdx(lab);
+ if(failOn("gia"+(i+1))||failOn("nav"+(i+1)))return false;
+ return lab.startsWith("LOC")?!!locOf(lab):!!navStation(i); }
+// Vertical deviation is NOT lateral CDI: GS from an ILS, GP from a GPS approach
+// with vertical guidance, once the final approach course is active [guide p. 280].
+// Both are an angle: 0.7 degrees full scale [U], so they narrow toward the runway.
+function pathDev(p,m){ const[alt,angle]=p.gp||[(m.elev||(p.rw||[])[2]||0)+50,3],dis=distNm({lat:S.lat,lon:S.lon},m)*6076,t=a=>Math.tan(a*Math.PI/180);
+ return clamp((S.altTrue-alt-dis*t(angle))/clamp(dis*t(0.7),60,500),-1,1); }
 function vertDev(){ const lab=cdiLabel(),L=aprLoaded();
  if(!navSignal(lab))return null;
- const d=(L&&S.proc.active)?wpt(S.fpl[L.mapIdx]):activeDest(); if(!d)return null;
- const dis=distNm({lat:S.lat,lon:S.lon},d);
- if(locApr(lab)&&/ILS/.test(L.name)){ if(dis>15||failOn("gs"+(navIdx(lab)+1)))return null;
-  const gsAlt=(d.elev||0)+50+dis*6076*Math.tan(3*Math.PI/180);
-  return {kind:"GS",dev:clamp((S.altTrue-gsAlt)/500,-1,1)}; } // ILS only; LOC = no GS
- if(lab==="GPS"&&L&&["LPV","L/VNAV","LNAV+V"].includes(L.service)&&onApproach()&&!S.proc.susp){ const gpAlt=(d.elev||0)+50+dis*6076*Math.tan(3*Math.PI/180);
-  return {kind:"GP",dev:clamp((S.altTrue-gpAlt)/500,-1,1)}; } // LNAV+V advisory GP [WAAS assumed, flagged]
+ const loc=lab.startsWith("LOC")&&locOf(lab);
+ if(loc)return loc.ils&&!failOn("gs"+(navIdx(lab)+1))&&distNm({lat:S.lat,lon:S.lon},loc.at)<=15?{kind:"GS",dev:pathDev(loc.p,loc.at)}:null; // a localizer alone has none
+ if(lab==="GPS"&&L&&["LPV","L/VNAV","LNAV+V"].includes(L.service)&&onApproach()&&!S.proc.susp)return {kind:"GP",dev:pathDev(L.p||{},wpt(S.fpl[L.mapIdx]))};
  return null; }
+// VOR, LOC and back course: toward the needle, at 45 degrees to the course at most
+const navSteer=bc=>clamp(angDiff(S.crs+(bc?180:0)+clamp((bc?-1:1)*cdiDev()*45,-45,45),S.trk)*0.8,-25,25);
 function fdCommands(){ let rollCmd=0,pitchCmd=S.pitch; const a=S.afcs;
  if(a.rollCoupled==="HDG") rollCmd=clamp(angDiff(S.hdgBug,S.hdg)*0.8,-22,22);
  else if(["GPS","VOR1","VOR2","LOC1","LOC2","BC"].includes(a.rollCoupled))
   // steer toward the needle: dev + (course right) => right bank
   rollCmd=a.rollCoupled==="GPS"?gpsSteerRoll():
-   clamp(cdiDev()*18+angDiff(a.rollCoupled==="BC"?S.crs+180:S.crs,S.hdg)*0.3,-22,22);
+   navSteer(a.rollCoupled==="BC");
  else if(a.rollCoupled==="ROL") rollCmd=Math.abs(S.roll)<6?0:clamp(S.roll,-22,22); // ROL: level <6, hold 6-22 [guide]
  else if(a.rollCoupled==="GA") rollCmd=0; // GA: wings level [guide sec.7]
  if(["ALT","ALTS","ALTV"].includes(a.pitchCoupled)) pitchCmd=clamp(altHoldPitch(a.altRef),-11.5,12.5); // PD on indicated, no steady-state offset
@@ -361,15 +368,16 @@ function afcsPress(k){ const a=S.afcs;
  else if(k==="AP DISC"){ apDiscPress(); }
  else if(k==="HDG"){ a.rollCoupled=a.rollCoupled==="HDG"?"ROL":"HDG"; a.rollArmed=""; } // from GA roll, HDG replaces wings-level; GA pitch stays [guide]
  else if(k==="NAV"){ if(["GPS","VOR1","VOR2","LOC1","LOC2","BC"].includes(a.rollCoupled)&&!a.rollArmed){a.rollCoupled="ROL";a.apr=false;}
-  else {a.rollArmed=a.rollArmed?"":cdiLabel();a.apr=false;} } // NAV may arm; capture needs signal
- else if(k==="APR"){ const lab=cdiLabel(),L=aprLoaded();
+  else {a.rollArmed=a.rollArmed?"":cdiLabel();a.apr=false;if(a.rollCoupled==="GA")a.rollCoupled="ROL";} } // NAV may arm; capture needs signal
+ else if(k==="APR"){ const L=aprLoaded(),src=cdiLabel();
+  const loc=src==="GPS"&&L&&L.freq&&isLocFreq(+L.freq)?S.nav.findIndex(n=>Math.abs(n.a-L.freq)<0.005):-1,lab=loc>=0?"LOC"+(loc+1):src; // a loaded ILS or LOC, tuned: armed ahead of the CDI [guide p. 465]
   if(a.pitchArmed2||a.rollArmed&&a.apr){a.rollArmed=a.pitchArmed2="";a.apr=false;
    if(["GS","GP"].includes(a.pitchCoupled))a.pitchCoupled="PIT";} // second press disarms [guide p. 465]
-  else if(lab==="GPS"&&S.proc.active&&L&&L.service){a.apr=true; // GP only SBAS approach
-   if(a.rollCoupled!=="GPS")a.rollArmed="GPS"; a.pitchArmed2="GP"; }
-  else if(lab.startsWith("LOC")&&L&&/ILS/.test(L.name)&&navSignal(lab)){a.apr=true; // GS only ILS
-   if(a.rollCoupled!==lab)a.rollArmed=lab; a.pitchArmed2="GS"; }
-  else if(navSignal(lab)){a.apr=true; if(a.rollCoupled!==lab)a.rollArmed=lab;} } // LOC-only lateral
+  else if(lab==="GPS"){ if(L&&L.service){a.apr=true;
+   if(a.rollCoupled!=="GPS")a.rollArmed="GPS"; if(["LPV","L/VNAV","LNAV+V"].includes(L.service))a.pitchArmed2="GP";} // GP only with vertical guidance
+   else if(navSignal(lab)){a.apr=true; if(a.rollCoupled!==lab)a.rollArmed=lab;} }
+  else if(navSignal(lab)){a.apr=true; if(a.rollCoupled!==lab)a.rollArmed=lab;
+   const o=lab.startsWith("LOC")&&locOf(lab); if(o&&o.ils)a.pitchArmed2="GS";} } // GS only ILS
  else if(k==="BC"){ if(a.rollCoupled==="BC"){a.rollCoupled="ROL";a.rollArmed="";}
   else if(cdiLabel().startsWith("LOC")&&navSignal(cdiLabel()))a.rollArmed=a.rollArmed==="BC"?"":"BC"; } // BC needs valid LOC
  else if(k==="ALT"||k==="VS"||k==="FLC"){
@@ -532,16 +540,13 @@ function afcsCapture(){ const a=S.afcs;
  // GPS roll-steering captures on XTK (DTO leg origin = aircraft, XTK~0,
  // so NAV after DTO captures immediately and turns to DTK — Guy bug was
  // intercept<60 gate leaving GPS armed/grey with fix behind the nose).
- // VOR/LOC/BC capture on deviation + intercept (closing) criteria.
- if(a.rollArmed&&navSignal(a.rollArmed)){ const dev=Math.abs(cdiDev());
-  const intercept=Math.abs(angDiff(cdiLabel()==="GPS"?dtkLeg():S.crs,S.hdg));
-  let cap=false;
-  if(a.rollArmed==="GPS")cap=Math.abs(xtkNm())<=Math.max(1.0,cdiFullScale())||dev<0.5;
-  else if(a.rollArmed.startsWith("LOC")||a.rollArmed==="BC")cap=dev<0.4&&intercept<45;
-  else cap=dev<0.5&&intercept<60; // VOR1/VOR2
-  if(cap){ autoRoll(a.rollArmed); a.rollArmed=""; } }
+ const src=cdiLabel(),live=a.rollArmed===src||a.rollArmed==="BC"&&src.startsWith("LOC"); // armed ahead of the switch to LOC: waits for it
+ if(a.rollArmed&&live&&navSignal(a.rollArmed)){ const dev=Math.abs(cdiDev()),bc=a.rollArmed==="BC";
+  const off=Math.abs(angDiff(src==="GPS"?dtkLeg():S.crs+(bc?180:0),S.trk));
+  // Less than one dot, half the scale [guide p. 462]; no localizer beyond 105 degrees [p. 465]
+  if(src==="GPS"?Math.abs(xtkNm())<=Math.max(1.0,cdiFullScale())||dev<0.5:dev<0.5&&off<(src.startsWith("LOC")?105:120)){ autoRoll(a.rollArmed); a.rollArmed=""; } }
  if(a.pitchArmed2){ const v=vertDev();
-  if(v&&Math.abs(v.dev)<0.5&&(a.rollCoupled===cdiLabel()||a.rollCoupled==="BC")){
+  if(v&&v.kind===a.pitchArmed2&&Math.abs(v.dev)<0.5&&Math.abs(cdiDev())<1&&a.rollCoupled===cdiLabel()){
    autoPitch(a.pitchArmed2); a.pitchArmed2=""; } }
  // VNV [guide 7.3]: VPTH capture at the descent path, ALTV/ALTS capture
  // under it, reversion to PIT on invalid/discontinuous deviation.
@@ -731,7 +736,9 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
       legTo()===fafIdx()&&
       distNm(own,faf)<15&&Math.abs(angDiff(brgTo(own,faf),S.trk))<90&&
       Math.abs(xtkNm())<1.2*cdiFullScale());
-   if(onLoc&&!S.proc.onLoc&&S.cdiSource==="GPS")cdiToLoc();
+   if(onLoc&&!S.proc.onLoc&&S.cdiSource==="GPS"){cdiToLoc();
+    if(S.afcs.rollCoupled==="GPS")S.afcs.rollArmed=cdiLabel(); } // GPS steers until the localizer is captured [guide p. 462]
+   if(L&&S.afcs.rollCoupled==="GPS"&&S.cdiSource!=="GPS"&&onApproach()&&legTo()>fafIdx()){S.afcs.rollCoupled="ROL";S.afcs.rollLost="GPS";S.afcs.rollLostAt=S.time;}
    S.proc.onLoc=onLoc;
    gpsCrs();}
   afcsCapture();altitudeAlert();stepMinimums();
@@ -1007,6 +1014,7 @@ function procVectorToFinal(){ const L=aprLoaded(); if(!L||!L.faf)return false;
  // course line (extended), NOT direct-to FAF [guide]
  S.proc.active=true; S.proc.vtf=true; S.proc.susp=false; S.proc.missedActive=false;
  S.directTo=S.dtoFrom=S.dtoIndex=S.obsLeg=null; S.seqSuspended=false; S.obs=false; leaveHold(); if(S.hold&&S.hold.published)S.hold=null;
+ {const a=S.afcs;if(a.pitchArmed2||["GS","GP"].includes(a.pitchCoupled)){a.rollCoupled="ROL";a.rollArmed=a.pitchArmed2="";if(a.pitchCoupled!=="ALT")a.pitchCoupled="PIT";}} // [guide p. 465]
  setAprLegs(onFinal(L.all,L.faf)); S.fplActive=fafIdx()-1;
  if(L.freq&&isLocFreq(+L.freq)){ // VTF puts LOC on the CDI [guide p. 63], so its frequency is made active
   const i=S.cdiSource==="VOR2"?1:0,n=S.nav[i],f=+L.freq; if(Math.abs(n.a-f)>=0.005)[n.s,n.a]=[n.a,f];
