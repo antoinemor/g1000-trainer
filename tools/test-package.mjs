@@ -83,6 +83,19 @@ const before = drawCalls;
 a.render();
 A(drawCalls > before, "render draws both displays (" + (drawCalls - before) + " calls)");
 
+// The wind window, as in the guide's Fig 2-30.
+{
+  const drawn = [];
+  const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => { drawn.push([k, ...args]); }) });
+  const w = createG1000();
+  const arrows = (mode, patch) => { w.state.pfd.windMode = mode; w.setState({ hdg: 0, ...patch }); drawn.length = 0; w.drawPFD(ctx);
+    return drawn.flatMap(([k, x, y], i) => (k === "translate" && x > 244 && x < 322 && y > 404 && y < 460 ? [[x, y, Math.round(drawn[i + 1][1] * 180 / Math.PI)]] : [])); };
+  A(JSON.stringify(arrows(1, { windDir: 260, windSpd: 20 })) === "[[262,423,0],[262,423,90]]", "OPTN 1: the two arrows cross, tailwind up, from the left to the right");
+  A(JSON.stringify(arrows(1, { windDir: 45, windSpd: 20 }).map(a => a[2])) === "[180,-90]", "OPTN 1: headwind down, from the right to the left");
+  A(arrows(1, { windDir: 0, windSpd: 20 }).length === 1, "OPTN 1: no arrow for a component of zero");
+  A(arrows(2, { windDir: 80, windSpd: 20 })[0][2] === 260 && arrows(3, { windDir: 80, windSpd: 20 }).length === 1, "OPTN 2 and 3: one arrow, the way the wind blows");
+}
+
 // The VSI pointer has one shape, with or without digits in it [guide Fig 2-1].
 {
   const drawn = [];

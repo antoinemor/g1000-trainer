@@ -421,7 +421,13 @@ api.onSoftkey("PFD",3);A(S.pfd.insetLayers.TRAFFIC===false,"INSET TRAFFIC off");
  A(Math.abs(wc(90,10,270).head+10)<1e-9,"wind tailwind T10");
  A(Math.abs(wc(360,10,270).cross-10)<1e-9,"wind cross from right X10");
  A(Math.abs(wc(180,10,270).cross+10)<1e-9,"wind cross from left X10");
- A(wc(NaN,10,270)===null,"wind invalid -> NO WIND DATA");}
+ A(wc(NaN,10,270)===null,"wind invalid -> NO WIND DATA");
+ // What the window says, as in guide Fig 2-30: bare numbers, KT and T only in option 3
+ const wt=(mode,dir,spd,hdg)=>JSON.stringify(globalThis.windText(mode,dir,spd,hdg));
+ A(wt(1,102,19.4,0)==='["4","19"]',"OPTN 1: along, across "+wt(1,102,19.4,0));
+ A(wt(2,80,20,0)==='["20"]',"OPTN 2: speed");
+ A(wt(3,328,4,0)==='["315","4"]',"OPTN 3: true direction, speed "+wt(3,328,4,0));
+ A(wt(3,13,4,0)==='["360","4"]',"OPTN 3: north is 360 "+wt(3,13,4,0));}
 S.pfdSoft=0;S.pfdPanel=null;S.timer={running:false,elapsed:0};S.refs.field=0;
 api.onSoftkey("PFD",9);A(S.pfdPanel==="TMR"&&S.pfdSoft===0,"TMR/REF opens window, stays top [E 255]");
 api.rightKey("ENT",true);A(S.timer.running===true,"TMR ENT START?");
