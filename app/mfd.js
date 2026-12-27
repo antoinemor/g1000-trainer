@@ -696,8 +696,9 @@ function drawNavMap(c){
  // synthetic layer overlays (values labelled synthetic in PROGRESS)
  if(S.mfd.layers.TRAFFIC){drawTraffic(c,cx,cy,scale,rot,[mx,my,mw,mh]);drawTrafficIcon(c,mx+mw-34,my+mh-52);}
  if(S.mfd.layers.STRMSCP)for(let i=0;i<4;i++){c.strokeStyle=C.yel;c.beginPath();c.arc(cx,cy,60+i*35,Math.PI*1.05,Math.PI*1.55);c.stroke();}
- {const prods=[];if(S.mfd.layers.NEXRAD)prods.push("NEXRAD");
-  if(S.mfd.layers["XM LTNG"])prods.push("LTNG");
+ {const prods=[]; // NEXRAD/XM LTNG: No/1/2 declutter only [Table 5-3]
+  if(S.declutterLevel<3&&S.mfd.layers.NEXRAD)prods.push("NEXRAD");
+  if(S.declutterLevel<3&&S.mfd.layers["XM LTNG"])prods.push("LTNG");
   if(S.mfd.page==="WX"){for(const k in mfdSoftInit().wxProd)
     if(mfdSoftInit().wxProd[k]&&k!=="LEGEND"&&!prods.includes(k))prods.push(k);
    if(mfdSoftInit().wxWind!=="OFF")prods.push("WIND");
