@@ -394,7 +394,7 @@ A(true, "softkey/key/afcs/step do not throw");
     A(throws(() => g.setAircraft(without(key)))?.includes(key), "refused without " + key + ": " + throws(() => g.setAircraft(without(key))));
   A(throws(() => g.setAircraft({ ...mine, id: "" })) !== null, "refused without an id");
   A(throws(() => g.setAircraft({ ...mine, eis: { ENGINE: [["man", 6]] } }))?.includes("called man"), "refused when a page shows a gauge that is not described");
-  A(throws(() => g.setAircraft({ ...mine, gauges: { ...mine.gauges, rpm: { ...mine.gauges.rpm, kind: "dial" } } }))?.includes("dial"), "refused with a kind of gauge there is none of");
+  A(throws(() => g.setAircraft({ ...mine, gauges: { ...mine.gauges, rpm: { ...mine.gauges.rpm, kind: "spinner" } } }))?.includes("spinner"), "refused with a kind of gauge there is none of");
   A(throws(() => g.setAircraft({ ...mine, gauges: { ...mine.gauges, rpm: { ...mine.gauges.rpm, scale: undefined } } }))?.includes("gauges.rpm"), "refused without a scale");
   A(throws(() => g.setAircraft({ ...mine, performance: { ...mine.performance, power: [[0.5, 100, 2300, 8]] } }))?.includes("performance"), "refused when the power table does not run from 0 to 1");
   A(g.state.aircraft === "172R", "a refused airplane changes nothing");

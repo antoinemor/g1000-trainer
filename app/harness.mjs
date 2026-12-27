@@ -670,6 +670,19 @@ api.onSoftkey("MFD",7);A(S.engine.galRem===64,"64 GAL tab set");
 api.onSoftkey("MFD",10);A(S.mfdSoft===2&&S.mfd.eis==="SYSTEM","GAL BACK -> SYSTEM level");
 S.engine.fuelUsed=5;api.onSoftkey("MFD",6);A(S.engine.fuelUsed===0&&S.engine.galRem===0,"RST FUEL zeroes used/rem");
 api.onSoftkey("MFD",10);A(!S.mfd.eis,"EIS BACK");
+// DA40 strip scales/order + full-page EIS-ENGINE [Cockpit Ref p.5-9]
+{const da=api.AIRCRAFT["DA40"],g=da.gauges;
+ A(g.man.scale[1]===31&&g.rpm.scale[1]===3000&&g.ff.scale[1]===25&&g.fuel.scale[1]===25,"DA40 strip scales MAN31 RPM3000 FF25 FUEL25");
+ A(da.eis.ENGINE.map(([n])=>n).join()==="man,rpm,ff,cht,oilT,oilP,ampsBar,voltsBar,fuel","DA40 strip order, fuel qty last");
+ A(da.eisFull&&g.oilDial.kind==="dual"&&g.fuelDial.needles.length===2,"DA40 full-page dual-needle dials");
+ const keep=S.aircraft;api.setAircraft("DA40");S.mfd.page="NAVMAP";S.mfd.eis=null;S.mfdSoft=0;
+ api.onSoftkey("MFD",0);A(S.mfd.eis==="ENGINE","DA40 ENGINE opens full page");
+ A(api.mfdSoftLabels()[5]==="LEAN"&&api.mfdSoftLabels()[9]==="DEC FUEL"&&api.mfdSoftLabels()[11]==="RST FUEL","DA40 EIS-ENGINE softkeys");
+ const before=S.engine.galRem;api.onSoftkey("MFD",10);A(S.engine.galRem===before+1,"DA40 INC FUEL +1");
+ api.onSoftkey("MFD",5);A(S.mfd.eis==="LEAN","DA40 LEAN full page");
+ api.onSoftkey("MFD",0);A(!S.mfd.eis&&S.mfdSoft===0,"DA40 ENGINE again returns to default");
+ api.setFail("oilP",true);A(api.eisReadings().oilP===null&&api.eisReadings().oilT!=null,"DA40 dual needle fails per side");
+ api.setFail("oilP",false);api.setAircraft(keep);S.mfd.eis=null;S.mfdSoft=0;}
 S.mfd.page="CHKLIST";S.mfd.cursorOn=true;S.mfd.chkCat=0;S.mfd.chkItem=0;
 api.entPress();A(S.mfd.chkDone["0:0"]===true,"Checklist check-off");
 A(api.dataBarValue("ESA").length>0&&api.dataBarValue("TKE").includes("°"),"data bar ESA/TKE");

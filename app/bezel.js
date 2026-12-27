@@ -1121,7 +1121,8 @@ function onSoftkey(unit,i){
  } else { const labels=mfdSoftLabels(); const lb=labels[i]; if(!lb||mfdSoftState(lb)==="dim")return; // dim = not available [guide]
   const page=S.mfd.page,m=mfdSoftInit();
   // --- level navigation (BACK returns one level [guide]) ---
-  if(lb==="ENGINE"||lb==="LEAN"||lb==="SYSTEM"){m.eis=lb;S.mfdSoft=2;}
+  if(lb==="ENGINE"&&acft().eisFull&&(m.eis==="ENGINE"||m.eis==="LEAN")){m.eis=null;S.mfdSoft=0;} // DA40: ENGINE returns to default [Cockpit Ref p.9]
+  else if(lb==="ENGINE"||lb==="LEAN"||lb==="SYSTEM"){m.eis=lb;S.mfdSoft=2;}
   else if(lb==="MAP"){ if(m.eis){m.eis=null;S.mfdSoft=0;} else S.mfdSoft=1; }
   else if(lb==="BACK"){
    if(S.mfdSoft===3)S.mfdSoft=2; // GAL REM -> SYSTEM level
