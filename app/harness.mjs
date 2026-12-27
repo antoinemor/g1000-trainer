@@ -802,7 +802,7 @@ console.log("ALL PASS");
  A(api.startAircraft("?x=1")==="182T"&&api.startAircraft("?aircraft=DA40")==="DA40"&&api.startAircraft("?aircraft=172s")==="172S","?aircraft= picks the airplane to start with");
  // Performance at sea level against the handbooks. fly(): autopilot holds
  // the pitch we give it; altitude is put back, so the air stays the same.
- const fly=(ac,throttle,pitchFor,n=8000)=>{ api.setAircraft(ac); resetSim(); S.afcs.ap=true; S.throttle=throttle;
+ const fly=(ac,throttle,pitchFor,n=8000)=>{ api.setAircraft(ac); resetSim(); S.afcs.ap=true; S.afcs.pitRef=null; S.throttle=throttle;
   let vsSum=0,tasSum=0,k=0; for(let i=0;i<n;i++){ S.pitch=pitchFor(); api.stepSim(1/40); S.alt=S.altTrue=0; if(i>=n/2){vsSum+=S.vs;tasSum+=S.tas;k++;} }
   return{vs:vsSum/k,tas:tasSum/k,ias:S.ias}; };
  const near=(v,want,tol,msg)=>A(Math.abs(v-want)<=tol,msg+" "+v.toFixed(0)+" (handbook "+want+")");
