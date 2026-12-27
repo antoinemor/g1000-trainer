@@ -321,7 +321,10 @@ function drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,opts){
  const G=MAP_DATA.geo,vb=viewBox(cx,cy,scale,mx,my,mw,mh,panX,panY);
  const vis=r=>{const b=ringBox(r);return b[2]>=vb[0]&&b[0]<=vb[2]&&b[3]>=vb[1]&&b[1]<=vb[3];};
  // land (TOPO/TERRAIN shading; black when topo removed [guide p.148])
- c.fillStyle=terrain?"#3E6B1E":topo?"#1E4028":"#101010";c.beginPath();
+ // TERRAIN: red <=100ft below, yellow 100-1000, black >1000 [guide].
+ // No DEM in bundle: land treated as ~sea level [U], so colour keys
+ // off aircraft height above sea level.
+ c.fillStyle=terrain?(S.altTrue<=100?"#C00000":S.altTrue<=1000?"#C0A000":"#000000"):topo?"#1E4028":"#101010";c.beginPath();
  for(const r of G.land)if(vis(r))traceRing(c,r,cx,cy,scale,rot,panX,panY,true);
  c.fill();
  if(decl===0&&rangeNm<=300){ // urban areas: land data, declutter-1 removes [Table 5-3 roads/cities]
