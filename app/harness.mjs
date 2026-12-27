@@ -63,8 +63,8 @@ A(api.procLoad("KCDW",0)===true,"PROC load LOC RWY 22 (FAA)");
 A(S.fpl.join(",")==="KCDW,DOWDY,KTEB,KCDW,APART,DOWDY,FAAIR,KOLLI,KCDW,SBJ",
  "approach region below dest + missed: "+S.fpl.join(","));
 A(api.aprLoaded().start===4&&api.aprLoaded().faf==="KOLLI"&&S.proc.active===false,"loaded not active, FAF KOLLI");
-A(S.nav[0].s===109.35,"LOC freq to NAV1 standby "+S.nav[0].s);
-api.procRemoveApproach(); S.fpl=["KCDW","DOWDY","KTEB"];S.fplActive=0;
+A(S.nav[0].a===109.35&&S.nav[0].s===115.7,"GPS on the CDI: LOC freq to NAV1 active, the old one to standby "+S.nav[0].s+"/"+S.nav[0].a);
+api.procRemoveApproach(); S.fpl=["KCDW","DOWDY","KTEB"];S.fplActive=0; [S.nav[0].s,S.nav[0].a]=[110.3,115.7];
 const nr=api.nearest("APT"); A(nr.length>3&&nr[0].dist<=nr[1].dist,"NRST sorted by distance");
 const dbIdx=api.SETUP_FIELDS.findIndex(f=>f.key==="db1"); const sc0=S.setup.db1; api.setupCycle(dbIdx,1); A(S.setup.db1!==sc0,"setup edit changes data-bar FIELD 1 ("+sc0+"->"+S.setup.db1+")");
 S.setup.cdiSel="AUTO"; const fs1=api.S; A(typeof api.dtoMatches==="function"&&api.dtoMatches("KTE").length>=1,"DTO search KTE");
@@ -368,7 +368,7 @@ api.clrPress(); api.clrPress(); A(S.mfd.page!=="PROC","CLR tap backs out PROC wi
 console.log("ALL PASS");
 
 // --- Audit fix: PFD/AFCS ---
-S.cdiSource="GPS";A(api.cdiCycle()==="VOR1","CDI GPS->VOR1");
+S.cdiSource="GPS";S.nav[0].a=115.7;A(api.cdiCycle()==="VOR1","CDI GPS->VOR1");
 A(api.cdiCycle()==="VOR2","CDI VOR1->VOR2");A(api.cdiCycle()==="GPS","CDI VOR2->GPS");
 S.cdiSource="VOR2";S.nav[1].a=110.3;A(api.cdiLabel()==="LOC2","LOC2 annunciation on ILS freq in NAV2");
 S.nav[1].a=112.9;A(api.cdiLabel()==="VOR2","VOR2 annunciation on VOR freq");
@@ -1055,6 +1055,37 @@ console.log("ALL PASS (charts)");
  A(true,"MFD NRSTAPT/NRSTFREQ stream boxes render");}
 console.log("ALL PASS (NRST/TMR)");
 
+// --- NAV auto-tuning on loading/activating an approach [guide p. 120] ---
+{
+ const loc=api.procList("KCDW","APR").findIndex(p=>p.name==="LOC RWY 22");
+ const nav=()=>S.nav.map(n=>n.s+"/"+n.a).join(" ");
+ const load=(cdi,n1,n2)=>{ api.procRemoveApproach();S.fpl=["KMMU","SAX","KCDW"];S.fplActive=0;S.directTo=null;S.dtoIndex=null;S.obs=false;
+  S.cdiSource=cdi;[S.nav[0].s,S.nav[0].a]=n1;[S.nav[1].s,S.nav[1].a]=n2; api.procLoad("KCDW",loc); return nav(); };
+ A(load("GPS",[110.3,115.7],[108.4,112.9])==="115.7/109.35 108.4/112.9","GPS: to NAV1 active, "+nav());
+ A(load("GPS",[109.35,115.7],[108.4,112.9])==="115.7/109.35 108.4/112.9","GPS, already in NAV1 standby: swapped, "+nav());
+ A(load("GPS",[110.3,109.35],[108.4,112.9])==="110.3/109.35 108.4/112.9","GPS, already active: untouched, "+nav());
+ A(load("VOR1",[110.3,115.7],[108.4,112.9])==="109.35/115.7 108.4/112.9","NAV1 on the CDI: to NAV1 standby, "+nav());
+ A(load("VOR2",[110.3,115.7],[108.4,112.9])==="110.3/115.7 109.35/112.9","NAV2 on the CDI: to NAV2 standby, "+nav());
+ // Tuned away after loading: activating tunes it again
+ load("GPS",[110.3,115.7],[108.4,112.9]);[S.nav[0].s,S.nav[0].a]=[110.3,115.7];
+ A(api.procActivateApproach()&&nav()==="115.7/109.35 108.4/112.9","ACTIVATE APPROACH tunes, "+nav());
+ A(api.cdiLabel()==="GPS","and stays on GPS until the final approach course");
+ load("GPS",[110.3,115.7],[108.4,112.9]);[S.nav[0].s,S.nav[0].a]=[110.3,115.7];
+ A(api.procVectorToFinal()&&nav()==="115.7/109.35 108.4/112.9"&&api.cdiLabel()==="LOC1","VECTOR-TO-FINAL tunes and switches to LOC1, "+api.cdiLabel());
+ // RNAV rows that carry an ILS frequency in the data do not tune
+ const j=api.procList("KJFK","APR").findIndex(p=>/^R/.test(p.cifp)&&p.freq);
+ if(j>=0){ load("GPS",[110.3,115.7],[108.4,112.9]);api.procLoad("KJFK",j);A(S.nav[0].a===109.35,"RNAV approach leaves NAV1 alone, "+nav()); }
+ // The switch waits for the final approach course [guide p. 63]
+ const at=(off,trk)=>{ load("GPS",[110.3,115.7],[108.4,112.9]);api.procActivateApproach();S.directTo=null;S.dtoFrom=null;S.dtoIndex=null;
+  const L=api.aprLoaded();S.fplActive=L.mapIdx-2;const f=api.wpt("FAAIR"),k=api.wpt("KOLLI"),q=Math.cos(f.lat*Math.PI/180),b=Math.atan2((k.lon-f.lon)*q,k.lat-f.lat),m=.5;
+  S.lat=f.lat+(k.lat-f.lat)*m-Math.sin(b)*off/60;S.lon=f.lon+(k.lon-f.lon)*m+Math.cos(b)*off/60/q;
+  S.hdg=S.trk=(b*180/Math.PI+trk+360)%360;api.stepSim(1/40);return api.cdiLabel(); };
+ A(at(0,0)==="LOC1","on course, FAF next: LOC1");
+ A(at(1.9,0)==="GPS","more than 1.2 full scale off: stays on GPS");
+ A(at(0,180)==="GPS","flying away from the FAF: stays on GPS");
+ api.procRemoveApproach();S.cdiSource="GPS";
+}
+
 // --- Approach system end-to-end (guide: region/activate/VTF/SUSP/missed) ---
 {
  const flyTo=(id,secs)=>{ const w=api.wpt(id); S.lat=w.lat;S.lon=w.lon;
@@ -1079,9 +1110,13 @@ console.log("ALL PASS (NRST/TMR)");
  flyTo("APART",20); A(api.activeDest().id==="DOWDY","sequence APART->DOWDY");
  flyTo("DOWDY",20); A(api.activeDest().id==="FAAIR","sequence DOWDY->FAAIR");
  flyTo("FAAIR",20); A(api.activeDest().id==="KOLLI","sequence FAAIR->KOLLI FAF");
- // LOC auto-switch: tune NAV1 active to LOC freq (standby was set on load)
- api.swapFreq("NAV1"); for(let i=0;i<40;i++)api.stepSim(1/40);
+ // LOC auto-switch: NAV1 was tuned on load
+ for(let i=0;i<40;i++)api.stepSim(1/40);
  A(api.cdiLabel()==="LOC1","auto GPS->LOC1 on final, cdi="+api.cdiLabel());
+ // It is a switch, not a lock: GPS can be selected again
+ api.cdiCycle();api.cdiCycle(); for(let i=0;i<40;i++)api.stepSim(1/40);
+ A(api.cdiLabel()==="GPS","GPS selected again on final stays, cdi="+api.cdiLabel());
+ api.cdiCycle();
  flyTo("KOLLI",20);
  A(api.activeDest().id==="KCDW"&&!S.proc.susp,"FAF->MAP leg active");
  flyTo("KCDW",25);
@@ -1222,7 +1257,7 @@ console.log("ALL PASS (NRST/TMR)");
  api.rightKey("CLR",true); A(!S.pfd.fplWindow,"CLR closes PFD FPL window");
  // Bezel audit spot-checks (PFD): HDG sync via state, swaps, AFCS, VOL state
  const c1=S.com[0].a; api.swapFreq("COM1"); A(S.com[0].a!==c1,"audit COM swap works");
- const n1=S.nav[0].a; api.swapFreq("NAV1"); A(S.nav[0].a!==n1,"audit NAV swap works");
+ S.nav[0].s=110.3;const n1=S.nav[0].a; api.swapFreq("NAV1"); A(S.nav[0].a!==n1,"audit NAV swap works");
  api.afcsPress("FD"); A(typeof S.afcs.fd==="boolean","audit AFCS FD toggles");
  // Single-instance: newer claim supersedes, reclaim resumes
  A(api.instanceSuperseded===false&&api.instancePaused()===false,"instance active initially");
