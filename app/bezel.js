@@ -425,7 +425,11 @@ function dmeTune(mode){ const dw=S.pfd.dmeWin;dw.src=mode;dw.pick=null;
 function openDtoWindow(isPFD,presetId){ // DTO window on the unit whose D-> key
  // was pressed [guide: either MFD or PFD]; default = active FPL waypoint
  if(isPFD)pfdShow(null);
- const sel=presetId?wpt(presetId):S.dtoTyped?dtoMatches(S.dtoTyped)[0]:activeDest();
+ const pageSel=(()=>{const p=S.mfd.page;
+   if(p==="FPL")return wpt(S.fpl[S.fplCursor]);
+   if(p.startsWith("WPT")||p.startsWith("NRST")){const rows=wptRows(p);return rows[S.wptCursor%Math.max(rows.length,1)];}
+   return null;})(); // default = selected waypoint on page [guide]
+ const sel=presetId?wpt(presetId):pageSel||activeDest();
  S.dtoWin={stage:"edit",id:sel?sel.id:"KTEB",unit:isPFD?"PFD":"MFD"};
  if(!isPFD)S.mfd.cursorOn=true; }
 function openPageMenu(){ if(S.mfd.menu){S.mfd.menu=null;return;}
