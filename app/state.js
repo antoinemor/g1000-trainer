@@ -56,7 +56,11 @@ const PROCDB={
             {name:"RNAV (GPS) RWY 22R",legs:["SBJ","JIMMI","KEWR"],trans:["SBJ","VECTORS"],rwy:"22R",missed:["SBJ"]}],
        ARR:[{name:"VALRE ARRIVAL",legs:["SBJ","VALRE","KEWR"],trans:["SBJ","VALRE"],rwy:"04L"}],
        DEP:[{name:"EWR DEPARTURE",legs:["KEWR","VALRE","SBJ"],trans:["SBJ","COL"],rwy:"22R"}]}};
-const wpt=id=>WPTS.find(w=>w.id===id);
+const wpt=id=>WPTS.find(w=>w.id===id)||airwayFix(id);
+let _airwayFixes=null; // the airways' fixes that are not among the waypoints
+function airwayFix(id){ if(typeof FAA_AIRWAYS==="undefined")return undefined;
+ if(!_airwayFixes){_airwayFixes=new Map();for(const a of FAA_AIRWAYS)a.f.forEach((f,i)=>_airwayFixes.set(f,{id:f,name:f+" fix",lat:a.p[2*i+1],lon:a.p[2*i],kind:"FIX",freq:null}));}
+ return _airwayFixes.get(id); }
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const wrap360=v=>((v%360)+360)%360;
 const angDiff=(a,b)=>{let d=wrap360(a-b);if(d>180)d-=360;return d;};
@@ -101,9 +105,9 @@ const S={
  tune:"COM1",xpdr:{mode:"ALT",code:1200,ident:0,entry:null,reply:0},
  cdiSource:"GPS",obs:false,phase:"TERM",brgSrc:["NAV1","GPS"],xpdrSel:1,
  fpl:["KCDW","DOWDY","KTEB"],fplActive:0,fplCursor:1,directTo:null,dtoInput:"",dtoSearch:"",procAirport:"KCDW",procCursor:0,proc:{view:"window",kind:"APR",option:3,stage:0,idx:0,trans:0,mins:null,loaded:{APR:null,ARR:null,DEP:null},active:false,susp:false,vtf:false,missedActive:false,confirmMissed:false,notGps:false},wptCursor:0,wptKind:"APT",setupCursor:0,
- fplEdit:"",fmsChapter:0, // FMS outer=chapter inner=cursor
+ fplEdit:"",dtoTyped:"",dtoWin:null,fmsAsk:null,airways:[],fmsChapter:0, // FMS outer=chapter inner=cursor
  nrstTab:"APT", // APT VOR NDB FIX FREQ
- declutterLevel:1, // default DCLTR-1: wide-range map readable (Guy video) dtoTyped:"",dtoWin:null, // declutter: 0=No,1,2,3 [guide Table 5-3], DCLTR softkey cycles
+ declutterLevel:1, // default DCLTR-1: wide-range map readable (Guy video). declutter: 0=No,1,2,3 [guide Table 5-3], DCLTR softkey cycles
  afcs:{fd:true,ap:false,yd:false,rollCoupled:"ROL",rollLost:"",rollLostAt:0,pitchLost:"",pitchLostAt:0,rollAuto:"",rollAutoAt:0,pitchAuto:"",pitchAutoAt:0,rollArmed:"",pitchCoupled:"PIT",pitchArmed:"ALTS",pitchArmedV:"",pitchArmed2:"",vsRef:0,altRef:3000,apDiscUntil:0,cws:false}, // GFC700 kept per Guy; no WINGS mode exists
  pfdSoft:0,mfdSoft:0,pfd:{windMode:1,inset:true,fdFormat:"SNGL",hsiFormat:"360",altUnit:"IN",insetRangeIdx:14,insetLayers:{TRAFFIC:false,TOPO:true,TERRAIN:false,STRMSCP:false,NEXRAD:false,"XM LTNG":false},nrstWindow:false,fplWindow:false,procWindow:false,fplCursorOn:true,actConfirm:false,insetPan:false,insetPanX:0,insetPanY:0},
  mfd:{page:"NAVMAP",prevPage:"NAVMAP",range:20,rangeIdx:16,orient:"N-UP",panX:0,panY:0,cursorOn:false,menu:null,info:null,chart:false,
@@ -739,8 +743,35 @@ function stepFreq(kind,outer,dir){ const o=kind.startsWith("COM")?S.com[+kind.sl
  if(com)o.s=clamp(o.s,118,136.975); else o.s=clamp(+o.s.toFixed(2),108,117.95); }
 // --- Phase 2 FMS operations (pure state, harness-testable) ---
 function nearest(kind){ const o={lat:S.lat,lon:S.lon}; return WPTS.filter(w=>kind?w.kind===kind:w.kind!=="RWY"&&w.kind!=="ALT").map(w=>({...w,dist:distNm(o,w),brg:Math.round(brgTo(o,w))})).sort((a,b)=>a.dist-b.dist); }
-function fplAdd(id,at){ if(!wpt(id))return false; // duplicate waypoints allowed [guide]
- if(at==null)S.fpl.push(id); else S.fpl.splice(at,0,id); return true; }
+// fplSplice is the one place that changes the flight plan: what points into it
+// (active leg, direct-to, altitudes, hold, airways, procedures) moves along.
+function fplSplice(at,del,...ids){
+ const L=aprLoaded(),{DEP,ARR}=S.proc.loaded,whole=L&&L.legs===L.all;
+ const step=d=>{ const to=i=>i==null?i:d>0?(i>=at?i+d:i):i>=at-d?i+d:i>=at?null:i,was=S.fplActive,first=d<0&&at===0&&was===0&&!S.directTo;
+  S.fplActive=to(was)??Math.max(at-1,0); S.dtoIndex=to(S.dtoIndex); S.fplCursor=to(S.fplCursor)??at;
+  S.mfd.legAlt=Object.fromEntries(Object.entries(S.mfd.legAlt).map(([k,v])=>[to(+k),v]).filter(([k])=>k!=null));
+  for(const o of [...S.airways,DEP,ARR])if(o){
+   if(d>0){if(at<=o.start)o.start+=d;else if(at<o.start+o.len)o.len+=d;}
+   else{const end=o.start+o.len,cutTo=at-d;o.len-=Math.max(0,Math.min(cutTo,end)-Math.max(at,o.start));o.start-=clamp(o.start-at,0,-d);}}
+  if(L){const edge=(i,k)=>d>0?(at<=i-k?i+d:i):i-clamp(i-at,0,-d); // a waypoint put in front of its first fix is not the approach's
+   L.start=edge(L.start,0);L.mapIdx=edge(L.mapIdx,0);L.missedStart=edge(L.missedStart,at>L.start?0:0);}
+  return first; };
+ if(del){const first=step(-del);S.fpl.splice(at,del);
+  if(first&&!ids.length&&S.fpl.length>1){S.directTo=S.fpl[0];S.dtoIndex=0;S.dtoFrom={lat:S.lat,lon:S.lon};}} // the leg's start is gone, its end is still ahead
+ if(ids.length){step(ids.length);S.fpl.splice(at,0,...ids);}
+ S.airways=S.airways.filter(a=>a.len>0);
+ if(L){L.legs=S.fpl.slice(L.start,L.missedStart);if(whole)L.all=L.legs;L.missed=S.fpl.slice(L.missedStart);}
+ S.fplActive=clamp(S.fplActive,0,Math.max(S.fpl.length-2,0)); S.fplCursor=clamp(S.fplCursor,0,S.fpl.length); gpsCrs(); }
+function fmsNote(text){ S.fmsAsk={text,note:true}; return false; }
+const fplEnd=()=>aprLoaded()?aprLoaded().start:S.fpl.length; // new waypoints go here unless a place is given
+function fplAdd(id,at=fplEnd()){ if(!wpt(id))return false; const L=aprLoaded(); // duplicate waypoints allowed [guide]
+ if(S.fpl.length>=99)return fmsNote("Flight plan is full. Remove unnecessary waypoints."); // [guide p. 200]
+ if(L&&at>fafIdx())return fmsNote("Invalid flight plan modification."); // the final and missed approach stay as published
+ fplSplice(at,0,id); return true; }
+// Nothing left of the old plan: navigation stops [guide p. 214]
+function clearPlan(){ const L=aprLoaded(); if(L)aprWpts(L.apt,L.p,false);
+ Object.assign(S,{fpl:[],fplActive:0,fplCursor:0,directTo:null,dtoFrom:null,dtoIndex:null,obs:false,hold:null,airways:[],seqSuspended:false}); S.mfd.legAlt={};
+ S.proc.loaded={APR:null,ARR:null,DEP:null}; Object.assign(S.proc,{active:false,susp:false,vtf:false,missedActive:false,notGps:false}); vnvCancel(); }
 // Airways from FAA CIFP ER records (data-faa.js FAA_AIRWAYS, fix-id
 // sequences). Expand route between two fixes for FPL entry.
 function airwayFixes(route,from,to){
@@ -751,12 +782,13 @@ function airwayFixes(route,from,to){
   const seg=aw.f.slice(Math.min(i,j),Math.max(i,j)+1);
   return i<j?seg:seg.reverse(); }
  return null; }
-function fplAddAirway(route,from,to,at){
- const seg=airwayFixes(route,from,to);
- if(!seg||seg.some(id=>!wpt(id)))return false;
- const ids=seg.slice(1); // entry fix already in plan
- if(at==null)S.fpl.push(...ids); else S.fpl.splice(at,0,...ids);
- return true; }
+// The airway's fixes go in after its entry; at: where the exit goes, or the exit
+// itself if it is in the plan already.
+function fplAddAirway(route,from,to,at=fplEnd()){ const seg=airwayFixes(route,from,to); if(!seg)return false;
+ const ids=seg.slice(1),there=S.fpl[at]===to; if(there)ids.pop();
+ if(S.fpl.length+ids.length>99)return fmsNote("Flight plan is full. Remove unnecessary waypoints.");
+ if(ids.length)fplSplice(at,0,...ids);
+ S.airways.push({id:route,exit:to,start:at,len:seg.length-1,collapsed:false}); S.airways.sort((a,b)=>a.start-b.start); return true; }
 // Holding patterns [guide]: user-defined at FPL waypoint / present
 // position / direct-to, plus published procedure holds (CIFP HM/HF).
 // Options: entry course, INBOUND/OUTBOUND, TIME/DIST leg, RIGHT/LEFT
@@ -785,7 +817,9 @@ function exitHold(){ if(!S.hold)return false; S.hold.active=false;
 function removeHold(){ const had=!!S.hold; S.hold=null;S.seqSuspended=false;return had; }
 function publishedHold(apt,cifp){ const e=PROCDB[apt]; if(!e)return null;
  const p=e.APR.find(x=>x.cifp===cifp); return p&&p.hold?p.hold:null; }
-function fplDelete(i){ if(S.fpl.length<=1||i<0||i>=S.fpl.length)return false; S.fpl.splice(i,1); if(S.fplActive>=S.fpl.length-1)S.fplActive=Math.max(0,S.fpl.length-2); S.fplCursor=clamp(S.fplCursor,0,S.fpl.length-1); return true; }
+function fplDelete(i){ const L=aprLoaded(); if(S.fpl.length<=1||i<0||i>=S.fpl.length)return false;
+ if(L&&(i>=fafIdx()&&i<=L.mapIdx||(wpt(S.fpl[i])||{}).kind==="ALT"))return fmsNote("Invalid flight plan modification."); // [guide p. 214]
+ fplSplice(i,1); S.fplCursor=clamp(S.fplCursor,0,Math.max(S.fpl.length-1,0)); return true; }
 function activateLeg(i){ if(i<0||i>=S.fpl.length-1)return false;
  S.fplActive=i; S.directTo=null; S.dtoFrom=null; S.dtoIndex=null; S.dtoCourse=null; S.seqSuspended=false;
  const L=aprLoaded();
@@ -1176,9 +1210,6 @@ function autoZoomManualOverride(unit){ const c=mapCfg();
   until:c.timeOut?S.time+c.timeOut*60:null}; // 0 = never times out [guide]
  return true; }
 // --- Phase 3 MFD editing depth ---
-function fplMove(i,dir){ const j=i+dir; if(i<0||j<0||i>=S.fpl.length||j>=S.fpl.length)return false;
- [S.fpl[i],S.fpl[j]]=[S.fpl[j],S.fpl[i]]; S.fplCursor=j;
- if(S.fplActive===i)S.fplActive=j; else if(S.fplActive===j)S.fplActive=i; return true; }
 // Cancel Direct-To NAV [guide 5.5]: resume the flight plan along the
 // closest leg.
 function dtoCancel(){ if(!S.directTo)return false;

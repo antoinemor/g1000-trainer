@@ -1444,6 +1444,27 @@ console.log("ALL PASS (NRST/TMR)");
  console.log("ALL PASS (FAA approaches)");
 }
 
+// --- Flight management: one plan, whatever is changed in it [guide p. 189-229, 236-248, 276-283, 629] ---
+{
+ const plan=(...ids)=>{api.clearPlan();S.fpl=ids;S.fplActive=0;S.fplCursor=1;Object.assign(S,{obs:false,cdiSource:"GPS",paused:false,windSpd:0,alt:3000,altTrue:3000,altBug:3000,demoAlt:3000,ias:110,tas:115,gs:115,pitch:0,roll:0,fmsAsk:null});S.setup.cdiSel="AUTO";api.setDemoMode("TRK FPL");};
+ const put=(from,to,nm=5,off=0)=>{const a=api.wpt(from),b=api.wpt(to),c=api.brgTo(b,a),p=api.destPt(api.destPt(b,c,nm),c+90,off);Object.assign(S,p,{hdg:(c+180)%360,trk:(c+180)%360});};
+ const fly=(secs,until)=>{for(let i=0;i<secs*40;i++){api.stepSim(1/40);if(until&&until())return i/40;}return secs;};
+ const to=()=>(api.activeDest()||{}).id,leg=()=>S.fpl[S.fplActive]+">"+S.fpl[S.fplActive+1];
+ // Changes behind the active leg leave it alone; so do they a loaded approach
+ plan("KCDW","SAX","HUO","IGN","KHVN");S.fplActive=2;S.mfd.legAlt={3:5000};
+ api.fplAdd("KMMU",1);A(leg()==="HUO>IGN"&&S.mfd.legAlt[4]===5000,"insert behind the active leg: "+leg());
+ api.fplDelete(1);api.fplDelete(1);A(leg()==="HUO>IGN"&&S.mfd.legAlt[2]===5000,"delete behind it: "+leg());
+ api.fplAdd("CMK",2);A(leg()==="HUO>CMK","a waypoint put in front of the active one is next [guide p. 214] "+leg());
+ plan("KMMU","SAX","KCDW");api.procLoad("KCDW",api.procList("KCDW","APR").findIndex(p=>p.cifp==="L22"));
+ {const L=api.aprLoaded(),at=()=>[S.fpl[L.start],S.fpl[L.mapIdx],S.fpl[L.missedStart]].join();const before=at();
+  api.fplAdd("HUO",1);api.fplDelete(2);A(at()===before&&L.missed.join()==="600FT,SBJ","a loaded approach stays whole: "+at());
+  for(const id of ["FAAIR","KOLLI","RW22"]){S.fmsAsk=null;A(api.fplDelete(S.fpl.indexOf(id))===false&&/Invalid flight plan modification/.test(S.fmsAsk.text),id+" can't be deleted [guide p. 214]");}
+  S.fmsAsk=null;A(api.fplDelete(S.fpl.indexOf("DOWDY"))===true&&S.fpl[L.mapIdx]==="RW22"&&!L.legs.includes("DOWDY"),"a fix before the FAF can");}
+ plan("KCDW");for(let i=0;i<98;i++)api.fplAdd("SAX");A(S.fpl.length===99&&api.fplAdd("SAX")===false&&/Flight plan is full/.test(S.fmsAsk.text),"99 waypoints at most");
+ api.clearPlan();S.fpl=["KCDW","DOWDY","KTEB"];S.windSpd=8;
+ console.log("ALL PASS (flight plan and holds)");
+}
+
 // --- Approach system end-to-end (guide: region/activate/VTF/SUSP/missed) ---
 {
  const flyTo=(id,secs)=>{ const w=api.wpt(id); S.lat=w.lat;S.lon=w.lon;
