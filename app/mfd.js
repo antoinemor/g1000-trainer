@@ -692,7 +692,7 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
   LN(c,x2,y2,x2-Math.cos(ang-0.42)*10,y2-Math.sin(ang-0.42)*10,C.cyn,2);
   LN(c,x2,y2,x2-Math.cos(ang+0.42)*10,y2-Math.sin(ang+0.42)*10,C.cyn,2);}
  if(S.directTo&&dest&&mapItemVisible(cfg.aviation.activeFpl,effNm)){const[x,y]=proj(dest,cx,cy,scale,rot);
-  const[ox,oy]=proj(S.dtoCourse!=null?legFrom():S,cx,cy,scale,rot);
+  const[ox,oy]=proj(legFrom()||S.dtoCourse!=null?legFrom():S,cx,cy,scale,rot);
   LN(c,ox,oy,x,y,C.mag,3);} // DTO leg solid magenta, along selected course
  const syms=[],labs=[],pts=mapWpts();
  // Coincident-point suppression: a non-FPL intersection sitting on an
@@ -1221,7 +1221,6 @@ function drawFPL(c){ if(S.awy&&S.awy.unit==="MFD")return drawAirwayPage(c);
   c.restore();
   if(rows.length>vis){const h=320,t=Math.max(20,h*vis/rows.length);rect(c,bx+bw-7,114,4,h,"#606060");rect(c,bx+bw-7,114+(h-t)*off/Math.max(rows.length-vis,1),4,t,"#C0C0C0");}}
  if(wide)txt(c,"*WIND extension - live winds aloft, not legacy G1000",bx+14,440,12,"#C0C0C0");
- if(S.mfd.atkEdit||S.mfd.atkOfst)lab(c,"ATK OFST "+S.mfd.atkOfst.toFixed(1)+"NM",bx+14,430);
  gbox(c,bx,471,bw,134,"CURRENT VNV PROFILE"+(S.vnv.edit?" - EDIT":""));
  const vc=S.vnv.active?vnvCalc():null,vf=S.vnv.edit?S.vnv.field:-1;
  const hl=(f,x,y,w)=>{if(vf===f)rect(c,x,y-20,w,26,"rgba(0,255,255,0.18)");};
@@ -2190,7 +2189,7 @@ function drawOverlays(c){
    txt(c,r[1],268,y-8,14,i===h.field?C.blk:C.cyn,"r");});
   txt(c,"FMS knob edits, ENT next",148,300,14,C.w,"c");
   c.restore();}
- if(S.dtoWin&&S.dtoWin.unit!=="PFD")drawDtoWindow(c);
+ if(S.dtoWin&&S.dtoWin.unit!=="PFD"&&!S.mfd.menu)drawDtoWindow(c);
  if(S.wpe&&S.wpe.unit==="MFD")drawWptEntry(c);
  if(S.fmsAsk&&S.fmsAsk.unit!=="PFD")drawFmsAsk(c,630,330,330);
 }

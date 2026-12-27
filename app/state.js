@@ -1064,6 +1064,8 @@ const holdTime=m=>String(Math.floor(m)).padStart(2,"0")+":"+String(Math.round(m%
 // departure, the enroute part, each airway, the arrival and the approach
 // [guide Fig 5-66 to 5-73, 5-88, 5-102], and an empty row to add to at the end.
 const aprTitle=L=>"Approach - "+L.apt+"-"+L.name.replace(/ OR LOC/,"").replace(/\((.*?)\) RWY (\S+)/,"$2 $1").replace(/ RWY /," ")+(L.service?" "+L.service:"");
+function airwayShown(a){ const to=legTo(),i=to>=0?to:S.fplActive+1; // the To and the Next waypoint always show [guide p. 225]
+ return !a.collapsed||[i,i+1].some(k=>k>=a.start&&k<a.start+a.len); }
 function fplRows(){ const L=aprLoaded(),{DEP,ARR}=S.proc.loaded,rows=[],title=(kind,label,key)=>rows.push({type:"header",kind,label,idx:null,key:key||kind,sel:kind!=="ENR"});
  const hold=(h,i,o)=>rows.push({type:"hold",idx:null,label:"HOLD",course:holdInbound(h),mode:h.mode,len:h.len,key:"HOLD"+i,of:i,sel:true,...o});
  let titled=false;
@@ -1071,9 +1073,10 @@ function fplRows(){ const L=aprLoaded(),{DEP,ARR}=S.proc.loaded,rows=[],title=(k
   if(DEP&&i===DEP.start-1){title("DEP","Departure - "+[DEP.apt+"-"+DEP.rwy,DEP.cifp,DEP.trans||DEP.legs[DEP.legs.length-1]].join("."));titled=true;}
   else if(L&&i===L.start)title("APR",aprTitle(L));
   else if(ARR&&i===ARR.start)title("ARR","Arrival - "+[ARR.apt+"-"+(ARR.trans||ARR.legs[0]),ARR.cifp,ARR.rwy].join("."));
-  else if(a&&i===a.start){title("AWY","Airway - "+a.id+"."+S.fpl[a.start+a.len-1],"AWY"+a.start);rows[rows.length-1].awy=a;titled=true;}
+  else if(a&&i===a.start){const open=airwayShown(a);title("AWY","Airway - "+a.id+"."+S.fpl[a.start+a.len-1]+(open?"":" (collapsed)"),"AWY"+a.start);rows[rows.length-1].awy=a;titled=true;}
   else if(titled&&!a&&!inApr&&!(ARR&&i>ARR.start)&&(DEP&&i===DEP.start+DEP.len||S.airways.some(a=>i===a.start+a.len)))title("ENR","Enroute");
-  rows.push({type:"wpt",idx:i,id,key:i,sel:true,ind:a?2:inApr?1:0,region:L?(i>=L.missedStart?"missed":i>=L.start?"approach":"enroute"):"enroute"});
+  if(a&&i<a.start+a.len-1&&!airwayShown(a))return;
+  rows.push({type:"wpt",idx:i,id,key:i,sel:true,ind:a?2:inApr?1:0,from:a&&!airwayShown(a)?a.start:null,region:L?(i>=L.missedStart?"missed":i>=L.start?"approach":"enroute"):"enroute"});
   if(S.hold&&S.hold.idx===i&&!S.hold.once)hold(S.hold,i,{});
   else if(i===reversalIdx())hold({...L.reversal,dir:"INBOUND"},i,{});
   else if(L&&L.hold&&L.missed.length&&i===S.fpl.length-1)hold({...L.hold,dir:"INBOUND"},i,{}); });
@@ -1087,17 +1090,17 @@ function fplTurn(d,alt){ const rows=fplRows(); let i=fplAt(); S.fplAltEdit=null;
   if(!rows[k])break; i=k; S.fplAlt=!!alt&&d<0&&rows[i].type==="wpt"; }
  const r=rows[i]; S.fplHead=r.idx==null?r.key:null; if(r.idx!=null)S.fplCursor=r.idx; }
 // DTK and DIS as listed: dashes behind the airplane, what is left on the active
-// leg [guide p. 225, Fig 5-85]
+// leg, the whole of a collapsed airway [guide p. 225, Fig 5-85]
 function legShown(r){ const i=r.idx,to=legTo(); if(!(i>0)||i>=S.fpl.length)return null;
  if(to>=0&&i<to||to>=0&&i<=S.fplActive&&!S.directTo&&!S.proc.vtf)return null;
  const leg=k=>k===to?{dis:distNm({lat:S.lat,lon:S.lon},wpt(S.fpl[k])),dtk:Math.round(dtkLeg())}:legStats(k-1)||{dis:0,dtk:0};
- let dis=0,cum=0; dis=leg(i).dis; for(let k=to>=0?to:1;k<=i;k++)cum+=leg(k).dis;
- return{dtk:leg(i).dtk,dis,cum,ete:S.gs>5?(cum)/S.gs:0}; }
+ let dis=0,cum=0; for(let k=r.from??i;k<=i;k++)dis+=leg(k).dis; for(let k=to>=0?to:1;k<=i;k++)cum+=leg(k).dis;
+ return{dtk:r.from!=null&&r.from<i?null:leg(i).dtk,dis,cum,ete:S.gs>5?(cum)/S.gs:0}; }
 // CLR on a row [guide p. 214-215, 228]
 function fplClear(){ const r=fplRows()[fplAt()]; if(!r||r.type==="blank")return false;
  if(S.fplAlt&&r.type==="wpt"){ if(S.mfd.legAlt[r.idx]==null)return false; return fmsConfirm("Remove VNV altitude constraint?",()=>{delete S.mfd.legAlt[r.idx];}); }
  if(r.type==="wpt")return fmsConfirm("Remove "+r.id+"?",()=>fplDelete(r.idx));
- if(r.kind==="AWY")return fmsConfirm("Remove "+r.label.slice(9)+"?",()=>fplSplice(r.awy.start,r.awy.len));
+ if(r.kind==="AWY")return fmsConfirm("Remove "+r.label.slice(9).replace(" (collapsed)","")+"?",()=>fplSplice(r.awy.start,r.awy.len));
  if(r.type==="hold")return fmsConfirm("Remove Holding Pattern?",()=>{const L=aprLoaded(); if(S.hold&&S.hold.idx===r.of)removeHold(); else if(L&&r.of===reversalIdx())L.reversal=null; else if(L)L.hold=null;});
  return fmsConfirm("Remove "+r.label.replace(/^\w+ - /,"")+" from flight plan?",()=>procRemove(r.kind)); }
 // ENT on a waypoint, or ACT LEG: the leg TO it [guide p. 222]
@@ -1468,11 +1471,11 @@ function vnvCancel(){S.vnv.active=false;S.vnv.edit=false;S.vnv.ack=false;
 // waypoint's designated constraint while the flight plan is still
 // flown laterally; confirmation window first [guide 5.7]. A waypoint
 // without a designated constraint selects the first one that has one.
-function vnvDirectTo(){
- let id=S.fpl[S.fplCursor],alt=legAltAt(S.fplCursor);
- if(alt==null&&S.vnv.set&&S.vnv.wpt===id)alt=S.vnv.alt;
- if(alt==null){const c=vnvConstraint(); if(!c)return false; id=c.id;alt=c.alt;}
- return fmsConfirm("Activate vertical Direct-to to: "+alt+"FT at "+id+"?",()=>Object.assign(S.vnv,{wpt:id,alt,offset:0,set:true,active:true,ack:false})); }
+function vnvDirectTo(){ const i=S.fplCursor,at=vnvAlt(i);
+ let c=at!=null&&i>=Math.max(legTo(),1)?{id:S.fpl[i],alt:at,offset:0}:vnvConstraint(); if(!c)return false;
+ return fmsConfirm("Activate vertical Direct-to to: "+c.alt+"FT at "+c.id+"?",()=>{ // down from here, spread along the plan [guide p. 231]
+  Object.assign(S.vnv,{wpt:c.id,alt:c.alt,offset:c.offset,set:true,active:true,done:null,ack:false});
+  const v=vnvCalc(); if(v&&v.altDiff>0)S.vnv.fpa=clamp(Math.atan2(v.altDiff,Math.max(v.dis-c.offset,.01)*6076)*180/Math.PI,.1,6); }); }
 // After ALTV capture: arm VPTH for the next designated constraint in
 // the plan, or, at the last VNV waypoint, hold altitude and cancel
 // armed VNV modes [guide 7.3].

@@ -844,6 +844,11 @@ function drawPfdHold(c){const h=S.holdEdit,y=pfdWin(c,"HOLD AT"),v=(f,s,x,yy,o)=
  winLab(c,"TURN",7,y+117);v(4,h.turn,82,y+117);winRule(c,y+131);
  winLab(c,"EXPECT FURTHER CLEARANCE",7,y+148);v(5,h.efc?h.efc.slice(0,2)+":"+h.efc.slice(2):"__:__",292,y+148,{align:"r"});
  winButton(c,h.here?"ACTIVATE?":"LOAD?",189,y+180,113,h.field===6);}
+function drawPfdAirway(c){const w=S.awy,y=pfdWin(c,"SELECT AIRWAY"),row=(l,s,i,f)=>{winLab(c,l,7,y+36+32*i);winVal(c,s,118,y+36+32*i,{on:w.field===f});};
+ row("ENTRY",w.entry,0,-1);row("AIRWAY",w.list[w.ai],1,0);row("EXIT",w.exits[w.ei],2,1);
+ const n=(airwayFixes(w.list[w.ai],w.entry,w.exits[w.ei])||[]).length-1;winLab(c,"WAYPOINTS",7,y+132);winVal(c,n,118,y+132);
+ winButton(c,"LOAD?",4,y+183,113,w.field===2);}
+
 function drawProcedures(c){const P=S.proc;
  if(P.view==="window"){const y=pfdWin(c,"PROCEDURES");
   PROC_OPTIONS.forEach((o,i)=>winVal(c,o,7,y+36+29*i,{on:i===P.option,col:procOptionDisabled(i)?"#606060":C.cyn}));
@@ -869,11 +874,12 @@ function drawDmeTuning(c){const y=pfdWin(c,"DME TUNING"),dw=S.pfd.dmeWin;
  if(dw.pick)winList(c,119,y+48,DME_MODES,dw.pick);}
 
 const PFD_WINDOWS={TMR:drawReferences,NRST:drawNearest,FPL:drawFlightPlan,PROC:drawProcedures,DTO:drawDirectTo,DME:drawDmeTuning};
-function drawPageMenu(c,x,y,items,on,off=[]){const h=9+31*items.length;
+function drawPageMenu(c,x,y,all,at,off=[]){const n=Math.min(all.length,14),first=clamp(at-n+2,0,all.length-n),items=all.slice(first,first+n),on=at-first,h=9+31*n; // scrolls past 14
  raised(c,x,y,296,h+63);txt(c,"PAGE MENU",x+148,y+19.5,14,C.w,"c");
  rect(c,x+19,y+43,257,h,C.blk,C.w);rect(c,x+36,y+35,74,17,C.blk,C.w);rect(c,x+36,y+34,74,3,"#404040");
  txt(c,"OPTIONS",x+73,y+43.5,14,C.w,"c");
- items.forEach((s,i)=>winVal(c,s,x-WIN.x+26,y+70+31*i,{on:i===on,w:240,col:off.includes(s)?"#606060":C.cyn}));}
+ items.forEach((s,i)=>winVal(c,s,x-WIN.x+26,y+70+31*i,{on:i===on,w:240,col:off.includes(s)?"#606060":C.cyn}));
+ if(all.length>n){const t=(h-12)*n/all.length;rect(c,x+270,y+49+(h-12-t)*first/(all.length-n),4,t,"#C0C0C0");}}
 // Transponder Data Box [guide Fig 4-32 to 4-38]: code, mode (IDNT for 18 s), R at each
 // reply. A code being entered: black digits on green, in a frame.
 function drawXpdrBox(c){const X=S.xpdr,mode=failOn("adc")?"A":X.mode,col=X.mode==="STBY"?C.w:C.grn,y=674;
@@ -914,7 +920,7 @@ function drawPFD(c){
   rows.forEach((m,i)=>{const d=Object.values(FAIL_DEFS).find(v=>[].concat(v[1]).includes(m));
    txt(c,m,880,y+14+i*19,12,m==="NO ALERTS"?C.w:d&&d[0]==="WARNING"?C.red:d&&d[0]==="MESSAGE"?C.w:C.yel);});}
  // Lower-right window, one at a time
- {const f=fmsWin("PFD"),w={WPE:drawPfdWptEntry,HOLD:drawPfdHold}[f]||PFD_WINDOWS[pfdWindow()];if(w)w(c);if(f==="ASK")drawFmsAsk(c,WIN.x+12,WIN.bottom-WIN.h/2,WIN.w-24);}
+ {const f=fmsWin("PFD"),w={WPE:drawPfdWptEntry,HOLD:drawPfdHold,AWY:drawPfdAirway}[f]||PFD_WINDOWS[pfdWindow()];if(w)w(c);if(f==="ASK")drawFmsAsk(c,WIN.x+12,WIN.bottom-WIN.h/2,WIN.w-24);}
  // ENGINE/LEAN/SYSTEM softkeys control MFD EIS strip only; no EIS on PFD [Guy Dec 21]
  if(S.demoOverlayUntil&&S.time<S.demoOverlayUntil){const x=640,y=80,w=360;
   rect(c,x,y,w,300,"rgba(0,0,0,0.92)",C.w);
