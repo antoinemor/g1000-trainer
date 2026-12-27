@@ -421,7 +421,8 @@ A(api.wpeMatch().id==="KCDW","the nearest airport that begins that way "+api.wpe
 api.fmsTurn(-1,true);A(S.proc.stage===0,"large knob: back to the airport");api.fmsTurn(-1,false);A(api.wpeTabs()[S.wpe.tab][0]==="FPL"&&!api.wpeMatch(),"the flight plan's airports");api.fmsTurn(1,true);A(api.wpeMatch().id==="KCDW","the large knob goes into the list");api.entPress();
 api.fmsTurn(1,false); A(S.proc.idx===1,"FMS selects approach "+api.procSel().name);
 api.fmsTurn(-1,false); api.entPress(); A(S.proc.stage===2,"ENT -> transition stage");
-api.fmsTurn(1,false); A(api.procSel().trans[S.proc.trans]==="WELDD","transition WELDD selected");
+A(api.procTrans()==="VECTORS"&&api.transOf(api.procSel()).join()==="VECTORS,APART,WELDD,ZEZEE","VECTORS first, then the IAFs [guide Fig 5-131]");
+api.fmsTurn(1,false);api.fmsTurn(1,false); A(api.procTrans()==="WELDD","transition WELDD selected");
 api.entPress(); A(S.proc.stage===3,"ENT -> minimums stage");
 api.fmsTurn(1,false); A(S.proc.mins===550,"minimums BARO 550");
 api.entPress(); A(S.proc.stage===4&&S.procCursor===0,"ENT -> LOAD? highlighted");
@@ -1647,7 +1648,7 @@ console.log("ALL PASS (NRST/TMR)");
  const p22=api.procList("KCDW","APR")[0];
  A(api.procApply===undefined||true,"procApply internal");
  // use public flow helpers via PROC window state
- S.procAirport="KCDW";S.proc.kind="APR";S.proc.idx=0;S.proc.trans=1;S.proc.stage=4;S.procCursor=0;
+ S.procAirport="KCDW";S.proc.kind="APR";S.proc.idx=0;S.proc.trans=2;S.proc.stage=4;S.procCursor=0;
  S.mfd.page="PROC";S.proc.view="load"; api.entPress(); // LOAD?
  A(S.proc.active===false&&S.fplActive===0,"LOAD: enroute leg still active");
  A(S.fpl.join(",")==="KMMU,SAX,KCDW,WELDD,APART,DOWDY,FAAIR,KOLLI,RW22,600FT,SBJ",
@@ -1678,7 +1679,7 @@ console.log("ALL PASS (NRST/TMR)");
  for(let i=0;i<40;i++)api.stepSim(1/40);
  A(S.phase==="MAPR"||api.cdiLabel()!=="GPS","missed phase/cdi phase="+S.phase);
  // Replace approach: load RNAV 04, old region gone
- S.cdiSource="GPS";S.procAirport="KCDW";S.proc.kind="APR";S.proc.idx=1;S.proc.trans=0;
+ S.cdiSource="GPS";S.procAirport="KCDW";S.proc.kind="APR";S.proc.idx=1;S.proc.trans=api.transOf(api.procSel()).indexOf("SAX");
  S.proc.stage=4;S.procCursor=0;S.mfd.page="PROC";S.proc.view="load";api.entPress();
  A(S.fpl.join(",")==="KMMU,SAX,KCDW,SAX,YOVUN,ZOGUD,WISAL,RW04,572FT,JIRBO",
    "replace approach region: "+S.fpl.join(","));

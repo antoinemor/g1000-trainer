@@ -203,7 +203,7 @@ function cycleDemoMode(){ const i=DEMO_MODES.indexOf(S.demoMode);
 function aprLoaded(){ return S.proc.loaded.APR; }
 function fafIdx(){ const L=aprLoaded(); return L?S.fpl.lastIndexOf(L.faf,L.mapIdx):-1; }
 function legRole(k){ const L=aprLoaded(); if(!L||k<L.start)return ""; // [guide Fig 5-102]
- return k===L.mapIdx?"map":k===fafIdx()?"faf":k===L.start&&L.legs===L.all&&L.trans!=="VECTORS"?"iaf":k===L.missedStart+L.missed.length-1&&k>L.mapIdx?"mahp":""; }
+ return k===L.mapIdx?"map":k===fafIdx()?"faf":k<fafIdx()&&L.legs===L.all&&S.fpl[k]===iafOf(L.p,L.trans)?"iaf":k===L.missedStart+L.missed.length-1&&k>L.mapIdx?"mahp":""; }
 // The altitude in the database [alt fields of the CIFP], and how it is to be
 // crossed: "+" at or above, "-" at or below, "" at, "B" between.
 function pubAlt(k){ const L=aprLoaded(),id=S.fpl[k]; if(!L||!L.p||k<L.start)return null; const up=k>L.mapIdx&&(wpt(id)||{}).alt;
@@ -1167,7 +1167,10 @@ function turnPrompt(){ const h=holdFor(legTo()),t=!h&&S.cdiSource==="GPS"&&turnA
 // transition and runway (arrival) or runway and transition (departure)
 // [guide p. 237-243], 4 LOAD? or ACTIVATE?
 const procField=(kind,stage)=>stage===2?(kind==="DEP"?"rwy":"trans"):stage===3?{APR:"mins",ARR:"rwy",DEP:"trans"}[kind]:"";
-const procRwy=()=>rwysOf(procSel())[S.proc.rwy||0]||"ALL",procTrans=()=>{const p=procSel();return p&&p.trans?p.trans[S.proc.trans]??null:null;};
+// VECTORS first, then the transitions that begin at an IAF [guide Fig 5-131]
+const iafOf=(p,t)=>!p||!t||t==="VECTORS"?null:p.iaf&&t in p.iaf?p.iaf[t]:t;
+const transOf=p=>{const l=p&&p.trans||[],rank=t=>t==="VECTORS"?0:iafOf(p,t)===t?1:2;return S.proc.kind==="APR"?[...l].sort((a,b)=>rank(a)-rank(b)):l;};
+const procRwy=()=>rwysOf(procSel())[S.proc.rwy||0]||"ALL",procTrans=()=>transOf(procSel())[S.proc.trans]??null;
 function procKind(kind){ const L=aprLoaded(),{ARR}=S.proc.loaded; Object.assign(S.proc,{kind,view:"load",stage:0,idx:0,trans:0,rwy:0});
  const apt=kind==="DEP"?S.fpl[0]:L?L.apt:ARR?ARR.apt:S.fpl[S.fpl.length-1]; if(apt&&PROCDB[apt])S.procAirport=apt; }
 function procTurn(d){ const P=S.proc;
@@ -1192,7 +1195,7 @@ function procEnt(){ const P=S.proc;
  if(P.stage<4){ const p=procSel(); do P.stage++; while(procField(P.kind,P.stage)==="trans"&&p&&!(p.trans||[]).length); // nothing to choose
   if(P.stage===4)S.procCursor=0; return "stage"; }
  const p=procSel(); if(!p)return false;
- const trans=p.trans?p.trans[P.trans]:null;
+ const trans=procTrans();
  const ok=procApply(P.kind,S.procAirport,p,trans,P.kind==="APR"&&S.procCursor===1,procRwy());
  P.view="window"; return ok?"loaded":false; }
 function setupCycle(i,dir){ const f=SETUP_FIELDS[i]; if(!f)return false; const cur=f.opts.indexOf(S.setup[f.key]); S.setup[f.key]=f.opts[(cur+dir+f.opts.length)%f.opts.length]; // effects: units / CDI / data-bar take effect immediately where feasible

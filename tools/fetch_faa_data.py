@@ -99,6 +99,16 @@ def service_level(row):
     ok = [row[i+1:i+11].strip() for i in (40, 51, 62) if row[i] == "A"]
     return next(({"LNAV/VNAV": "L/VNAV"}.get(x, x) for x in ("LPV", "LP", "LNAV/VNAV", "LNAV") if x in ok), None)
 
+def initial_fixes(name, rows):
+    """The IAF of an approach transition, when it isn't the fix it is named after:
+    {transition: fix}, or None when no fix of it is one [ARINC 424 5.17, code A]."""
+    f = next((x[29:34].strip() for x in rows if x[42] == "A"), None)
+    return {} if f == name else {name: f}
+
+def sbas_channel(first, more):
+    """An approach's channel number and ID, from its path point records."""
+    return [more[56:61].strip(), first[32:36].strip()]
+
 def fixes_of(rows):
     out = []
     for x in rows:
@@ -231,6 +241,7 @@ def main():
         cifp = z.read("FAACIFP18").decode("ascii", "replace").splitlines()
     proc_airports = {k for k, v in airports.items() if dist_nm(v["lat"], v["lon"]) <= PROC_NM}
     term_fix, enr_fix, thresholds, proc_legs = {}, {}, {}, defaultdict(list)
+    path_points, sbas = {}, {}
     for l in cifp:
         if len(l) < 40 or l[0] != "S": continue
         if l[4] == "P" and l[12] == "C":  # terminal waypoint
@@ -246,6 +257,10 @@ def main():
             apt = l[6:10].strip()
             if apt not in proc_airports: continue
             proc_legs[(apt, l[12], l[13:19].strip(), l[19], l[20:25].strip())].append(l)
+        elif l[4] == "P" and l[12] == "P":  # path point of an LPV or LP approach, two records
+            key = (l[6:10].strip(), l[13:19].strip())
+            if l[26] == "1": path_points[key] = l
+            elif key in path_points: sbas[key] = sbas_channel(path_points[key], l)
         elif l[4] == "P" and l[12] == "G":  # runway threshold
             ll = latlon(l[32:51].strip())
             if ll: thresholds[(l[6:10].strip(), l[13:18].strip())] = [round(ll[0], 6), round(ll[1], 6), int(l[66:71])]
@@ -288,7 +303,7 @@ def main():
     for apt in sorted(proc_airports):
         entry = {"APR": [], "ARR": [], "DEP": []}
         # approaches: route type R/L/etc = final, A = transition, M = missed (in final seq)
-        by_pid = defaultdict(lambda: {"trans": {}, "apr": None, "reversal": []})
+        by_pid = defaultdict(lambda: {"trans": {}, "apr": None, "reversal": [], "iaf": {}})
         for (a2, sub, pid, rt, trans), legs in proc_legs.items():
             if a2 != apt or sub != "F": continue
             level = next((service_level(x) for x in legs if x[38:40] == "2W"), None)
@@ -298,6 +313,7 @@ def main():
                 by_pid[pid]["trans"][trans] = [f for i,f in enumerate(fixes) if f and (i==0 or f!=fixes[i-1])]
                 ta={f:leg_alt(x) for x,f in zip(legs,fixes) if f and leg_alt(x)}
                 if ta: by_pid[pid].setdefault("transAlt",{})[trans]=ta
+                by_pid[pid]["iaf"].update(initial_fixes(trans, legs))
                 if any(x[47:49] == "HF" for x in legs): by_pid[pid]["reversal"].append(trans)  # its hold is flown once
             else:
                 by_pid[pid]["apr"] = approach_legs(legs)
@@ -315,6 +331,7 @@ def main():
             # store full transition sequence in transLegs for fidelity
             entry["APR"].append({"name": apr_name(apt, pid), **apr,
                 "trans": trans + ["VECTORS"], "transLegs": p["trans"], "reversal": p["reversal"], "rwy": rwy,
+                **({"iaf": p["iaf"]} if p["iaf"] else {}), **({"ch": sbas[(apt, pid)]} if (apt, pid) in sbas else {}),
                 "freq": approach_freq(pid, p.get("nav"), ils_freq.get((apt, rwy)), nav_all), "cifp": pid,
                 **({"transAlt": p["transAlt"]} if p.get("transAlt") else {})})
             referenced.update(legs); referenced.update(apr["missed"])
