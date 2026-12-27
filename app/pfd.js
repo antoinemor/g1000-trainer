@@ -349,8 +349,86 @@ function drawTapes(c){
  })();
 }
 //==HSI==
+// Selected heading and course, upper left and right of the HSI [guide p58].
+function hdgCrsBoxes(c,x1,x2,y){
+ rect(c,x1,y,85,27,C.blk,C.w);txt(c,"HDG",x1+5,y+14,17,C.w);
+ txt(c,Math.round(wrap360(S.hdgBug)||360)+"°",x1+84,y+14,17,C.cyn,"r");
+ const dtk=S.cdiSource==="GPS"&&!S.obs; // one box: DTK with GPS, CRS with VOR/LOC/OBS [guide p58]
+ rect(c,x2,y,85,27,C.blk,C.w);txt(c,dtk?"DTK":"CRS",x2+5,y+14,17,C.w);
+ txt(c,dtk&&!activeDest()?"---":(dtk?dispAngle(S.crs):Math.round(wrap360(S.crs)||360))+"°",x2+84,y+14,17,S.cdiSource==="GPS"?C.mag:C.grn,"r");
+}
+/* Arc HSI [guide p58, Fig 2-13, 2-19]: the compass card leaned back, its top
+   140 deg above the softkeys. arcPt puts a point of the flat card, deg from the
+   nose and rad from the centre (1 = the ticks' outer end), on the screen;
+   fitted to 13 ticks of Fig 2-13, within 1 px. */
+const ARC={x:460,y:753.2,a:263,b:261.6,k:0.451};
+function arcPt(deg,rad){
+ const t=deg*Math.PI/180,v=rad*Math.cos(t),d=1+ARC.k*v;
+ return [ARC.x+ARC.a*rad*Math.sin(t)/d,ARC.y-ARC.b*v/d]; }
+// The course's side of the scale and its TO/FROM flip together, once the
+// heading is more than 105 deg off the course [guide p62 note].
+function arcCdi(){
+ const back=Math.abs(angDiff(S.crs,S.hdg))>105;
+ return {dev:cdiDev()*(back?-1:1),up:(toFrom()==="TO")!==back}; }
+// Card letters, one picture each: leaned pixel by pixel, their rows show.
+const _arcGlyphs={};
+function arcGlyph(c,ch,size,w,h){
+ let cv=_arcGlyphs[ch+size];
+ if(!cv&&typeof document!=="undefined"&&document.createElement){cv=_arcGlyphs[ch+size]=document.createElement("canvas");
+  cv.width=128;cv.height=128;const g=cv.getContext("2d");g.scale(4,4);txt(g,ch,16,16,size,C.w,"c");}
+ if(cv)c.drawImage(cv,-w/2,-h/2,w,h);else txt(c,ch,0,0,size,C.w,"c"); }
+function drawArcHSI(c){
+ const col=S.cdiSource==="GPS"?C.mag:C.grn;
+ const at=(o,pts)=>pts.map(([x,y])=>arcPt(o+Math.atan2(x,y)*180/Math.PI,Math.hypot(x,y))); // flat x right, y out
+ const band=(o1,o2,rad)=>{const p=[];for(let i=0;i<=24;i++)p.push(arcPt(o1+(o2-o1)*i/24,rad));return p;};
+ c.save();c.beginPath();c.rect(0,0,1024,685);c.clip();
+ poly(c,[...band(-90,90,1),[ARC.x+ARC.a,ARC.y],[ARC.x-ARC.a,ARC.y]],"rgba(32,32,32,0.43)");
+ poly(c,[...band(-24,24,1.168),...band(24,-24,1)],"rgba(64,64,64,0.43)");
+ for(let d=0;d<360;d+=5){const o=angDiff(d,S.hdg);if(Math.abs(o)>85)continue;
+  LN(c,...arcPt(o,d%10?0.95:0.9),...arcPt(o,1),C.w,2);}
+ ["N","3","6","E","12","15","S","21","24","W","30","33"].forEach((s,i)=>{
+  const o=angDiff(i*30,S.hdg),t=o*Math.PI/180;if(Math.abs(o)>90)return;
+  const v=0.8*Math.cos(t),d=1+ARC.k*v,u=0.8*Math.sin(t),q=1/(125*d*d); // the card is flat over one letter
+  const dir=(x,y)=>[ARC.a*(x*d-u*ARC.k*y)*q,-ARC.b*y*q],[x,y]=arcPt(o,0.8);
+  c.save();c.transform(...dir(Math.cos(t),-Math.sin(t)),...dir(-Math.sin(t),-Math.cos(t)),x,y);
+  const w=txtW(c,s,20)/s.length;
+  [...s].forEach((ch,j)=>{c.save();c.translate((j-(s.length-1)/2)*w,0);arcGlyph(c,ch,20,32,32);c.restore();});
+  c.restore();});
+ // Turn-rate ticks and trend vector
+ for(const a of[-18,-9,9,18])LN(c,...arcPt(a,1.02),...arcPt(a,1.12),C.w,2);
+ const rate=S.tas>10?Math.tan(S.roll*Math.PI/180)*9.81/(S.tas*0.51444)*180/Math.PI:0;
+ if(Math.abs(rate)>0.2){const e=clamp(rate*6,-24,24);
+  poly(c,[...band(0,e,1.067),...band(e,0,1.045)],"rgba(255,0,255,0.85)");}
+ // Course pointer, one line or two, down to the deviation box
+ {const two=navIdx(S.cdiSource),o=angDiff(S.crs,S.hdg),w=two?0.026:0.012;
+  const p=at(o,[[0,0.909],[0.08,0.76],[w,0.76],[w,0.01],[-w,0.01],[-w,0.76],[-0.08,0.76]]);
+  const q=at(o+180,[[w,0.01],[w,0.9],[-w,0.9],[-w,0.01]]);
+  for(const s of[p,q])poly(c,s,two?"rgba(0,0,0,0.35)":col,two?col:null,2);}
+ // Track, heading bug, lubber line
+ poly(c,at(S.trk-S.hdg,[[0,1.087],[0.035,1.006],[0,0.925],[-0.035,1.006]]),C.mag,C.blk,1);
+ poly(c,at(S.hdgBug-S.hdg,[[-0.077,0.907],[-0.077,1.007],[-0.045,1.007],[0,0.937],[0.045,1.007],[0.077,1.007],[0.077,0.907]]),C.cyn);
+ poly(c,at(0,[[0,0.94],[0.072,1.1],[-0.072,1.1]]),C.w);
+ // Current heading, on the same slope: wide, low digits
+ poly(c,[[417.5,538],[503.5,538],[505.5,565],[415.5,565]],C.blk,"#808080",1);
+ {const hd=String(Math.round(wrap360(S.hdg))||360).padStart(3,"0");
+  [...hd].forEach((ch,i)=>{c.save();c.translate(436.5+i*21.5,551);arcGlyph(c,ch,25,45,26);c.restore();});
+  c.save();c.translate(496,546);arcGlyph(c,"°",14,40,28);c.restore();}
+ // Source, phase; OBS or SUSP under the phase
+ txt(c,cdiLabel(),428.5,629,17,col,"c");if(S.phase)txt(c,S.phase,507,629,17,C.mag,"c");
+ if(S.proc.susp||S.obs)txt(c,S.proc.susp?"SUSP":"OBS",494,650,17,C.mag,"c");
+ // Deviation box: an arrowhead for GPS and VOR, a diamond for LOC
+ rect(c,353,660,216,25,"#202828",C.w);LN(c,460.5,661,460.5,684,C.w,1);
+ for(const x of[-87,-43.5,43.5,87]){c.beginPath();c.arc(460.5+x,673,3,0,7);c.strokeStyle=C.w;c.lineWidth=1.5;c.stroke();}
+ if(navSignal()){const {dev,up}=arcCdi(),x=460.5+clamp(dev,-1.12,1.12)*87,s=up?1:-1;
+  poly(c,cdiLabel().startsWith("LOC")?[[x,664],[x+7,673],[x,682],[x-7,673]]
+   :[[x,668.5-5.5*s],[x+9.5,668.5+5.5*s],[x-9.5,668.5+5.5*s]],col,C.blk,1);}
+ c.restore();
+ hdgCrsBoxes(c,245,590,565);
+}
+if(typeof globalThis!=="undefined"){globalThis.arcPt=arcPt;globalThis.arcCdi=arcCdi;}
 function drawHSI(c){
- const cx=460,cy=S.pfd.hsiFormat==="ARC"?610:531,r=S.pfd.hsiFormat==="ARC"?210:146.427,dest=activeDest(); // ARC HSI format [guide], geometry approx [U]
+ if(S.pfd.hsiFormat==="ARC"){drawArcHSI(c);if(S.pfd.windMode>0)drawWindBox(c);return drawDmeBoxes(c);}
+ const cx=460,cy=531,r=146.427,dest=activeDest();
  const col=S.cdiSource==="GPS"?C.mag:C.grn;
  // Compass card raster id13 dark, quad +-1.00r, rotates -heading
  c.save();c.translate(cx,cy);c.rotate(-S.hdg*Math.PI/180);
@@ -421,11 +499,7 @@ function drawHSI(c){
  hsiQuad(c,IM.plane,cx-0.14*r,cy-0.14*r,0.28*r,0.28*r,2,0,60,64);
  for(const[ux,uy]of[[1,0],[-1,0],[.707,.707],[.707,-.707],[-.707,.707],[-.707,-.707]])
   LN(c,cx+ux*r,cy+uy*r,cx+ux*1.10*r,cy+uy*1.10*r,C.w,3);
- rect(c,273,371,85,27,C.blk,C.w);txt(c,"HDG",278,385,17,C.w);
- txt(c,Math.round(wrap360(S.hdgBug)||360)+"°",357,385,17,C.cyn,"r");
- const dtk=S.cdiSource==="GPS"&&!S.obs; // one box: DTK with GPS, CRS with VOR/LOC/OBS [guide p58]
- rect(c,558,371,85,27,C.blk,C.w);txt(c,dtk?"DTK":"CRS",563,385,17,C.w);
- txt(c,dtk&&!dest?"---":(dtk?dispAngle(S.crs):Math.round(wrap360(S.crs)||360))+"°",642,385,17,col,"r");
+ hdgCrsBoxes(c,273,558,371);
  if(S.pfd.windMode>0)drawWindBox(c); // WIND OPTN1/2/3, OFF hides [guide]
  // BRG plates id0 adf_tag raster: CONCAVE inner curve clearing HSI disc
  // (arc centre ~(461,520.9) r169.7), mirrored; legend arrow top strip cyan.
@@ -442,6 +516,9 @@ function drawHSI(c){
    if(src.startsWith("NAV"))txt(c,S.nav[+src[3]-1].a.toFixed(2),x,650.1,17,C.cyn,al);return;}
   txt(c,distNm({lat:S.lat,lon:S.lon},t).toFixed(1),x,630.6,17,C.w,al);
   txt(c,t.id,x,650.1,17,C.cyn,al);txt(c,src,x,670.3,17,C.w,al);});
+ drawDmeBoxes(c);
+}
+function drawDmeBoxes(c){
  // ADF/DME readout + DME1/DME2 distance boxes [guide]. Two pix14 rows in
  // h44 box: txt() y is cap-centre, so centres at box+11/+33 (quarter /
  // three-quarter) — +16/+38 put value ink on the bottom border (Guy
