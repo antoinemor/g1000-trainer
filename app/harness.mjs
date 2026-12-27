@@ -1487,5 +1487,10 @@ console.log("ALL PASS (NRST/TMR)");
   S.afcs.ap=true;api.setFail("afcsPitch",true);
   A2(!S.afcs.ap&&!S.afcs.fd,"AFCS pitch fail disconnects AP/FD");
   api.setFail("afcsPitch",false);}
+ for(const id of["172S","182T","DA40"]){api.setAircraft(id);
+  api.setFail("gea",true);api.setFail("oilP",true);
+  A2(S.alerts.includes("GEA FAILURE"),id+" GEA alert");
+  api.setFail("gea",false);api.setFail("oilP",false);}
+ api.setAircraft("182T");
  console.log("ALL PASS (oracle)");
 }

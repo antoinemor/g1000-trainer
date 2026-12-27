@@ -266,7 +266,15 @@ function drawEIS(c){
  c.save();c.translate(0,56);
  rect(c,0,0,151,686,"#202020");rect(c,0,0,151,3,C.blk);
  const{gauges,eis}=acft(),r=eisReadings();
- for(const[name,...at]of eis[S.mfd.eis]||eis.ENGINE)EIS_KINDS[gauges[name].kind](c,gauges[name],r,...at);
+ for(const[name,...at]of eis[S.mfd.eis]||eis.ENGINE){const g=gauges[name];
+  EIS_KINDS[g.kind](c,g,r,...at);
+  // Sensor invalid: red X across the gauge; GEA = all [App A]
+  const vname={chts:"cht",egts:"egt"}[g.value]||g.value;
+  const vals=g.values||(vname?[vname]:[]);
+  const bad=failOn("gea")&&g.kind!=="title"||vals.some(v=>failOn(v));
+  if(bad){const y=at[0],h=g.kind==="arc"?120:g.kind==="columns"?at[1]-at[0]:
+    g.kind==="tank"?64:g.kind==="bar"?52:28;
+   redX(c,4,(g.kind==="arc"?y-58:g.kind==="bar"||g.kind==="tank"?y-34:y-14),143,h);}}
  c.restore();
 }
 let mapPan=null; // the PFD inset pans apart from the MFD: set while it draws
@@ -1443,6 +1451,10 @@ function drawMfdContent(c,page){
  else drawAux(c,page);
 }
 function drawMFD(c){
+ if(failOn("pfdDisplay")){ // reversionary composite: PFD + EIS on MFD [App A]
+  S._reversion=true;drawPFD(c);S._reversion=false;drawEIS(c);return;}
+ if(failOn("mfdDisplay")){c.clearRect(0,0,1024,768);rect(c,0,0,1024,768,C.blk);
+  txt(c,"MFD FAILURE",512,368,25,C.yel,"c");redX(c,312,184,400,400);return;}
  c.clearRect(0,0,1024,768);rect(c,0,0,1024,768,C.blk);
  const page=S.mfd.page;
  drawMfdContent(c,page);

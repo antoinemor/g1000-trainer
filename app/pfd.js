@@ -808,6 +808,9 @@ function drawPageMenu(c,x,y,items,on){const h=9+31*items.length;
  txt(c,"OPTIONS",x+73,y+43.5,14,C.w,"c");
  items.forEach((s,i)=>winVal(c,s,x-WIN.x+26,y+70+31*i,{on:i===on,w:240}));}
 function drawPFD(c){
+ if(failOn("pfdDisplay")&&!S._reversion){c.clearRect(0,0,1024,768);
+  rect(c,0,0,1024,768,C.blk);txt(c,"PFD FAILURE",512,368,25,C.yel,"c");
+  redX(c,312,184,400,400);return;}
  if((S.pfdSoft===3||S.pfdSoft===4)&&S.xpdrSoftAt!=null&&S.time-S.xpdrSoftAt>45){
   S.pfdSoft=0;S.xpdr.entry=null;S.xpdrSoftAt=null;} // 45s XPDR softkey inactivity -> top [guide]
  c.clearRect(0,0,1024,768);rect(c,0,0,1024,768,C.blk);
@@ -854,6 +857,7 @@ function drawPFD(c){
  c.restore();
  drawTopBar(c,"PFD");
  drawSoftkeys(c,pfdSoftLabels(),"PFD");
+ if(failOn("mfdDisplay")&&typeof drawEIS==="function")drawEIS(c); // composite [App A]
 }
 function drawMiniMap(c,x,y,w,h){drawInsetMap(c,x,y,w,h);}
 // Map range: the distance from top to bottom [guide p. 142], in feet below 1 NM.

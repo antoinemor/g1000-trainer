@@ -14,7 +14,31 @@ const pctx=buildUnit("pfdUnit",true), mctx=buildUnit("mfdUnit",false);
 const selAcft=document.getElementById("selAcft"); if(selAcft){
  for(const id in AIRCRAFT){const o=document.createElement("option");o.value=o.textContent=id;selAcft.appendChild(o);}
  selAcft.value=startAircraft(typeof location!=="undefined"?location.search:"");
- selAcft.onchange=()=>{setAircraft(selAcft.value);};}
+ selAcft.onchange=()=>{setAircraft(selAcft.value);buildFailPanel();};}
+
+// Instructor Failures panel: checkboxes grouped; engine sensors from
+// the selected type's gauges, rebuilt on aircraft change.
+const FAIL_GROUPS=[["Air data / attitude",["ahrs","magnetometer","adc","oat"]],
+ ["Radios / GPS",["gia1","gia2","com1","com2","nav1","nav2","gs1","gs2","gps1","gps2","xpdr"]],
+ ["Engine / electrical",["gea","oilP","oilT","cht","egt","ff","rpm","man","fuelL","fuelR","vac","volts","amps"]],
+ ["AFCS / displays",["afcsPitch","afcsRoll","pfdDisplay","mfdDisplay"]]];
+function buildFailPanel(){
+ const host=document.getElementById("failGroups");if(!host)return;
+ host.innerHTML="";
+ const vals=new Set();for(const g of Object.values(acft().gauges)){
+  if(g.value)vals.add({chts:"cht",egts:"egt"}[g.value]||g.value);
+  for(const v of g.values||[])vals.add(v);}
+ for(const[title,names]of FAIL_GROUPS){
+  const names2=title.startsWith("Engine")?names.filter(n=>n==="gea"||vals.has(n)):names;
+  if(!names2.length)continue;
+  const fs=document.createElement("fieldset"),lg=document.createElement("legend");
+  lg.textContent=title;fs.appendChild(lg);
+  for(const n of names2){const lab=document.createElement("label");
+   const cb=document.createElement("input");cb.type="checkbox";cb.checked=!!S.fail[n];
+   cb.onchange=()=>{setFail(n,cb.checked);renderDirty=true;};
+   lab.appendChild(cb);lab.appendChild(document.createTextNode?document.createTextNode(" "+n):cb);fs.appendChild(lab);}
+  host.appendChild(fs);}}
+buildFailPanel();
 const btnWx=document.getElementById("btnWx");
 if(btnWx)btnWx.onclick=()=>{btnWx.textContent="WX …";
  wxFetchLive().then(ok=>{btnWx.textContent=ok?"WX LIVE":"WX sample";});};
