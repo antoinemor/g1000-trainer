@@ -256,6 +256,48 @@ A(true, "render with charts registered");
 }
 
 
+// The vertical deviation scale is there only when the unit shows it [guide p. 56].
+{
+  const drawn = [];
+  const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => { drawn.push([k, ...args, t.fillStyle]); }) });
+  const v = createG1000();
+  v.setFlightPlan([{ id: "FAFIX", lat: 40, lon: -74 }, { id: "RWYXX", lat: 40.08, lon: -74, elev: 0 }]);
+  const pfd = (approach, patch) => {
+    v.state.proc.active = !!approach;
+    v.state.proc.loaded.APR = approach && { faf: "FAFIX", mapIdx: 1, missed: [], ...approach };
+    v.setState({ lat: 40, lon: -74, alt: 1500, hdg: 0, trk: 0, crs: 0, ...patch });
+    drawn.length = 0; v.drawPFD(ctx);
+    return {
+      scale: drawn.some(([k, x, y, w, h]) => k === "fillRect" && x === 680 && y === 120 && w === 23 && h === 217),
+      dots: drawn.filter(([k, x, , r]) => k === "arc" && x === 691.5 && r === 3).map(([, , y]) => y).join(),
+      diamond: drawn.some(([k, , , , w, h]) => k === "drawImage" && w === 17.25 && h === 21.7),
+    };
+  };
+  A(pfd({ name: "RNAV (GPS) RWY 36", service: "LNAV+V" }, { cdiSource: "GPS" }).dots === "141.7,185.1,271.9,315.3", "two dots above and two below");
+  const at = freq => { v.state.nav[0].a = freq; };
+  const is = (got, scale, diamond, msg) => A(got.scale === scale && got.diamond === diamond, msg);
+  at(115.7);
+  is(pfd(null, { cdiSource: "GPS" }), false, false, "GPS enroute: no vertical scale");
+  is(pfd(null, { cdiSource: "VOR1" }), false, false, "VOR: no vertical scale");
+  is(pfd({ name: "RNAV (GPS) RWY 36", service: "LNAV+V" }, { cdiSource: "GPS" }), true, true, "GPS approach with a glidepath: scale and diamond");
+  is(pfd({ name: "VOR RWY 36", service: null }, { cdiSource: "GPS" }), false, false, "GPS approach without a glidepath: no scale");
+  at(110.3);
+  is(pfd({ name: "ILS RWY 36" }, { cdiSource: "VOR1" }), true, true, "ILS: scale and diamond");
+  is(pfd({ name: "LOC RWY 36" }, { cdiSource: "VOR1" }), true, false, "localizer only: scale, NO GS instead of the diamond");
+  A(pfd({ name: "LOC RWY 36" }, { cdiSource: "VOR1" }).dots === "141.7,315.3", "NO GS stands where the two inner dots were");
+  is(pfd({ name: "ILS RWY 36" }, { cdiSource: "VOR1", hdg: 120 }), false, false, "ILS more than 107 degrees off the course: no scale");
+  is(pfd({ name: "ILS RWY 36" }, { cdiSource: "GPS" }), false, false, "ILS tuned but GPS selected: no scale");
+  v.state.nav[1].a = 110.3; at(115.7);
+  is(pfd({ name: "LOC RWY 36" }, { cdiSource: "VOR2" }), true, false, "localizer only on NAV2: scale, NO GS");
+  at(110.3);
+  // The letter over the scale: its color, or none.
+  const label = (approach, patch) => { pfd(approach, patch);
+    return drawn.filter(([k, x, y, , , col]) => k === "fillRect" && x > 680 && x < 702 && y > 98 && y < 120 && /^#(00FF00|FF00FF)$/i.test(col)).map(r => r[5].toUpperCase()).filter((c, i, all) => all.indexOf(c) === i).join(); };
+  A(label({ name: "ILS RWY 36" }, { cdiSource: "VOR1" }) === "#00FF00", "ILS: green letter over the scale");
+  A(label({ name: "LOC RWY 36" }, { cdiSource: "VOR1" }) === "#00FF00", "localizer only: green letter stays over NO GS");
+  A(label({ name: "RNAV (GPS) RWY 36", service: "LNAV+V" }, { cdiSource: "GPS" }) === "#FF00FF", "GPS glidepath: magenta letter");
+}
+
 // Global (CDN) build.
 const win = {};
 const code = fs.readFileSync(new URL("../dist/index.global.js", import.meta.url), "utf8");
