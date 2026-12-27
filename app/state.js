@@ -591,7 +591,7 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
   const vx=S.tas*Math.sin(S.hdg*Math.PI/180)+wx, vy=S.tas*Math.cos(S.hdg*Math.PI/180)+wy; S.gs=Math.hypot(vx,vy);
   if(S.gs>1){ S.trk=wrap360(Math.atan2(vx,vy)*180/Math.PI);
    const np=destPt({lat:S.lat,lon:S.lon},S.trk,S.gs*h/3600); S.lat=np.lat; S.lon=np.lon; }
-  sequenceCheck();
+  sequenceCheck(); autoZoomStep();
   // EIS wobble: trainer table is +-5% [E] but rendered as a slow 5 s swing
   // it reads as MP/RPM wandering on their own (Guy) — keep only a trace:
   // +-0.4% RPM/MP, +-1% FF, +-0.5% temps/pressures, stable at fixed throttle.
@@ -906,6 +906,165 @@ function aptSizeClass(p){ const ft=aptRunwayFt(p);
  return "SMALL"; }
 const APT_CLASS_RANGE={LARGE:250,MEDIUM:150,SMALL:50}; // Table 5-2 defaults
 function aptRangeNm(p){return APT_CLASS_RANGE[aptSizeClass(p)];}
+/* ---- Map Setup + Auto Zoom [Pilot's Guide 190-00498-08 sec.5.2,
+   Tables 5-1/5-2/5-3, Figs 5-5/5-7/5-19/5-20] ----
+   Groups: MAP / AVIATION / LAND. Aviation+Land items each carry a
+   TEXT size (None/Small/Med/Lrg) and a maximum display range RNG
+   (Off..item maximum); defaults/maxima are Tables 5-1/5-2. Items
+   with no data in the bundle are omitted, not faked: RAILROAD,
+   NATIONAL HWY/LOCAL ROAD (roads data is major/secondary only),
+   SAFETAXI, TFR. Airport size class is aptSizeClass() above
+   (Table 5-2: >=8100 ft LARGE, >=5000 ft or towered MEDIUM).
+   Exact TEXT pixel sizes are not in the guide [U]: relative only. */
+const MAP_GROUPS=["MAP","AVIATION","LAND"];
+const MAP_TEXT_SIZES=["NONE","SMALL","MED","LRG"];
+const MAP_RNG_STEPS=[0,1.5,3,5,8,10,15,20,30,50,80,100,150,200,250,300,500,800,1000,1500,2000];
+// [label, key, defaultRng, maxRng] -- Table 5-2 (Aviation), 5-1 (Land)
+const MAP_AVIATION_ITEMS=[
+ ["ACTIVE FPL","activeFpl",2000,2000],["NON-ACTIVE FPL","nonActiveFpl",2000,2000],
+ ["ACTIVE FPL WPT","activeFplWpt",2000,2000],["LARGE APT","largeApt",250,500],
+ ["MEDIUM APT","mediumApt",150,300],["SMALL APT","smallApt",50,100],
+ ["RWY EXTENSION","rwyExt",0,100],["INT WAYPOINT","intWpt",15,30],
+ ["NDB WAYPOINT","ndbWpt",15,30],["VOR WAYPOINT","vorWpt",150,300],
+ ["CLASS B/TMA","classB",200,500],["CLASS C/TCA","classC",200,500],
+ ["CLASS D","classD",150,300],["RESTRICTED","restricted",200,500],
+ ["MOA (MILITARY)","moa",200,500],["OTHER/ADIZ","otherAirspace",200,500]];
+const MAP_LAND_ITEMS=[
+ ["LAT/LON","latLon",0,2000],["FREEWAY","freeway",300,800],
+ ["LOCAL HWY","localHwy",15,30],["LARGE CITY","largeCity",800,1500],
+ ["MEDIUM CITY","mediumCity",100,200],["SMALL CITY","smallCity",20,50],
+ ["STATE/PROV","stateProv",800,1500],["RIVER/LAKE","riverLake",200,500],
+ ["USER WAYPOINT","userWpt",150,300]];
+const MAP_ORIENTS=[["NORTH UP","N-UP"],["TRK UP","TRK-UP"],["DTK UP","DTK-UP"],["HDG UP","HDG-UP"]];
+const MAP_AUTOZOOM_MODES=["OFF","MFD ONLY","PFD ONLY","ALL ON"];
+function mapCfgDefaults(){ const item=([,k,rng])=>[k,{text:rng?"MED":"NONE",rng}];
+ return{group:"MAP",cursor:0,
+  autoZoom:"OFF",maxLookFwd:0,minLookFwd:0,timeOut:0, // 0 = guide semantics (2000nm / 1.5nm / never); factory defaults [U]
+  landData:true,topoData:true,topoRng:2000,
+  aviation:Object.fromEntries(MAP_AVIATION_ITEMS.map(item)),
+  land:Object.fromEntries(MAP_LAND_ITEMS.map(item)),
+  override:{MFD:null,PFD:null},prevGs:0}; }
+function mapCfg(){ const m=S.mfd;
+ if(!m.mapCfg)m.mapCfg=mapCfgDefaults();
+ const c=m.mapCfg;
+ // legacy flags other code reads, kept in sync
+ m.autoZoom=c.autoZoom!=="OFF";
+ m.latLon=c.land.latLon.rng>0;
+ m.rwyExt=c.aviation.rwyExt.rng>0;
+ return c; } // TOPO softkey owns layers.TOPO; TOPO DATA field writes both
+function mapTextPx(text,base){ return text==="NONE"?0:text==="SMALL"?Math.max(9,(base||14)-3):
+ text==="LRG"?(base||14)+3:(base||14); }
+function mapItemVisible(item,rangeNm){ return !!item&&item.rng>0&&rangeNm<=item.rng; }
+// Flattened editable fields for the current group. Cursor 0 is the
+// GROUP selector (small FMS knob changes group [guide]); then each
+// field in turn. Aviation/Land items flatten to TEXT then RNG.
+function mapSetupFields(){ const c=mapCfg(),F=[];
+ F.push({label:"GROUP",value:()=>c.group,cycle:d=>{
+   c.group=MAP_GROUPS[(MAP_GROUPS.indexOf(c.group)+d+MAP_GROUPS.length)%MAP_GROUPS.length];
+   c.cursor=0; }});
+ const cycleList=(opts,get,set)=>d=>{ const i=opts.indexOf(get());
+  set(opts[(i+d+opts.length)%opts.length]); };
+ if(c.group==="MAP"){
+  F.push({label:"ORIENTATION",value:()=>(MAP_ORIENTS.find(o=>o[1]===S.mfd.orient)||MAP_ORIENTS[0])[0],
+   cycle:cycleList(MAP_ORIENTS.map(o=>o[1]),()=>S.mfd.orient,v=>{S.mfd.orient=v;})});
+  F.push({label:"DECLUTTER",value:()=>S.declutterLevel===0?"NONE":String(S.declutterLevel),
+   cycle:d=>{S.declutterLevel=(S.declutterLevel+d+4)%4;}});
+  F.push({label:"AUTO ZOOM",value:()=>c.autoZoom,
+   cycle:cycleList(MAP_AUTOZOOM_MODES,()=>c.autoZoom,v=>{c.autoZoom=v;
+     c.override={MFD:null,PFD:null};mapCfg();autoZoomStep();})});
+  const mins=(label,key,max)=>F.push({label,value:()=>c[key]+" MIN",
+   cycle:d=>{c[key]=clamp(c[key]+d,0,max);autoZoomStep();}});
+  mins("MAX LOOK FWD","maxLookFwd",999); // guide: 0-999 min
+  mins("MIN LOOK FWD","minLookFwd",99);  // guide: 0-99 min
+  mins("TIME OUT","timeOut",99);         // manual-override expiry, 0-99 min
+  const onOff=(label,get,set)=>F.push({label,value:()=>get()?"ON":"OFF",
+   cycle:d=>set(d>0?!get():!get())});
+  onOff("LAND DATA",()=>c.landData,v=>c.landData=v);
+  onOff("TOPO DATA",()=>c.topoData,v=>{c.topoData=v;if(S.mfd.layers)S.mfd.layers.TOPO=v;});
+  F.push({label:"TOPO RNG",value:()=>c.topoRng?c.topoRng+"NM":"OFF",
+   cycle:d=>{ const steps=MAP_RNG_STEPS.filter(r=>r<=2000);
+     let i=steps.indexOf(c.topoRng); if(i<0)i=steps.length-1;
+     c.topoRng=steps[clamp(i+d,0,steps.length-1)]; }});
+ } else {
+  const items=c.group==="AVIATION"?MAP_AVIATION_ITEMS:MAP_LAND_ITEMS;
+  const bag=c.group==="AVIATION"?c.aviation:c.land;
+  for(const[label,key,,max]of items){
+   F.push({label,item:key,sub:"TEXT",value:()=>bag[key].text,
+    cycle:cycleList(MAP_TEXT_SIZES,()=>bag[key].text,v=>{bag[key].text=v;
+      if(key==="latLon"&&v!=="NONE"&&!bag[key].rng)bag[key].rng=30; mapCfg();})});
+   F.push({label,item:key,sub:"RNG",value:()=>bag[key].rng?bag[key].rng+"NM":"OFF",
+    cycle:d=>{ const steps=MAP_RNG_STEPS.filter(r=>r<=max);
+      let i=steps.indexOf(bag[key].rng); if(i<0)i=0;
+      bag[key].rng=steps[clamp(i+d,0,steps.length-1)];
+      if(bag[key].rng&&bag[key].text==="NONE"&&key!=="rwyExt")bag[key].text="MED";
+      mapCfg(); }});
+  }
+ }
+ return F; }
+function mapSetupOpen(){ const c=mapCfg(); S.mfd.mapSetup=true;
+ c.group="MAP"; c.cursor=0; S.mfd.cursorOn=true; return true; }
+function mapSetupClose(){ S.mfd.mapSetup=false; return false; }
+function mapSetupTurn(d,outer){ const c=mapCfg(),F=mapSetupFields();
+ if(outer)c.cursor=clamp(c.cursor+d,0,F.length-1); // large knob: highlight field
+ else F[clamp(c.cursor,0,F.length-1)].cycle(d);    // small knob: select value
+ return c.cursor; }
+function mapSetupEnt(){ const c=mapCfg(),F=mapSetupFields();
+ c.cursor=clamp(c.cursor+1,0,F.length-1); return c.cursor; } // ENT accepts, next field
+/* Auto Zoom [guide p.135-136]: smallest range clearly showing the
+   active waypoint, clamped by min/max look-forward distance
+   (groundspeed x time; 0 max = 2000 nm, 0 min = 1.5 nm floor).
+   Manual range adjustment overrides until the active waypoint
+   changes, a traffic alert occurs, takeoff, or TIME OUT expires
+   (0 = never). Independently MFD / PFD inset / both. */
+function autoZoomEnabled(unit){ const m=mapCfg().autoZoom;
+ return m==="ALL ON"||(unit==="MFD"&&m==="MFD ONLY")||(unit==="PFD"&&m==="PFD ONLY"); }
+function autoZoomRangeIdx(unit,target){ const c=mapCfg();
+ const dest=target||activeDest(); if(!dest)return null;
+ const rot=S.mfd.orient==="N-UP"?0:(S.mfd.orient==="TRK-UP"?S.trk:
+  S.mfd.orient==="DTK-UP"?dtkLeg():S.hdg)+S.magvar;
+ let sx=(dest.lon-S.lon)*54.6,sy=-(dest.lat-S.lat)*60; // nm, screen axes pre-rotation
+ if(rot){ const a=-rot*Math.PI/180,rx=sx*Math.cos(a)-sy*Math.sin(a),
+  ry=sx*Math.sin(a)+sy*Math.cos(a); sx=rx;sy=ry; }
+ // display geometry: MFD map 873x686, PFD inset 220x220; ownship
+ // centred N-UP, 2/3 down otherwise. 28px margin = "clearly" [U].
+ const W=unit==="PFD"?220:873,H=unit==="PFD"?220:686,margin=28;
+ const fwd=H*(S.mfd.orient==="N-UP"?1/2:2/3),aft=H-fwd;
+ let req=Math.max(H*Math.abs(sx)/Math.max(W/2-margin,1),
+  sy>0?H*sy/Math.max(aft-margin,1):H*(-sy)/Math.max(fwd-margin,1));
+ const minNm=Math.max(1.5,c.minLookFwd?S.gs*c.minLookFwd/60:1.5);
+ const maxNm=c.maxLookFwd?Math.max(minNm,S.gs*c.maxLookFwd/60):2000;
+ req=clamp(req,minNm,Math.min(maxNm,2000));
+ let idx=RANGE_STEPS.findIndex(r=>r>=req);
+ if(idx<0)idx=RANGE_STEPS.length-1;
+ if(RANGE_STEPS[idx]>maxNm&&idx>0&&RANGE_STEPS[idx-1]>=minNm)idx--; // cap by max look-fwd
+ return idx; }
+function autoZoomStep(){ const c=mapCfg();
+ const dest=activeDest(),destId=dest?dest.id:null;
+ if(c.prevGs<30&&S.gs>=30)c.override={MFD:null,PFD:null}; // takeoff ends override
+ c.prevGs=S.gs;
+ if(c.autoZoom==="OFF")return false;
+ // Traffic advisory: adjust to smallest range showing the TA [guide]
+ let ta=null;
+ if(typeof trafficTargets==="function")
+  ta=trafficTargets().find(t=>t.kind==="TA")||null;
+ for(const unit of["MFD","PFD"]){
+  if(!autoZoomEnabled(unit))continue;
+  const ov=c.override[unit];
+  if(ov&&!ta){
+   if(ov.destId!==destId||(ov.until!=null&&S.time>=ov.until))c.override[unit]=null;
+   else continue; } // manual override still in force
+  if(ta)c.override[unit]=null;
+  const idx=autoZoomRangeIdx(unit,ta||dest); if(idx==null)continue;
+  if(unit==="MFD"){ S.mfd.rangeIdx=idx; S.mfd.range=RANGE_STEPS[idx]; }
+  else S.pfd.insetRangeIdx=idx;
+ }
+ return true; }
+function autoZoomManualOverride(unit){ const c=mapCfg();
+ if(!autoZoomEnabled(unit))return false;
+ const dest=activeDest();
+ c.override[unit]={destId:dest?dest.id:null,
+  until:c.timeOut?S.time+c.timeOut*60:null}; // 0 = never times out [guide]
+ return true; }
 // --- Phase 3 MFD editing depth ---
 function fplMove(i,dir){ const j=i+dir; if(i<0||j<0||i>=S.fpl.length||j>=S.fpl.length)return false;
  [S.fpl[i],S.fpl[j]]=[S.fpl[j],S.fpl[i]]; S.fplCursor=j;
@@ -1029,8 +1188,10 @@ const TRAFFIC_RINGS=[[2],[2,6],[6,12]]; // NM [guide p. 419]
 function turnRange(pfd,d){ // the map's range, or the rings of a Traffic Map
  const o=pfd?S.pfd:S.mfd;
  if(pfd?S.pfd.inset&&S.pfd.insetLayers.TRAFFIC===2:S.mfd.page==="TRAFFIC")o.rings=clamp((o.rings??1)+d,0,2);
- else if(pfd)S.pfd.insetRangeIdx=clamp(S.pfd.insetRangeIdx+d,0,RANGE_STEPS.length-1);
- else{S.mfd.rangeIdx=clamp(S.mfd.rangeIdx+d,0,RANGE_STEPS.length-1);S.mfd.range=RANGE_STEPS[S.mfd.rangeIdx];} }
+ else if(pfd){S.pfd.insetRangeIdx=clamp(S.pfd.insetRangeIdx+d,0,RANGE_STEPS.length-1);
+  autoZoomManualOverride("PFD");} // joystick override [guide Auto Zoom]
+ else{S.mfd.rangeIdx=clamp(S.mfd.rangeIdx+d,0,RANGE_STEPS.length-1);S.mfd.range=RANGE_STEPS[S.mfd.rangeIdx];
+  autoZoomManualOverride("MFD");} }
 let _alertT=0;
 function checkAlerts(ddis){_alertT+=1/40;if(_alertT<1)return;_alertT=0;
  const buf=parseInt(S.setup.altBuf)||200,msgs=[],seen=new Set();

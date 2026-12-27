@@ -1830,3 +1830,117 @@ console.log("ALL PASS (NRST/TMR)");
  af.apDiscUntil=0;S.proc.missedActive=false;S.displayBackup=false;
  console.log("ALL PASS (audio panel + GA/CWS/AP DISC)");
 }
+// --- Map Setup + Auto Zoom [guide sec.5.2, Tables 5-1/5-2/5-3] ---
+{ const cfg=api.mapCfg();
+ const keep={lat:S.lat,lon:S.lon,gs:S.gs,orient:S.mfd.orient,decl:S.declutterLevel,
+  fpl:[...S.fpl],fplActive:S.fplActive,directTo:S.directTo,rangeIdx:S.mfd.rangeIdx,
+  insetIdx:S.pfd.insetRangeIdx,time:S.time,traffic:S.traffic};
+ // defaults from Tables 5-1/5-2
+ A(cfg.autoZoom==="OFF"&&cfg.land.latLon.rng===0&&cfg.aviation.rwyExt.rng===0,
+  "map setup defaults: auto zoom/lat-lon/rwy ext off");
+ A(cfg.aviation.classB.rng===200&&cfg.aviation.classD.rng===150&&cfg.aviation.moa.rng===200&&
+   cfg.land.freeway.rng===300&&cfg.land.largeCity.rng===800&&cfg.land.riverLake.rng===200,
+  "map setup defaults: Table 5-1/5-2 ranges");
+ // open via MENU -> Map Setup, edit orientation with FMS knobs
+ S.mfd.page="NAVMAP";S.mfd.menu=null;S.mfd.mapSetup=false;S.mfd.orient="N-UP";
+ api.openPageMenu();api.entPress();
+ A(S.mfd.mapSetup===true&&cfg.group==="MAP"&&cfg.cursor===0,"MENU Map Setup opens MAP group");
+ api.fmsTurn(1,true); // large knob: ORIENTATION field
+ A(api.mapSetupFields()[cfg.cursor].label==="ORIENTATION","large FMS highlights ORIENTATION");
+ api.fmsTurn(1,false); // small knob: TRK UP
+ A(S.mfd.orient==="TRK-UP","small FMS sets orientation TRK UP");
+ api.entPress(); // DECLUTTER field
+ A(api.mapSetupFields()[cfg.cursor].label==="DECLUTTER","ENT accepts, highlights DECLUTTER");
+ const d0=S.declutterLevel;api.fmsTurn(1,false);
+ A(S.declutterLevel===(d0+1)%4,"declutter field edits level");
+ A(api.mfdSoftLabels()[9]===(S.declutterLevel?"DCLTR-"+S.declutterLevel:"DCLTR"),
+  "DCLTR softkey shows level "+api.mfdSoftLabels()[9]);
+ // group selector: back to GROUP, small knob -> AVIATION
+ cfg.cursor=0;api.fmsTurn(1,false);
+ A(cfg.group==="AVIATION","small FMS on GROUP selects AVIATION");
+ const avFields=api.mapSetupFields();
+ A(avFields.length===1+api.MAP_AVIATION_ITEMS.length*2&&avFields[1].sub==="TEXT"&&avFields[2].sub==="RNG",
+  "aviation group TEXT/RNG fields");
+ // CLASS D range down: visible gate follows cfg
+ S.declutterLevel=0;
+ A(api.airspaceVisible("D",20)===true,"class D visible at 20nm default");
+ cfg.aviation.classD.rng=15;
+ A(api.airspaceVisible("D",20)===false&&api.airspaceVisible("D",15)===true,
+  "class D RNG gate follows Map Setup");
+ cfg.aviation.classD.rng=0;
+ A(api.airspaceVisible("D",5)===false,"class D RNG OFF hides airspace");
+ cfg.aviation.classD.rng=150;
+ // symbol item ranges: INT/VOR/APT class
+ A(api.mapSymbolItem({kind:"FIX"}).rng===15&&api.mapSymbolItem({kind:"VOR"}).rng===150,
+  "INT 15 / VOR 150 symbol ranges");
+ A(api.mapSymbolItem({kind:"APT",towered:true,rwy:"04L/22R 11000FT"})===cfg.aviation.largeApt&&
+   api.mapSymbolItem({kind:"APT",towered:false,rwy:"09/27 4131FT"})===cfg.aviation.smallApt,
+  "airport size class items");
+ // LAND group: LAT/LON on via RNG field
+ cfg.cursor=0;api.fmsTurn(1,false);
+ A(cfg.group==="LAND","small FMS on GROUP selects LAND");
+ const llRng=api.mapSetupFields().findIndex(f=>f.item==="latLon"&&f.sub==="RNG");
+ cfg.cursor=llRng;api.fmsTurn(1,false);api.fmsTurn(1,false);api.fmsTurn(1,false);
+ A(cfg.land.latLon.rng>0&&S.mfd.latLon===true,"LAT/LON RNG turns grid on ("+cfg.land.latLon.rng+"nm)");
+ A(cfg.land.latLon.text!=="NONE","LAT/LON text restored with range");
+ cfg.land.latLon.rng=0;api.mapCfg();
+ A(S.mfd.latLon===false,"LAT/LON OFF syncs legacy flag");
+ api.clrPress();
+ A(S.mfd.mapSetup===false,"CLR returns to base page");
+ // Auto Zoom: smallest range clearly showing active waypoint
+ S.lat=40.8752;S.lon=-74.2814;S.gs=120;S.mfd.orient="N-UP";S.traffic=[];
+ S.fpl=["KCDW","KTEB"];S.fplActive=0;S.directTo=null; // KTEB ~3.7nm NE
+ cfg.autoZoom="OFF";cfg.maxLookFwd=0;cfg.minLookFwd=0;cfg.timeOut=0;cfg.override={MFD:null,PFD:null};
+ S.mfd.rangeIdx=24;api.autoZoomStep();
+ A(S.mfd.rangeIdx===24,"auto zoom OFF leaves range");
+ cfg.autoZoom="MFD ONLY";api.mapCfg();api.autoZoomStep();
+ const azIdx=S.mfd.rangeIdx;
+ A(api.RANGE_STEPS[azIdx]>=15&&api.RANGE_STEPS[azIdx]<=30,
+  "auto zoom MFD range shows KTEB: "+api.RANGE_STEPS[azIdx]+"nm");
+ A(S.pfd.insetRangeIdx===keep.insetIdx,"MFD ONLY leaves PFD inset range");
+ // manual override holds, then TIME OUT expiry restores
+ cfg.timeOut=1;api.turnRange(false,3);
+ const manualIdx=S.mfd.rangeIdx;
+ A(manualIdx===azIdx+3,"manual range override applies");
+ api.autoZoomStep();A(S.mfd.rangeIdx===manualIdx,"override holds before time out");
+ S.time+=61;api.autoZoomStep();
+ A(S.mfd.rangeIdx===azIdx,"time out restores auto zoom range");
+ // override with TIME OUT 0 never expires, but waypoint change ends it
+ cfg.timeOut=0;api.turnRange(false,1);const m2=S.mfd.rangeIdx;
+ S.time+=3600;api.autoZoomStep();
+ A(S.mfd.rangeIdx===m2,"time out 0: override never expires");
+ S.directTo="KHPN";api.autoZoomStep(); // active waypoint changes
+ A(S.mfd.rangeIdx!==m2&&api.RANGE_STEPS[S.mfd.rangeIdx]>=30,
+  "waypoint change ends override, zooms to KHPN "+api.RANGE_STEPS[S.mfd.rangeIdx]+"nm");
+ S.directTo=null;
+ // look-forward clamp: max 2 min at 120kt = 4nm cap
+ cfg.maxLookFwd=2;S.gs=120;api.autoZoomStep();
+ A(api.RANGE_STEPS[S.mfd.rangeIdx]<=5,"max look fwd caps range "+api.RANGE_STEPS[S.mfd.rangeIdx]+"nm");
+ cfg.maxLookFwd=0;
+ // min look fwd: 10 min at 120kt = 20nm floor
+ cfg.minLookFwd=10;api.autoZoomStep();
+ A(api.RANGE_STEPS[S.mfd.rangeIdx]>=20,"min look fwd floors range "+api.RANGE_STEPS[S.mfd.rangeIdx]+"nm");
+ cfg.minLookFwd=0;
+ // ALL ON drives PFD inset too; PFD ONLY leaves MFD
+ cfg.autoZoom="ALL ON";S.pfd.insetRangeIdx=24;api.autoZoomStep();
+ A(api.RANGE_STEPS[S.pfd.insetRangeIdx]<=50,"ALL ON zooms PFD inset "+api.RANGE_STEPS[S.pfd.insetRangeIdx]+"nm");
+ cfg.autoZoom="PFD ONLY";S.mfd.rangeIdx=24;api.autoZoomStep();
+ A(S.mfd.rangeIdx===24,"PFD ONLY leaves MFD range");
+ // traffic advisory overrides manual and zooms to the TA
+ cfg.autoZoom="MFD ONLY";cfg.timeOut=0;api.turnRange(false,-5);
+ const m3=S.mfd.rangeIdx;
+ S.mfd.trafficMode="OPERATE";
+ S.traffic=[{id:"TA1",lat:S.lat+0.25,lon:S.lon,alt:S.altTrue,gs:0,trk:180,vs:0,taUntil:S.time+100}];
+ api.autoZoomStep();
+ A(S.mfd.rangeIdx!==m3&&api.RANGE_STEPS[S.mfd.rangeIdx]>=20,
+  "traffic alert zooms to TA "+api.RANGE_STEPS[S.mfd.rangeIdx]+"nm");
+ S.traffic=[];
+ // restore
+ cfg.autoZoom="OFF";cfg.maxLookFwd=0;cfg.minLookFwd=0;cfg.timeOut=0;cfg.override={MFD:null,PFD:null};
+ api.mapCfg();
+ Object.assign(S,{lat:keep.lat,lon:keep.lon,gs:keep.gs,fpl:keep.fpl,
+  fplActive:keep.fplActive,directTo:keep.directTo,time:keep.time,traffic:keep.traffic});
+ S.mfd.orient=keep.orient;S.declutterLevel=keep.decl;
+ S.mfd.rangeIdx=keep.rangeIdx;S.pfd.insetRangeIdx=keep.insetIdx;
+ console.log("ALL PASS (map setup + auto zoom)");
+}

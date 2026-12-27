@@ -317,6 +317,7 @@ function buildUnit(unit,isPFD){
   ()=>{ if(isPFD){ if(S.pfdPanel==="TMR")S.refs.cursor=true;
     else if(pfdWindow()==="DME")S.pfd.dmeWin.pick=null;
     else if(S.pfd.fplWindow)S.pfd.fplCursorOn=!S.pfd.fplCursorOn; } // push toggles flashing cursor [guide]
+   else if(S.mfd.mapSetup){mapSetupClose();S.mfd.cursorOn=false;} // FMS push returns to base page [guide]
    else S.mfd.cursorOn=!S.mfd.cursorOn; },58);
  // softkeys: face 48x33 y825-858, pitch 85.45 centres 161.1+85.45k,
  // ▲ bbox ≈24x11 centred y842 (face styling in style.css .skey/.tri)
@@ -573,7 +574,8 @@ function tripSetMode(mode){const m=mfdSoftInit();m.tripMode=mode;
 function chkAdvance(){const m=S.mfd,items=CHECKLIST[m.chkCat][1];
  if(m.chkItem<items.length)m.chkItem++; // onto GO TO NEXT CHECKLIST? row
  else if(m.chkCat<CHECKLIST.length-1){m.chkCat++;m.chkItem=0;m.chkEmerg=false;}}
-function openPageMenu(){ if(S.mfd.menu){S.mfd.menu=null;return;}
+function openPageMenu(){ if(S.mfd.mapSetup){mapSetupClose();S.mfd.cursorOn=false;}
+ if(S.mfd.menu){S.mfd.menu=null;return;}
  if(S.dtoWin){S.dtoWin=null;dtoCancel();return;} // MENU: Cancel Direct-To NAV [guide]
  const p=S.mfd.page; let items,disabled=[];
  if(p==="NAVMAP")items=["Map Setup","Declutter","Measure Bearing/Distance",
@@ -613,7 +615,7 @@ function openPageMenu(){ if(S.mfd.menu){S.mfd.menu=null;return;}
  S.mfd.cursorOn=true; }
 function menuChoose(){ const m=S.mfd.menu; if(!m)return; const it=m.items[m.idx];
  if(m.disabled&&m.disabled.includes(it))return; S.mfd.menu=null;
- if(it==="Map Setup")S.mfd.mapSetup=!S.mfd.mapSetup;
+ if(it==="Map Setup")mapSetupOpen(); // MENU -> Map Setup window [guide Fig 5-4]
  else if(it==="Declutter")S.declutterLevel=(S.declutterLevel+1)%4;
  else if(it==="Measure Bearing/Distance"){S.mfd.cursorOn=true;}
  else if(it.startsWith("Clear Stormscope")){mfdSoftInit().strmCleared=true;}
@@ -666,10 +668,11 @@ function menuChoose(){ const m=S.mfd.menu; if(!m)return; const it=m.items[m.idx]
  else if(it==="Load Profile")profileLoad();
  else if(it==="Next Profile")profileNext();
  else if(it==="Reset Checklist")S.mfd.chkDone={};
- if(it==="MAP SETUP")S.mfd.mapSetup=!S.mfd.mapSetup;
+ if(it==="MAP SETUP")mapSetupOpen();
  else if(it.startsWith("ORIENTATION")){const o=["N-UP","TRK-UP","DTK-UP","HDG-UP"];S.mfd.orient=o[(o.indexOf(S.mfd.orient)+1)%4];}
  else if(it.startsWith("DECLUTTER"))S.declutterLevel=(S.declutterLevel+1)%4;
- else if(it.startsWith("AUTO ZOOM"))S.mfd.autoZoom=!S.mfd.autoZoom;
+ else if(it.startsWith("AUTO ZOOM")){const c=mapCfg();
+  c.autoZoom=MAP_AUTOZOOM_MODES[(MAP_AUTOZOOM_MODES.indexOf(c.autoZoom)+1)%4];mapCfg();autoZoomStep();}
  else if(it==="REMOVE APPROACH")procRemoveApproach();
  else if(it==="CANCEL VNV")vnvCancel();
  else if(it==="ATK OFFSET")S.mfd.atkEdit=!S.mfd.atkEdit;
@@ -716,7 +719,7 @@ function clrPress(hold,isPFD){
  if(S.mfdSoft===14||S.mfdSoft===15){S.mfdSoft=13;return;}
  if(S.mfd.chart){S.mfd.chart=false;S.mfdSoft=0;return;}
  if(S.mfd.info){S.mfd.info=null;return;}
- if(S.mfd.mapSetup){S.mfd.mapSetup=false;return;}
+ if(S.mfd.mapSetup){mapSetupClose();S.mfd.cursorOn=false;return;} // CLR returns to base page [guide]
  if(S.mfd.eis){S.mfd.eis=null;S.mfdSoft=0;return;}
  if(S.mfdSoft){S.mfdSoft=0;return;} // submenu -> page top level
  if(p==="FPL"&&S.holdRemoveConfirm){S.holdRemoveConfirm=false;return;} // CLR cancels removal
@@ -735,6 +738,7 @@ function chartContextApt(){ const p=S.mfd.page;
   if(w&&w.kind==="APT")return w.id;}
  return null;} // generic: chartDefaultApt() destination/FPL airport
 function entPress(){ const p=S.mfd.page;
+ if(S.mfd.mapSetup){mapSetupEnt();return;} // ENT accepts field, highlights next [guide]
  if(S.actConfirm!=null){activateLeg(S.actConfirm);S.actConfirm=null;return;}
  if(S.fplDelConfirm!=null){fplDelete(S.fplDelConfirm);S.fplDelConfirm=null;return;}
  if(S.airwayEdit){const a=S.airwayEdit;
@@ -817,6 +821,7 @@ function fmsTurn(d,outer){ const p=S.mfd.page;
   else if(h.field===5){const m=(parseInt(h.efc||"0",10)+d*5+1440)%1440;
    h.efc=String(Math.floor(m/60)).padStart(2,"0")+String(m%60).padStart(2,"0");}
   return;}
+ if(S.mfd.mapSetup){mapSetupTurn(d,outer);return;} // large=field, small=value [guide]
  const cursorActive=S.mfd.cursorOn||S.mfd.menu||S.dtoWin;
  if(!cursorActive){
   if(outer){ const gi=FMS_GROUPS.findIndex(([,pages])=>pages.includes(p));
@@ -972,7 +977,7 @@ function onSoftkey(unit,i){
    else if(S.mfdSoft===14||S.mfdSoft===15)S.mfdSoft=13; // SFC/WIND -> MORE WX
    else S.mfdSoft=0; }
   else if(lb==="CHKLIST"){setMfdPage("CHKLIST");S.mfd.cursorOn=true;}
-  else if(lb==="DCLTR")S.declutterLevel=(S.declutterLevel+1)%4;
+  else if(lb.startsWith("DCLTR"))S.declutterLevel=(S.declutterLevel+1)%4; // label shows level [guide]
   else if(lb==="SHW CHRT")chartOpen(chartContextApt());
   else if(lb==="GO BACK"){
    if(m.chart){m.chart=false;S.mfdSoft=0;}
@@ -981,8 +986,9 @@ function onSoftkey(unit,i){
   else if(S.mfdSoft===1&&(lb==="STRMSCP"||lb==="XM LTNG"))lightningKey(m.layers,lb);
   else if(S.mfdSoft===1&&(lb==="AIRWAYS"||lb.startsWith("AIRWY"))){
    m.airwy=(m.airwy+1)%4; m.layers.AIRWAYS=m.airwy>0; }
-  else if(S.mfdSoft===1&&["TRAFFIC","TOPO","TERRAIN","STRMSCP","NEXRAD","XM LTNG","RADAR"].includes(lb))
+  else if(S.mfdSoft===1&&["TRAFFIC","TOPO","TERRAIN","STRMSCP","NEXRAD","XM LTNG","RADAR"].includes(lb)){
    m.layers[lb]=!m.layers[lb];
+   if(lb==="TOPO")mapCfg().topoData=m.layers.TOPO; } // same setting as Map Setup TOPO DATA [guide]
   // --- EIS level ---
   else if(lb==="CYL SLCT"){if(!S.engine.assist)S.engine.cyl=(S.engine.cyl+1)%acft().cylinders;}
   else if(lb==="ASSIST"){S.engine.assist=!S.engine.assist;if(S.engine.assist)S.engine.leanPeak=S.engine.egt;}
