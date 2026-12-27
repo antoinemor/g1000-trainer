@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.0 — 2026-12-27
+
+Antoine Moreau PRs #29-#43 (magnetic courses, VTF, VOR approach
+frequencies, DTO ident matching, APR arming, EIS strip, PFD
+windows, traffic, tape bugs, altitude alerting, XPDR, hi-dpi)
+plus audit PRs #44-#48 (FMS rings, ACT LEG, AFCS validity/
+reversion, holds SUSP, DTO cancel, ASI bands, minimums, DA40
+EIS, map range gates/defaults, catalog semantics).
+
 ## 0.3.0 — 2026-12-27
 
 Merged Antoine Moreau PRs #14-#28: ILS/LOC frequencies for
