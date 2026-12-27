@@ -30,7 +30,7 @@ const AIRCRAFT={
    oilT:{scale:[75,250],bands:[[149,230,"green"],[231,245,"yellow"]]},
    cht:{scale:[100,500],bands:[[150,475,"green"],[476,500,"yellow"]]},
    egt:{scale:[1000,1600],bands:[]},
-   fuel:{scale:[0,25],bands:[[0,1,"red"],[1,25,"green"]],deadZone:[16,19]}} // main caps 16, aux <3 unindicated: 16-19/side reads 16 (AFM 2.5/4A),
+   fuel:{scale:[0,25],bands:[[0,1,"red"],[1,25,"green"]],deadZone:[16,19]}}, // main caps 16, aux <3 unindicated: 16-19/side reads 16 (AFM 2.5/4A),
   eis:{ // layout as 182T [U]
    ENGINE:[["man",6],["rpm",129],["ff",273],["oilP",328],["oilT",374],["cht",420],["egt",466],["fuel",510],["electrical"]],
    LEAN:[["man",6],["rpm",129],["ffRow",271],["egtGraph",290,395],["egtRow",439],["peakRow",463],["chtGraph",485,570],["chtRow",604],["fuel",640]],
