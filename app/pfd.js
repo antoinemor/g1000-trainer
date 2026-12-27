@@ -139,9 +139,9 @@ function drawAttitude(c){
  c.save();c.beginPath();c.rect(330,78,260,260);c.clip();
  c.translate(cx,hor);c.rotate(-S.roll*Math.PI/180);
  c.translate(0,389.24*Math.tan(S.pitch*Math.PI/180));
- // Full ladder table: labelled 10s to +-80, 5s, 2.5 offsets (extreme-pitch
- // chevrons id23 sign [U] — not drawn, as prototype).
- for(let d=-80;d<=80;d+=2.5){if(!d)continue;
+ // Declutter at pitch +30/-20 or bank 65 [guide]: ladder 10s only.
+ const declutter=S.pitch>=30||S.pitch<=-20||Math.abs(S.roll)>=65;
+ for(let d=-80;d<=80;d+=2.5){if(!d)continue;if(declutter&&Math.abs(d)%10!==0)continue;
   const rad=d*Math.PI/180,y=-389.24*Math.tan(rad);
   if(y<-320||y>320)continue;
   const factor=(Math.abs(d)%10===0)?1:(Math.abs(d)%5===0)?0.5:0.25;
@@ -152,6 +152,11 @@ function drawAttitude(c){
    const sy=(1-V[Math.abs(d)])*256;
    for(const sg of[-1,1])texQuad(c,IM.hrznLabels,sg*off-w/2,y-13.1,w,26.2,{sx:0,sy:sy,sw:32,sh:29});}}
  c.restore();
+ // Unusual-attitude chevrons [guide]: nose-high 50 / nose-low -30,
+ // pointing toward the horizon.
+ if(S.pitch>=50||S.pitch<=-30){const dir=S.pitch>=50?1:-1;
+  for(const dy of[-46,46]){const y=hor+dy;
+   poly(c,[[cx-34,y-14*dir],[cx,y+14*dir],[cx+34,y-14*dir],[cx+34,y-2*dir],[cx,y+26*dir],[cx-34,y-2*dir]],C.w);}}
  // Horizon line: full width, 2 px [guide Fig 2-4], unclipped.
  c.save();c.translate(cx,hor);c.rotate(-S.roll*Math.PI/180);
  c.translate(0,389.24*Math.tan(S.pitch*Math.PI/180));
@@ -214,9 +219,9 @@ function iasDrum(ias){
  const col=one=>{const[now,next]=[n,n+1].map(q=>q>=one?String(Math.floor(q/one)%10):"");
   return(part>0&&now!==next?[[now,-part],[next,1-part]]:[[now,0]]).filter(d=>d[0]);};
  return{hundreds:col(100),tens:col(10),ones:[-1,0,1,2].map(i=>[String((n+i+10)%10),i-part])};}
-function rollDigits(c,digits,size,right,y,lineH,x,top,w,h){
+function rollDigits(c,digits,size,right,y,lineH,x,top,w,h,col=C.w){
  c.save();c.beginPath();c.rect(x,top,w,h);c.clip();
- for(const[t,at]of digits)txt(c,t,right,y-at*lineH,size,C.w,"r");c.restore();}
+ for(const[t,at]of digits)txt(c,t,right,y-at*lineH,size,col,"r");c.restore();}
 //==TAPES==
 // Tape bug: a cyan block from x to x+w, notched on the side the pointer comes
 // from (d=1 left, -1 right), so the pointer's tip sits in it [guide Fig 2-1, 7-8, 7-9].
@@ -260,11 +265,12 @@ function drawTapes(c){
     rect(c,240,Math.min(cyT,ty),5,Math.abs(ty-cyT),C.mag,C.w);}}
   // Readout window: x158-227 y208-249, taller (y195-262) over the ones,
   // tip (237,228.5) [guide Fig 2-1, 2-3].
-  poly(c,[[158,208],[205,208],[205,195],[227,195],[227,cyT-7],[237,cyT],[227,cyT+7],[227,262],[205,262],[205,249],[158,249]],C.blk);
+  const vne=yellow[1],iasCol=S.ias>=vne?C.red:(S.ias+6*_iasAccel>=vne?"#FFBF00":C.w); // red at Vne, amber trend crossing [guide]
+  poly(c,[[158,208],[205,208],[205,195],[227,195],[227,cyT-7],[237,cyT],[227,cyT+7],[227,262],[205,262],[205,249],[158,249]],S.ias>=vne?C.red:C.blk);
   {const d=iasDrum(S.ias);
-   rollDigits(c,d.hundreds,25,189,cyT,30,159,209,30,39);
-   rollDigits(c,d.tens,25,206,cyT,30,189,209,16,39);
-   rollDigits(c,d.ones,25,223,cyT,30,205,199,22,58);}
+   rollDigits(c,d.hundreds,25,189,cyT,30,159,209,30,39,iasCol===C.red?C.w:iasCol);
+   rollDigits(c,d.tens,25,206,cyT,30,189,209,16,39,iasCol===C.red?C.w:iasCol);
+   rollDigits(c,d.ones,25,223,cyT,30,205,199,22,58,iasCol===C.red?C.w:iasCol);}
   [["R",S.refs.vr,"vr"],["X",S.refs.vx,"vx"],["Y",S.refs.vy,"vy"],["G",S.refs.vglide,"vglide"]]
    .filter(([l,v,k])=>!S.refs.on||S.refs.on[k]).forEach(([l,v])=>{ // flags ON only [guide]
    const y=clamp(yv(v),59,395); // tag pointing at the tape [guide Fig 2-3]
@@ -299,7 +305,11 @@ function drawTapes(c){
    rollDigits(c,d.thousands,25,754,cyT,30,718,209,36,39);
    rollDigits(c,d.hundreds,25,771,cyT,30,754,209,17,39);
    rollDigits(c,d.feet,20,802,cyT,28,771,199,33,58);}
-  {const my=clamp(yv(S.refs.mins),59,397);LN(c,703,my,720,my,C.w,3);txt(c,"M",712,my-12,10,C.w,"c");} // minimums bug
+  if(S.refs.minsMode==="BARO"){const my=clamp(yv(S.refs.mins),59,397),above=S.alt-S.refs.mins,
+   col=above<=0?C.yel:above<=100?C.w:"#7EC8FF"; // light blue >100, white <=100, yellow at/below [guide]
+   LN(c,703,my,720,my,col,3);txt(c,"M",712,my-12,10,col,"c");
+   rect(c,703,368,106,28,C.boxBg,col);txt(c,"BARO MIN",756,376,12,col,"c");
+   txt(c,S.refs.mins+"FT",756,390,14,col,"c");}
   // Selected Altitude: the bug beside it, last two digits small [guide p. 53, Fig 2-1]
   {const m=S.pfd.meters??S.pfd.altUnit==="METERS",v=String(m?Math.round(S.altBug*0.3048)+"M":S.altBug),
     n=m?v.length-1:v.length>2?v.length-2:v.length,big=v.slice(0,n),small=v.slice(n),x=Math.round(763.5-(txtW(c,big,20)+txtW(c,small,17))/2);
@@ -519,8 +529,9 @@ function drawHSI(c){
  // keeps its frequency [guide p61; row of NO DATA not pictured, U]
  [0,1].forEach(i=>{const src=S.brgSrc[i],t=brgTarget(src); if(src==="OFF")return; brgTag(i?1:-1);
   const x=i?681.1:238.9,al=i?"r":undefined;
-  if(!t){txt(c,"NO DATA",x,630.6,17,C.w,al);txt(c,src,x,670.3,17,C.w,al);
-   if(src.startsWith("NAV"))txt(c,S.nav[+src[3]-1].a.toFixed(2),x,650.1,17,C.cyn,al);return;}
+  if(!t){const ils=src.startsWith("NAV")&&isLocFreq(S.nav[+src[3]-1].a);
+   txt(c,ils?"ILS":"NO DATA",x,630.6,17,C.w,al);txt(c,src,x,670.3,17,C.w,al);
+   if(src.startsWith("NAV")&&!ils)txt(c,S.nav[+src[3]-1].a.toFixed(2),x,650.1,17,C.cyn,al);return;} // ILS: pointer removed, ILS replaces freq [guide]
   txt(c,distNm({lat:S.lat,lon:S.lon},t).toFixed(1),x,630.6,17,C.w,al);
   txt(c,t.id,x,650.1,17,C.cyn,al);txt(c,src,x,670.3,17,C.w,al);});
  drawDmeBoxes(c);
@@ -670,9 +681,9 @@ function winList(c,x,y,items,on){x+=WIN.x;raised(c,x,y,69,26+20*items.length);
  rect(c,x+7,y+7,55,12+20*items.length,C.blk);rect(c,x+10,y+10,49,6+20*items.length,null,C.w);
  items.forEach((s,i)=>winVal(c,s,x-WIN.x+16,y+23+20*i,{on:s===on,w:40}));}
 
-function drawReferences(c){const y=pfdWin(c,"REFERENCES",195),R=S.refs,e=S.timer.elapsed,two=n=>String(Math.floor(n)).padStart(2,"0");
- winLab(c,"TIMER",7,y+33);winVal(c,two(e/3600)+":"+two(e/60%60)+":"+two(e%60),70,y+33);winVal(c,"UP",172,y+33);
- winVal(c,S.timer.running?"STOP?":e>0?"RESET?":"START?",222,y+33,{on:R.field===0});winRule(c,y+47);
+function drawReferences(c){const y=pfdWin(c,"REFERENCES",195),R=S.refs,e=Math.abs(S.timer.elapsed),two=n=>String(Math.floor(n)).padStart(2,"0");
+ winLab(c,"TIMER",7,y+33);winVal(c,two(e/3600)+":"+two(e/60%60)+":"+two(e%60),70,y+33);winVal(c,S.timer.mode||"UP",172,y+33);
+ winVal(c,S.timer.running?"STOP?":e!==(S.timer.preset||0)?"RESET?":"START?",222,y+33,{on:R.field===0});winRule(c,y+47);
  [["GLIDE","vglide"],["Vr","vr"],["Vx","vx"],["Vy","vy"]].forEach(([l,k],i)=>{const yy=y+61+22*i,on=!!(R.on&&R.on[k]);
   winLab(c,l,7,yy);winVal(c,R[k]+"KT"+(R[k]!==acft().speeds[k]?"*":""),117,yy,{on:R.field===i+1}); // * = not the default [guide p. 51]
   winArrow(c,234,yy,-1,on);txt(c,on?"ON":"OFF",WIN.x+261,yy,17,C.cyn,"c");winArrow(c,288,yy,1,!on);});
