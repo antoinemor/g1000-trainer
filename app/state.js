@@ -105,7 +105,7 @@ const S={
  tune:"COM1",xpdr:{mode:"ALT",code:1200,ident:0,entry:null,reply:0},
  cdiSource:"GPS",obs:false,phase:"TERM",brgSrc:["NAV1","GPS"],xpdrSel:1,
  fpl:["KCDW","DOWDY","KTEB"],fplActive:0,fplCursor:1,directTo:null,dtoInput:"",dtoSearch:"",procAirport:"KCDW",procCursor:0,proc:{view:"window",kind:"APR",option:3,stage:0,idx:0,trans:0,mins:null,loaded:{APR:null,ARR:null,DEP:null},active:false,susp:false,vtf:false,missedActive:false,confirmMissed:false,notGps:false},wptCursor:0,wptKind:"APT",setupCursor:0,
- dtoTyped:"",wpe:null,recent:[],fmsUnit:"MFD",fplHead:null,fplAlt:false,dtoWin:null,fmsAsk:null,airways:[],hold:null,obsLeg:null,fmsChapter:0, // FMS outer=chapter inner=cursor
+ wpe:null,recent:[],fmsUnit:"MFD",fplHead:null,fplAlt:false,dtoWin:null,fmsAsk:null,airways:[],hold:null,obsLeg:null,fmsChapter:0, // FMS outer=chapter inner=cursor
  nrstTab:"APT", // APT VOR NDB FIX FREQ
  declutterLevel:1, // default DCLTR-1: wide-range map readable (Guy video). declutter: 0=No,1,2,3 [guide Table 5-3], DCLTR softkey cycles
  afcs:{fd:true,ap:false,yd:false,rollCoupled:"ROL",rollLost:"",rollLostAt:0,pitchLost:"",pitchLostAt:0,rollAuto:"",rollAutoAt:0,pitchAuto:"",pitchAutoAt:0,rollArmed:"",pitchCoupled:"PIT",pitchArmed:"ALTS",pitchArmedV:"",pitchArmed2:"",vsRef:0,altRef:3000,apDiscUntil:0,cws:false}, // GFC700 kept per Guy; no WINGS mode exists
@@ -1099,7 +1099,8 @@ function wpeBack(){ const e=S.wpe; e.text=e.text.slice(0,-1); e.pos=e.text.lengt
 // The waypoint entered so far: its own, else the nearest that begins that way
 function wpeMatch(){ const e=S.wpe; if(!e)return null; if(e.tab!=null)return wpt((wpeTabs()[e.tab]||[0,[]])[1][e.row])||null;
  return e.text?wpt(e.text)||dtoMatches(e.text)[0]||null:null; }
-function wpeEnt(){ const w=wpeMatch(); if(!w)return false; S.wpe=null;
+function wpeEnt(){ const w=wpeMatch(),u=S.wpe.use; if(!w)return false; S.wpe=null;
+ if(u==="DTO"){const same=S.dtoWin.id===w.id;Object.assign(S.dtoWin,{id:w.id,stage:"activate",...same?{}:{idx:null,crs:null}});return true;}
  return fplAdd(w.id,S.fplCursor); } // in front of the highlighted one, which stays highlighted [guide p. 201]
 // "Turn right to 262\u00b0 in 7 seconds" from 10 s before the turn, "Next DTK" for a small one [guide p. 263, 595]
 function turnPrompt(){ const h=holdFor(legTo()),t=!h&&S.cdiSource==="GPS"&&turnAhead(); if(!t||t.secs>10||S.hold&&S.hold.active)return "";

@@ -1275,52 +1275,23 @@ function drawFmsAsk(c,x,y,w){ const q=S.fmsAsk,lines=[];let l="";
  LN(c,x+16,by-17,x+w-16,by-17,"#808080",1);
  [[q.ok,.27,!q.no],["CANCEL",.75,q.no]].forEach(([s,f,on])=>{const cx=x+w*f,tw=txtW(c,s,17);if(on)rect(c,cx-tw/2-3,by-10,tw+6,20,C.cyn);txt(c,s,cx,by,17,on?C.blk:C.w,"c");});
  txt(c,"or",x+w*.51,by,14,C.w,"c");}
-// DTO left-panel window [ML f71f8]: boxes IDENT/FACILITY/CITY/VNV/
-// LOCATION/COURSE, ACTIVATE? two-step, MENU cancels. No ACTIVATE softkey.
-function drawDtoWindow(c){ const w=wpt(S.dtoWin.id); if(!w)return;
+function drawDtoWindow(c){ const w=wpt(S.dtoWin.id)||{id:"_____",name:"",none:true},D=S.dtoWin; if(S.wpe&&S.wpe.use==="DTO"&&S.wpe.unit==="MFD")return;
  // Right-side panel canvas abs x728 w296 [E navmap-geometry s6 panel
  // canvas 0x100a6e70(page,728,0,296,686); guide Fig 5-49 DTO window
  // right, full height]. Stream coords are window-local, NOT left panel.
  c.save();c.translate(151+577,56);
  rect(c,0,0,296,686,"#404040",C.w);
- const win=S.dtoWin,fld=DTO_FIELDS[win.field],dis=distNm({lat:S.lat,lon:S.lon},w),
-  brg=brgTo({lat:S.lat,lon:S.lon},w);
  txt(c,"DIRECT TO",148,28,17,C.w,"c");
- const box=(title,y,h,lines,field)=>{gbox(c,19,y,256,h,title);
-  if(field&&fld===field&&win.stage!=="activate"&&!win.menu&&!win.submenu)
-   rect(c,22,y+16,250,26,"rgba(0,255,255,0.22)",null); // highlighted field
-  lines.forEach((l,i)=>val(c,l,26,y+30+i*28));};
- // Box stack: two-line boxes h74 (IDENT geometry), one-line h44,
- // 10px gaps; VNV at h60 clipped FPA line + MAP title (Dec 27).
- const buf=f=>win.editing&&win.editField===f?(win.buffer||"")+"_":null;
- box("IDENT",47,74,[buf("IDENT")||win.ident||w.id,w.kind],"IDENT");
- box("FACILITY",131,74,[(buf("FACILITY")||w.name).slice(0,24),w.kind],"FACILITY");
- box("CITY",215,44,[(buf("CITY")||w.name.split(" ")[0]||"").slice(0,24)],"CITY"); // synthetic city stand-in
- box("VNV",269,74,[(win.vnvAlt==null?"____FT":win.vnvAlt+"FT "+win.vnvRef)+
-  "  +"+win.offset.toFixed(1)+"NM","FPA "+S.vnv.fpa.toFixed(1)+"°"],"VNV");
- if(fld==="MSL/AGL"&&win.stage!=="activate")rect(c,150,285,80,26,"rgba(0,255,255,0.22)",null);
- if(fld==="OFFSET"&&win.stage!=="activate")rect(c,190,285,82,26,"rgba(0,255,255,0.22)",null);
- box("MAP",353,44,["NORTH UP 15NM"]);
- box("LOCATION",407,74,[w.lat.toFixed(4)+"  "+w.lon.toFixed(4),
-  "BRG "+ang3(dispAngle(brg))+"  "+U.dis(dis)]);
- box("COURSE",491,74,[ang3(dispAngle(win.course))+"  "+U.dis(dis),
-  "ETE "+(S.gs>5?Math.round(dis/S.gs*60):0)+" MIN"],"COURSE");
- if(win.stage==="activate"){rect(c,19,575,256,44,"rgba(0,255,255,0.22)",C.w);
-  txt(c,"ACTIVATE?",148,597,17,C.cyn,"c");}
- else txt(c,"ENT: ACTIVATE?",148,597,14,C.w,"c");
- if(win.menu){rect(c,19,47,256,44+win.menu.items.length*30,"#202020",C.w);
-  txt(c,"PAGE MENU",148,69,17,C.w,"c");
-  win.menu.items.forEach((it,i)=>{const y=97+i*30;
-   if(i===win.menu.idx)rect(c,24,y-15,246,26,"rgba(0,255,255,0.22)",null);
-   txt(c,it,32,y,15,i===win.menu.idx?C.cyn:C.w);});}
- if(win.submenu){const rows=dtoSubmenuRows(win.submenu.tab);
-  rect(c,19,47,256,74+Math.max(rows.length,1)*28,"#202020",C.w);
-  txt(c,win.submenu.tabs.join("  "),148,69,15,C.w,"c");
-  txt(c,win.submenu.tab,148,95,15,C.cyn,"c");
-  rows.forEach((r,i)=>{const y=125+i*28;
-   if(i===win.submenu.idx)rect(c,24,y-15,246,26,"rgba(0,255,255,0.22)",null);
-   txt(c,r.id+"  "+r.name.slice(0,18),32,y,15,i===win.submenu.idx?C.cyn:C.w);});
-  if(!rows.length)txt(c,"NONE",32,125,15,C.w);}
+ const own={lat:S.lat,lon:S.lon},dis=w.none?0:distNm(own,w),brg=w.none?0:brgTo(own,w);
+ const field=(s,x,y,on,align)=>{const tw=txtW(c,s,17),x0=align==="r"?x-tw:x;if(on)rect(c,x0-3,y-18,tw+6,20,C.cyn);txt(c,s,x0,y-8,17,on?C.blk:C.cyn);};
+ // The fields of guide Fig 5-51, top to bottom
+ gbox(c,19,47,256,100,"IDENT, FACILITY, CITY");field(w.id,26,77,D.stage==="edit");if(!w.none)drawMapSymbol(c,w,250,69,.85);val(c,(w.name||"").toUpperCase().slice(0,22),26,108);
+ gbox(c,19,172,256,44,"VNV");field(D.alt!=null?U.alt(D.alt):"_____FT",26,204,D.stage==="alt");if(w.kind==="APT")field(D.ref,110,204,D.stage==="ref");field((D.ofs>0?"+":"")+(D.ofs||"+0")+"NM",268,204,D.stage==="ofs","r");
+ gbox(c,19,241,256,232,"MAP");if(!w.none)procMapPreview(c,24,253,246,214,[w,w],w);
+ gbox(c,19,498,256,44,"LOCATION");if(!w.none){lab(c,"BRG",26,530);val(c,ang3(dispAngle(brg)),62,530);lab(c,"DIS",160,530);val(c,U.dis(dis),268,530,"r");}
+ gbox(c,19,567,256,40,"COURSE");field(w.none?"___°":ang3(dispAngle(D.crs??brg)),26,597,D.stage==="crs");
+ const btn=(s,x,on)=>{const tw=txtW(c,s,17);if(on)rect(c,x-tw/2-3,632,tw+6,20,C.cyn);txt(c,s,x,642,17,on?C.blk:C.w,"c");};
+ btn("ACTIVATE?",80,D.stage==="activate");
  c.restore();}
 // PROC — trainer layout, not invented:
 // Window: stream 0xfd088 panel 296 wide placed RIGHT (field x577,
@@ -2185,7 +2156,7 @@ function drawOverlays(c){
   gbox(c,19,47,257,224,"HOLDING PATTERN");
   const rows=[["COURSE",String(h.course).padStart(3,"0")+"\u00b0"],["DIRECTION",h.dir],
    ["LEG MODE",h.mode],["LEG LENGTH",h.mode==="TIME"?h.len.toFixed(2)+" MIN":h.len.toFixed(1)+" NM"],
-   ["TURN",h.turn],["EFC TIME",h.efc||"----"],[h.here||h.dto?"ACTIVATE?":"LOAD?",""]];
+   ["TURN",h.turn],["EFC TIME",h.efc||"----"],[h.here?"ACTIVATE?":"LOAD?",""]];
   rows.forEach((r,i)=>{const y=77+i*30;
    if(i===h.field)rect(c,23,y-20,249,26,C.cyn);
    txt(c,r[0],26,y-8,14,i===h.field?C.blk:C.w);

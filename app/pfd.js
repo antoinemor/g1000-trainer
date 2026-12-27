@@ -843,7 +843,7 @@ function drawPfdHold(c){const h=S.holdEdit,y=pfdWin(c,"HOLD AT"),v=(f,s,x,yy,o)=
  winLab(c,"LEG",7,y+90);v(2,h.mode,82,y+90);v(3,h.mode==="TIME"?holdTime(h.len):U.dis(h.len),292,y+90,{align:"r"});
  winLab(c,"TURN",7,y+117);v(4,h.turn,82,y+117);winRule(c,y+131);
  winLab(c,"EXPECT FURTHER CLEARANCE",7,y+148);v(5,h.efc?h.efc.slice(0,2)+":"+h.efc.slice(2):"__:__",292,y+148,{align:"r"});
- winButton(c,h.here||h.dto?"ACTIVATE?":"LOAD?",189,y+180,113,h.field===6);}
+ winButton(c,h.here?"ACTIVATE?":"LOAD?",189,y+180,113,h.field===6);}
 function drawProcedures(c){const P=S.proc;
  if(P.view==="window"){const y=pfdWin(c,"PROCEDURES");
   PROC_OPTIONS.forEach((o,i)=>winVal(c,o,7,y+36+29*i,{on:i===P.option,col:procOptionDisabled(i)?"#606060":C.cyn}));
@@ -854,36 +854,25 @@ function drawProcedures(c){const P=S.proc;
   .forEach(([l,v],i)=>{winLab(c,l,7,y+36+32*i);winVal(c,v,118,y+36+32*i,{on:P.stage===i});});
  winButton(c,"LOAD?",4,y+183,113,P.stage===4&&!act);if(P.kind==="APR")winButton(c,"ACTIVATE?",189,y+183,113,P.stage===4&&act);}
 
-function drawDirectTo(c){const win=S.dtoWin,w=wpt(win.id);if(!w)return;
- const y=pfdWin(c,"DIRECT TO"),me={lat:S.lat,lon:S.lon},act=win.stage==="activate",
-  brg=ang3(dispAngle(brgTo(me,w))),fld=DTO_FIELDS[win.field],on=f=>!act&&fld===f&&!win.menu&&!win.submenu,
-  buf=f=>win.editing&&win.editField===f?(win.buffer||"")+"_":null;
- winVal(c,(buf("IDENT")||win.ident||w.id).slice(0,6),7,y+33,{on:on("IDENT"),w:70});
- drawMapSymbol(c,w,WIN.x+88,y+33,.85);
- winVal(c,(buf("FACILITY")||w.name||"").toUpperCase().slice(0,28),7,y+62,{on:on("FACILITY")||on("CITY")});
- winRule(c,y+76); // facility; the data has no city [U]
- winLab(c,"ALT",7,y+90);
- winVal(c,win.vnvAlt==null?"_____FT":win.vnvAlt+"FT "+win.vnvRef,43,y+90,{on:on("VNV")||on("MSL/AGL")});
- winLab(c,"OFFSET",173,y+90);
- winVal(c,"+"+win.offset.toFixed(1)+"NM",287,y+90,{align:"r",on:on("OFFSET")});winRule(c,y+105);
- winLab(c,"BRG",7,y+120);winVal(c,brg,43,y+120);winLab(c,"DIS",173,y+120);winVal(c,U.dis(distNm(me,w)),217,y+120);
- winLab(c,"CRS",7,y+149);winVal(c,ang3(dispAngle(win.course)),43,y+149,{on:on("COURSE")});
- winButton(c,"ACTIVATE?",4,y+185,110,act);
- if(win.menu)drawPageMenu(c,WIN.x,y+30,win.menu.items,win.menu.idx);
- if(win.submenu){const rows=dtoSubmenuRows(win.submenu.tab);
-  drawPageMenu(c,WIN.x,y+30,rows.map(r=>r.id+"  "+r.name.slice(0,18)),
-   win.submenu.idx);}}
+function drawDirectTo(c){const D=S.dtoWin,w=wpt(D.id),act=D.stage==="activate",f=s=>({on:D.stage===s});
+ const y=pfdWin(c,"DIRECT TO"),me={lat:S.lat,lon:S.lon},b=w?brgTo(me,w):0,brg=w?ang3(dispAngle(b)):"___°";
+ winVal(c,w?w.id:"_____",7,y+33,{...f("edit"),w:60});if(w){drawMapSymbol(c,w,WIN.x+88,y+33,.85);
+ winVal(c,(w.name||"").toUpperCase().slice(0,28),7,y+62);}winRule(c,y+76); // facility; the data has no city [U]
+ winLab(c,"ALT",7,y+90);winVal(c,D.alt!=null?U.alt(D.alt)+(D.ref==="AGL"?" AGL":""):"_____FT",43,y+90,{on:act?false:["alt","ref"].includes(D.stage)});winLab(c,"OFFSET",173,y+90);winVal(c,(D.ofs>0?"+":"")+(D.ofs||"+0")+"NM",287,y+90,{align:"r",...f("ofs")});winRule(c,y+105);
+ winLab(c,"BRG",7,y+120);winVal(c,brg,43,y+120);winLab(c,"DIS",173,y+120);winVal(c,w?U.dis(distNm(me,w)):"____NM",217,y+120);
+ winLab(c,"CRS",7,y+149);winVal(c,D.crs!=null?ang3(dispAngle(D.crs)):brg,43,y+149,f("crs"));
+ winButton(c,"ACTIVATE?",4,y+185,110,act);}
 
 function drawDmeTuning(c){const y=pfdWin(c,"DME TUNING"),dw=S.pfd.dmeWin;
  winLab(c,"DME",7,y+31);winLab(c,"MODE",67,y+31);winVal(c,dw.src,118,y+31,{on:true});
  if(dw.pick)winList(c,119,y+48,DME_MODES,dw.pick);}
 
 const PFD_WINDOWS={TMR:drawReferences,NRST:drawNearest,FPL:drawFlightPlan,PROC:drawProcedures,DTO:drawDirectTo,DME:drawDmeTuning};
-function drawPageMenu(c,x,y,items,on){const h=9+31*items.length;
+function drawPageMenu(c,x,y,items,on,off=[]){const h=9+31*items.length;
  raised(c,x,y,296,h+63);txt(c,"PAGE MENU",x+148,y+19.5,14,C.w,"c");
  rect(c,x+19,y+43,257,h,C.blk,C.w);rect(c,x+36,y+35,74,17,C.blk,C.w);rect(c,x+36,y+34,74,3,"#404040");
  txt(c,"OPTIONS",x+73,y+43.5,14,C.w,"c");
- items.forEach((s,i)=>winVal(c,s,x-WIN.x+26,y+70+31*i,{on:i===on,w:240}));}
+ items.forEach((s,i)=>winVal(c,s,x-WIN.x+26,y+70+31*i,{on:i===on,w:240,col:off.includes(s)?"#606060":C.cyn}));}
 // Transponder Data Box [guide Fig 4-32 to 4-38]: code, mode (IDNT for 18 s), R at each
 // reply. A code being entered: black digits on green, in a frame.
 function drawXpdrBox(c){const X=S.xpdr,mode=failOn("adc")?"A":X.mode,col=X.mode==="STBY"?C.w:C.grn,y=674;
@@ -939,7 +928,7 @@ function drawPFD(c){
   rows.forEach((r,i)=>{txt(c,r[0],x+14,y+62+i*30,14,C.w);
    txt(c,r[1],x+w-14,y+62+i*30,14,C.cyn,"r");});}
  if(S.pfd.setup)drawSetup(c);
- if(S.pfdMenu)drawPageMenu(c,728,0,S.pfdMenu.items,S.pfdMenu.idx);
+ if(S.pfdMenu)drawPageMenu(c,728,0,S.pfdMenu.items,S.pfdMenu.idx,S.pfdMenu.disabled);
  c.restore();
  drawTopBar(c,"PFD");
  drawSoftkeys(c,pfdSoftLabels(),"PFD");
