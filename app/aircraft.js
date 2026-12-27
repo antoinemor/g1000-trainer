@@ -15,6 +15,7 @@
 // eis     what each EIS page shows and where: [name, y] or, for the
 //         cylinder graphs, [name, top, bottom]. y is the line it stands on,
 //         a round one's center.
+// symbol  the airplane on the maps: "low" for a low wing. Without it, high.
 // performance
 //   power  level flight: [power 0-1, KTAS, RPM, GPH, manifold inHg]. The
 //          throttle picks the power and the rest is interpolated.
@@ -45,6 +46,7 @@ const EIS_COMMON={
 const AIRCRAFT={
  "DA40":{ // Diamond DA 40 AFM Doc. 6.01.01-E Rev. 8/9 (IO-360 XLS, as N949KC)
   speeds:{vr:59,vx:64,vy:66,vglide:73}, // lift-off/climb-out/glide at 1150kg; vx [U]
+  symbol:"low", // DA40 and DA42 guides' maps
   asi:{red:[20,53],low:[53,58],white:[58,91],green:[58,129],yellow:[129,178]}, // AFMS 2.3
   cylinders:4,
   fuel:{full:50}, // long-range usable; no tabs concept (AFM 2.12)
