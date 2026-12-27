@@ -931,6 +931,9 @@ function drawFPL(c){
   if(off+vis<rows.length)txt(c,"▼",bx+bw-14,129+30*vis-6,12,C.w,"r");}
  if(wide)txt(c,"*WIND extension - live winds aloft, not legacy G1000",bx+14,440,12,"#C0C0C0");
  if(S.fplEdit)val(c,"EDIT: "+S.fplEdit+"▮",bx+26,129+30*(S.fpl.length+1));
+ if(S.airwayEdit){rect(c,bx+bw/2-170,180,340,64,C.boxBg,C.w);
+  txt(c,"LOAD AIRWAY "+S.airwayEdit.route,bx+bw/2,206,16,C.w,"c");
+  txt(c,S.airwayEdit.fix+" TO "+S.airwayEdit.exit+"?  ENT / CLR",bx+bw/2,232,16,C.cyn,"c");}
  if(S.actConfirm!=null){rect(c,bx+bw/2-150,180,300,64,C.boxBg,C.w);
   txt(c,"ACTIVATE LEG TO",bx+bw/2,206,16,C.w,"c");
   txt(c,(S.fpl[S.actConfirm+1]||"")+"?  ENT / CLR",bx+bw/2,232,16,C.cyn,"c");}
