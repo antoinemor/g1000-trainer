@@ -41,10 +41,9 @@ function directTo(c,x,y,col){
 function drawNavStatus(c,d,dis,brg){
  LN(c,542.5,0,542.5,27,C.w,1);
  const L=aprLoaded(),i=S.fplActive,km=S.setup.disSpd==="KM/KPH";
- const role=k=>!L||k<L.start?"":k===L.mapIdx?"map":S.fpl[k]===L.faf&&k<L.mapIdx?"faf":k===L.start?"iaf":"";
  const hold=S.hold&&S.hold.active,vtf=S.proc.vtf&&L,from=!S.directTo&&!vtf&&!hold&&i+1<S.fpl.length?i:-1;
  if(d){const to=S.fpl.indexOf(d.id,from<0?0:from+1),parts=[];
-  const name=(id,k)=>{parts.push([id,20]);if(role(k))parts.push([role(k),14]);};
+  const name=(id,k)=>{parts.push([id,20]);if(legRole(k))parts.push([legRole(k),14]);};
   if(from>=0)name(S.fpl[from],from);
   parts.push([hold?"HOLD":vtf?"vtf":from>=0?"ARROW":"DTO",0]);name(d.id,to);
   const wide=([t,p])=>p?txtW(c,t,p):t==="vtf"?txtW(c,t,17):t==="HOLD"?34:t==="DTO"?23:25;
@@ -819,11 +818,13 @@ function drawFlightPlan(c){const y=pfdWin(c,"FLIGHT PLAN"),L=aprLoaded(),rows=fp
  txt(c,"DTK",WIN.x+204,y+56.5,14,C.w,"r");txt(c,"DIS",WIN.x+284,y+56.5,14,C.w,"r");
  const cur=rows.findIndex(r=>r.idx===S.fplCursor),first=clamp(cur-n+2,0,Math.max(rows.length-n,0));
  rows.slice(first,first+n).forEach((r,i)=>{const yy=at(i);
+  if(r.type==="hold"){winVal(c,"HOLD",37,yy,{});winVal(c,ang3(dispAngle(r.course)),205,yy,{align:"r"});return winVal(c,r.mode==="DIST"?U.dis(r.len):holdTime(r.len),284,yy,{align:"r"});}
   if(r.type!=="wpt")return winVal(c,r.label.slice(0,27),17,yy,{col:C.w}); // section titles white
   const st=r.idx>0?legStats(r.idx-1):null;
   winVal(c,r.id,r.region==="enroute"?27:37,yy,{on:S.pfd.fplCursorOn&&r.idx===S.fplCursor,w:r.region==="enroute"?120:110});
+  if(legRole(r.idx))txt(c,legRole(r.idx),WIN.x+44+txtW(c,r.id,17),yy-5,14,C.w);
   winVal(c,st?ang3(dispAngle(st.dtk)):"___°",205,yy,{align:"r"});winVal(c,st?U.dis(st.dis):"____NM",284,yy,{align:"r"});});
- // Active leg: an arrow from the last waypoint to the next; direct-to has no start
+ // Active leg: an arrow from the last waypoint to the next; direct-to and vectors to final have no start
  const row=id=>rows.findIndex(r=>r.idx===id)-first,to=S.directTo?S.fpl.indexOf(S.directTo):S.fplActive+1,x=WIN.x+5;
  if(to>0||S.directTo&&to===0){const a=S.directTo?row(to):row(S.fplActive),b=row(to);
   c.save();c.beginPath();c.rect(WIN.x+3,y+62,24,146);c.clip();

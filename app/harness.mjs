@@ -60,15 +60,15 @@ const crsBefore=S.crs; A(api.dtoActivate("KHPN")===true,"DTO activate KHPN");
 A(S.directTo==="KHPN"&&S.cdiSource==="GPS","DTO state");
 const leg=api.legStats(0); A(leg&&leg.dis>0&&leg.dtk>=0,"legStats DTK/DIS");
 A(api.procLoad("KCDW",0)===true,"PROC load LOC RWY 22 (FAA)");
-A(S.fpl.join(",")==="KCDW,DOWDY,KTEB,KCDW,APART,DOWDY,FAAIR,KOLLI,KCDW,SBJ",
+A(S.fpl.join(",")==="KCDW,DOWDY,KTEB,KCDW,APART,DOWDY,FAAIR,KOLLI,RW22,600FT,SBJ",
  "approach region below dest + missed: "+S.fpl.join(","));
-A(api.aprLoaded().start===4&&api.aprLoaded().faf==="KOLLI"&&S.proc.active===false,"loaded not active, FAF KOLLI");
+A(api.aprLoaded().start===4&&api.aprLoaded().faf==="FAAIR"&&S.proc.active===false,"loaded not active, FAF FAAIR");
 // Published altitude restrictions pre-populated from CIFP [PF alt fields]:
 // LOC RWY 22 DOWDY +2400 FAAIR +2000 KOLLI 1000 (GS) missed SBJ +2200.
-A(S.mfd.legAlt[5]===2400&&S.mfd.legAlt[6]===2000&&S.mfd.legAlt[7]===1000&&S.mfd.legAlt[9]===2200,
- "approach restrictions in FPL ALT "+JSON.stringify(S.mfd.legAlt));
-A(S.mfd.legAltDesc[5]==="+"&&S.mfd.legAltDesc[7]==="+","restriction descriptors "+JSON.stringify(S.mfd.legAltDesc));
-A(S.mfd.legAlt[4]==null&&S.mfd.legAlt[8]==null,"no restriction invented at APART/MAP");
+A([5,6,7,10].map(k=>api.legAltAt(k)).join()==="2400,2000,1000,2200",
+ "approach restrictions in FPL ALT "+[5,6,7,10].map(k=>api.legAltAt(k)));
+A(api.pubAlt(5).how==="+"&&api.pubAlt(7).how==="+","restriction descriptors");
+A(api.legAltAt(4)==null&&api.legAltAt(8)==null,"no restriction invented at APART/MAP");
 A(api.vnvConstraint()&&api.vnvConstraint().id==="DOWDY"&&api.vnvConstraint().alt===2400,
  "VNV constraint designated from published restriction");
 A(api.altTarget(["B",5000,3000])===3000&&api.altTarget(["-",4000])===4000&&api.altTarget(["",2000])===2000,
@@ -426,13 +426,13 @@ api.entPress(); A(S.proc.stage===4&&S.procCursor===0,"ENT -> LOAD? highlighted")
 const fplBefore=S.fpl.length; api.entPress();
 A(S.mfd.page==="FPL"&&S.proc.loaded.APR&&S.proc.loaded.APR.name==="LOC RWY 22","LOAD? loads approach, to FPL");
 A(S.fpl.length>fplBefore&&S.fpl.includes("WELDD")&&S.proc.active===false,"load appends region, not active: "+S.fpl.join(","));
-A(S.fpl.join(",")==="KCDW,DOWDY,KTEB,KCDW,WELDD,APART,DOWDY,FAAIR,KOLLI,KCDW,SBJ","region below dest: "+S.fpl.join(","));
+A(S.fpl.join(",")==="KCDW,DOWDY,KTEB,KCDW,WELDD,APART,DOWDY,FAAIR,KOLLI,RW22,600FT,SBJ","region below dest: "+S.fpl.join(","));
 A(api.fplRows().some(r=>r.type==="header"&&r.label.includes("LOC RWY 22"))&&
   api.fplRows().some(r=>r.type==="missed"),"FPL header + missed header rows");
 api.rightKey("PROC"); A(S.proc.option===1,"reopen PROC ACTIVATE APPROACH highlighted");
 api.entPress(); A(S.proc.active===true&&S.directTo==="WELDD","ACTIVATE = direct to transition fix WELDD, dto="+S.directTo);
 api.rightKey("PROC"); S.proc.option=0; api.entPress();
-A(S.directTo===null&&S.proc.vtf===true&&api.activeDest().id==="KOLLI"&&Math.abs(S.crs-api.finalCourse())<=1,
+A(S.directTo===null&&S.proc.vtf===true&&api.activeDest().id==="FAAIR"&&Math.abs(S.crs-api.finalCourse())<=1,
  "VTF: final course active, FAF active-to, not DTO crs="+S.crs);
 api.rightKey("PROC"); S.proc.option=2; const ml=S.fpl.length; api.entPress();
 A(S.proc.confirmMissed===true,"ACTIVATE MISSED confirmation window");
@@ -1380,7 +1380,7 @@ console.log("ALL PASS (NRST/TMR)");
  load("GPS",[110.3,115.7],[108.4,112.9]);[S.nav[0].s,S.nav[0].a]=[110.3,115.7];
  A(api.procVectorToFinal()&&nav()==="115.7/109.35 108.4/112.9"&&api.cdiLabel()==="LOC1","VECTOR-TO-FINAL tunes and switches to LOC1, "+api.cdiLabel());
  // Loading sets the Selected Course to the final approach course, seen as soon as a NAV source is on the CDI
- const final=()=>Math.round(api.finalCourse()),cdiTo=to=>{for(let i=0;i<3&&S.cdiSource!==to;i++)api.cdiCycle();};
+ const final=()=>223,cdiTo=to=>{for(let i=0;i<3&&S.cdiSource!==to;i++)api.cdiCycle();};
  for(const cdi of ["GPS","VOR1","VOR2"]){S.cdiSource="VOR1";S.crs=360;cdiTo(cdi);load(cdi,[110.3,115.7],[108.4,112.9]);
   if(cdi==="GPS")cdiTo("VOR1");A(S.crs===final()&&S.crs!==360,"loaded with "+cdi+" on the CDI: CRS "+S.crs);}
  {cdiTo("GPS");S.crsKept=77;api.procRemoveApproach();api.procLoad("KCDW",api.procList("KCDW","APR").findIndex(p=>/^RNAV/.test(p.name)));A(S.crsKept===77,"RNAV approach leaves CRS alone");}
@@ -1388,28 +1388,60 @@ console.log("ALL PASS (NRST/TMR)");
  for(const [cdi,want,n] of [["VOR1","LOC1","115.7/109.35 108.4/112.9"],["VOR2","LOC2","110.3/115.7 112.9/109.35"]]){
   load(cdi,[110.3,115.7],[108.4,112.9]);api.procVectorToFinal();A(api.cdiLabel()===want&&nav()===n&&S.crs===final(),cdi+" on the CDI: VECTOR-TO-FINAL gives "+api.cdiLabel()+", "+nav());}
  // and leaves only the fixes on the final approach course in the flight plan
- {load("GPS",[110.3,115.7],[108.4,112.9]);const all=S.fpl.join(","),m=S.fpl.length-1;S.mfd.legAlt={[m]:3000,[m-2]:1700};
+ {load("GPS",[110.3,115.7],[108.4,112.9]);const all=S.fpl.join(","),m=S.fpl.length-1;S.mfd.legAlt={[m]:3000,[m-3]:1700};
   const ids=()=>S.fpl.map((id,i)=>S.mfd.legAlt[i]?id+S.mfd.legAlt[i]:id).join(","),before=ids();
   api.procVectorToFinal();const L=api.aprLoaded();
-  A(ids()==="KMMU,SAX,KCDW,DOWDY2400,FAAIR2000,KOLLI1700,KCDW,SBJ3000","VECTOR-TO-FINAL flight plan "+ids());
-  A(S.fpl[L.mapIdx-1]===L.faf&&S.fpl[S.fplActive+1]===L.faf&&S.fpl[L.missedStart]==="SBJ"&&api.fplRows().find(r=>r.type==="header").label==="LOC RWY 22 (VECTORS)","the leg to the FAF is active");
+  A(ids()==="KMMU,SAX,KCDW,FAAIR,KOLLI1700,RW22,600FT,SBJ3000","VECTOR-TO-FINAL flight plan "+ids());
+  A(S.fpl[S.fplActive+1]===L.faf&&S.fpl[L.missedStart]==="600FT"&&api.fplRows().find(r=>r.type==="header").label==="LOC RWY 22 (VECTORS)","the leg to the FAF is active");
   // on the extended course the needle is centered, and a mile beside it reads a mile
   const f=api.wpt(L.faf),m0=api.wpt(S.fpl[L.mapIdx]),off=n=>{const q=Math.cos(f.lat*Math.PI/180),c=Math.atan2((f.lon-m0.lon)*q,f.lat-m0.lat);
    S.lat=f.lat+(8*Math.cos(c)-n*Math.sin(c))/60;S.lon=f.lon+(8*Math.sin(c)+n*Math.cos(c))/60/q;return api.xtkNm();};
   A(Math.abs(off(0))<.05&&Math.abs(Math.abs(off(1))-1)<.05&&Math.abs(off(1)+off(-1))<.05,"VECTOR-TO-FINAL cross-track "+off(0).toFixed(2)+" "+off(1).toFixed(2));
-  api.procActivateApproach();A(ids().includes("DOWDY2400")&&ids().includes("KOLLI1700")&&S.fpl.join(",")===all&&!S.proc.vtf,"ACTIVATE APPROACH brings the other fixes back");S.mfd.legAlt={};}
+  api.procActivateApproach();A(ids()===before&&api.legAltAt(S.fpl.indexOf("DOWDY"))===2400&&S.fpl.join(",")===all&&!S.proc.vtf,"ACTIVATE APPROACH brings the other fixes back");S.mfd.legAlt={};}
  // RNAV rows that carry an ILS frequency in the data do not tune
  const j=api.procList("KJFK","APR").findIndex(p=>/^R/.test(p.cifp)&&p.freq);
  if(j>=0){ load("GPS",[110.3,115.7],[108.4,112.9]);api.procLoad("KJFK",j);A(S.nav[0].a===109.35,"RNAV approach leaves NAV1 alone, "+nav()); }
  // The switch waits for the final approach course [guide p. 63]
  const at=(off,trk)=>{ load("GPS",[110.3,115.7],[108.4,112.9]);api.procActivateApproach();S.directTo=null;S.dtoFrom=null;S.dtoIndex=null;
-  const L=api.aprLoaded();S.fplActive=L.mapIdx-2;const f=api.wpt("FAAIR"),k=api.wpt("KOLLI"),q=Math.cos(f.lat*Math.PI/180),b=Math.atan2((k.lon-f.lon)*q,k.lat-f.lat),m=.5;
+  const L=api.aprLoaded();S.fplActive=L.mapIdx-3;const f=api.wpt("DOWDY"),k=api.wpt("FAAIR"),q=Math.cos(f.lat*Math.PI/180),b=Math.atan2((k.lon-f.lon)*q,k.lat-f.lat),m=.5;
   S.lat=f.lat+(k.lat-f.lat)*m-Math.sin(b)*off/60;S.lon=f.lon+(k.lon-f.lon)*m+Math.cos(b)*off/60/q;
   S.hdg=S.trk=(b*180/Math.PI+trk+360)%360;api.stepSim(1/40);return api.cdiLabel(); };
  A(at(0,0)==="LOC1","on course, FAF next: LOC1");
  A(at(1.9,0)==="GPS","more than 1.2 full scale off: stays on GPS");
  A(at(0,180)==="GPS","flying away from the FAF: stays on GPS");
  api.procRemoveApproach();S.cdiSource="GPS";
+}
+
+// --- Approaches as the FAA's CIFP has them, listed as in guide Fig 5-102, flown as on p. 248 ---
+{
+ const all=Object.entries(api.PROCDB).flatMap(([apt,e])=>e.APR.map(p=>({apt,...p})));
+ A(all.length>=300&&all.every(p=>p.legs.includes(p.faf)&&p.legs[p.legs.length-1]===p.map&&p.legs.indexOf(p.faf)<p.legs.length-1),"every approach: a FAF, and its last leg to the missed approach point");
+ A(all.filter(p=>/^RW/.test(p.map)).every(p=>api.distNm({lat:p.rw[0],lon:p.rw[1]},api.wpt(p.apt))<3),"runways at their airports");
+ const load=()=>{api.procRemoveApproach();Object.assign(S,{fpl:["KMMU","KCDW"],fplActive:0,directTo:null,dtoIndex:null,obs:false,cdiSource:"GPS",hold:null,seqSuspended:false,paused:false});S.mfd.legAlt={};
+  api.procLoad("KCDW",api.procList("KCDW","APR").findIndex(p=>p.cifp==="L22"));return api.aprLoaded();};
+ const L=load(),k=S.fpl.indexOf("RW22");
+ A(S.fpl.slice(k-3).join()==="DOWDY,FAAIR,KOLLI,RW22,600FT,SBJ"&&L.faf==="FAAIR","LOC 22: "+S.fpl.slice(k-3)+" FAF "+L.faf);
+ A(Math.abs(api.finalCourse()-223)<1,"LOC 22 final approach course "+api.finalCourse().toFixed(1));
+ A(api.pubAlt(S.fpl.indexOf("600FT")).v===600&&api.pubAlt(S.fpl.indexOf("600FT")).how==="+","600FT is at or above, as every climb leg in the CIFP");
+ A(["DOWDY","FAAIR","KOLLI","RW22","600FT","SBJ"].map(id=>api.legRole(S.fpl.indexOf(id))).join()===",faf,,map,,mahp"&&api.legRole(L.start)==="iaf","iaf, faf, map and mahp "+L.start);
+ A([k-3,k-2,k-1,k,k+1,k+2].map(i=>api.legAltAt(i)).join()==="2400,2000,1000,,600,2200","published altitudes "+[k-3,k-2,k-1,k,k+1,k+2].map(i=>api.legAltAt(i)));
+ A(api.legStats(k).dtk===223,"to 600 FT on the published course "+api.legStats(k).dtk);
+ {const h=api.fplRows().pop();A(h.type==="hold"&&h.course===61,"the hold ends the list");}
+ // Below 600 FT at the runway: straight ahead until there, then direct to SBJ from here
+ const map=api.wpt("RW22"),missed=alt=>{load();api.procActivateApproach();S.directTo=null;S.dtoIndex=null;S.fplActive=S.fpl.indexOf("RW22")-1;Object.assign(S,{lat:map.lat,lon:map.lon,alt,altTrue:alt,hdg:223,trk:223,tas:90,ias:90,gs:90,pitch:0});
+  api.sequenceCheck();A(S.proc.susp,"SUSP at the runway");api.suspPress();return api.activeDest().id;};
+ A(missed(350)==="600FT","below 600 FT: "+api.activeDest().id);
+ for(let i=0;i<5;i++){Object.assign(S,api.destPt(S,223,.4));api.sequenceCheck();}
+ A(api.activeDest().id==="600FT"&&api.dtkLeg()>221&&api.dtkLeg()<225&&Math.abs(api.xtkNm())<.05,"still below: straight ahead "+api.dtkLeg().toFixed(0));
+ S.alt=605;api.sequenceCheck();
+ A(api.activeDest().id==="SBJ"&&Math.abs(api.dtkLeg()-api.brgTo(S,api.wpt("SBJ")))<.1&&Math.abs(api.xtkNm())<.01,"at 600 FT: direct to SBJ from here");
+ A(missed(900)==="SBJ"&&Math.abs(api.dtkLeg()-api.brgTo(S,api.wpt("SBJ")))<.1,"above it already: direct to SBJ");
+ // The localizer's needle shows the final approach course, whatever leg is active
+ load();api.procActivateApproach();S.cdiSource="VOR1";S.nav[0].a=109.35;{const p=api.destPt(map,api.finalCourse()+180,8);Object.assign(S,p);A(Math.abs(api.cdiDev())<.05,"on the localizer, another leg active: "+api.cdiDev().toFixed(2));}
+ // The same fix twice, at the transition's end and again on the approach, stays twice
+ {const i=api.procList("KTEB","APR").findIndex(p=>p.cifp==="R19-X");api.procRemoveApproach();api.procLoad("KTEB",i);const M=api.aprLoaded();A(S.fpl[M.mapIdx]==="COFFS"&&M.faf==="DUUNE","a missed approach point that is not a runway "+S.fpl.slice(M.start));}
+ api.procRemoveApproach();A(!api.wpt("RW22")&&!api.wpt("600FT"),"its own waypoints go with it");S.cdiSource="GPS";S.crs=S.crsKept=360;S.nav[0].a=115.7;S.fpl=["KCDW","DOWDY","KTEB"];S.fplActive=0;
+ console.log("ALL PASS (FAA approaches)");
 }
 
 // --- Approach system end-to-end (guide: region/activate/VTF/SUSP/missed) ---
@@ -1425,7 +1457,7 @@ console.log("ALL PASS (NRST/TMR)");
  S.procAirport="KCDW";S.proc.kind="APR";S.proc.idx=0;S.proc.trans=1;S.proc.stage=4;S.procCursor=0;
  S.mfd.page="PROC";S.proc.view="load"; api.entPress(); // LOAD?
  A(S.proc.active===false&&S.fplActive===0,"LOAD: enroute leg still active");
- A(S.fpl.join(",")==="KMMU,SAX,KCDW,WELDD,APART,DOWDY,FAAIR,KOLLI,KCDW,SBJ",
+ A(S.fpl.join(",")==="KMMU,SAX,KCDW,WELDD,APART,DOWDY,FAAIR,KOLLI,RW22,600FT,SBJ",
    "LOAD region: "+S.fpl.join(","));
  // Activate: direct to WELDD
  api.rightKey("PROC"); A(S.proc.option===1,"PROC highlights ACTIVATE APPROACH");
@@ -1435,7 +1467,7 @@ console.log("ALL PASS (NRST/TMR)");
  A(!S.directTo&&api.activeDest().id==="APART","sequence WELDD->APART dest="+api.activeDest().id);
  flyTo("APART",20); A(api.activeDest().id==="DOWDY","sequence APART->DOWDY");
  flyTo("DOWDY",20); A(api.activeDest().id==="FAAIR","sequence DOWDY->FAAIR");
- flyTo("FAAIR",20); A(api.activeDest().id==="KOLLI","sequence FAAIR->KOLLI FAF");
+ flyTo("FAAIR",20); A(api.activeDest().id==="KOLLI","sequence FAAIR->KOLLI");
  // LOC auto-switch: NAV1 was tuned on load
  for(let i=0;i<40;i++)api.stepSim(1/40);
  A(api.cdiLabel()==="LOC1","auto GPS->LOC1 on final, cdi="+api.cdiLabel());
@@ -1444,29 +1476,29 @@ console.log("ALL PASS (NRST/TMR)");
  A(api.cdiLabel()==="GPS","GPS selected again on final stays, cdi="+api.cdiLabel());
  api.cdiCycle();
  flyTo("KOLLI",20);
- A(api.activeDest().id==="KCDW"&&!S.proc.susp,"FAF->MAP leg active");
- flyTo("KCDW",25);
- A(S.proc.susp===true&&api.activeDest().id==="KCDW","MAP: SUSP, no auto-sequence to missed");
+ A(api.activeDest().id==="RW22"&&!S.proc.susp,"leg to the MAP active");
+ flyTo("RW22",25);
+ A(S.proc.susp===true&&api.activeDest().id==="RW22","MAP: SUSP, no auto-sequence to missed");
  // SUSP softkey resumes into missed
  S.pfdSoft=0; api.onSoftkey("PFD",4);
- A(S.proc.susp===false&&S.proc.missedActive&&api.activeDest().id==="SBJ","SUSP press -> missed SBJ");
+ A(S.proc.susp===false&&S.proc.missedActive&&api.activeDest().id===(S.alt<600?"600FT":"SBJ"),"SUSP press -> missed "+api.activeDest().id);
  for(let i=0;i<40;i++)api.stepSim(1/40);
  A(S.phase==="MAPR"||api.cdiLabel()!=="GPS","missed phase/cdi phase="+S.phase);
  // Replace approach: load RNAV 04, old region gone
  S.cdiSource="GPS";S.procAirport="KCDW";S.proc.kind="APR";S.proc.idx=1;S.proc.trans=0;
  S.proc.stage=4;S.procCursor=0;S.mfd.page="PROC";S.proc.view="load";api.entPress();
- A(S.fpl.join(",")==="KMMU,SAX,KCDW,SAX,YOVUN,ZOGUD,WISAL,KCDW,JIRBO",
+ A(S.fpl.join(",")==="KMMU,SAX,KCDW,SAX,YOVUN,ZOGUD,WISAL,RW04,572FT,JIRBO",
    "replace approach region: "+S.fpl.join(","));
  A(api.aprLoaded().service==="LNAV+V"&&!S.proc.notGps,"RNAV service LNAV+V");
  // VTF on RNAV: final course active, sequence FAF->MAP, phase LNAV+V near FAF
  api.rightKey("PROC");S.proc.option=0;api.entPress();
- A(S.proc.vtf&&api.activeDest().id==="WISAL"&&!S.directTo,"VTF RNAV FAF WISAL active-to");
- S.setup.cdiSel="AUTO"; const wf=api.wpt("WISAL");S.lat=wf.lat+0.01;S.lon=wf.lon;
+ A(S.proc.vtf&&api.activeDest().id==="ZOGUD"&&!S.directTo,"VTF RNAV FAF ZOGUD active-to");
+ S.setup.cdiSel="AUTO"; const wf=api.wpt("ZOGUD");S.lat=wf.lat+0.01;S.lon=wf.lon;
  for(let i=0;i<80;i++)api.stepSim(1/40);
  A(S.phase==="LNAV+V","phase LNAV+V near FAF phase="+S.phase);
  A(api.cdiFullScale()<0.3,"angular CDI FS "+api.cdiFullScale().toFixed(3));
- flyTo("WISAL",20);
- A(!S.proc.vtf&&api.activeDest().id==="KCDW","VTF sequences FAF->MAP");
+ flyTo("ZOGUD",20);
+ A(!S.proc.vtf&&api.activeDest().id==="WISAL","VTF sequences past the FAF");
  // Remove approach via FPL menu path (state fn)
  A(api.procRemoveApproach()===true&&S.fpl.join(",")==="KMMU,SAX,KCDW"&&!api.aprLoaded(),
    "remove approach restores enroute FPL");

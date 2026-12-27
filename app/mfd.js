@@ -1187,6 +1187,7 @@ function drawFPL(c){
     :rows.findIndex(r=>r.idx===S.fplActive+1);
   if(rows.length>vis&&focus>=vis)off=Math.min(focus-vis+2,rows.length-vis);
   rows.slice(off,off+vis).forEach((r,ri)=>{const y=129+30*ri;
+   if(r.type==="hold"){val(c,"HOLD",bx+44,y);val(c,ang3(dispAngle(r.course)),cxD,y,"c");val(c,r.mode==="DIST"?U.dis(r.len):holdTime(r.len),cxDis,y,"c");return;}
    if(r.type!=="wpt"){ // approach / missed header line [guide]
     LN(c,bx+8,y-14,bx+bw-8,y-14,"#808080",1);
     txt(c,r.label,bx+26,y-2,14,r.type==="missed"?"#C0C0C0":C.mag);
@@ -1199,6 +1200,7 @@ function drawFPL(c){
     c.moveTo(bx+19,y-15);c.lineTo(bx+12,y-15);c.lineTo(bx+12,y+15);c.lineTo(bx+19,y+15);c.stroke();}
    const ind=r.region==="enroute"?0:18; // approach/missed legs indented under header
    val(c,id,bx+26+ind,y);
+   if(legRole(i))txt(c,legRole(i),bx+33+ind+txtW(c,id,17),y-6,14,C.w);
    if(st){val(c,ang3(dispAngle(st.dtk)),cxD,y,"c");
     val(c,U.dis(S.mfd.fplCols==="CUM"?st.cum:st.dis),cxDis,y,"c");
     if(wide){const lw=legWind(i-1),ete=S.gs>5?st.dis/S.gs:0;
@@ -1209,14 +1211,11 @@ function drawFPL(c){
      val(c,ang3(dispAngle(brgTo({lat:S.lat,lon:S.lon},wpt(id)))),cxBrg,y,"c");
      if(lw)val(c,String(lw.dir).padStart(3,"0")+"°/"+lw.kt+
        (lw.head>0?" H"+lw.head:lw.head<0?" T"+(-lw.head):""),cxWnd,y,"r");}}
-   const la=S.mfd.legAlt[i];
-   val(c,la!=null?U.alt(la):"_____",cxAlt,y,wide?"c":"r");
-   // Restriction depiction: underline = at-or-above, overline =
-   // at-or-below, both = between/at [chart convention].
-   const ld=la!=null&&(S.mfd.legAltDesc||{})[i];
-   if(ld!=null&&ld!==undefined){const tw=String(U.alt(la)).length*11,x0=wide?cxAlt-tw/2:cxAlt-tw;
-    if(ld==="+"||ld==="B"||ld==="")LN(c,x0,y+4,x0+tw,y+4,C.w,2);
-    if(ld==="-"||ld==="B"||ld==="")LN(c,x0,y-17,x0+tw,y-17,C.w,2);}});
+   const la=legAltAt(i),how=S.mfd.legAlt[i]==null&&(pubAlt(i)||{}).how; // published altitudes white [guide Fig 5-102]
+   if(la==null||how===false)val(c,la!=null?U.alt(la):"_____",cxAlt,y,wide?"c":"r");else{txt(c,U.alt(la),cxAlt,y-7,17,C.w,wide?"c":"r");
+    // A line below: at or above; above: at or below; both: at, or between
+    const tw=txtW(c,U.alt(la),17),x0=wide?cxAlt-tw/2:cxAlt-tw;
+    if(how!=="-")LN(c,x0,y+3,x0+tw,y+3,C.w,2); if(["-","B",""].includes(how))LN(c,x0,y-18,x0+tw,y-18,C.w,2);}});
   if(off>0)txt(c,"▲",bx+bw-14,120,12,C.w,"r");
   if(off+vis<rows.length)txt(c,"▼",bx+bw-14,129+30*vis-6,12,C.w,"r");}
  if(wide)txt(c,"*WIND extension - live winds aloft, not legacy G1000",bx+14,440,12,"#C0C0C0");
@@ -1326,7 +1325,7 @@ function procMapPreview(c,x,y,w,h,legs){
  drawTerrain(c,x,y,w,h,cx,cy,scale,rotForOrient());
  // procedure legs magenta over FPL (preview)
  if(legs&&legs.length>1){c.strokeStyle=C.mag;c.lineWidth=3;c.beginPath();let st=false;
-  legs.forEach(id=>{const q=wpt(id);if(!q)return;const[px,py]=proj(q,cx,cy,scale,rotForOrient());
+  legs.forEach(id=>{const q=typeof id==="string"?wpt(id):id;if(!q)return;const[px,py]=proj(q,cx,cy,scale,rotForOrient());
    st?c.lineTo(px,py):c.moveTo(px,py);st=true;});c.stroke();}
  drawMapSymbols(c,cx,cy,scale,[x,y,w,h]);
  drawOwnshipMap(c,cx,cy,S.hdg+S.magvar-rotForOrient());
@@ -1365,7 +1364,8 @@ function drawPROC(c){
   const kindName={APR:"APPROACH",ARR:"ARRIVAL",DEP:"DEPARTURE"}[P.kind];
   const p=procSel(),trans=p&&p.trans?p.trans[P.trans]:null;
   const legs=procLegs(p,trans,P.kind);
-  procMapPreview(c,0,0,588,686,legs);
+  const at=id=>p&&p.rw&&id===p.map?{lat:p.rw[0],lon:p.rw[1],kind:"RWY"}:wpt(id); // its runway may not be a waypoint yet
+  procMapPreview(c,0,0,588,686,legs.map(at));
   const hl=(stage,x,y,w)=>{if(P.stage===stage)rect(c,x,y-20,w,26,"rgba(0,255,255,0.22)");};
   gbox(c,597,24,270,104,"AIRPORT");hl(0,601,54,262);
   val(c,S.procAirport,604,54);
@@ -1381,7 +1381,7 @@ function drawPROC(c){
         P.kind==="ARR"?(p?"RWY "+p.rwy:"—"):(trans||"—"),604,318);
   gbox(c,597,356,270,194,"SEQUENCE");
   legs.forEach((id,i)=>{const y=386+30*i;if(y>540)return;
-   val(c,id,604,y);const q=wpt(id);
+   val(c,id,604,y);const q=at(id);
    if(q)lab(c,q.kind,700,y);});
   if(p&&p.missed)lab(c,"MISSED: "+p.missed.join(" "),604,386+30*legs.length);
   rect(c,599,555,261,126,C.blk,C.w);

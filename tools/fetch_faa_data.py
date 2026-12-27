@@ -57,6 +57,42 @@ def approach_freq(pid, nav, ils, navaids):
     n = navaids.get(nav)
     return f"{n['freq']:.2f}" if n and n["kind"] == "VOR" and pid[0] in "VDST" else None
 
+def leg_alt(l):
+    """ARINC 424 altitude restriction: description col 83, Altitude 1
+    cols 85-89, Altitude 2 cols 90-94 (1-based). '+' at-or-above,
+    '-' at-or-below, 'B' between (alt1 upper, alt2 lower), 'V'/'G'
+    glideslope-intercept variants, blank = at. FLnnn = flight level."""
+    def ft(v):
+        v=v.strip()
+        if not v: return None
+        return int(v[2:])*100 if v.startswith("FL") else int(v)
+    a1,a2=ft(l[84:89]),ft(l[89:94])
+    if a1 is None: return None
+    return [l[82].strip(),a1]+([a2] if a2 is not None else [])
+
+def approach_legs(rows):
+    """The final approach and missed approach of one CIFP approach (ARINC 424 PF
+    records, in order): legs to the missed approach point, which fix is the FAF
+    and which the MAP (waypoint description, column 43), the published altitude
+    at each fix, the final course, and the altitude to climb to before the
+    first missed approach fix (path CA or VA)."""
+    legs, missed, alt, out = [], [], {}, {}
+    for x in rows:
+        fid, path, crs, a = x[29:34].strip(), x[47:49], x[70:74].strip(), leg_alt(x)
+        if "map" in out:  # after the missed approach point
+            if fid and (not missed or missed[-1] != fid): missed.append(fid)
+            elif not fid and path in ("CA", "VA") and a and crs.isdigit() and not missed and "climb" not in out:
+                out["climb"] = [a[1], int(crs) / 10]
+            if fid and a: out.setdefault("missedAlt", {}).setdefault(fid, a)
+            continue
+        if fid and (not legs or legs[-1] != fid): legs.append(fid)
+        if fid and a and fid not in alt and x[42] != "M": alt[fid] = a
+        if x[42] == "F": out["faf"] = fid
+        if x[42] == "M":
+            out["map"] = fid
+            if path == "CF" and crs.isdigit(): out["crs"] = int(crs) / 10
+    return {"legs": legs, "missed": missed, "alt": alt, **out}
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--cycle", default="2026-11-26")
     ap.add_argument("--cache", default="/tmp/faa"); a = ap.parse_args()
@@ -166,7 +202,7 @@ def main():
     with zipfile.ZipFile(cifp_zip) as z:
         cifp = z.read("FAACIFP18").decode("ascii", "replace").splitlines()
     proc_airports = {k for k, v in airports.items() if dist_nm(v["lat"], v["lon"]) <= PROC_NM}
-    term_fix, enr_fix, proc_legs = {}, {}, defaultdict(list)
+    term_fix, enr_fix, thresholds, proc_legs = {}, {}, {}, defaultdict(list)
     for l in cifp:
         if len(l) < 40 or l[0] != "S": continue
         if l[4] == "P" and l[12] == "C":  # terminal waypoint
@@ -182,6 +218,9 @@ def main():
             apt = l[6:10].strip()
             if apt not in proc_airports: continue
             proc_legs[(apt, l[12], l[13:19].strip(), l[19], l[20:25].strip())].append(l)
+        elif l[4] == "P" and l[12] == "G":  # runway threshold
+            ll = latlon(l[32:51].strip())
+            if ll: thresholds[(l[6:10].strip(), l[13:18].strip())] = [round(ll[0], 6), round(ll[1], 6), int(l[66:71])]
 
     # --- d-TPP real names ---
     tpp_names = defaultdict(list)
@@ -212,19 +251,6 @@ def main():
                 return cn
         return f"{TYPE.get(typ, typ)} RWY {rwy}{suf}" + (f" {var}" if var else "")
 
-    def leg_alt(l):
-        """ARINC 424 altitude restriction: description col 83, Altitude 1
-        cols 85-89, Altitude 2 cols 90-94 (1-based). '+' at-or-above,
-        '-' at-or-below, 'B' between (alt1 upper, alt2 lower), 'V'/'G'
-        glideslope-intercept variants, blank = at. FLnnn = flight level."""
-        def ft(v):
-            v=v.strip()
-            if not v: return None
-            return int(v[2:])*100 if v.startswith("FL") else int(v)
-        a1,a2=ft(l[84:89]),ft(l[89:94])
-        if a1 is None: return None
-        return [l[82].strip(),a1]+([a2] if a2 is not None else [])
-
     def leg_fix(l):
         fid = l[29:34].strip(); sec = l[35:37]
         if fid.startswith("RW"): return None  # runway threshold -> airport
@@ -234,7 +260,7 @@ def main():
     for apt in sorted(proc_airports):
         entry = {"APR": [], "ARR": [], "DEP": []}
         # approaches: route type R/L/etc = final, A = transition, M = missed (in final seq)
-        by_pid = defaultdict(lambda: {"trans": {}, "final": [], "missed": []})
+        by_pid = defaultdict(lambda: {"trans": {}, "apr": None})
         for (a2, sub, pid, rt, trans), legs in proc_legs.items():
             if a2 != apt or sub != "F": continue
             legs = sorted([x for x in legs if x[38] in '01 '], key=lambda x: x[26:29])  # drop continuation records
@@ -244,31 +270,23 @@ def main():
                 ta={f:leg_alt(x) for x,f in zip(legs,fixes) if f and leg_alt(x)}
                 if ta: by_pid[pid].setdefault("transAlt",{})[trans]=ta
             else:
-                # final + missed: waypoint desc col 40 'M' = missed approach point onward
-                seq, missed, in_missed, alts = [], [], False, {}
-                for x, f in zip(legs, fixes):
-                    raw = x[29:34].strip()
-                    if raw.startswith("RW"): in_missed = True; continue  # MAP at threshold
-                    if f and leg_alt(x): alts[f]=leg_alt(x)
-                    if in_missed:
-                        if f and (not missed or missed[-1] != f): missed.append(f)
-                    elif f and (not seq or seq[-1] != f): seq.append(f)
-                by_pid[pid]["final"], by_pid[pid]["missed"] = seq, missed
-                if alts: by_pid[pid]["alt"]=alts
+                by_pid[pid]["apr"] = approach_legs(legs)
                 by_pid[pid]["nav"] = final_navaid(legs)
         for pid, p in sorted(by_pid.items()):
-            if not p["final"]: continue
+            if not p["apr"]: continue
             m = re.match(r"[A-Z](\d\d)([A-Z]?)", pid); rwy = (m.group(1).lstrip("0") + m.group(2)) if m else ""
-            legs = p["final"] + [apt]
+            apr = p["apr"]; end = apr.get("map", "")
+            if end.startswith("RW"): apr["rw"] = thresholds[(apt, end)]  # MAP at the runway: threshold position and elevation
+            elif not end: apr["legs"].append(apt)
+            legs = [f for f in apr["legs"] if not f.startswith("RW")]
             trans = sorted(p["trans"].keys())
             # transition legs prepended by app only if trans fix not in legs;
             # store full transition sequence in transLegs for fidelity
-            entry["APR"].append({"name": apr_name(apt, pid), "legs": legs,
+            entry["APR"].append({"name": apr_name(apt, pid), **apr,
                 "trans": trans + ["VECTORS"], "transLegs": p["trans"], "rwy": rwy,
-                "freq": approach_freq(pid, p.get("nav"), ils_freq.get((apt, rwy)), nav_all), "missed": p["missed"], "cifp": pid,
-                **({"alt": p["alt"]} if p.get("alt") else {}),
+                "freq": approach_freq(pid, p.get("nav"), ils_freq.get((apt, rwy)), nav_all), "cifp": pid,
                 **({"transAlt": p["transAlt"]} if p.get("transAlt") else {})})
-            referenced.update(legs); referenced.update(p["missed"])
+            referenced.update(legs); referenced.update(apr["missed"])
             for v in p["trans"].values(): referenced.update(v)
         # SID/STAR: route types: 1/4 transition, 2/3/5/6 common/runway
         for sub, kind in (("D", "DEP"), ("E", "ARR")):
@@ -371,7 +389,7 @@ def main():
         for kind in e.values():
             for p in kind:
                 for f in p["legs"] + p.get("missed", []) + [x for v in p["transLegs"].values() for x in v]:
-                    if f not in ids: bad.append((apt, p["name"], f))
+                    if f not in ids and not f.startswith("RW"): bad.append((apt, p["name"], f))
     meta = {"cycle": a.cycle, "source": "FAA CIFP ARINC424 + NASR + d-TPP (public domain)",
             "centre": "KCDW", "aptNm": APT_NM, "procNm": PROC_NM, "fixNm": FIX_NM,
             "counts": {"points": len(wpts), "airports": sum(v["kind"]=="APT" for v in wpts),

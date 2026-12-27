@@ -599,7 +599,7 @@ function openDtoWindow(isPFD,presetId){ // DTO window on the unit whose D-> key
  const sel=presetId?wpt(presetId):pageSel||(S.dtoTyped?dtoMatches(S.dtoTyped)[0]:null)||activeDest();
  const id=sel?sel.id:"KTEB",fi=S.fpl.indexOf(id);
  const constraint=S.vnv.set&&S.vnv.wpt===id?{alt:S.vnv.alt,offset:S.vnv.offset}
-  :fi>=0&&S.mfd.legAlt[fi]!=null?{alt:S.mfd.legAlt[fi],offset:0}:null;
+  :fi>=0&&legAltAt(fi)!=null?{alt:legAltAt(fi),offset:0}:null;
  S.dtoWin={stage:"edit",field:0,id,ident:id,char:0,editing:false,editField:"IDENT",buffer:"",mode:"DTO",
   unit:isPFD?"PFD":"MFD",facility:"",city:"",vnvAlt:constraint?constraint.alt:null,
   vnvRef:"MSL",offset:constraint?constraint.offset:0,course:360,courseManual:false,
