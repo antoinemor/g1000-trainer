@@ -1559,6 +1559,15 @@ console.log("ALL PASS (NRST/TMR)");
  go("KCDW","SAX","CMK");mfd("CLR");A(S.fmsAsk.text==="Remove SAX?","CLR: "+S.fmsAsk.text);mfd("CLR");A(ids()==="KCDW,SAX,CMK","CLR again: kept");mfd("CLR");api.fmsTurn(1,false);mfd("ENT");A(ids()==="KCDW,SAX,CMK","CANCEL: kept");mfd("CLR");mfd("ENT");A(ids()==="KCDW,CMK","OK: removed");
  // The leg to the highlighted waypoint, after a question
  go("KCDW","SAX","CMK");S.fplCursor=2;key("ACT LEG");A(S.fmsAsk.text==="SAX \u2192 CMK"&&S.fmsAsk.ok==="ACTIVATE"&&S.fplActive===0,"ACT LEG asks "+S.fmsAsk.text);api.entPress();A(S.fplActive===1,"the leg TO it");
+ // Airways [guide p. 203, 259]
+ go("KCDW","SAX","CMK");S.fplCursor=2;const aw=api.airwaysAt("SAX");A(aw.length>3&&aw.findIndex(a=>/^[JQ]/.test(a))>aw.findLastIndex(a=>/^[VT]/.test(a)),"airways at SAX, low ones first: "+aw);
+ api.fmsTurn(1,false);A(api.mfdSoftLabels()[4]==="LD AIRWY","LD AIRWY with the window open");key("LD AIRWY");
+ A(S.awy&&S.awy.entry==="SAX"&&api.airwayFixes(S.awy.list[S.awy.ai],"SAX","CMK"),"the unit picks the airway to CMK: "+S.awy.list[S.awy.ai]+"."+S.awy.exits[S.awy.ei]);
+ while(S.awy.list[S.awy.ai]!=="V39")api.fmsTurn(1,false);A(S.awy.exits[S.awy.ei]==="CMK","the exit stays the one in the plan");
+ const v=S.awy.list[S.awy.ai],seg=api.airwayFixes(v,"SAX","CMK");api.entPress();api.entPress();api.entPress();A(ids()==="KCDW,"+seg.join(),"loaded: "+ids());
+ A(rows().join("|")===["KCDW","SAX","Airway - "+v+".CMK",...seg.slice(1),"_"].join("|"),rows().join("|"));
+ api.fplAdd("IGN");A(rows().slice(-3).join()==="Enroute,IGN,_","after an airway: "+rows().slice(-3));
+ {const b=ids();S.fplHead=null;S.fplCursor=1;api.fmsTurn(1,true);api.fmsTurn(1,true);A(S.fplHead&&S.fplHead.startsWith("AWY"),"the cursor stops on the title");mfd("CLR");A(S.fmsAsk.text==="Remove "+v+".CMK?",S.fmsAsk.text);api.entPress();A(ids()==="KCDW,SAX,IGN","the whole airway goes: "+ids()+" from "+b);}
  // A departure after the departure airport, an arrival before the destination, one of each
  go("KFRG","CMK","KTEB");const dep=api.procList("KFRG","DEP")[0],D=t=>api.procApply("DEP","KFRG",dep,t,false);D("CANDR");A(ids()==="KFRG,DEEZZ,HEERO,KURNL,CANDR,CMK,KTEB","departure: "+ids());
  A(rows()[0]==="Departure - KFRG-ALL.DEEZZ6.CANDR"&&rows()[6]==="Enroute",rows().join("|"));D("TOWIN");A(ids()==="KFRG,DEEZZ,HEERO,KURNL,CANDR,TOWIN,CMK,KTEB","another one takes its place: "+ids());

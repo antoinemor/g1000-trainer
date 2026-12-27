@@ -105,7 +105,7 @@ const S={
  tune:"COM1",xpdr:{mode:"ALT",code:1200,ident:0,entry:null,reply:0},
  cdiSource:"GPS",obs:false,phase:"TERM",brgSrc:["NAV1","GPS"],xpdrSel:1,
  fpl:["KCDW","DOWDY","KTEB"],fplActive:0,fplCursor:1,directTo:null,dtoInput:"",dtoSearch:"",procAirport:"KCDW",procCursor:0,proc:{view:"window",kind:"APR",option:3,stage:0,idx:0,trans:0,mins:null,loaded:{APR:null,ARR:null,DEP:null},active:false,susp:false,vtf:false,missedActive:false,confirmMissed:false,notGps:false},wptCursor:0,wptKind:"APT",setupCursor:0,
- wpe:null,recent:[],fmsUnit:"MFD",fplHead:null,fplAlt:false,dtoWin:null,fmsAsk:null,airways:[],hold:null,obsLeg:null,fmsChapter:0, // FMS outer=chapter inner=cursor
+ wpe:null,awy:null,recent:[],fmsUnit:"MFD",fplHead:null,fplAlt:false,dtoWin:null,fmsAsk:null,airways:[],hold:null,obsLeg:null,fmsChapter:0, // FMS outer=chapter inner=cursor
  nrstTab:"APT", // APT VOR NDB FIX FREQ
  declutterLevel:1, // default DCLTR-1: wide-range map readable (Guy video). declutter: 0=No,1,2,3 [guide Table 5-3], DCLTR softkey cycles
  afcs:{fd:true,ap:false,yd:false,rollCoupled:"ROL",rollLost:"",rollLostAt:0,pitchLost:"",pitchLostAt:0,rollAuto:"",rollAutoAt:0,pitchAuto:"",pitchAutoAt:0,rollArmed:"",pitchCoupled:"PIT",pitchArmed:"ALTS",pitchArmedV:"",pitchArmed2:"",vsRef:0,altRef:3000,apDiscUntil:0,cws:false}, // GFC700 kept per Guy; no WINGS mode exists
@@ -1061,18 +1061,19 @@ function holdEntry(h,hdg){ const inb=holdInbound(h);
 // missed legs [guide header line]. idx = S.fpl index or null for headers.
 const holdTime=m=>String(Math.floor(m)).padStart(2,"0")+":"+String(Math.round(m%1*60)).padStart(2,"0"); // a timed leg
 // The rows of the flight plan as the unit lists them: white titles over the
-// departure, the enroute part, the arrival and the approach
+// departure, the enroute part, each airway, the arrival and the approach
 // [guide Fig 5-66 to 5-73, 5-88, 5-102], and an empty row to add to at the end.
 const aprTitle=L=>"Approach - "+L.apt+"-"+L.name.replace(/ OR LOC/,"").replace(/\((.*?)\) RWY (\S+)/,"$2 $1").replace(/ RWY /," ")+(L.service?" "+L.service:"");
 function fplRows(){ const L=aprLoaded(),{DEP,ARR}=S.proc.loaded,rows=[],title=(kind,label,key)=>rows.push({type:"header",kind,label,idx:null,key:key||kind,sel:kind!=="ENR"});
  const hold=(h,i,o)=>rows.push({type:"hold",idx:null,label:"HOLD",course:holdInbound(h),mode:h.mode,len:h.len,key:"HOLD"+i,of:i,sel:true,...o});
  let titled=false;
- S.fpl.forEach((id,i)=>{ const inApr=L&&i>=L.start;
+ S.fpl.forEach((id,i)=>{ const a=S.airways.find(a=>i>=a.start&&i<a.start+a.len),inApr=L&&i>=L.start;
   if(DEP&&i===DEP.start-1){title("DEP","Departure - "+[DEP.apt+"-"+DEP.rwy,DEP.cifp,DEP.trans||DEP.legs[DEP.legs.length-1]].join("."));titled=true;}
   else if(L&&i===L.start)title("APR",aprTitle(L));
   else if(ARR&&i===ARR.start)title("ARR","Arrival - "+[ARR.apt+"-"+(ARR.trans||ARR.legs[0]),ARR.cifp,ARR.rwy].join("."));
-  else if(titled&&!inApr&&!(ARR&&i>ARR.start)&&DEP&&i===DEP.start+DEP.len)title("ENR","Enroute");
-  rows.push({type:"wpt",idx:i,id,key:i,sel:true,ind:inApr?1:0,region:L?(i>=L.missedStart?"missed":i>=L.start?"approach":"enroute"):"enroute"});
+  else if(a&&i===a.start){title("AWY","Airway - "+a.id+"."+S.fpl[a.start+a.len-1],"AWY"+a.start);rows[rows.length-1].awy=a;titled=true;}
+  else if(titled&&!a&&!inApr&&!(ARR&&i>ARR.start)&&(DEP&&i===DEP.start+DEP.len||S.airways.some(a=>i===a.start+a.len)))title("ENR","Enroute");
+  rows.push({type:"wpt",idx:i,id,key:i,sel:true,ind:a?2:inApr?1:0,region:L?(i>=L.missedStart?"missed":i>=L.start?"approach":"enroute"):"enroute"});
   if(S.hold&&S.hold.idx===i&&!S.hold.once)hold(S.hold,i,{});
   else if(i===reversalIdx())hold({...L.reversal,dir:"INBOUND"},i,{});
   else if(L&&L.hold&&L.missed.length&&i===S.fpl.length-1)hold({...L.hold,dir:"INBOUND"},i,{}); });
@@ -1096,10 +1097,28 @@ function legShown(r){ const i=r.idx,to=legTo(); if(!(i>0)||i>=S.fpl.length)retur
 function fplClear(){ const r=fplRows()[fplAt()]; if(!r||r.type==="blank")return false;
  if(S.fplAlt&&r.type==="wpt"){ if(S.mfd.legAlt[r.idx]==null)return false; return fmsConfirm("Remove VNV altitude constraint?",()=>{delete S.mfd.legAlt[r.idx];}); }
  if(r.type==="wpt")return fmsConfirm("Remove "+r.id+"?",()=>fplDelete(r.idx));
+ if(r.kind==="AWY")return fmsConfirm("Remove "+r.label.slice(9)+"?",()=>fplSplice(r.awy.start,r.awy.len));
  if(r.type==="hold")return fmsConfirm("Remove Holding Pattern?",()=>{const L=aprLoaded(); if(S.hold&&S.hold.idx===r.of)removeHold(); else if(L&&r.of===reversalIdx())L.reversal=null; else if(L)L.hold=null;});
  return fmsConfirm("Remove "+r.label.replace(/^\w+ - /,"")+" from flight plan?",()=>procRemove(r.kind)); }
 // ENT on a waypoint, or ACT LEG: the leg TO it [guide p. 222]
 function askLeg(i){ if(!(i>0)||i>=S.fpl.length)return false; return fmsConfirm(S.fpl[i-1]+" \u2192 "+S.fpl[i],()=>activateLeg(i-1),"ACTIVATE"); }
+// --- Select Airway [guide p. 202-204, 259] ---
+const AWY_ORDER=id=>/^[VT]/.test(id)?0:/^[JQ]/.test(id)?2:1; // low, all altitudes, high
+function airwaysAt(id){ if(typeof FAA_AIRWAYS==="undefined"||!id)return[];
+ return[...new Set(FAA_AIRWAYS.filter(a=>a.f.includes(id)).map(a=>a.id))].sort((a,b)=>AWY_ORDER(a)-AWY_ORDER(b)||(a<b?-1:1)); }
+const airwayWith=(id,...fixes)=>FAA_AIRWAYS.find(a=>a.id===id&&fixes.every(f=>a.f.includes(f)));
+// The airway starts at the waypoint ahead of the cursor, not one of an arrival or an approach
+function airwayEntry(){ const i=S.fplHead!=null?-1:S.fplCursor-1,L=aprLoaded(),{ARR}=S.proc.loaded,id=S.fpl[i];
+ return id&&airwaysAt(id).length&&!(L&&i>=L.start)&&!(ARR&&i>=ARR.start)?id:null; }
+function awyOpen(unit){ const entry=airwayEntry(); if(!entry)return false; const at=S.fplCursor,list=airwaysAt(entry),next=S.fpl[at];
+ const i=list.findIndex(a=>next&&airwayWith(a,entry,next)); // the plan's own next waypoint tells which
+ S.wpe=null; S.awy={unit,at,entry,list,ai:Math.max(i,0),field:0,next}; awyExits(); return true; }
+function awyExits(){ const w=S.awy,a=airwayWith(w.list[w.ai],w.entry); w.exits=a.f; const e=a.f.indexOf(w.entry),n=a.f.indexOf(w.next); w.ei=n>=0&&n!==e?n:e+1<a.f.length?e+1:e-1; }
+function awyTurn(d){ const w=S.awy,e=w.exits.indexOf(w.entry);
+ if(w.field===0){w.ai=clamp(w.ai+d,0,w.list.length-1);awyExits();}
+ else if(w.field===1){let i=w.ei+d;if(i===e)i+=Math.sign(d);if(w.exits[i])w.ei=i;} }
+function awyEnt(){ const w=S.awy; if(w.field<2){w.field++;return true;}
+ const ok=fplAddAirway(w.list[w.ai],w.entry,w.exits[w.ei],w.at); S.awy=null; if(ok)S.fplCursor=clamp(w.at,0,S.fpl.length); return ok; }
 // --- Entering an identifier with the knobs [guide p. 190-191, 202] ---
 // Small knob clockwise: letters, large knob: the next place; counter-clockwise
 // first: the FPL, NRST, RECENT, USER and AIRWAY lists.

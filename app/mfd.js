@@ -191,6 +191,7 @@ function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
  if(p==="STRMSCP")return L({1:"ENGINE",3:"MAP",5:"MODE",6:"VIEW",8:"CLEAR",12:"CHKLIST"});
  if(p==="WX")return L({1:"ENGINE",3:"NEXRAD",4:"ECHO TOP",5:"CLD TOP",6:"LTNG",
   7:"CELL MOV",8:"SIG/AIR",9:"METAR",10:"LEGEND",11:"MORE WX",12:"CHKLIST"}); // guide Fig 6-3
+ if(p==="FPL"&&S.wpe&&S.wpe.unit==="MFD"&&S.wpe.use==="FPL")return L({1:"ENGINE",3:"MAP",5:"LD AIRWY",12:"CHKLIST"}); // with the Waypoint Information window [guide p. 259]; which key [U]
  if(p==="FPL")return L({1:"ENGINE",3:"MAP",4:"LD WPT",5:"VIEW",6:"VNV PROF",
   7:S.vnv.active?"CNCL VNV":"ENBL VNV", // same slot, by state [guide Fig 5-85]
   8:"VNV \u2192",9:"ATK OFST",10:"ACT LEG",11:"SHW CHRT",12:"CHKLIST"}); // oracle FPL
@@ -238,6 +239,7 @@ function mfdSoftState(lb){ const p=S.mfd.page,m=mfdSoftInit();
  if(lb==="VNV \u2192")return vnvConstraint()?"":"dim"; // VNV direct-to needs one too
  if(lb==="LD WPT")return S.mfd.cursorOn?"":"dim";
  if(lb==="ACT LEG")return S.mfd.cursorOn&&S.fplHead==null&&S.fplCursor>0&&S.fplCursor<S.fpl.length?"":"dim";
+ if(lb==="LD AIRWY")return airwayEntry()?"":"dim";
  if(lb==="NOTAM")return "dim";
  if(p==="WPTAPT"&&!m.chart&&["INFO","DP","STAR","APR","WX"].includes(lb)){
   if(lb===m.wptView)return "sel";
@@ -1157,7 +1159,7 @@ function gbox(c,x,y,w,h,title){rect(c,x,y,w,h,C.blk,C.w);
 // y-7.5 (cap15) — measured ink rows proto vs app (+8px app error before).
 function lab(c,s,x,y){txt(c,s,x,y-6,14,C.w);}
 function val(c,s,x,y,align){txt(c,s,x,y-8,17,C.cyn,align);}
-function drawFPL(c){
+function drawFPL(c){ if(S.awy&&S.awy.unit==="MFD")return drawAirwayPage(c);
  // VIEW stateful: WIDE = full-width table (wide view stream f9de0 approx),
  // NARROW = map + table; columns LEG-LEG or CUM [E softkey positions]
  c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");
@@ -1217,9 +1219,6 @@ function drawFPL(c){
   c.restore();
   if(rows.length>vis){const h=320,t=Math.max(20,h*vis/rows.length);rect(c,bx+bw-7,114,4,h,"#606060");rect(c,bx+bw-7,114+(h-t)*off/Math.max(rows.length-vis,1),4,t,"#C0C0C0");}}
  if(wide)txt(c,"*WIND extension - live winds aloft, not legacy G1000",bx+14,440,12,"#C0C0C0");
- if(S.airwayEdit){rect(c,bx+bw/2-170,180,340,64,C.boxBg,C.w);
-  txt(c,"LOAD AIRWAY "+S.airwayEdit.route,bx+bw/2,206,16,C.w,"c");
-  txt(c,S.airwayEdit.fix+" TO "+S.airwayEdit.exit+"?  ENT / CLR",bx+bw/2,232,16,C.cyn,"c");}
  if(S.mfd.atkEdit||S.mfd.atkOfst)lab(c,"ATK OFST "+S.mfd.atkOfst.toFixed(1)+"NM",bx+14,430);
  gbox(c,bx,471,bw,134,"CURRENT VNV PROFILE"+(S.vnv.edit?" - EDIT":""));
  const vc=S.vnv.active?vnvCalc():null,vf=S.vnv.edit?S.vnv.field:-1;
@@ -1245,6 +1244,21 @@ function drawFPLCat(c){ // FLIGHT PLAN CATALOG stream fa520 approx
   val(c,cat.name,60,y);lab(c,cat.legs.join(" - "),320,y);});
  if(!S.mfd.catalog.length)lab(c,"NO STORED FLIGHT PLANS",60,90);
  if(S.mfd.catConfirm)lab(c,S.mfd.catConfirm+"? Press again to confirm (OK), CLR cancels",60,540);
+ c.restore();}
+// Select Airway Page [guide Fig 5-64, 5-65, 5-115]
+function drawAirwayPage(c){ const w=S.awy,seq=airwayFixes(w.list[w.ai],w.entry,w.exits[w.ei])||[],pts=seq.map(id=>wpt(id));
+ c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");procMapPreview(c,0,0,588,686,pts);
+ const box=(t,y,s,f)=>{gbox(c,597,y,270,44,t);if(w.field===f)rect(c,601,y+13,262,20,C.cyn);txt(c,s,604,y+23,17,w.field===f?C.blk:C.cyn);};
+ box("ENTRY",24,w.entry,-1);box("AIRWAY",92,w.list[w.ai],0);box("EXIT",160,w.exits[w.ei],1);
+ gbox(c,597,228,270,380,"SEQUENCE");
+ const n=12,s=Math.max(0,seq.length-1-n);
+ seq.slice(1).slice(s).forEach((id,k)=>{const i=s+k+1,y=258+29*k;val(c,id,604,y+8);
+  val(c,ang3(dispAngle(brgTo(pts[i-1],pts[i]))),775,y+8,"r");val(c,U.dis(distNm(pts[i-1],pts[i])),860,y+8,"r");});
+ if(w.field===2)rect(c,700,633,64,20,C.cyn);txt(c,"LOAD?",732,643,17,w.field===2?C.blk:C.w,"c");
+ if(w.field<2){const l=w.field?w.exits:w.list,i=w.field?w.ei:w.ai,vis=Math.min(l.length,12),o=clamp(i-6,0,l.length-vis),y=w.field?204:136,h=22*vis+22;
+  raised(c,606,y,112,h);rect(c,614,y+7,96,h-14,C.blk,C.w);
+  l.slice(o,o+vis).forEach((id,k)=>{const on=o+k===i,yy=y+22+22*k;if(on)rect(c,618,yy-10,88,20,C.cyn);
+   txt(c,id,621,yy,17,on?C.blk:id===w.entry&&w.field?"#808080":C.cyn);});}
  c.restore();}
 // Waypoint Information window [guide Fig 5-113] and its lists [Fig 5-53]
 function drawWptEntry(c){ const e=S.wpe,q=wpeMatch();
@@ -2194,6 +2208,7 @@ function drawMFD(c){
  if(page==="PROC")title=S.proc.view==="window"?
   (MFD_TITLES[S.mfd.prevPage]||"MAP - NAVIGATION MAP"):
   "PROC - "+{APR:"APPROACH",ARR:"ARRIVAL",DEP:"DEPARTURE"}[S.proc.kind]+" LOADING";
+ if(page==="FPL"&&S.awy&&S.awy.unit==="MFD")title="FPL - SELECT AIRWAY";
  drawTopBar(c,"MFD",title);
  // Page group icons bottom right [guide Fig 1-22: MAP WPT AUX NRST +
  // page squares, selected filled; NOT dots next to title - invented,
