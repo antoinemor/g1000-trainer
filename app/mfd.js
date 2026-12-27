@@ -705,13 +705,13 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
  // FPL polyline magenta w3 + cyan arrowhead barbs at active dest (proto)
  // inactive legs white, active leg magenta [guide]
  // Vectors to final: one line, the final approach course extended to the FAF
- const vtf=S.proc.vtf&&aprLoaded();
- if(vtf&&mapItemVisible(cfg.aviation.activeFpl,effNm)){const[x1,y1]=proj(legFrom(),cx,cy,scale,rot),[x2,y2]=proj(activeDest(),cx,cy,scale,rot);LN(c,x1,y1,x2,y2,C.mag,3);}
+ const vtf=S.proc.vtf&&aprLoaded(),active=[]; // the active leg goes on top of any leg it lies along
+ if(vtf&&mapItemVisible(cfg.aviation.activeFpl,effNm))active.push([legFrom(),activeDest()]);
  for(let i=0;i<S.fpl.length-1;i++){const a=wpt(S.fpl[i]),b=wpt(S.fpl[i+1]);if(!a||!b||vtf&&i>=vtf.start-1&&i<vtf.mapIdx-1)continue;
-  const active=i===S.fplActive&&!S.directTo;
-  if(!mapItemVisible(active?cfg.aviation.activeFpl:cfg.aviation.nonActiveFpl,effNm))continue;
-  const[x1,y1]=proj(a,cx,cy,scale,rot),[x2,y2]=proj(b,cx,cy,scale,rot);
-  LN(c,x1,y1,x2,y2,active?C.mag:C.w,3);}
+  if(i===S.fplActive&&!S.directTo){if(mapItemVisible(cfg.aviation.activeFpl,effNm))active.push([a,b]);continue;}
+  if(!mapItemVisible(cfg.aviation.nonActiveFpl,effNm))continue;
+  const[x1,y1]=proj(a,cx,cy,scale,rot),[x2,y2]=proj(b,cx,cy,scale,rot);LN(c,x1,y1,x2,y2,C.w,3);}
+ for(const[a,b]of active){const[x1,y1]=proj(a,cx,cy,scale,rot),[x2,y2]=proj(b,cx,cy,scale,rot);LN(c,x1,y1,x2,y2,C.mag,3);}
  const dest=activeDest();
  if(dest){const[x2,y2]=proj(dest,cx,cy,scale,rot);
   // Arrowhead barbs 10px cyan [E], along leg direction (prev FPL point ->

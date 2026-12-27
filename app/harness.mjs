@@ -1978,6 +1978,13 @@ console.log("ALL PASS (NRST/TMR)");
   S.hdg=90+104;const a=globalThis.arcCdi();S.hdg=90+106;const b=globalThis.arcCdi();
   A2(d!==0&&a.dev===d&&a.up===t&&b.dev===-d&&b.up===!t,"Arc HSI: CDI changes sides past 105 deg off the course [guide p62]");
   [S.cdiSource,S.hdg,S.crs,S.obs]=k;}
+ // Vectors to final: the plan's KCDW-DOWDY leg lies along the final approach course, and the active leg is drawn on top of it
+ api.clearPlan();S.fpl=["KCDW","DOWDY","KTEB"];S.fplActive=0;S.procAirport="KCDW";
+ Object.assign(S.proc,{kind:"APR",view:"load",idx:0,trans:2,stage:4,mins:null});S.procCursor=0;S.mfd.page="PROC";api.entPress();api.procVectorToFinal();
+ {const rec=[],cc=new Proxy({},{get:(t,k)=>k in t?t[k]:k==="measureText"?()=>({width:8}):()=>({addColorStop(){}}),set:(t,k,v)=>{t[k]=v;if(k==="strokeStyle")rec.push(String(v).toUpperCase());return true;}});
+  api.drawMapSymbols(cc,400,400,20,[0,0,800,800]);const m=rec.lastIndexOf("#FF00FF");
+  A2(S.proc.vtf&&m>0&&rec[0]==="#FFFFFF"&&rec[m+1]==="#00FFFF","active leg last, then its arrow: "+rec.slice(0,m+3));}
+ S.mfd.page="NAVMAP";
  // Failure modes core [App A]
  {const apWas=S.afcs.ap;S.afcs.ap=true;api.setFail("ahrs",true);
   A2(S.fail.ahrs&&!S.afcs.ap&&S.alerts.includes("ATTITUDE FAIL")&&S.alerts.includes("HDG"),"AHRS fail disconnects AP + ATTITUDE FAIL/HDG alerts");
