@@ -880,7 +880,7 @@ console.log("ALL PASS (FAA data)");
  A((mfd.match(/151\+577/g)||[]).length>=4,"PROC/DTO/MENU/MAPSETUP/INFO right panel field x577 abs728");
  A(!mfd.includes("group + page dots"),"invented title dots removed");
  A(mfd.includes("Page group icons bottom right"),"page group icons bottom right Fig1-22");
- A(pfd.includes("rect(c,728,0,296"),"PFD PAGE MENU right panel x728");
+ A(pfd.includes("drawPageMenu(c,728,0,"),"PFD PAGE MENU right panel x728");
  S.pfdMenu=null;api.rightKey("MENU",true);A(!!S.pfdMenu&&S.pfdMenu.items[0]==="No Options","PFD MENU opens Page Menu No Options");
  api.clrPress(false,true);A(!S.pfdMenu,"PFD CLR closes menu");}
 console.log("ALL PASS (popup geometry)");
@@ -1063,8 +1063,8 @@ console.log("ALL PASS (charts)");
  S.refs.field=5;api.rightKey("ENT",true);
  A(S.refs.minsMode==="OFF","MINIMUMS BARO->OFF");api.rightKey("ENT",true);
  const pfd=fs.readFileSync("app/pfd.js","utf8");
- A(pfd.includes("x=706,y=436")&&pfd.includes('"REFERENCES"')&&
-   pfd.includes('"NEAREST AIRPORTS"'),"NRST/TMR lower-right slot x706 y492, guide titles");
+ A(pfd.includes("WIN={x:708,w:306,h:221,bottom:655}")&&pfd.includes('pfdWin(c,"REFERENCES"')&&
+   pfd.includes('pfdWin(c,"NEAREST AIRPORTS"'),"NRST/TMR lower-right slot x708 y490, guide titles");
  A(!pfd.includes('"TMR/REF",x+12'),"invented TMR/REF title removed");
  S.pfd.nrstWindow=false;S.pfdPanel=null;
  S.mfd.page="NRSTAPT";const cb=rafCb;rafCb=null;if(cb)cb(4000);
