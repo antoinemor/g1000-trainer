@@ -433,30 +433,33 @@ function windArrow(c,x,y,deg,len){ // shaft+head, deg = direction wind blows TOW
  c.save();c.translate(x,y);c.rotate(deg*Math.PI/180);const L=len||13;
  poly(c,[[0,-L],[4.5,-L+8],[1.8,-L+8],[1.8,L-2],[-1.8,L-2],[-1.8,-L+8],[-4.5,-L+8]],C.w);
  c.restore(); }
+// What the wind window says [guide p. 71, Fig 2-30]: head/tailwind and
+// crosswind, speed, or true direction and speed. windDir is in the heading's
+// frame (magnetic), so option 3 takes the variation in.
+function windText(mode,dir,spd,hdg){
+ if(mode===2)return [""+Math.round(spd)];
+ if(mode===3)return [String(Math.round(wrap360(dir+MAGVAR))||360).padStart(3,"0"),""+Math.round(spd)];
+ const w=windComponents(dir,spd,hdg);
+ return [""+Math.round(Math.abs(w.head)),""+Math.round(Math.abs(w.cross))]; }
 // Wind box type36 (244,404) 78x56, black fill + white loop [E layout-audit
-// #26]; H/T/X formats cap15 (txt17), NO WIND/DATA cap12 (txt14) centred.
+// #26]; arrows and text placed as in guide Fig 2-30.
 function drawWindBox(c){
  rect(c,244,404,78,56,C.blk,C.w);
  const wc=S.windValid===false?null:windComponents(S.windDir,S.windSpd,S.hdg);
- if(!wc){txt(c,"NO WIND",283,424,14,C.w,"c");txt(c,"DATA",283,442,14,C.w,"c");return;}
- const spd=Math.round(S.windSpd);
- if(S.pfd.windMode===1){ // OPTN 1: component arrows + H/T and X values
-  const h=Math.round(Math.abs(wc.head)),x=Math.round(Math.abs(wc.cross));
-  // vertical arrow: headwind blows toward tail (down), tailwind ahead (up)
-  if(h>0)windArrow(c,259,419,wc.head>0?180:0,11);
-  txt(c,(wc.head>=0?"H":"T")+h,272,419,17,C.w);
-  // horizontal arrow: wind from right (cross>0) blows toward left
-  if(x>0)windArrow(c,259,445,wc.cross>0?-90:90,11);
-  txt(c,"X"+x,272,445,17,C.w);
- }else if(S.pfd.windMode===2){ // OPTN 2: direction arrow + speed
-  windArrow(c,266,432,S.windDir+180-S.hdg,14);
-  txt(c,spd+"KT",301,432,17,C.w,"c");
- }else{ // OPTN 3: direction arrow + true direction + speed
-  windArrow(c,261,432,S.windDir+180-S.hdg,14);
-  txt(c,String(Math.round(((S.windDir%360)+360)%360)||360).padStart(3,"0")+"°",318,420,17,C.w,"r");
-  txt(c,spd+"KT",318,444,17,C.w,"r");
+ if(!wc){txt(c,"NO WIND",283,422,14,C.w,"c");txt(c,"DATA",283,438,14,C.w,"c");return;}
+ const [a,b]=windText(S.pfd.windMode,S.windDir,S.windSpd,S.hdg),to=S.windDir+180-S.hdg;
+ if(S.pfd.windMode===1){ // OPTN 1: the two arrows cross, their numbers bare
+  if(a!=="0")windArrow(c,262,423,wc.head>0?180:0,12); // headwind blows toward the tail
+  if(b!=="0")windArrow(c,262,423,wc.cross>0?-90:90,12); // from the right blows toward the left
+  txt(c,a,262,447,17,C.w,"c");txt(c,b,277,423,17,C.w);
+ }else if(S.pfd.windMode===2){ // OPTN 2: arrow, speed
+  windArrow(c,262,432,to,12);txt(c,a,289,432,17,C.w,"c");
+ }else{ // OPTN 3: arrow, true direction, speed
+  windArrow(c,260,432,to,12);
+  txt(c,a+"°",275,420,14,C.w);txt(c,"T",275+txtW(c,a+"°",14),421,12,C.w);
+  txt(c,b,275,441,14,C.w);txt(c,"KT",275+txtW(c,b,14),442,12,C.w);
  } }
-if(typeof globalThis!=="undefined"){globalThis.windComponents=windComponents;}
+if(typeof globalThis!=="undefined"){globalThis.windComponents=windComponents;globalThis.windText=windText;}
 //==BOTTOM==
 // PFD softkey tree [E softkeys.json trees 0/1 + guide]: ALERTS pos12 every
 // page; BACK pos11. Pages: 0 top [E p0 pos5-11; INSET2/PFD4/ALERTS12
