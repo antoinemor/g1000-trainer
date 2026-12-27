@@ -9,9 +9,10 @@ function knobRing(dx,dy,d,innerD){ const r=Math.hypot(dx,dy);
  if(r>d/2)return null;
  if(innerD&&r>innerD/2)return "outer";
  return "inner"; }
-// FMS page groups [guide]: outer knob ALWAYS cycles group, inner cycles
-// page within group; FMS push toggles cursor, which gates editing (inner
-// then moves cursor / edits). FPL/DTO/PROC are key-opened windows/pages.
+// FMS page groups [guide 1.6]: cursor off, outer cycles group and inner
+// cycles page within group. Cursor/menu/window active: LARGE (outer)
+// knob moves cursor/highlights field, SMALL (inner) enters characters
+// and values. FMS push toggles cursor.
 const FMS_GROUPS=[["MAP",["NAVMAP","TRAFFIC","STRMSCP","WX","TERRAIN"]],
  ["WPT",["WPTAPT","WPTINT","WPTNDB","WPTVOR","WPTUSR"]],
  ["AUX",["TRIP","UTILITY","GPS","XM","SETUP","SYSTEM"]],
@@ -587,38 +588,42 @@ function fmsTurn(d,outer){ const p=S.mfd.page;
   else if(h.field===5){const m=(parseInt(h.efc||"0",10)+d*5+1440)%1440;
    h.efc=String(Math.floor(m/60)).padStart(2,"0")+String(m%60).padStart(2,"0");}
   return;}
- if(outer){ // outer ALWAYS page group [guide]
-  const gi=FMS_GROUPS.findIndex(([,pages])=>pages.includes(p));
-  if(gi>=0){const next=FMS_GROUPS[(gi+d+FMS_GROUPS.length)%FMS_GROUPS.length];setMfdPage(next[1][0]);}
-  else setMfdPage(d>0?"NAVMAP":"NRSTAPT"); // from FPL/PROC/CHKLIST enter group ring
-  return; }
- // inner: cursor/edit when cursor on, else page within group
- if(S.mfd.menu){ // scrolling skips greyed-out options [oracle behaviour]
-  const m=S.mfd.menu,dis=m.disabled||[];let i=m.idx;
-  do{i=clamp(i+d,0,m.items.length-1);}while(dis.includes(m.items[i])&&i>0&&i<m.items.length-1);
-  if(!dis.includes(m.items[i]))m.idx=i; return;}
- if(S.dtoWin){dtoTurn(d);return;}
- if(!S.mfd.cursorOn){
+ const cursorActive=S.mfd.cursorOn||S.mfd.menu||S.dtoWin;
+ if(!cursorActive){
+  if(outer){ const gi=FMS_GROUPS.findIndex(([,pages])=>pages.includes(p));
+   if(gi>=0){const next=FMS_GROUPS[(gi+d+FMS_GROUPS.length)%FMS_GROUPS.length];setMfdPage(next[1][0]);}
+   else setMfdPage(d>0?"NAVMAP":"NRSTAPT");
+   return; }
   const g=FMS_GROUPS.find(([,pages])=>pages.includes(p));
   if(g){const i=g[1].indexOf(p);setMfdPage(g[1][(i+d+g[1].length)%g[1].length]);}
   else if(p==="FPL"||p==="FPLCAT")setMfdPage(p==="FPL"?"FPLCAT":"FPL");
   return; }
- // cursor editing per page
- if(S.mfd.chart){const m=mfdSoftInit(),l=chartList();
-  m.chartIdx=clamp(m.chartIdx+d,0,Math.max(l.length-1,0));}
- else if(p==="NAVMAP"||p==="WX"){S.mfd.panX+=d*14;} // cursor pointer moves; info in draw
- else if(p==="FPL"){ if(S.mfd.legAltEdit){const i=S.fplCursor;S.mfd.legAlt[i]=clamp((S.mfd.legAlt[i]??S.altBug)+d*100,0,15000);}
-  else if(S.vnv.edit)vnvAdjust(d); else if(S.mfd.atkEdit)S.mfd.atkOfst=clamp(+(S.mfd.atkOfst+d*0.5).toFixed(1),-10,10);
-  else S.fplCursor=clamp(S.fplCursor+d,0,S.fpl.length-1); }
- else if(p==="FPLCAT")S.mfd.catCursor=clamp(S.mfd.catCursor+d,0,Math.max(S.mfd.catalog.length-1,0));
- else if(p==="PROC")procTurn(d);
- else if(p==="SETUP"){ if(S.mfd.editing)setupCycle(S.setupCursor,d);
-  else S.setupCursor=clamp(S.setupCursor+d,0,SETUP_FIELDS.length-1); }
- else if(p.startsWith("WPT")||p.startsWith("NRST"))S.wptCursor=Math.max(0,S.wptCursor+d);
- else if(p==="CHKLIST"){ const items=CHECKLIST[S.mfd.chkCat][1];
-  S.mfd.chkItem+=d; if(S.mfd.chkItem>=items.length){S.mfd.chkCat=Math.min(S.mfd.chkCat+1,CHECKLIST.length-1);S.mfd.chkItem=0;}
-  if(S.mfd.chkItem<0){S.mfd.chkCat=Math.max(S.mfd.chkCat-1,0);S.mfd.chkItem=CHECKLIST[S.mfd.chkCat][1].length-1;} }
+ // Cursor/menu/window active [guide 1.6]: large knob highlights, small edits.
+ if(S.mfd.menu){ if(!outer)return; // scrolling skips greyed-out options
+  const m=S.mfd.menu,dis=m.disabled||[];let i=m.idx;
+  do{i=clamp(i+d,0,m.items.length-1);}while(dis.includes(m.items[i])&&i>0&&i<m.items.length-1);
+  if(!dis.includes(m.items[i]))m.idx=i; return;}
+ if(S.dtoWin){ if(!outer)dtoTurn(d); return;} // small knob: ident characters
+ if(outer){ // large knob: move cursor / highlight field
+  if(p==="NAVMAP"||p==="WX")S.mfd.panX+=d*14;
+  else if(p==="FPL")S.fplCursor=clamp(S.fplCursor+d,0,S.fpl.length-1);
+  else if(p==="FPLCAT")S.mfd.catCursor=clamp(S.mfd.catCursor+d,0,Math.max(S.mfd.catalog.length-1,0));
+  else if(p==="PROC"){ if(S.proc.view==="window")procTurn(d);
+   else S.proc.stage=clamp(S.proc.stage+d,0,4); }
+  else if(p==="SETUP")S.setupCursor=clamp(S.setupCursor+d,0,SETUP_FIELDS.length-1);
+  else if(p.startsWith("WPT")||p.startsWith("NRST"))S.wptCursor=Math.max(0,S.wptCursor+d);
+  else if(p==="CHKLIST"){ const items=CHECKLIST[S.mfd.chkCat][1];
+   S.mfd.chkItem+=d; if(S.mfd.chkItem>=items.length){S.mfd.chkCat=Math.min(S.mfd.chkCat+1,CHECKLIST.length-1);S.mfd.chkItem=0;}
+   if(S.mfd.chkItem<0){S.mfd.chkCat=Math.max(S.mfd.chkCat-1,0);S.mfd.chkItem=CHECKLIST[S.mfd.chkCat][1].length-1;} }
+  return; }
+ // small knob: enter value in highlighted field
+ if(p==="FPL"){ if(S.mfd.legAltEdit){const i=S.fplCursor;S.mfd.legAlt[i]=clamp((S.mfd.legAlt[i]??S.altBug)+d*100,0,15000);}
+  else if(S.vnv.edit)vnvAdjust(d);
+  else if(S.mfd.atkEdit)S.mfd.atkOfst=clamp(+(S.mfd.atkOfst+d*0.5).toFixed(1),-10,10); }
+ else if(p==="PROC"&&S.proc.view!=="window")procTurn(d);
+ else if(p==="SETUP"&&S.mfd.editing)setupCycle(S.setupCursor,d);
  else if(p==="XM")S.mfd.xm.ch=clamp(S.mfd.xm.ch+d,1,200);
+ else if(p==="NAVMAP"||p==="WX")S.mfd.panY+=d*14;
 }
 function onSoftkey(unit,i){
  if(unit==="PFD"){
