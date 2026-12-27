@@ -253,6 +253,12 @@ A(true, "render with charts registered");
   x.setFlightPlan([]); d = draw({ cdiSource: "GPS" });
   A(d.bar === 0 && d.windows === 1 && d.pointers === 0, "GPS without a waypoint: no bar, window stays");
   x.state.afcs.rollLost = "VOR1"; A(draw({}).yellow === 1, "lost mode on yellow");
+  // OBS and SUSP: lower right of the aircraft, and XTK never covers them [guide p57, p67-68].
+  const boxes = () => { drawn.length = 0; x.drawPFD(ctx);
+    const at = drawn.filter(([k, col, , by, , h]) => k === "fillRect" && (col === "#404040" || col === "#202020") && by > 535 && (h === 20 || h === 22)); return at; };
+  x.setFlightPlan(["KCDW", "KTEB"]); x.setState({ cdiSource: "GPS", lat: 41.2, lon: -75, obs: true });
+  let [obs, xtk] = boxes(); A(obs && xtk && Math.abs(obs[2] + obs[4] / 2 - 497) < 1 && xtk[3] >= obs[3] + obs[5], "OBS shows with the CDI past full scale");
+  x.state.obs = false; [obs, xtk] = boxes(); A(obs[1] === "#202020" && !xtk, "OBS off: XTK alone");
 }
 
 

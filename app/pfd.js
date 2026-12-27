@@ -401,14 +401,16 @@ function drawHSI(c){
  // In-rose labels
  const labBox=(x,y,tx,col2,size)=>{const w=txtW(c,tx,size||17)+10;rect(c,x-w/2,y-10,w,20,"#404040");txt(c,tx,x,y,size||17,col2,"c");};
  labBox(423,cy-37,cdiLabel(),col); if(S.phase)labBox(497,cy-37,S.phase,C.mag); // phase GPS-only
- if(S.proc.susp)labBox(460,cy+32,"SUSP",C.mag); // sequencing suspended at MAP [guide]
- else if(S.obs)labBox(460,cy+32,"OBS",C.mag);
+ // Lower right of the aircraft, under the phase [guide p57, p67-68].
+ const mode=S.proc.susp?"SUSP":S.obs?"OBS":"";if(mode)labBox(497,cy+37,mode,C.mag);
  // Only once the CDI is past full scale, two dots [guide Fig 2-19].
  if(cdiLabel()==="GPS"&&Math.abs(cdiDev())>1){
   // Single opaque knockout box under XTK label+value, drawn after the
   // CDI needle: the course line passes through this row (centred or
   // offset) and must not strike through the label.
-  rect(c,407,cy+26,99,22,"#202020");txt(c,"XTK",429,cy+37,14,C.mag,"c");txt(c,Math.abs(xtkNm()).toFixed(2),475,cy+35,17,C.mag,"c");}
+  // One row lower with OBS or SUSP on: the guide doesn't show both [U].
+  const y=cy+(mode?49:26);
+  rect(c,407,y,99,22,"#202020");txt(c,"XTK",429,y+11,14,C.mag,"c");txt(c,Math.abs(xtkNm()).toFixed(2),475,y+9,17,C.mag,"c");}
  // Heading tag id15 raster + white outline (club)
  hsiQuad(c,IM.hdgTag,423.39,343.57,73.22,43.93,0,0,64,32,false,true);
  rect(c,424.5,344.9,71,33,null,C.w);
