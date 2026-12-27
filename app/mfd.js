@@ -1848,7 +1848,7 @@ const fmtHMS=sec=>{sec=Math.max(0,Math.floor(sec));
   String(sec%60).padStart(2,"0");};
 function drawUtility(c){const m=mfdSoftInit(),u=S.mfd.util,t=S.mfd.trip;
  c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");
- const gen=S.timer,genState=gen.running?"STOP?":gen.elapsed?"RESET?":"START?";
+ const gen=S.timer,genState=timerPrompt();
  const dep=u.depTime?clockStrings(new Date(u.depTime)).time:"---";
  const timers=[["GENERIC "+gen.mode,fmtHMS(gen.elapsed),genState],
   ["FLIGHT",fmtHMS(u.timer),u.flightCrit],["DEPARTURE TIME",dep,u.depCrit]];
