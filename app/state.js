@@ -255,13 +255,18 @@ function afcsPress(k){ const a=S.afcs;
  // YD/KAP140 per DECISIONS, but Guy kept GFC700 scope, so YD stays manual]
  else if(k==="YD"){ a.yd=!a.yd; }
  else if(k==="HDG"){ a.rollCoupled=a.rollCoupled==="HDG"?"ROL":"HDG"; a.rollArmed=""; }
- else if(k==="NAV"){ if(["GPS","VOR1","VOR2","LOC1","LOC2","BC"].includes(a.rollCoupled)){a.rollCoupled="ROL";a.rollArmed="";}
-  else{a.rollArmed=a.rollArmed?"":cdiLabel();a.apr=false;} } // coupled (HDG/ROL) kept while armed; capture continuous
- else if(k==="APR"){ if(a.pitchArmed2||a.rollArmed&&a.apr){a.rollArmed=a.pitchArmed2="";a.apr=false;} // NAV armed: the approach is armed instead [guide p. 465]
-  else { // already coupled to source (NAV GPS/LOC): APR only arms vertical
-   a.apr=true; if(a.rollCoupled!==cdiLabel())a.rollArmed=cdiLabel();
-   a.pitchArmed2=cdiLabel()==="GPS"?"GP":cdiLabel().startsWith("LOC")?"GS":"";} }
- else if(k==="BC"){ a.rollArmed=a.rollArmed==="BC"?"":"BC"; } // LOC backcourse, reverse sensing in cdiDev
+ else if(k==="NAV"){ if(["GPS","VOR1","VOR2","LOC1","LOC2","BC"].includes(a.rollCoupled)&&!a.rollArmed){a.rollCoupled="ROL";a.apr=false;}
+  else if(navSignal(cdiLabel())){a.rollArmed=a.rollArmed?"":cdiLabel();a.apr=false;} } // arm only valid source
+ else if(k==="APR"){ const lab=cdiLabel(),L=aprLoaded();
+  if(a.pitchArmed2||a.rollArmed&&a.apr){a.rollArmed=a.pitchArmed2="";a.apr=false;
+   if(["GS","GP"].includes(a.pitchCoupled))a.pitchCoupled="PIT";} // second press disarms [guide p. 465]
+  else if(lab==="GPS"&&S.proc.active&&L&&L.service){a.apr=true; // GP only SBAS approach
+   if(a.rollCoupled!=="GPS")a.rollArmed="GPS"; a.pitchArmed2="GP"; }
+  else if(lab.startsWith("LOC")&&L&&/ILS/.test(L.name)&&navSignal(lab)){a.apr=true; // GS only ILS
+   if(a.rollCoupled!==lab)a.rollArmed=lab; a.pitchArmed2="GS"; }
+  else if(navSignal(lab)){a.apr=true; if(a.rollCoupled!==lab)a.rollArmed=lab;} } // LOC-only lateral
+ else if(k==="BC"){ if(a.rollCoupled==="BC"){a.rollCoupled="ROL";a.rollArmed="";}
+  else if(cdiLabel().startsWith("LOC")&&navSignal(cdiLabel()))a.rollArmed=a.rollArmed==="BC"?"":"BC"; } // BC needs valid LOC
  else if(k==="ALT"){ if(a.pitchCoupled==="ALT")a.pitchCoupled="PIT";
   else {a.pitchCoupled="ALT"; a.altRef=S.demoAlt=Math.round(S.alt/10)*10;} } // holds the present altitude, nearest 10 ft [guide p447]
  else if(k==="VS"){ if(a.pitchCoupled==="VS")a.pitchCoupled="PIT";
