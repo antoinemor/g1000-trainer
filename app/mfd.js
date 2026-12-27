@@ -1018,6 +1018,7 @@ function drawFPLCat(c){ // FLIGHT PLAN CATALOG stream fa520 approx
   if(S.mfd.cursorOn&&i===S.mfd.catCursor)rect(c,40,y-22,790,34,"rgba(0,255,255,0.16)");
   val(c,cat.name,60,y);lab(c,cat.legs.join(" - "),320,y);});
  if(!S.mfd.catalog.length)lab(c,"NO STORED FLIGHT PLANS",60,90);
+ if(S.mfd.catConfirm)lab(c,S.mfd.catConfirm+"? Press again to confirm (OK), CLR cancels",60,540);
  c.restore();}
 // DTO left-panel window [ML f71f8]: boxes IDENT/FACILITY/CITY/VNV/
 // LOCATION/COURSE, ACTIVATE? two-step, MENU cancels. No ACTIVATE softkey.
