@@ -22,6 +22,35 @@ function poly(c,pts,fill,stroke,lw){c.beginPath();pts.forEach((p,i)=>i?c.lineTo(
 // A tick or a pitch line: solid, 2 px [guide Fig 2-3, 2-4].
 function tick(c,x1,x2,y){rect(c,x1,y-1,x2-x1,2,C.w);}
 //==TOPBAR==
+/* Navigation status box [guide p. 138-139, Fig 2-2, 5-1]: the active leg or
+   the Direct-To, then distance and bearing to the next waypoint. */
+// Direct-to: a thin D, a thick shaft through it and a solid head, 23 by 15
+// px [guide p. 139]. y is its middle.
+function directTo(c,x,y,col){
+ c.strokeStyle=col;c.lineWidth=2;c.beginPath();c.moveTo(x+5,y-6.5);c.lineTo(x+8,y-6.5);
+ c.quadraticCurveTo(x+12,y-6,x+12,y);c.quadraticCurveTo(x+12,y+6,x+8,y+6.5);c.lineTo(x+5,y+6.5);c.closePath();c.stroke();
+ rect(c,x,y-2,16,4,col);poly(c,[[x+16,y-7.5],[x+23,y],[x+16,y+7.5]],col);}
+function drawNavStatus(c,d,dis,brg){
+ LN(c,542.5,0,542.5,27,C.w,1);
+ const L=aprLoaded(),i=S.fplActive,km=S.setup.disSpd==="KM/KPH";
+ const role=k=>!L||k<L.start?"":k===L.mapIdx?"map":S.fpl[k]===L.faf&&k<L.mapIdx?"faf":k===L.start?"iaf":"";
+ const hold=S.hold&&S.hold.active,vtf=S.proc.vtf&&L,from=!S.directTo&&!vtf&&!hold&&i+1<S.fpl.length?i:-1;
+ if(d){const to=S.fpl.indexOf(d.id,from<0?0:from+1),parts=[];
+  const name=(id,k)=>{parts.push([id,20]);if(role(k))parts.push([role(k),14]);};
+  if(from>=0)name(S.fpl[from],from);
+  parts.push([hold?"HOLD":vtf?"vtf":from>=0?"ARROW":"DTO",0]);name(d.id,to);
+  const wide=([t,p])=>p?txtW(c,t,p):t==="vtf"?txtW(c,t,17):t==="HOLD"?34:t==="DTO"?23:25;
+  let x=Math.round(403-(parts.reduce((s,p)=>s+wide(p)+7,0)-7)/2);
+  for(const p of parts){const[t,pix]=p,w=wide(p);
+   if(pix)txt(c,t,x,pix===20?14:17,pix,C.mag);
+   else if(t==="vtf")txt(c,t,x,15,17,C.mag);
+   else if(t==="HOLD"){c.strokeStyle=C.mag;c.lineWidth=2;c.beginPath();c.arc(x+8,14,7,Math.PI/2,Math.PI*1.5);c.lineTo(x+26,7);c.arc(x+26,14,7,-Math.PI/2,Math.PI/2);c.closePath();c.stroke();}
+   else if(t==="DTO")directTo(c,x,14.5,C.mag);
+   else{rect(c,x,12,18,5,C.mag);poly(c,[[x+18,8],[x+25,14.5],[x+18,21]],C.mag);}
+   x+=Math.ceil(w)+7;}}
+ const v=d?U.dis(dis).replace(/NM|KM/,""):"__._",u=km?"KM":"NM",w=txtW(c,v,20);
+ txt(c,"DIS",549,17,14,C.w);txt(c,v,586,14,20,C.mag);txt(c,u,586+Math.ceil(w)+1,17,14,C.mag);
+ txt(c,"BRG",669,17,14,C.w);txt(c,(d?dispAngle(brg):"___")+"°",702,14,20,C.mag);}
 function drawTopBar(c,unit,title){
  // Radio geometry extracted: NAV standby left (boxed, right-anchor x116),
  // active right (x217); COM active left (x853), standby right (boxed, x977);
@@ -55,21 +84,7 @@ function drawTopBar(c,unit,title){
    txt(c,k,268+123*i,17,14,C.w);txt(c,dataBarValue(k).replace(/KT|NM|°/g,""),310+123*i,14,20,C.mag);});
   txt(c,title||"NAVIGATION MAP",512,40.5,17,C.cyn,"c");
  }else{
-  // STS nav row: ETE pair, DTO centred x403, DIS/BRG white label+magenta value
-  LN(c,542.5,0,542.5,27,C.w,1);
-  const eteMin=S.gs>5&&d?Math.round(dis/S.gs*60):0;
-  txt(c,"ETE",271,17,14,C.w);txt(c,Math.floor(eteMin/60)+":"+String(eteMin%60).padStart(2,"0"),305,14,20,C.mag);
-  if(d){ // DTO glyph (175): magenta D with arrow through it L->R,
-   // shaft entering left of stem, head protruding right of bowl
-   const id=d.id,w=txtW(c,id,20)+24,x0=403-w/2;
-   c.save();c.strokeStyle=C.mag;c.lineWidth=2;c.beginPath();
-   c.moveTo(x0+4,5);c.lineTo(x0+9,5);c.quadraticCurveTo(x0+17,14,x0+9,23);
-   c.lineTo(x0+4,23);c.closePath();c.stroke();c.restore();
-   LN(c,x0,14,x0+18,14,C.mag,2);
-   poly(c,[[x0+15,9.5],[x0+21,14],[x0+15,18.5]],C.mag);
-   txt(c,id,x0+24,14,20,C.mag);
-   txt(c,"DIS",552,17,14,C.w);txt(c,U.dis(dis).replace(/NM|KM/,""),586,14,20,C.mag);txt(c,S.setup.disSpd==="KM/KPH"?"KM":"NM",633,17,14,C.mag);
-   txt(c,"BRG",662,17,14,C.w);txt(c,dispAngle(brg)+"°",696,14,20,C.mag);}
+  drawNavStatus(c,d,dis,brg);
   if(S.hold&&d&&d.id===S.hold.fix)
    txt(c,"HOLD "+holdEntry(S.hold,S.hdg),403,41,14,C.mag,"c");
   // Scoreboard: separators x389.5/480.5; roll armed x270 white, coupled
