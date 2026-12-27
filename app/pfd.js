@@ -497,7 +497,7 @@ function drawArcHSI(c){
   c.save();c.translate(496,546);arcGlyph(c,"°",14,40,28);c.restore();}}
  // Source, phase; OBS or SUSP under the phase
  txt(c,cdiLabel(),428.5,629,17,col,"c");if(S.phase)txt(c,cdiSelected()?S.setup.cdiSel:S.phase,507,629,17,C.mag,"c");
- if(S.proc.susp||S.obs)txt(c,S.proc.susp?"SUSP":"OBS",494,650,17,C.mag,"c");
+ if(obsLabel())txt(c,obsLabel(),494,650,17,C.mag,"c");
  // Deviation box: an arrowhead for GPS and VOR, a diamond for LOC
  rect(c,353,660,216,25,"#202828",C.w);LN(c,460.5,661,460.5,684,C.w,1);
  for(const x of[-87,-43.5,43.5,87]){c.beginPath();c.arc(460.5+x,673,3,0,7);c.strokeStyle=C.w;c.lineWidth=1.5;c.stroke();}
@@ -570,7 +570,7 @@ function drawHSI(c){
  labBox(423,cy-37,cdiLabel(),col); if(S.phase)labBox(497,cy-37,cdiSelected()?S.setup.cdiSel:S.phase,C.mag);
  if(cdiLabel()==="GPS"&&!navSignal("GPS"))labBox(460,cy+62,"LOI",C.yel); // loss of integrity [App A] // phase GPS-only
  // Lower right of the aircraft, under the phase [guide p57, p67-68].
- const mode=S.proc.susp?"SUSP":S.obs?"OBS":"";if(mode)labBox(497,cy+37,mode,C.mag);
+ const mode=obsLabel();if(mode)labBox(497,cy+37,mode,C.mag);
  // Only once the CDI is past full scale, two dots [guide Fig 2-19].
  if(cdiLabel()==="GPS"&&Math.abs(cdiDev())>1){
   // Single opaque knockout box under XTK label+value, drawn after the
@@ -694,7 +694,7 @@ const PFD_SOFT=[ // oracle-verified Dec 20 2026
 ["","","","","","METERS","","IN","HPA","","BACK","ADVISORY"],
 ["","","","","","360 HSI","ARC HSI","","","","BACK","ADVISORY"]];
 function pfdSoftLabels(){ let labs=[...(PFD_SOFT[S.pfdSoft]||PFD_SOFT[0])];
- if(S.pfdSoft===0&&(S.proc.susp||(S.hold&&S.hold.active)))labs=labs.map(l=>l==="OBS"?"SUSP":l);
+ if(S.pfdSoft===0&&(obsLabel()==="SUSP"||(S.hold&&S.hold.active)))labs=labs.map(l=>l==="OBS"?"SUSP":l);
  if(S.alerts&&S.alerts.length)labs[11]="ALERTS"; // ADVISORY->ALERTS [oracle]
  if(S.pfdSoft===1&&S.pfd.insetLayers.TRAFFIC)labs[3]="TRFC-"+S.pfd.insetLayers.TRAFFIC; // [guide Fig 1-16]
  if(S.pfdSoft===1)labs[1]=S.declutterLevel===0?"DCLTR":"DCLTR-"+S.declutterLevel;

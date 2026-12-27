@@ -958,13 +958,13 @@ console.log("ALL PASS");
    "DTO arrival in FPL sequences to next leg dest="+api.activeDest().id);
  resetSim(); const mmu=S.fpl.join(); S.lat=40.7993; S.lon=-74.4149;
  api.dtoActivate("KMMU"); step(40);
- A(!S.directTo&&S.fpl.join()===mmu,"DTO off-plan arrival clears, resumes FPL dest="+api.activeDest().id);
+ A(S.directTo==="KMMU"&&S.fpl.join()===mmu,"a direct-to outside the plan stays until cancelled [guide p. 189]");
  resetSim(); S.fpl=["DOWDY","KTEB"]; S.fplActive=0; S.lat=40.8501; S.lon=-74.0608;
  S.hdg=100; S.hdgBug=100; step(40);
  A(S.seqSuspended===true&&S.fplActive===0&&api.activeDest().id==="KTEB",
    "final leg arrival suspends, dest stays active");
  S.afcs.rollCoupled="GPS";
- A(api.fdCommands().rollCmd===0,"suspended guidance wings-level, no turn-back");
+ {const r=api.fdCommands().rollCmd,on=api.angDiff(api.dtkLeg(),S.trk);A(r*on>0||Math.abs(on)<3,"past the last waypoint: on along its course, no turn-back");}
  resetSim(); S.obs=true; S.lat=41.013083; S.lon=-74.177247; step(40);
  A(S.fplActive===0,"OBS suspends sequencing");
 
@@ -1461,6 +1461,18 @@ console.log("ALL PASS (NRST/TMR)");
   for(const id of ["FAAIR","KOLLI","RW22"]){S.fmsAsk=null;A(api.fplDelete(S.fpl.indexOf(id))===false&&/Invalid flight plan modification/.test(S.fmsAsk.text),id+" can't be deleted [guide p. 214]");}
   S.fmsAsk=null;A(api.fplDelete(S.fpl.indexOf("DOWDY"))===true&&S.fpl[L.mapIdx]==="RW22"&&!L.legs.includes("DOWDY"),"a fix before the FAF can");}
  plan("KCDW");for(let i=0;i<98;i++)api.fplAdd("SAX");A(S.fpl.length===99&&api.fplAdd("SAX")===false&&/Flight plan is full/.test(S.fmsAsk.text),"99 waypoints at most");
+ // Direct-to: outside the plan it stays, within it the plan goes on, cancelled it goes back to the closest leg
+ plan("KCDW","SAX","HUO");api.dtoActivate("CMK");put("SBJ","CMK",1);fly(120);A(S.directTo==="CMK"&&api.toFrom()==="FROM","past a direct-to outside the plan: still "+to());
+ put("KCDW","HUO",3);A(api.dtoCancel()&&leg()==="SAX>HUO","cancelled: the closest leg, "+leg());
+ plan("SAX","KCDW","SAX","HUO");S.fplActive=1;api.dtoActivate("SAX");A(S.dtoIndex===2,"twice in the plan: the one ahead");
+ // Sequencing at the bisector, however far beside the waypoint; not before it
+ plan("SAX","HUO","IGN","KHVN");put("SAX","HUO",3,4);S.demoMode="MANUAL";S.demoHdg=S.hdg;S.hdgBug=S.hdg;{const w=api.wpt("HUO");fly(30);A(leg()==="SAX>HUO","still ahead");fly(300,()=>leg()!=="SAX>HUO");A(leg()==="HUO>IGN","4 NM beside HUO: "+leg());}
+ plan("SAX","HUO","IGN","KHVN");put("SAX","HUO",3);{let near=9;fly(200,()=>{near=Math.min(near,api.distNm(S,api.wpt("HUO")));return leg()!=="SAX>HUO";});
+  A(leg()==="HUO>IGN"&&near<.35,"turn anticipation: passes HUO at "+near.toFixed(2));let far=0;fly(20);fly(60,()=>{far=Math.max(far,Math.abs(api.xtkNm()));});A(far<.12,"and is on the next leg, "+far.toFixed(2)+" NM off");}
+ // OBS off keeps the course set with it [guide p. 67]
+ plan("SAX","HUO","IGN");put("SAX","HUO",6);api.obsPress();S.crs=(S.crs+20)%360;const oc=S.crs;api.obsPress();A(!S.obs&&S.crs===oc&&to()==="HUO"&&Math.abs(api.angDiff(api.dtkLeg(),oc))<1,"the course set in OBS mode stays: "+api.dtkLeg().toFixed(0));
+ // A loaded approach becomes active as the plan reaches it [guide p. 278]
+ plan("KMMU","KCDW");api.procLoad("KCDW",api.procList("KCDW","APR").findIndex(p=>p.cifp==="R22"));A(!S.proc.active,"loaded only");put("KMMU","KCDW",1);fly(60,()=>S.fplActive>0);A(S.proc.active&&to()===S.fpl[api.aprLoaded().start],"active by itself on the way to "+to());
  A(api.procList("KTEB","APR").every(p=>!/^H/.test(p.cifp)),"RNP AR approaches are not offered");
  {const lv=(a,c)=>api.procService(api.procList(a,"APR").find(p=>p.cifp===c));A([lv("KCDW","R04"),lv("KCDW","R22"),lv("KHPN","R16-Y"),lv("KCDW","L22")].join()==="LP,LPV,LPV,","service levels "+[lv("KCDW","R04"),lv("KCDW","R22"),lv("KHPN","R16-Y"),lv("KCDW","L22")]);}
  // The missed approach of KFRG RNAV 01 turns: terminal scale from there on [guide p. 66]

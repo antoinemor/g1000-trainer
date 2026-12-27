@@ -1087,7 +1087,7 @@ function onSoftkey(unit,i){
   else if(lb==="CDI"){ cdiCycle(); // GPS->VOR1->VOR2 (LOC1/LOC2 annunciate on ILS freq)
    if(S.cdiSource!=="GPS")S.tuneNav=S.tune="NAV"+(navIdx(S.cdiSource)+1); } // tuning box follows [guide p63]
   else if(lb==="SUSP"){ suspPress(); } // resume sequencing into missed [guide]
-  else if(lb==="OBS"){ if(cdiLabel()==="GPS"&&activeDest())S.obs=!S.obs; } // GPS + active leg only [guide]
+  else if(lb==="OBS")obsPress();
     else if(lb==="IDENT"&&S.xpdr.mode==="STBY"){} // inoperative in standby [guide p. 125]
     else if(lb==="IDENT"){S.xpdr.ident=18;S.xpdr.reply=2;S.xpdr.entry=null;S.pfdSoft=0;} // IDENT -> top [E next_page 0]
     else if(["STBY","ON","ALT","GND"].includes(lb))S.xpdr.mode=lb;
