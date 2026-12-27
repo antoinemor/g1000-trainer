@@ -107,7 +107,7 @@ const S={
  com:[{a:118.1,s:124.85},{a:121.9,s:118.0}],nav:[{a:115.7,s:110.3},{a:112.9,s:108.4}],
  tune:"COM1",xpdr:{mode:"ALT",code:1200,ident:0,entry:null,reply:0},
  cdiSource:"GPS",obs:false,phase:"TERM",brgSrc:["NAV1","GPS"],xpdrSel:1,
- fpl:["KCDW","DOWDY","KTEB"],fplActive:0,fplCursor:1,directTo:null,dtoInput:"",dtoSearch:"",procAirport:"KCDW",procCursor:0,proc:{view:"window",kind:"APR",option:3,stage:0,idx:0,trans:0,mins:null,loaded:{APR:null,ARR:null,DEP:null},active:false,susp:false,vtf:false,missedActive:false,notGps:false},wptCursor:0,wptKind:"APT",setupCursor:0,
+ fpl:["KCDW","DOWDY","KTEB"],fplActive:0,fplCursor:1,directTo:null,dtoInput:"",dtoSearch:"",procAirport:"KCDW",procCursor:0,proc:{view:"window",kind:"APR",option:3,stage:0,idx:0,trans:0,mf:0,loaded:{APR:null,ARR:null,DEP:null},active:false,susp:false,vtf:false,missedActive:false,notGps:false},wptCursor:0,wptKind:"APT",setupCursor:0,
  wpe:null,awy:null,recent:[],fmsUnit:"MFD",fplHead:null,fplAlt:false,dtoWin:null,fmsAsk:null,airways:[],hold:null,obsLeg:null,fmsChapter:0, // FMS outer=chapter inner=cursor
  nrstTab:"APT", // APT VOR NDB FIX FREQ
  declutterLevel:1, // default DCLTR-1: wide-range map readable (Guy video). declutter: 0=No,1,2,3 [guide Table 5-3], DCLTR softkey cycles
@@ -122,7 +122,7 @@ const S={
  setup:{...SETUP_DEFAULTS},
  vnv:{wpt:null,alt:1500,offset:0,fpa:3,edit:false,field:0,active:true,set:false,done:null,ack:false,immediate:false,nonPathAt:0,nonPathDev:0,prevVdev:null}, // active = VNV guidance enabled (ENBL VNV); on until canceled [guide p. 231]; set = altitude constraint designated by hand; done = the last one leveled off at
  profile:{active:"DEFAULT",used:1,slots:{DEFAULT:null}},
- altAlert:{bug:null,phase:"",at:-9},alerts:[],arrivalAnnounced:false,timer:{running:false,elapsed:0,mode:"UP",preset:0},refs:{...AIRCRAFT["182T"].speeds,mins:500,field:0,on:{vglide:true,vr:true,vx:true,vy:true},minsMode:"OFF"},backlight:Object.fromEntries(["PFD DSPL","PFD KEY","MFD DSPL","MFD KEY"].map(k=>[k,{mode:"AUTO",pct:100}])),pfdPanel:null,pfdMenu:null,alertMsg:"",
+ altAlert:{bug:null,phase:"",at:-9},alerts:[],arrivalAnnounced:false,timer:{running:false,elapsed:0,mode:"UP",preset:0},refs:{...AIRCRAFT["182T"].speeds,mins:500,field:0,on:{vglide:true,vr:true,vx:true,vy:true},minsMode:"OFF",minsTemp:null},backlight:Object.fromEntries(["PFD DSPL","PFD KEY","MFD DSPL","MFD KEY"].map(k=>[k,{mode:"AUTO",pct:100}])),pfdPanel:null,pfdMenu:null,alertMsg:"",
  demoMode:"TRK FPL+V",demoOverlayUntil:0,demoHdg:360,demoAlt:3000,seqSuspended:false,dtoFrom:null,dtoIndex:null,dtoCourse:null, // demo setup [E enum MANUAL/TRK FPL/TRK FPL+V gains §6; default MANUAL here so HDG bug steers no-input, trainer param default is TRK FPL+V - flagged]
  vol:{nav:[5,5],com:[5,5]},navId:[false,false],comSq:[false,false], // audio state only, no numeric display on GDU [scale U]
  // GMA 1347 audio panel [guide sec.4, Fig 4-2]: mic = transmitter
@@ -755,9 +755,9 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
 // 2500 ft, white within 100 ft, yellow once reached, off after a climb of 50 ft
 // from there. A new altitude or an approach activated starts it again.
 let _min={};
-function stepMinimums(){const r=S.refs,key=[r.minsMode,r.mins,S.proc.active].join();
+function stepMinimums(){const r=S.refs,mins=minsAlt(),key=[r.minsMode,mins,S.proc.active].join();
  if(_min.key!==key)_min={key};
- const up=S.alt-r.mins;
+ const up=S.alt-mins;
  if(up>=150&&!_min.done)_min.armed=true;
  if(_min.armed&&up<=0)_min.reached=true;
  if(_min.reached&&up>=50){_min.armed=_min.reached=false;_min.done=true;}
@@ -794,6 +794,22 @@ function fplSplice(at,del,...ids){
 function fmsNote(text){ S.fmsAsk={text,note:true,unit:S.fmsUnit}; return false; }
 // A window with two answers, "OK or CANCEL", the first one highlighted [guide p. 213-216]
 function fmsConfirm(text,act,ok="OK"){ S.fmsAsk={text,act,ok,no:false,unit:S.fmsUnit}; return true; }
+// A number is entered place by place: the small knob turns the place the cursor is on, the large one goes
+// to the next, ENT takes it, CLR leaves the old one [guide p. 226, 234, 266]. In `tpl`, 0 is a digit, + a
+// sign, * the FL of a flight level and . is fixed; `set` gets the number and the text
+const numPlaces=()=>[...S.num.tpl].flatMap((t,i)=>t==="."?[]:[i]);
+function numOpen(unit,key,tpl,text,set,alt){ S.num={unit,key,tpl,ch:[...text],set,alt:!!alt,pos:0}; S.num.pos=numPlaces()[0]; return true; }
+function numTurn(d,outer){ const n=S.num,at=numPlaces(),t=n.tpl[n.pos],s=Math.sign(d);
+ if(outer){n.pos=at[clamp(at.indexOf(n.pos)+s,0,at.length-1)];return;}
+ if(t==="+"){n.ch[n.pos]=n.ch[n.pos]==="-"?"+":"-";return;}
+ const v=n.ch.filter(c=>/\d/.test(c)).join("");
+ if(t==="*"){Object.assign(n,{tpl:"00000..",ch:[...(s>0?"0":"9")+v.slice(1)+"00FT"]});return;}
+ const k=+n.ch[n.pos]+s;
+ if(n.alt&&n.pos===0&&(k<0||k>9)){Object.assign(n,{tpl:"*.000",ch:[..."FL"+v.slice(0,3)]});return;} // past 0 or 9: flight levels [guide p. 234]
+ n.ch[n.pos]=String((k+10)%10); }
+function numType(ch){ const n=S.num,at=numPlaces(); if(!/^\d$/.test(ch)||n.tpl[n.pos]!=="0")return; n.ch[n.pos]=ch; n.pos=at[Math.min(at.indexOf(n.pos)+1,at.length-1)]; }
+function numEnt(){ const n=S.num,s=n.ch.join(""),v=parseFloat(s.replace(/[^\d.]/g,""))*(s.includes("-")?-1:1)*(s.startsWith("FL")?100:1); S.num=null; n.set(v,s); }
+const altText=v=>String(clamp(Math.round(v||0),0,99999)).padStart(5,"0")+"FT",signed=(v,n)=>(v<0?"-":"+")+String(Math.abs(Math.round(v||0))).padStart(n,"0");
 function fmsAnswer(yes){ const q=S.fmsAsk; S.fmsAsk=null; if(yes&&q&&!q.note&&!q.no)q.act(); }
 const recall=id=>{S.recent=[id,...S.recent.filter(x=>x!==id)].slice(0,20);}; // the RECENT list
 const fplEnd=()=>aprLoaded()?aprLoaded().start:S.fpl.length; // new waypoints go here unless a place is given
@@ -984,7 +1000,6 @@ function procApply(kind,apt,p,trans,activate,rwy){
  S.proc.active=false; S.proc.susp=false; S.proc.vtf=false; S.proc.missedActive=false;
  S.proc.notGps=!procService(p); // LOC/ILS/VOR final: NOT APPROVED FOR GPS [guide]
  procTune();
- if(S.proc.mins!=null){S.refs.mins=S.proc.mins;S.refs.minsMode="BARO";}
  if(activate)return trans==="VECTORS"?procVectorToFinal():procActivateApproach();
  return true; }
 function procLoad(apt,idx){ const p=procList(apt,"APR")[idx]; if(!p)return false;
@@ -1010,6 +1025,15 @@ function procChooseOption(){ const o=PROC_OPTIONS[S.proc.option];
 // Loading or activating a VOR or ILS/LOC approach tunes it [guide p. 120]:
 // GPS on the CDI = NAV1 active, the old frequency to standby (or the two
 // swapped); NAV1 or NAV2 on the CDI = standby of that radio.
+// A published altitude at a temperature: ICAO Doc 8168's correction, both ways, as in guide Fig 5-100 and 2-41
+function tempAlt(alt,elev,temp){ const t0=temp+.00198*elev,h=alt-elev; return alt+h*(15-t0)/(273+t0-.00099*alt); }
+const MINS=["OFF","BARO","TEMP COMP"],minsApt=()=>aprLoaded()?aprLoaded().apt:S.procAirport;
+const minsLast=()=>MINS.indexOf(S.refs.minsMode); // the fields after it: the altitude, and the temperature
+const minsAlt=apt=>S.refs.minsMode==="TEMP COMP"&&S.refs.minsTemp!=null?Math.round(tempAlt(S.refs.mins,(wpt(apt||minsApt())||{}).elev||0,S.refs.minsTemp)):S.refs.mins;
+function minsMode(d){ S.refs.minsMode=MINS[clamp(minsLast()+d,0,2)]; }
+function minsOpen(unit,k,next){ const R=S.refs; // 0 to 16,000 ft, -59 to 59 degrees [guide p. 77]
+ if(k===1)numOpen(unit,"mins","00000..",altText(R.mins),v=>{R.mins=clamp(v,0,16000);next();});
+ else numOpen(unit,"minsTemp","+00..",signed(R.minsTemp??15,2)+"\u00b0C",v=>{R.minsTemp=clamp(v,-59,59);next();}); }
 function procTune(){ const L=aprLoaded(),f=L&&+L.freq; if(!f)return;
  // and sets the Selected Course; with GPS on the CDI it shows with the next NAV source
  S[S.cdiSource==="GPS"?"crsKept":"crs"]=Math.round(L.p.crs??finalCourse());
@@ -1178,7 +1202,7 @@ function procChoices(){ const P=S.proc,p=procSel(),f=P.stage===1?"proc":procFiel
  const l=f==="proc"?procList(S.procAirport,P.kind).map(q=>[procShort(q),""]):f==="trans"?transOf(p).map(t=>[t,P.kind==="APR"&&iafOf(p,t)===t?"iaf":""]):f==="rwy"&&p?rwysOf(p).map(r=>[r,""]):[];
  return l.length?{items:l,at:f==="proc"?P.idx:f==="trans"?P.trans:P.rwy||0}:null; }
 const procRwy=()=>rwysOf(procSel())[S.proc.rwy||0]||"ALL",procTrans=()=>transOf(procSel())[S.proc.trans]??null;
-function procKind(kind){ const L=aprLoaded(),{ARR}=S.proc.loaded; Object.assign(S.proc,{kind,view:"load",stage:0,idx:0,trans:0,rwy:0,shut:false});
+function procKind(kind){ const L=aprLoaded(),{ARR}=S.proc.loaded; Object.assign(S.proc,{kind,view:"load",stage:0,idx:0,trans:0,rwy:0,mf:0,shut:false});
  const apt=kind==="DEP"?S.fpl[0]:L?L.apt:ARR?ARR.apt:S.fpl[S.fpl.length-1]; if(apt&&PROCDB[apt]){S.procAirport=apt;if(procList(apt,kind).length)S.proc.stage=1;} // its list at once [guide p. 268]
  // What is loaded there is still chosen, its transition too, so going through the fields again doesn't turn it into VECTORS [I]
  const now=S.proc.loaded[kind],i=now&&now.apt===S.procAirport?procList(now.apt,kind).findIndex(p=>p.cifp===(now.p||now).cifp):-1;
@@ -1194,15 +1218,19 @@ function procTurn(d){ const P=S.proc;
  else if(procField(P.kind,P.stage)==="rwy")P.rwy=clamp((P.rwy||0)+d,0,rwysOf(procSel()).length-1);
  else if(procField(P.kind,P.stage)==="trans"){ const p=procSel(),n=p?(p.trans||[]).length:0;
   P.trans=clamp(P.trans+d,0,Math.max(n-1,0)); }
- else if(P.stage===3&&P.kind==="APR"){ P.mins=clamp((P.mins==null?500:P.mins)+d*50,0,5000); }
+ else if(P.stage===3&&P.kind==="APR"){ if(P.mf)minsOpen(S.fmsUnit,P.mf,procEnt); else minsMode(d); }
  else if(P.stage===4){ S.procCursor=clamp(S.procCursor+d,0,P.kind==="APR"?1:0); } }
 // The next or the last field that has something to choose
-function procNextField(d){ const P=S.proc,p=procSel(),skip=i=>procField(P.kind,i)==="trans"&&p&&!(p.trans||[]).length||i===3&&!procField(P.kind,3);
- let i=P.stage+Math.sign(d); while(i>0&&i<4&&skip(i))i+=Math.sign(d); if(i>=0&&i<=4&&(i===0||procList(S.procAirport,P.kind).length))P.stage=i; }
+function procNextField(d){ const P=S.proc,p=procSel(); d=Math.sign(d);
+ if(P.kind==="APR"&&P.stage===4&&[0,1].includes(S.procCursor+d)){S.procCursor+=d;return;} // LOAD? or ACTIVATE? [guide p. 243]
+ if(P.kind==="APR"&&P.stage===3&&P.mf+d>=0&&P.mf+d<=minsLast()){P.mf+=d;return;}
+ const skip=i=>procField(P.kind,i)==="trans"&&p&&!(p.trans||[]).length||i===3&&!procField(P.kind,3);
+ let i=P.stage+Math.sign(d); while(i>0&&i<4&&skip(i))i+=Math.sign(d); if(i>=0&&i<=4&&(i===0||procList(S.procAirport,P.kind).length)){P.stage=i;P.mf=d>0?0:minsLast();S.procCursor=0;} }
 function procEnt(){ const P=S.proc;
  if(P.view==="window")return procChooseOption();
  if(P.stage===0&&!procList(S.procAirport,P.kind).length)return "stage"; // none here
- if(P.stage<4){ const p=procSel(); do P.stage++; while(procField(P.kind,P.stage)==="trans"&&p&&!(p.trans||[]).length); // nothing to choose
+ if(P.stage===3&&P.kind==="APR"&&P.mf<minsLast()){P.mf++;return "stage";}
+ if(P.stage<4){ const p=procSel(); P.mf=0; do P.stage++; while(procField(P.kind,P.stage)==="trans"&&p&&!(p.trans||[]).length); // nothing to choose
   P.shut=false; if(P.stage===4)S.procCursor=0; return "stage"; }
  const p=procSel(); if(!p)return false;
  const trans=procTrans();

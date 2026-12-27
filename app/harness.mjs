@@ -427,8 +427,8 @@ api.fmsTurn(-1,false); api.entPress(); A(S.proc.stage===2,"ENT -> transition sta
 A(api.procTrans()==="VECTORS"&&api.procChoices().items.map(x=>x.join(" ").trim()).join()==="VECTORS,APART iaf,WELDD iaf,ZEZEE iaf","VECTORS first, then the IAFs [guide Fig 5-131]");
 api.fmsTurn(1,false);api.fmsTurn(1,false); A(api.procTrans()==="WELDD","transition WELDD selected");
 api.entPress(); A(S.proc.stage===3,"ENT -> minimums stage");
-api.fmsTurn(1,false); A(S.proc.mins===550,"minimums BARO 550");
-api.entPress(); A(S.proc.stage===4&&S.procCursor===0,"ENT -> LOAD? highlighted");
+api.fmsTurn(1,false); A(S.refs.minsMode==="BARO","minimums BARO");
+api.entPress(); api.entPress(); A(S.proc.stage===4&&S.procCursor===0,"ENT -> LOAD? highlighted");
 const fplBefore=S.fpl.length; api.entPress();
 A(S.mfd.page==="FPL"&&S.proc.loaded.APR&&S.proc.loaded.APR.name==="LOC RWY 22","LOAD? loads approach, to FPL");
 A(S.fpl.length>fplBefore&&S.fpl.includes("WELDD")&&S.proc.active===false,"load appends region, not active: "+S.fpl.join(","));
@@ -1809,7 +1809,7 @@ console.log("ALL PASS (NRST/TMR)");
    "PFD FPL D-> presets highlighted DOWDY");
  api.rightKey("CLR",true); A(!S.dtoWin,"CLR closes PFD DTO");
  // PROC window on PFD: load LOC22, lands in FPL window with approach region
- S.fpl=["KCDW","KTEB"];S.fplActive=0;S.procAirport="KCDW";
+ S.fpl=["KCDW","KTEB"];S.fplActive=0;S.procAirport="KCDW";S.refs.minsMode="OFF";
  api.rightKey("PROC",true);
  A(S.pfd.procWindow===true&&S.proc.view==="window"&&S.proc.option===3,"PFD PROC opens Procedures Window");
  api.rightKey("ENT",true); A(S.proc.view==="load","PFD PROC SELECT APPROACH -> loading");
@@ -1990,11 +1990,23 @@ console.log("ALL PASS (NRST/TMR)");
   api.drawMapSymbols(cc,400,400,20,[0,0,800,800]);const m=rec.lastIndexOf("#FF00FF");
   A2(S.proc.vtf&&m>0&&rec[0]==="#FFFFFF"&&rec[m+1]==="#00FFFF","active leg last, then its arrow: "+rec.slice(0,m+3));}
  // --- Procedures [guide p. 236-248] ---
- {const load=(apt,find,trans,act)=>{S.procAirport=apt;Object.assign(S.proc,{kind:"APR",view:"load",idx:api.procList(apt,"APR").findIndex(find),stage:4});S.proc.trans=api.transOf(api.procSel()).indexOf(trans);S.procCursor=act?1:0;S.mfd.page="PROC";api.entPress();},
-  key=(k,n=1)=>{for(;n--;)api.rightKey(k);};
- api.clearPlan();S.fpl=["KTEB","KHPN"];
+ {const load=(apt,find,trans,act)=>{S.procAirport=apt;Object.assign(S.proc,{kind:"APR",view:"load",idx:api.procList(apt,"APR").findIndex(find),stage:4,mf:0});S.proc.trans=api.transOf(api.procSel()).indexOf(trans);S.procCursor=act?1:0;S.mfd.page="PROC";api.entPress();},
+  key=(k,n=1)=>{for(;n--;)api.rightKey(k);},big=d=>api.fmsTurn(d,true),small=d=>api.fmsTurn(d,false);
+ api.clearPlan();S.fpl=["KTEB","KHPN"];S.refs.minsMode="OFF";S.refs.mins=500;S.afcs.rollArmed=S.afcs.pitchArmed2="";
  load("KHPN",p=>p.cifp==="I16","CZIMR");
  A2(S.fpl.slice(2,4).join()==="CZIMR,RW16","KHPN ILS 16 via CZIMR: its hold is flown once, then on: "+S.fpl.join());
+ // Minimums on the loading page [guide p. 242]
+ key("PROC");S.proc.option=3;api.entPress();api.entPress();api.entPress();
+ A2(S.proc.stage===3&&S.refs.minsMode==="OFF","minimums, OFF");
+ small(1);A2(S.refs.minsMode==="BARO","small knob: BARO");api.entPress();A2(S.proc.stage===3&&S.proc.mf===1,"ENT: the altitude");
+ small(1);A2(S.num&&S.num.ch.join("")==="00500FT","the small knob starts the entry");big(1);big(1);small(1);big(1);small(1);small(1);
+ api.entPress();A2(S.refs.mins===620&&S.proc.stage===4,"place by place, 620 ft, then LOAD? "+S.refs.mins);
+ big(1);A2(S.procCursor===1&&S.proc.stage===4,"the large knob goes on to ACTIVATE? [guide p. 243]");big(-1);A2(S.procCursor===0,"and back to LOAD?");
+ big(-1);A2(S.proc.stage===3&&S.proc.mf===1,"and back to the altitude");big(-1);small(-1);A2(S.refs.minsMode==="OFF"&&S.proc.mf===0,"and OFF again");
+ small(1);small(1);small(1);A2(S.refs.minsMode==="TEMP COMP","TEMP COMP");api.entPress();api.entPress();A2(S.proc.mf===2,"ENT twice: the temperature");
+ small(1);A2(S.num.ch.join("")==="+15°C","from 15 degrees");api.numType("x");small(1);api.entPress();A2(S.refs.minsTemp===-15&&S.proc.stage===4,"below zero "+S.refs.minsTemp);
+ A2(Math.abs(api.tempAlt(7800,6187,25)-7679)<4&&Math.abs(api.tempAlt(1500,2457,-59)-1193)<6,"compensated as in guide Fig 5-102 and 2-41: "+api.tempAlt(7800,6187,25).toFixed(0)+" "+api.tempAlt(1500,2457,-59).toFixed(0));
+ A2(api.minsAlt("KHPN")>620,"cold: higher than the published one "+api.minsAlt("KHPN"));S.refs.minsMode="OFF";
  // Missed approach
  api.clrPress();key("PROC");if(S.mfd.page!=="PROC")key("PROC");A2(api.procOptionDisabled(2),"no missed approach of an approach that isn't active [guide Fig 5-144]");
  api.procActivateApproach();A2(!api.procOptionDisabled(2),"there is one once it is");S.proc.view="window";S.proc.option=2;api.entPress();A2(S.proc.missedActive,"ENT once [guide p. 246]");
@@ -2004,7 +2016,12 @@ console.log("ALL PASS (NRST/TMR)");
  A2(!api.procList("KPOU","APR").some(p=>/NDB/.test(p.name)&&p.freq),"an NDB is not for a NAV radio");
  // Arrival or departure into an empty plan
  api.clearPlan();{const d=api.PROCDB.KEWR.ARR[0];api.procApply("ARR","KEWR",d,(d.trans||[])[0],false);}A2(S.fpl.length>2&&S.fplActive===0,"an arrival into an empty plan begins with its first leg "+S.fplActive);
- }
+ // Load Approach from the plan's menu
+ api.clearPlan();S.fpl=["KTEB","KHPN"];S.mfd.page="FPL";api.fplDo("Load Approach","MFD");A2(S.mfd.page==="PROC"&&S.mfd.cursorOn,"Load Approach opens with the cursor on");
+ // APR with NAV armed arms the approach [guide p. 465]
+ api.clearPlan();S.fpl=["KTEB","KHPN"];load("KHPN",p=>p.cifp==="I16","VECTORS",true);Object.assign(S.afcs,{rollCoupled:"HDG",rollArmed:"",pitchArmed2:"",apr:false});
+ api.afcsPress("NAV");A2(S.afcs.rollArmed,"NAV armed");api.afcsPress("APR");A2(S.afcs.rollArmed==="LOC1"&&S.afcs.pitchArmed2==="GS","APR arms the approach: "+S.afcs.rollArmed+" "+S.afcs.pitchArmed2);
+ api.afcsPress("APR");A2(!S.afcs.rollArmed&&!S.afcs.pitchArmed2,"APR again takes it off");S.afcs.rollCoupled="ROL";}
  S.mfd.page="NAVMAP";
  // Failure modes core [App A]
  {const apWas=S.afcs.ap;S.afcs.ap=true;api.setFail("ahrs",true);

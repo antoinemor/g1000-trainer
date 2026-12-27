@@ -343,8 +343,8 @@ function drawTapes(c){
    rollDigits(c,d.thousands,25,754,cyT,30,718,209,36,39);
    rollDigits(c,d.hundreds,25,771,cyT,30,754,209,17,39);
    rollDigits(c,d.feet,20,802,cyT,28,771,199,33,58);}
-  if(S.refs.alert){const y=yv(S.refs.mins),col={SHOWN:C.cyn,NEAR:C.w,REACHED:C.yel}[S.refs.alert]; // minimums [guide Fig 2-38]
-   rect(c,614,404,84,42,C.boxBg,C.w);txt(c,"BARO MIN",656,416,14,C.w,"c");txt(c,S.refs.mins+"FT",656,435,14,col,"c");
+  if(S.refs.alert){const y=yv(minsAlt()),col={SHOWN:C.cyn,NEAR:C.w,REACHED:C.yel}[S.refs.alert]; // minimums [guide Fig 2-38]
+   rect(c,614,404,84,42,C.boxBg,C.w);txt(c,S.refs.minsMode==="TEMP COMP"?"COMP MIN":"BARO MIN",656,416,14,C.w,"c");txt(c,minsAlt()+"FT",656,435,14,col,"c");
    if(y>59&&y<398){c.save();c.beginPath();c.rect(704,59,104,339);c.clip();
     for(const[k,w]of[[C.blk,4],[col,2]]){LN(c,722,y-20,722,y-5,k,w);LN(c,722,y-5,713,y,k,w);LN(c,713,y,722,y+5,k,w);LN(c,722,y+5,722,y+20,k,w);}
     c.restore();}}
@@ -741,7 +741,12 @@ function pfdWin(c,title,h){const{x,w}=WIN,y=WIN.bottom-(h||WIN.h);
 function winRule(c,y,col){rect(c,WIN.x+3,y,WIN.w-6,1,col||C.w);}
 function winLab(c,s,x,y,align){txt(c,s,WIN.x+x,y+1.5,14,C.w,align);} // on the values' baseline
 // A value; its unit is set small. on = the cursor is on it, w = the cursor's width.
-function winVal(c,s,x,y,o){o=o||{};s=String(s);
+// A number as it is entered, the place the cursor is on highlighted; false when it isn't this one
+function numDraw(c,key,x,y,align){const n=S.num;if(!n||n.key!==key)return false;let px=align==="r"?x-txtW(c,n.ch.join(""),17):align==="c"?x-txtW(c,n.ch.join(""),17)/2:x;
+ n.ch.forEach((s,i)=>{const w=txtW(c,s,17),on=i===n.pos||n.tpl[n.pos]==="*"&&i<2;if(on)rect(c,px-.5,y-10,w,20,C.cyn);txt(c,s,px,y,17,on?C.blk:C.cyn);px+=w;});return true;}
+// Slanted: compensated for temperature [guide p. 246]
+function slant(c,s,x,y,pix,col,align){c.save();c.translate(x,y);c.transform(1,0,-.22,1,0,0);txt(c,s,0,0,pix,col,align);c.restore();}
+function winVal(c,s,x,y,o){o=o||{};s=String(s);if(o.num&&numDraw(c,o.num,WIN.x+x,y,o.align))return;
  const m=/^(.*[\d_])(KT|KPH|NM|KM|FT|M)(\*?)$/.exec(s),a=m?m[1]:s,u=m?m[2]:"",z=m?m[3]:"";
  const wa=txtW(c,a,17),wu=u?txtW(c,u,14):0,w=wa+wu+(z?txtW(c,z,17):0);
  const x0=WIN.x+x-(o.align==="r"?w:0),col=o.on?C.blk:o.col||C.cyn;
@@ -787,16 +792,20 @@ function drawSetup(c){const y=pfdWin(c,"PFD SETUP MENU"),w=S.pfd.setup;
 // Manual display backlight. AUTO follows the cockpit's light, which isn't simulated.
 function dimScreen(c,l){if(l.mode==="MANUAL"&&l.pct<100){c.save();c.globalAlpha=.9*(1-l.pct/100);rect(c,0,0,1024,768,C.blk);c.restore();}}
 
-function drawReferences(c){const y=pfdWin(c,"REFERENCES",195),R=S.refs,e=Math.abs(S.timer.elapsed),two=n=>String(Math.floor(n)).padStart(2,"0");
+function drawReferences(c){const y=pfdWin(c,"REFERENCES",S.refs.minsMode==="TEMP COMP"?217:195),R=S.refs,e=Math.abs(S.timer.elapsed),two=n=>String(Math.floor(n)).padStart(2,"0");
  winLab(c,"TIMER",7,y+33);winVal(c,two(e/3600)+":"+two(e/60%60)+":"+two(e%60),70,y+33);winVal(c,S.timer.mode||"UP",172,y+33);
  winVal(c,S.timer.running?"STOP?":e!==(S.timer.preset||0)?"RESET?":"START?",222,y+33,{on:R.field===0});winRule(c,y+47);
  [["GLIDE","vglide"],["Vr","vr"],["Vx","vx"],["Vy","vy"]].forEach(([l,k],i)=>{const yy=y+61+22*i,on=!!(R.on&&R.on[k]);
   winLab(c,l,7,yy);winVal(c,R[k]+"KT"+(R[k]!==acft().speeds[k]?"*":""),117,yy,{on:R.field===i+1}); // * = not the default [guide p. 51]
   winArrow(c,234,yy,-1,on);txt(c,on?"ON":"OFF",WIN.x+261,yy,17,C.cyn,"c");winArrow(c,288,yy,1,!on);});
  winRule(c,y+163);
- const off=(R.minsMode||"BARO")==="OFF";winLab(c,"MINIMUMS",7,y+178);
- winArrow(c,99,y+178,-1,!off);winVal(c,R.minsMode||"BARO",109,y+178);winArrow(c,193,y+178,1,off);
- winVal(c,R.mins+"FT",288,y+178,{align:"r",on:R.field===5});}
+ winLab(c,"MINIMUMS",7,y+178);minsRow(c,99,y+178,288,R.field===5?1:-1,7,y+200);}
+// OFF, BARO or TEMP COMP and the altitude, then the temperature with the altitude it gives [guide Fig 2-41]
+function minsRow(c,x,y,right,at,tx,ty,apt){const R=S.refs,m=R.minsMode;
+ winArrow(c,x,y,-1,m!=="OFF");winVal(c,m,x+10,y,{on:at===0});winArrow(c,x+17+txtW(c,m,17)+4,y,1,m!=="TEMP COMP");
+ if(m!=="OFF"||at===1)winVal(c,R.mins+"FT",right,y,{align:"r",on:at===1,num:"mins"});
+ if(m!=="TEMP COMP")return;const l="TEMP AT "+(apt||minsApt());winLab(c,l,tx,ty);
+ winVal(c,(R.minsTemp??"__")+"\u00b0C",tx+txtW(c,l,14)+10,ty,{on:at===2,num:"minsTemp"});if(R.minsTemp!=null)slant(c,minsAlt(apt)+"FT",WIN.x+right,ty,14,C.w,"r");}
 
 // The best approach at an airport, VFR without one [guide Fig 5-35]
 function approachAt(id){const l=((PROCDB[id]||{}).APR||[]).map(p=>p.name);
@@ -866,10 +875,11 @@ function drawProcedures(c){const P=S.proc;
   PROC_OPTIONS.forEach((o,i)=>winVal(c,o,7,y+36+29*i,{on:i===P.option,col:procOptionDisabled(i)?"#606060":C.cyn}));
   return;}
  const kind={APR:"APPROACH",ARR:"ARRIVAL",DEP:"DEPARTURE"}[P.kind],y=pfdWin(c,kind+" LOADING"),p=procSel(),act=P.kind==="APR"&&S.procCursor===1;
+ const on3=P.stage===3;
  [["AIRPORT",S.procAirport],[kind,p?p.name:"____"],
   ...P.kind==="DEP"?[["RUNWAY",p?procRwy():"____"]]:[],["TRANSITION",procTrans()||"____"],...P.kind==="ARR"?[["RUNWAY",p?procRwy():"____"]]:[],
-  ...(P.kind==="APR"?[["MINIMUMS",(P.mins==null?"____":P.mins)+"FT"]]:[])]
-  .forEach(([l,v],i)=>{winLab(c,l,7,y+36+32*i);const iaf=l==="TRANSITION"&&P.kind==="APR"&&p&&iafOf(p,procTrans())===procTrans(),on=P.stage===i;
+  ...P.kind==="APR"?[["MINIMUMS",null]]:[]]
+  .forEach(([l,v],i)=>{winLab(c,l,7,y+36+32*i);if(v===null)return minsRow(c,112,y+36+32*i,292,on3?P.mf:-1,7,y+59+32*i,S.procAirport);const iaf=l==="TRANSITION"&&P.kind==="APR"&&p&&iafOf(p,procTrans())===procTrans(),on=P.stage===i;
    if(i===1&&p){if(on)rect(c,WIN.x+116,y+59,textGps(c,procShort(p),0,0,null)+5,19,C.cyn);textGps(c,procShort(p),WIN.x+118,y+68,on?C.blk:C.cyn);}
    else{winVal(c,v,118,y+36+32*i,{on});if(iaf)txt(c,"iaf",WIN.x+124+txtW(c,v,17),y+37.5+32*i,14,C.w);}});
  winButton(c,"LOAD?",4,y+183,113,P.stage===4&&!act);if(P.kind==="APR")winButton(c,"ACTIVATE?",189,y+183,113,P.stage===4&&act);
