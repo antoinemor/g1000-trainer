@@ -824,14 +824,25 @@ function drawProcedures(c){const P=S.proc;
   .forEach(([l,v],i)=>{winLab(c,l,7,y+36+32*i);winVal(c,v,118,y+36+32*i,{on:P.stage===i});});
  winButton(c,"LOAD?",4,y+183,113,P.stage===4&&!act);if(P.kind==="APR")winButton(c,"ACTIVATE?",189,y+183,113,P.stage===4&&act);}
 
-function drawDirectTo(c){const w=wpt(S.dtoWin.id);if(!w)return;
- const y=pfdWin(c,"DIRECT TO"),me={lat:S.lat,lon:S.lon},act=S.dtoWin.stage==="activate",brg=dispAngle(brgTo(me,w))+"°";
- winVal(c,(S.dtoTyped||w.id).slice(0,5),7,y+33,{on:!act,w:60});drawMapSymbol(c,w,WIN.x+88,y+33,.85);
- winVal(c,(w.name||"").toUpperCase().slice(0,28),7,y+62);winRule(c,y+76); // facility; the data has no city [U]
- winLab(c,"ALT",7,y+90);winVal(c,"_____FT",43,y+90);winLab(c,"OFFSET",173,y+90);winVal(c,"+0NM",287,y+90,{align:"r"});winRule(c,y+105);
+function drawDirectTo(c){const win=S.dtoWin,w=wpt(win.id);if(!w)return;
+ const y=pfdWin(c,"DIRECT TO"),me={lat:S.lat,lon:S.lon},act=win.stage==="activate",
+  brg=dispAngle(brgTo(me,w))+"°",fld=DTO_FIELDS[win.field],on=f=>!act&&fld===f&&!win.menu&&!win.submenu,
+  buf=f=>win.editing&&win.editField===f?(win.buffer||"")+"_":null;
+ winVal(c,(buf("IDENT")||win.ident||w.id).slice(0,6),7,y+33,{on:on("IDENT"),w:70});
+ drawMapSymbol(c,w,WIN.x+88,y+33,.85);
+ winVal(c,(buf("FACILITY")||w.name||"").toUpperCase().slice(0,28),7,y+62,{on:on("FACILITY")||on("CITY")});
+ winRule(c,y+76); // facility; the data has no city [U]
+ winLab(c,"ALT",7,y+90);
+ winVal(c,win.vnvAlt==null?"_____FT":win.vnvAlt+"FT "+win.vnvRef,43,y+90,{on:on("VNV")||on("MSL/AGL")});
+ winLab(c,"OFFSET",173,y+90);
+ winVal(c,"+"+win.offset.toFixed(1)+"NM",287,y+90,{align:"r",on:on("OFFSET")});winRule(c,y+105);
  winLab(c,"BRG",7,y+120);winVal(c,brg,43,y+120);winLab(c,"DIS",173,y+120);winVal(c,U.dis(distNm(me,w)),217,y+120);
- winLab(c,"CRS",7,y+149);winVal(c,brg,43,y+149);
- winButton(c,"ACTIVATE?",4,y+185,110,act&&!S.dtoWin.hold);winButton(c,"HOLD?",232,y+185,70,act&&!!S.dtoWin.hold);}
+ winLab(c,"CRS",7,y+149);winVal(c,dispAngle(win.course)+"°",43,y+149,{on:on("COURSE")});
+ winButton(c,"ACTIVATE?",4,y+185,110,act);
+ if(win.menu)drawPageMenu(c,WIN.x,y+30,win.menu.items,win.menu.idx);
+ if(win.submenu){const rows=dtoSubmenuRows(win.submenu.tab);
+  drawPageMenu(c,WIN.x,y+30,rows.map(r=>r.id+"  "+r.name.slice(0,18)),
+   win.submenu.idx);}}
 
 function drawDmeTuning(c){const y=pfdWin(c,"DME TUNING"),dw=S.pfd.dmeWin;
  winLab(c,"DME",7,y+31);winLab(c,"MODE",67,y+31);winVal(c,dw.src,118,y+31,{on:true});

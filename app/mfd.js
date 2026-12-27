@@ -605,7 +605,8 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
   LN(c,x2,y2,x2-Math.cos(ang-0.42)*10,y2-Math.sin(ang-0.42)*10,C.cyn,2);
   LN(c,x2,y2,x2-Math.cos(ang+0.42)*10,y2-Math.sin(ang+0.42)*10,C.cyn,2);}
  if(S.directTo&&dest&&mapItemVisible(cfg.aviation.activeFpl,effNm)){const[x,y]=proj(dest,cx,cy,scale,rot);
-  const[ox,oy]=proj(S,cx,cy,scale,rot);LN(c,ox,oy,x,y,C.mag,3);} // DTO leg solid magenta
+  const[ox,oy]=proj(S.dtoCourse!=null?legFrom():S,cx,cy,scale,rot);
+  LN(c,ox,oy,x,y,C.mag,3);} // DTO leg solid magenta, along selected course
  const syms=[],labs=[],pts=mapWpts();
  // Coincident-point suppression: a non-FPL intersection sitting on an
  // airport (or FPL waypoint) symbol is not drawn — guide declutter
@@ -1176,21 +1177,43 @@ function drawDtoWindow(c){ const w=wpt(S.dtoWin.id); if(!w)return;
  // right, full height]. Stream coords are window-local, NOT left panel.
  c.save();c.translate(151+577,56);
  rect(c,0,0,296,686,"#404040",C.w);
- txt(c,"DIRECT TO",148,28,17,C.w,"c");
- const box=(title,y,h,lines)=>{gbox(c,19,y,256,h,title);
+ const win=S.dtoWin,fld=DTO_FIELDS[win.field],dis=distNm({lat:S.lat,lon:S.lon},w),
+  brg=brgTo({lat:S.lat,lon:S.lon},w);
+ txt(c,win.mode==="FPL"?"WAYPOINT":"DIRECT TO",148,28,17,C.w,"c");
+ const box=(title,y,h,lines,field)=>{gbox(c,19,y,256,h,title);
+  if(field&&fld===field&&win.stage!=="activate"&&!win.menu&&!win.submenu)
+   rect(c,22,y+16,250,26,"rgba(0,255,255,0.22)",null); // highlighted field
   lines.forEach((l,i)=>val(c,l,26,y+30+i*28));};
- box("IDENT",47,74,[w.id+(S.dtoTyped?"  "+S.dtoTyped:"")]);
- box("FACILITY",135,74,[w.name.slice(0,24),w.kind]);
- box("CITY",223,44,[(w.name.split(" ")[0]||"")]); // synthetic city stand-in
- const vc=vnvCalc(); box("VNV",281,60,["____FT  +0NM","FPA "+S.vnv.fpa.toFixed(1)+"°"]);
+ const buf=f=>win.editing&&win.editField===f?(win.buffer||"")+"_":null;
+ box("IDENT",47,74,[buf("IDENT")||win.ident||w.id,w.kind],"IDENT");
+ box("FACILITY",135,74,[(buf("FACILITY")||w.name).slice(0,24),w.kind],"FACILITY");
+ box("CITY",223,44,[(buf("CITY")||w.name.split(" ")[0]||"").slice(0,24)],"CITY"); // synthetic city stand-in
+ box("VNV",281,60,[(win.vnvAlt==null?"____FT":win.vnvAlt+"FT "+win.vnvRef)+
+  "  +"+win.offset.toFixed(1)+"NM","FPA "+S.vnv.fpa.toFixed(1)+"°"],"VNV");
+ if(fld==="MSL/AGL"&&win.stage!=="activate")rect(c,150,297,80,26,"rgba(0,255,255,0.22)",null);
+ if(fld==="OFFSET"&&win.stage!=="activate")rect(c,190,297,82,26,"rgba(0,255,255,0.22)",null);
  box("MAP",345,40,["NORTH UP 15NM"]);
- box("LOCATION",395,64,[w.lat.toFixed(4),w.lon.toFixed(4)]);
- const dis=distNm({lat:S.lat,lon:S.lon},w),brg=brgTo({lat:S.lat,lon:S.lon},w);
- box("COURSE",469,92,[dispAngle(brg)+"°  "+U.dis(dis),"ETE "+(S.gs>5?Math.round(dis/S.gs*60):0)+" MIN"]);
- if(S.dtoWin.stage==="activate"){rect(c,19,575,256,44,"rgba(0,255,255,0.22)",C.w);
-  txt(c,"ACTIVATE?",148,597,17,C.cyn,"c");
-}
+ box("LOCATION",395,64,[w.lat.toFixed(4)+"  "+w.lon.toFixed(4),
+  "BRG "+dispAngle(brg)+"°  "+U.dis(dis)]);
+ box("COURSE",469,92,[dispAngle(win.course)+"°  "+U.dis(dis),
+  "ETE "+(S.gs>5?Math.round(dis/S.gs*60):0)+" MIN"],"COURSE");
+ if(win.mode==="FPL")txt(c,"ENT: INSERT",148,597,14,C.w,"c");
+ else if(win.stage==="activate"){rect(c,19,575,256,44,"rgba(0,255,255,0.22)",C.w);
+  txt(c,"ACTIVATE?",148,597,17,C.cyn,"c");}
  else txt(c,"ENT: ACTIVATE?",148,597,14,C.w,"c");
+ if(win.menu){rect(c,19,47,256,44+win.menu.items.length*30,"#202020",C.w);
+  txt(c,"PAGE MENU",148,69,17,C.w,"c");
+  win.menu.items.forEach((it,i)=>{const y=97+i*30;
+   if(i===win.menu.idx)rect(c,24,y-15,246,26,"rgba(0,255,255,0.22)",null);
+   txt(c,it,32,y,15,i===win.menu.idx?C.cyn:C.w);});}
+ if(win.submenu){const rows=dtoSubmenuRows(win.submenu.tab);
+  rect(c,19,47,256,74+Math.max(rows.length,1)*28,"#202020",C.w);
+  txt(c,win.submenu.tabs.join("  "),148,69,15,C.w,"c");
+  txt(c,win.submenu.tab,148,95,15,C.cyn,"c");
+  rows.forEach((r,i)=>{const y=125+i*28;
+   if(i===win.submenu.idx)rect(c,24,y-15,246,26,"rgba(0,255,255,0.22)",null);
+   txt(c,r.id+"  "+r.name.slice(0,18),32,y,15,i===win.submenu.idx?C.cyn:C.w);});
+  if(!rows.length)txt(c,"NONE",32,125,15,C.w);}
  c.restore();}
 // PROC — trainer layout, not invented:
 // Window: stream 0xfd088 panel 296 wide placed RIGHT (field x577,
