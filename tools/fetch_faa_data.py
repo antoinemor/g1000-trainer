@@ -90,8 +90,36 @@ def approach_legs(rows):
         if x[42] == "F": out["faf"] = fid
         if x[42] == "M":
             out["map"] = fid
+            if a and x[102:106].strip().startswith("-"): out["gp"] = [a[1], -int(x[102:106]) / 100]  # altitude there, angle
             if path == "CF" and crs.isdigit(): out["crs"] = int(crs) / 10
     return {"legs": legs, "missed": missed, "alt": alt, **out}
+
+def service_level(row):
+    """The best GPS service level an approach's 2W continuation record allows."""
+    ok = [row[i+1:i+11].strip() for i in (40, 51, 62) if row[i] == "A"]
+    return next(({"LNAV/VNAV": "L/VNAV"}.get(x, x) for x in ("LPV", "LP", "LNAV/VNAV", "LNAV") if x in ok), None)
+
+def fixes_of(rows):
+    out = []
+    for x in rows:
+        f = x[29:34].strip()
+        if f and not f.startswith("RW") and out[-1:] != [f]: out.append(f)
+    return out
+
+def route_parts(kind, groups):
+    """One SID ("D") or STAR ("E") from its CIFP records, keyed (route type,
+    transition): the part each runway has of its own, the part all share, and
+    the enroute transitions [ARINC 424 5.7: SID 1/4/T runway, 2/5 common, 3/6
+    enroute; STAR 1/4 enroute, 2/5 common, 3/6 runway]."""
+    runway, enroute = ("14T", "36") if kind == "D" else ("36", "14")
+    rwys, common, trans = {}, [], {}
+    for (rt, name), rows in sorted(groups.items()):
+        f = fixes_of(rows)
+        if rt in runway: rwys[name] = f
+        elif rt in enroute: trans[name] = f
+        elif len(f) > len(common): common = f
+    if not any(rwys.values()): rwys = {}  # vectors only
+    return {"legs": common, "rwys": rwys, "trans": sorted(trans), "transLegs": trans}
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--cycle", default="2026-11-26")
@@ -260,17 +288,20 @@ def main():
     for apt in sorted(proc_airports):
         entry = {"APR": [], "ARR": [], "DEP": []}
         # approaches: route type R/L/etc = final, A = transition, M = missed (in final seq)
-        by_pid = defaultdict(lambda: {"trans": {}, "apr": None})
+        by_pid = defaultdict(lambda: {"trans": {}, "apr": None, "reversal": []})
         for (a2, sub, pid, rt, trans), legs in proc_legs.items():
             if a2 != apt or sub != "F": continue
+            level = next((service_level(x) for x in legs if x[38:40] == "2W"), None)
             legs = sorted([x for x in legs if x[38] in '01 '], key=lambda x: x[26:29])  # drop continuation records
             fixes = [leg_fix(x) for x in legs]
             if rt == "A":
                 by_pid[pid]["trans"][trans] = [f for i,f in enumerate(fixes) if f and (i==0 or f!=fixes[i-1])]
                 ta={f:leg_alt(x) for x,f in zip(legs,fixes) if f and leg_alt(x)}
                 if ta: by_pid[pid].setdefault("transAlt",{})[trans]=ta
+                if any(x[47:49] == "HF" for x in legs): by_pid[pid]["reversal"].append(trans)  # its hold is flown once
             else:
                 by_pid[pid]["apr"] = approach_legs(legs)
+                if level: by_pid[pid]["apr"]["level"] = level
                 by_pid[pid]["nav"] = final_navaid(legs)
         for pid, p in sorted(by_pid.items()):
             if not p["apr"]: continue
@@ -283,35 +314,26 @@ def main():
             # transition legs prepended by app only if trans fix not in legs;
             # store full transition sequence in transLegs for fidelity
             entry["APR"].append({"name": apr_name(apt, pid), **apr,
-                "trans": trans + ["VECTORS"], "transLegs": p["trans"], "rwy": rwy,
+                "trans": trans + ["VECTORS"], "transLegs": p["trans"], "reversal": p["reversal"], "rwy": rwy,
                 "freq": approach_freq(pid, p.get("nav"), ils_freq.get((apt, rwy)), nav_all), "cifp": pid,
                 **({"transAlt": p["transAlt"]} if p.get("transAlt") else {})})
             referenced.update(legs); referenced.update(apr["missed"])
             for v in p["trans"].values(): referenced.update(v)
-        # SID/STAR: route types: 1/4 transition, 2/3/5/6 common/runway
         for sub, kind in (("D", "DEP"), ("E", "ARR")):
-            by_pid = defaultdict(lambda: {"trans": {}, "common": []})
+            by_pid = defaultdict(dict)
             for (a2, s2, pid, rt, trans), legs in proc_legs.items():
                 if a2 != apt or s2 != sub: continue
-                legs = sorted([x for x in legs if x[38] in '01 '], key=lambda x: x[26:29])
-                fixes = [f for f in (leg_fix(x) for x in legs) if f]
-                if rt in "14" and trans not in ("ALL", ""):
-                    by_pid[pid]["trans"][trans] = fixes
-                elif fixes and len(fixes) > len(by_pid[pid]["common"]):
-                    by_pid[pid]["common"] = fixes
-            for pid, p in sorted(by_pid.items()):
-                if not p["common"]: continue
+                by_pid[pid][(rt, trans)] = sorted([x for x in legs if x[38] in '01 '], key=lambda x: x[26:29])
+            for pid, groups in sorted(by_pid.items()):
+                p = route_parts(sub, groups)
+                parts = [p["legs"], *p["rwys"].values(), *p["transLegs"].values()]
+                if not any(parts): continue  # vectors only, no fix
                 name = pid
                 for d in tpp_names.get(apt, []):
                     if d.get("faanfd18", "").endswith("." + pid) or d.get("faanfd18", "").startswith(pid + "."):
                         name = d["chart_name"]; break
-                legs = ([apt] + p["common"]) if kind == "DEP" else (p["common"] + [apt])
-                legs = [x for i, x in enumerate(legs) if i == 0 or x != legs[i-1]]
-                entry[kind].append({"name": name, "legs": legs,
-                    "trans": sorted(p["trans"].keys()), "transLegs": p["trans"],
-                    "rwy": "", "cifp": pid})
-                referenced.update(legs)
-                for v in p["trans"].values(): referenced.update(v)
+                entry[kind].append({"name": name, **p, "cifp": pid})
+                for v in parts: referenced.update(v)
         if any(entry.values()): procdb[apt] = entry
 
     # --- assemble points: core first (KCDW area), then rest by distance ---
@@ -388,8 +410,8 @@ def main():
     for apt, e in procdb.items():
         for kind in e.values():
             for p in kind:
-                for f in p["legs"] + p.get("missed", []) + [x for v in p["transLegs"].values() for x in v]:
-                    if f not in ids and not f.startswith("RW"): bad.append((apt, p["name"], f))
+                for f in p["legs"] + p.get("missed", []) + [x for k in ("transLegs", "rwys") for v in p.get(k, {}).values() for x in v]:
+                    if f not in ids and f != apt and not f.startswith("RW"): bad.append((apt, p["name"], f))
     meta = {"cycle": a.cycle, "source": "FAA CIFP ARINC424 + NASR + d-TPP (public domain)",
             "centre": "KCDW", "aptNm": APT_NM, "procNm": PROC_NM, "fixNm": FIX_NM,
             "counts": {"points": len(wpts), "airports": sum(v["kind"]=="APT" for v in wpts),

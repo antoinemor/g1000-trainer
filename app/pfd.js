@@ -496,7 +496,7 @@ function drawArcHSI(c){
   else{[...hd].forEach((ch,i)=>{c.save();c.translate(436.5+i*21.5,551);arcGlyph(c,ch,25,45,26);c.restore();});
   c.save();c.translate(496,546);arcGlyph(c,"°",14,40,28);c.restore();}}
  // Source, phase; OBS or SUSP under the phase
- txt(c,cdiLabel(),428.5,629,17,col,"c");if(S.phase)txt(c,S.phase,507,629,17,C.mag,"c");
+ txt(c,cdiLabel(),428.5,629,17,col,"c");if(S.phase)txt(c,cdiSelected()?S.setup.cdiSel:S.phase,507,629,17,C.mag,"c");
  if(S.proc.susp||S.obs)txt(c,S.proc.susp?"SUSP":"OBS",494,650,17,C.mag,"c");
  // Deviation box: an arrowhead for GPS and VOR, a diamond for LOC
  rect(c,353,660,216,25,"#202828",C.w);LN(c,460.5,661,460.5,684,C.w,1);
@@ -567,7 +567,7 @@ function drawHSI(c){
  c.restore();
  // In-rose labels
  const labBox=(x,y,tx,col2,size)=>{const w=txtW(c,tx,size||17)+10;rect(c,x-w/2,y-10,w,20,"#404040");txt(c,tx,x,y,size||17,col2,"c");};
- labBox(423,cy-37,cdiLabel(),col); if(S.phase)labBox(497,cy-37,S.phase,C.mag);
+ labBox(423,cy-37,cdiLabel(),col); if(S.phase)labBox(497,cy-37,cdiSelected()?S.setup.cdiSel:S.phase,C.mag);
  if(cdiLabel()==="GPS"&&!navSignal("GPS"))labBox(460,cy+62,"LOI",C.yel); // loss of integrity [App A] // phase GPS-only
  // Lower right of the aircraft, under the phase [guide p57, p67-68].
  const mode=S.proc.susp?"SUSP":S.obs?"OBS":"";if(mode)labBox(497,cy+37,mode,C.mag);

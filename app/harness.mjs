@@ -477,7 +477,7 @@ api.afcsPress("NAV");A(S.afcs.rollArmed==="GPS"&&S.afcs.rollCoupled==="ROL","NAV
  A((globalThis.__glyphChars||0)>g0,"scoreboard renders with roll mode armed (ann TDZ regression)");}
 // APR press on an active RNAV approach arms GP (+GPS roll if not coupled)
 // and the scoreboard still renders [guide sec.7 APR arming]
-{api.procLoad("KMMU",0);api.procVectorToFinal();S.cdiSource="GPS";
+{api.procLoad("KMMU",api.procList("KMMU","APR").findIndex(p=>p.cifp==="R05"));api.procVectorToFinal();S.cdiSource="GPS";
  S.afcs.fd=true;S.afcs.rollCoupled="HDG";S.afcs.rollArmed="";S.afcs.pitchArmed2="";S.afcs.apr=false;
  api.afcsPress("APR");
  A(S.afcs.apr===true&&S.afcs.pitchArmed2==="GP"&&S.afcs.rollArmed==="GPS"&&S.afcs.rollCoupled==="HDG",
@@ -1461,6 +1461,13 @@ console.log("ALL PASS (NRST/TMR)");
   for(const id of ["FAAIR","KOLLI","RW22"]){S.fmsAsk=null;A(api.fplDelete(S.fpl.indexOf(id))===false&&/Invalid flight plan modification/.test(S.fmsAsk.text),id+" can't be deleted [guide p. 214]");}
   S.fmsAsk=null;A(api.fplDelete(S.fpl.indexOf("DOWDY"))===true&&S.fpl[L.mapIdx]==="RW22"&&!L.legs.includes("DOWDY"),"a fix before the FAF can");}
  plan("KCDW");for(let i=0;i<98;i++)api.fplAdd("SAX");A(S.fpl.length===99&&api.fplAdd("SAX")===false&&/Flight plan is full/.test(S.fmsAsk.text),"99 waypoints at most");
+ A(api.procList("KTEB","APR").every(p=>!/^H/.test(p.cifp)),"RNP AR approaches are not offered");
+ {const lv=(a,c)=>api.procService(api.procList(a,"APR").find(p=>p.cifp===c));A([lv("KCDW","R04"),lv("KCDW","R22"),lv("KHPN","R16-Y"),lv("KCDW","L22")].join()==="LP,LPV,LPV,","service levels "+[lv("KCDW","R04"),lv("KCDW","R22"),lv("KHPN","R16-Y"),lv("KCDW","L22")]);}
+ // The missed approach of KFRG RNAV 01 turns: terminal scale from there on [guide p. 66]
+ plan("KCDW","KFRG");api.procLoad("KFRG",api.procList("KFRG","APR").findIndex(p=>p.cifp==="R01"));api.procActivateApproach();Object.assign(S,api.destPt(api.wpt("RW01"),0,0),{alt:300,altTrue:300,trk:13,hdg:13});api.procMissed();S.demoMode="MANUAL";fly(.1);{const p=S.phase+to();S.alt=S.altTrue=900;fly(.1);A(p==="MAPR800FT"&&S.phase==="TERM"&&to()==="DPK",p+", then "+S.phase+to());}
+ // Phases: terminal near the departure, enroute beyond, a smaller CDI setting only [guide p. 64-66]
+ plan("KCDW","SBJ","KPHL");put("KCDW","SBJ",5);fly(.1);const ph=[S.phase];put("KCDW","KPHL",37);S.fplActive=1;fly(.1);ph.push(S.phase);A(ph.join()==="TERM,ENR","phases "+ph);
+ S.setup.cdiSel="1.00NM";A(api.cdiFullScale()===1,"1.0 enroute if set");S.setup.cdiSel="2.00NM";put("KCDW","SBJ",5);S.fplActive=0;fly(.1);A(api.cdiFullScale()===1,"2.0 doesn't widen the terminal scale");S.setup.cdiSel="AUTO";
  api.clearPlan();S.fpl=["KCDW","DOWDY","KTEB"];S.windSpd=8;
  console.log("ALL PASS (flight plan and holds)");
 }
@@ -1510,13 +1517,13 @@ console.log("ALL PASS (NRST/TMR)");
  S.proc.stage=4;S.procCursor=0;S.mfd.page="PROC";S.proc.view="load";api.entPress();
  A(S.fpl.join(",")==="KMMU,SAX,KCDW,SAX,YOVUN,ZOGUD,WISAL,RW04,572FT,JIRBO",
    "replace approach region: "+S.fpl.join(","));
- A(api.aprLoaded().service==="LNAV+V"&&!S.proc.notGps,"RNAV service LNAV+V");
- // VTF on RNAV: final course active, sequence FAF->MAP, phase LNAV+V near FAF
+ A(api.aprLoaded().service==="LP"&&!S.proc.notGps,"KCDW RNAV 04 is an LP, as the FAA has it");
+ // VTF on RNAV: final course active, sequence FAF->MAP, phase LP near the FAF
  api.rightKey("PROC");S.proc.option=0;api.entPress();
  A(S.proc.vtf&&api.activeDest().id==="ZOGUD"&&!S.directTo,"VTF RNAV FAF ZOGUD active-to");
- S.setup.cdiSel="AUTO"; const wf=api.wpt("ZOGUD");S.lat=wf.lat+0.01;S.lon=wf.lon;
+ S.setup.cdiSel="AUTO"; const c0=api.finalCourse();Object.assign(S,api.destPt(api.wpt("ZOGUD"),c0+180,1),{hdg:c0,trk:c0});
  for(let i=0;i<80;i++)api.stepSim(1/40);
- A(S.phase==="LNAV+V","phase LNAV+V near FAF phase="+S.phase);
+ A(S.phase==="LP"&&api.vertDev()===null,"LP, no glidepath, near the FAF: "+S.phase);
  A(api.cdiFullScale()<0.3,"angular CDI FS "+api.cdiFullScale().toFixed(3));
  flyTo("ZOGUD",20);
  A(!S.proc.vtf&&api.activeDest().id==="WISAL","VTF sequences past the FAF");

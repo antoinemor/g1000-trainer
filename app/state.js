@@ -212,18 +212,22 @@ function finalCourse(){ const L=aprLoaded(); if(!L)return S.crs;
 function activeDest(){ if(S.directTo)return wpt(S.directTo);
  if(S.proc.vtf&&aprLoaded())return wpt(aprLoaded().faf); // VTF: FAF is active-to, guidance is final course line
  const id=S.fpl[S.fplActive+1]||S.fpl[S.fplActive]; return wpt(id); }
+// Where in the flight plan the airplane is going; -1 outside it
+function legTo(){
+ return S.directTo?S.dtoIndex??-1:S.proc.vtf?fafIdx():S.fpl.length>1?S.fplActive+1:-1; }
+const onApproach=()=>{const L=aprLoaded(),i=legTo();return !!L&&S.proc.active&&!S.proc.missedActive&&i>=fafIdx()&&i<=L.mapIdx;}; // from the leg to the FAF until the MAP
 function xtkNm(){ const from=S.directTo?(S.dtoFrom||{lat:S.lat,lon:S.lon}):(legFrom()||{lat:S.lat,lon:S.lon}); const to=activeDest(); return to?xtkFrom(from,to):0; }
 function xtkFrom(from,to){ // DTO leg origin is position at activation, else XTK is identically 0
  const d13=distNm(from,{lat:S.lat,lon:S.lon})/3440, th13=brgTo(from,{lat:S.lat,lon:S.lon})*Math.PI/180, th12=brgTo(from,to)*Math.PI/180;
  return Math.asin(Math.sin(d13)*Math.sin(th13-th12))*3440; }
-function cdiFullScale(){ if(S.setup.cdiSel==="0.30NM")return 0.3; if(S.setup.cdiSel==="1.00NM")return 1.0; if(S.setup.cdiSel==="2.00NM")return 2.0;
- if(S.phase==="ENR"||S.phase==="OCN")return 2.0;
- if(S.phase==="TERM"||S.phase==="MAPR")return 1.0; // missed 1.0 [E trainer mode 2; newer guides 0.3]
- if(S.phase==="LNAV"||S.phase==="LNAV+V"||S.phase==="LPV"){ const L=aprLoaded();
+// A setting smaller than the automatic scale counts, enroute and terminal only [guide p. 64]
+function cdiSelected(){ const auto={ENR:2,TERM:1}[S.phase],sel=parseFloat(S.setup.cdiSel); return auto&&sel<auto?sel:null; }
+function cdiFullScale(){ const auto={ENR:2,TERM:1}[S.phase]; if(auto)return cdiSelected()??auto;
+ if(["LNAV","LNAV+V","L/VNAV","LP","LPV"].includes(S.phase)){ const L=aprLoaded();
   const m=L?wpt(S.fpl[L.mapIdx]):activeDest();
   const d=m?distNm({lat:S.lat,lon:S.lon},m):0;
   return clamp((d+3048.037/1852)*Math.tan(2*Math.PI/180),0.0576,0.3); } // angular final [E]
- return 0.3; } // DPRT/APPR
+ return 0.3; } // DPRT, MAPR [guide Table 2-1]
 // CDI sources GPS/VOR1/VOR2/LOC1/LOC2 [guide]. LOC annunciation follows the
 // tuned NAV1/NAV2 frequency being in the LOC band (108.10-111.95 odd tenths);
 // VOR1/VOR2 use the station matching NAV1/NAV2 active freq (synthetic DB).
@@ -298,7 +302,7 @@ function vertDev(){ const lab=cdiLabel(),L=aprLoaded();
  if(locApr(lab)&&/ILS/.test(L.name)){ if(dis>15||failOn("gs"+(navIdx(lab)+1)))return null;
   const gsAlt=(d.elev||0)+50+dis*6076*Math.tan(3*Math.PI/180);
   return {kind:"GS",dev:clamp((S.altTrue-gsAlt)/500,-1,1)}; } // ILS only; LOC = no GS
- if(lab==="GPS"&&S.proc.active&&L&&L.service){ const gpAlt=(d.elev||0)+50+dis*6076*Math.tan(3*Math.PI/180);
+ if(lab==="GPS"&&L&&["LPV","L/VNAV","LNAV+V"].includes(L.service)&&onApproach()&&!S.proc.susp){ const gpAlt=(d.elev||0)+50+dis*6076*Math.tan(3*Math.PI/180);
   return {kind:"GP",dev:clamp((S.altTrue-gpAlt)/500,-1,1)}; } // LNAV+V advisory GP [WAAS assumed, flagged]
  return null; }
 function fdCommands(){ let rollCmd=0,pitchCmd=S.pitch; const a=S.afcs;
@@ -638,6 +642,14 @@ function sequenceCheck(){ if(S.obs||S.proc.susp)return; const d=activeDest(); if
  else S.seqSuspended=true; } // final leg / MAHP hold: arrived, do not turn back
  if(S.hold&&activeDest()&&activeDest().id===S.hold.fix){
   S.hold.active=true;S.seqSuspended=true;gpsCrs();}
+// Flight phase [guide p. 65-66]
+function flightPhase(L){ const own={lat:S.lat,lon:S.lon},i=legTo(),{DEP,ARR}=S.proc.loaded,d=activeDest();
+ const final=L&&finalCourse(),along=a=>Math.abs(angDiff(a,final));
+ if(L&&S.proc.missedActive){ if(along(dtkLeg())>5)S.proc.turned=true; return S.proc.turned?"TERM":"MAPR"; } // until it leaves the final approach course
+ if(L&&L.service&&onApproach()&&(i>fafIdx()||distNm(own,d)<=2&&along(S.trk)<45&&along(brgTo(own,d))<45))return L.service;
+ if(DEP&&i===1&&DEP.len>1)return "DPRT";
+ const near=(id,nm)=>{const w=wpt(id);return !!w&&distNm(own,w)<=nm;};
+ return near(L?L.apt:S.fpl[S.fpl.length-1],31)||near(S.fpl[0],30)||DEP&&i>0&&i<DEP.len||ARR&&i>ARR.start?"TERM":"ENR"; }
 let _acc=0,_wob=0;
 function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
  while(_acc>=h&&n<10){ _acc-=h; n++;
@@ -700,19 +712,14 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
   const dd=activeDest(),ddis=dd?distNm({lat:S.lat,lon:S.lon},dd):99;
   {const L=aprLoaded(); // flight-phase annunciation [guide Table 2-1 / E scaling]
    if(cdiLabel()!=="GPS")S.phase="";
-   else if(S.proc.missedActive)S.phase="MAPR";
-   else if(L&&S.proc.active&&L.service&&(S.proc.vtf||S.fplActive>=fafIdx()-1)&&
-     distNm({lat:S.lat,lon:S.lon},wpt(L.faf))<=2.5)S.phase=L.service; // LNAV+V inside ~2 NM of FAF
-   else {const dest=L?wpt(L.apt):wpt(S.fpl[S.fpl.length-1]);
-    const dd2=dest?distNm({lat:S.lat,lon:S.lon},dest):ddis;
-    S.phase=dd2<=30?"TERM":"ENR";} // TERM within 30 NM of destination [guide]
+   else S.phase=flightPhase(L);
    // Auto GPS->LOC CDI switch [guide p. 63, E 15 NM]: LOC/ILS approach active,
    // FAF active-to (or VTF) and ahead, valid LOC freq tuned in NAV1, <15 NM to
    // FAF, GPS CDI under 1.2 times full scale. Once: GPS can be selected again.
    const own={lat:S.lat,lon:S.lon},faf=L&&wpt(L.faf);
    const onLoc=!!(L&&S.proc.active&&L.freq&&isLocFreq(+L.freq)&&faf&&
       Math.abs(S.nav[0].a-(+L.freq))<0.005&&
-      (S.proc.vtf||(activeDest()&&activeDest().id===L.faf))&&
+      legTo()===fafIdx()&&
       distNm(own,faf)<15&&Math.abs(angDiff(brgTo(own,faf),S.trk))<90&&
       Math.abs(xtkNm())<1.2*cdiFullScale());
    if(onLoc&&!S.proc.onLoc&&S.cdiSource==="GPS")cdiToLoc();
@@ -846,7 +853,7 @@ function dtoActivate(id,idx,opts={}){ const w=wpt(id); if(!w)return false;
  S.seqSuspended=false; S.proc.vtf=false; setCdi("GPS"); S.obs=false;
  const L=aprLoaded(); if(L&&S.dtoIndex!=null&&S.dtoIndex>=L.start)S.proc.active=true;
  gpsCrs(); return true; } // no AFCS auto-arm [guide]
-function procList(apt,kind){ const d=PROCDB[apt]; return d?(d[kind||"APR"]||[]):[]; }
+function procList(apt,kind){ const d=PROCDB[apt]; return d?(d[kind||"APR"]||[]).filter(p=>!/^H/.test(p.cifp)):[]; } // RNP AR approaches need more than this system has [I]
 function procSel(){ return procList(S.procAirport,S.proc.kind)[S.proc.idx]||null; }
 // Vectors to final: the final approach fix and what follows it.
 function onFinal(legs,faf){ return legs.slice(Math.max(legs.indexOf(faf),0)); }
@@ -876,8 +883,9 @@ function procLegs(p,trans,kind){ if(!p)return[]; let legs=[...p.legs];
                     :[...tl,...legs.slice(legs[0]===tl[tl.length-1]?1:0)];
  } else if(trans&&wpt(trans)&&!legs.includes(trans))legs=[trans,...legs];
  return legs; }
-function procService(p){ // GPS service level; club non-WAAS would be LNAV only [flagged]
- return /RNAV|RNP/.test(p.name)?"LNAV+V":null; }
+// The GPS service level of the FAA's file [guide Table 2-1]; an LNAV approach with a
+// published descent angle is an LNAV+V [I]. None: not approved for GPS.
+function procService(p){ return p.level==="LNAV"&&p.gp?"LNAV+V":p.level||(/RNAV|GPS|^RNV/.test(p.name)?"LNAV":null); }
 // Approach = separate region BELOW destination in the FPL [guide]: enroute
 // portion stays, header + transition/approach legs + missed legs appended.
 // Loading a new approach replaces the old region. LOAD does not navigate it;
@@ -976,7 +984,7 @@ function procVectorToFinal(){ const L=aprLoaded(); if(!L||!L.faf)return false;
 function cdiToLoc(i=0){ setCdi("VOR"+(i+1)); S.crs=Math.round(aprLoaded().p.crs??finalCourse()); }
 function procMissed(){ const L=aprLoaded(); if(!L||!L.missed.length)return false;
  // Sequence to missed approach holding point; legs already in FPL region
- S.proc.active=true; S.proc.susp=false; S.proc.vtf=false; S.proc.missedActive=true;
+ S.proc.active=true; S.proc.susp=false; S.proc.vtf=false; S.proc.missedActive=true; S.proc.turned=false;
  S.directTo=null; S.dtoFrom=null; S.dtoIndex=null; S.dtoCourse=null; S.seqSuspended=false;
  S.fplActive=L.mapIdx; // leg MAP -> first missed fix
  aprWpts(L.apt,L.p,true); sequenceCheck(); // above the first altitude already: direct to the fix after it
