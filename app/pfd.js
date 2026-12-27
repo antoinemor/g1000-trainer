@@ -751,7 +751,7 @@ function drawPFD(c){
  rect(c,0,662,87,24,C.blk,C.w);txt(c,"OAT "+U.temp(S.oat),3,674,14,C.w);
  rect(c,720,662,176,24,C.blk);txt(c,"XPDR",723,674,17,C.w);
  // CODE entry shown in the XPDR box itself [guide]
- txt(c,S.xpdr.entry!=null?(S.xpdr.entry+"____").slice(0,4):String(S.xpdr.code).padStart(4,"0")+" "+S.xpdr.mode+(S.xpdr.ident>0?" IDENT":S.xpdr.reply>0?" R":""),800,674,17,C.grn);
+ txt(c,S.xpdr.entry!=null?(S.xpdr.entry+"____").slice(0,4):String(S.xpdr.code).padStart(4,"0")+" "+S.xpdr.mode+(S.xpdr.ident>0?" IDENT":S.xpdr.reply>0&&S.xpdr.mode!=="STBY"?" R":""),800,674,17,S.xpdr.mode==="STBY"?C.w:C.grn); // white in standby [guide Fig 4-32]
  rect(c,901,662,123,24,C.blk,C.w);
  txt(c,clockStrings().time,904,674,14,C.w);
  // Alert window: right field x876-1024, bottom anchor y410, grows up [E audit-pfd]

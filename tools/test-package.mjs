@@ -99,6 +99,15 @@ A(drawCalls > before, "render draws both displays (" + (drawCalls - before) + " 
   A(arrows(2, { windDir: 80, windSpd: 20 })[0][2] === 260 && arrows(3, { windDir: 80, windSpd: 20 }).length === 1, "OPTN 2 and 3: one arrow, the way the wind blows");
 }
 
+// Transponder [guide p. 123-128].
+{
+  const x = createG1000(), X = x.state.xpdr, page = () => { x.state.pfdSoft = 3; };
+  X.code = 4011; page(); x.softkey("PFD", 6); A(X.code === 1200, "VFR: 1200");
+  page(); x.softkey("PFD", 6); A(X.code === 4011, "VFR again: the previous code");
+  page(); x.softkey("PFD", 2); x.softkey("PFD", 8); A(X.mode === "STBY" && !(X.ident > 0), "no IDENT in standby");
+  x.softkey("PFD", 4); x.softkey("PFD", 8); A(X.mode === "ALT" && X.ident > 0, "IDENT in ALT");
+}
+
 // The VSI pointer has one shape, with or without digits in it [guide Fig 2-1].
 {
   const drawn = [];
