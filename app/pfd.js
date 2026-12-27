@@ -677,9 +677,9 @@ function winList(c,x,y,items,on){x+=WIN.x;raised(c,x,y,69,26+20*items.length);
  rect(c,x+7,y+7,55,12+20*items.length,C.blk);rect(c,x+10,y+10,49,6+20*items.length,null,C.w);
  items.forEach((s,i)=>winVal(c,s,x-WIN.x+16,y+23+20*i,{on:s===on,w:40}));}
 
-function drawReferences(c){const y=pfdWin(c,"REFERENCES",195),R=S.refs,e=S.timer.elapsed,two=n=>String(Math.floor(n)).padStart(2,"0");
- winLab(c,"TIMER",7,y+33);winVal(c,two(e/3600)+":"+two(e/60%60)+":"+two(e%60),70,y+33);winVal(c,"UP",172,y+33);
- winVal(c,S.timer.running?"STOP?":e>0?"RESET?":"START?",222,y+33,{on:R.field===0});winRule(c,y+47);
+function drawReferences(c){const y=pfdWin(c,"REFERENCES",195),R=S.refs,e=Math.abs(S.timer.elapsed),two=n=>String(Math.floor(n)).padStart(2,"0");
+ winLab(c,"TIMER",7,y+33);winVal(c,two(e/3600)+":"+two(e/60%60)+":"+two(e%60),70,y+33);winVal(c,S.timer.mode||"UP",172,y+33);
+ winVal(c,S.timer.running?"STOP?":e!==(S.timer.preset||0)?"RESET?":"START?",222,y+33,{on:R.field===0});winRule(c,y+47);
  [["GLIDE","vglide"],["Vr","vr"],["Vx","vx"],["Vy","vy"]].forEach(([l,k],i)=>{const yy=y+61+22*i,on=!!(R.on&&R.on[k]);
   winLab(c,l,7,yy);winVal(c,R[k]+"KT"+(R[k]!==acft().speeds[k]?"*":""),117,yy,{on:R.field===i+1}); // * = not the default [guide p. 51]
   winArrow(c,234,yy,-1,on);txt(c,on?"ON":"OFF",WIN.x+261,yy,17,C.cyn,"c");winArrow(c,288,yy,1,!on);});

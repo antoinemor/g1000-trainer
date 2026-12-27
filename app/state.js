@@ -111,7 +111,7 @@ const S={
  setup:{date:"20-DEC-26",time:"19:06UTC",timeFmt:"UTC",timeOff:"-05:00",navAngle:"MAGNETIC",magVar:"AUTO",disSpd:"NM/KT",altVs:"FT/FPM",temp:"°C",fuelU:"GAL",weight:"LB",posFmt:"LAT/LON",altBuf:"200FT",clsB:"ON",clsC:"ON",clsD:"ON",moa:"ON",restr:"ON",prohib:"ON",warn:"ON",alertAs:"ON",train:"ON",fdFmt:"SINGLE CUE",arvAlert:"ON",voice:"ON",db1:"GS",db2:"DTK",db3:"TRK",db4:"ETE",cdiSel:"0.30NM",cdiSys:"AUTO",comSpace:"25.0 kHz",rwySurf:"HARD",minLen:"0FT"},
  vnv:{wpt:null,alt:1500,offset:0,fpa:3,edit:false,field:0,active:false},
  profile:{active:"DEFAULT",used:1,slots:{DEFAULT:null}},
- altAlert:{bug:null,phase:"",at:-9},alerts:[],arrivalAnnounced:false,timer:{running:false,elapsed:0},refs:{...AIRCRAFT["182T"].speeds,mins:500,field:0,on:{vglide:true,vr:true,vx:true,vy:true},minsMode:"OFF"},pfdPanel:null,pfdMenu:null,alertMsg:"",
+ altAlert:{bug:null,phase:"",at:-9},alerts:[],arrivalAnnounced:false,timer:{running:false,elapsed:0,mode:"UP",preset:0},refs:{...AIRCRAFT["182T"].speeds,mins:500,field:0,on:{vglide:true,vr:true,vx:true,vy:true},minsMode:"OFF"},pfdPanel:null,pfdMenu:null,alertMsg:"",
  demoMode:"TRK FPL+V",demoOverlayUntil:0,demoHdg:360,demoAlt:3000,seqSuspended:false,dtoFrom:null,dtoIndex:null, // demo setup [E enum MANUAL/TRK FPL/TRK FPL+V gains §6; default MANUAL here so HDG bug steers no-input, trainer param default is TRK FPL+V - flagged]
  vol:{nav:[5,5],com:[5,5]},navId:[false,false],comSq:[false,false], // audio state only, no numeric display on GDU [scale U]
  keys:{},engine:{rpm:1750,man:20.4,ff:8.7,oilP:75,oilT:180,cht:360,egt:1350,fuelL:30,fuelR:30,volts:28.2,amps:14,vac:5.0,engHrs:1245.6,cyl:0,assist:false,leanPeak:null,fuelUsed:0,galRem:60,co:0,essVolts:28.0,sbyAmps:0.0}, // synthetic values
@@ -453,7 +453,7 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
   S.engine.rpm=lvl.rpm*tri; if(lvl.man!=null)S.engine.man=lvl.man*tri;
   S.engine.ff=lvl.ff*triF; S.engine.oilP=clamp(75*triT,0,120); S.engine.cht=clamp(360*triT,100,505); S.engine.egt=clamp(1350*triT,1100,1500);
   if(S.xpdr.ident>0)S.xpdr.ident-=h;
-  if(S.timer.running)S.timer.elapsed+=h; S.mfd.trip.odo+=S.gs*h/3600; S.mfd.util.timer+=h;
+  if(S.timer.running)S.timer.elapsed+=S.timer.mode==="DOWN"?-h:h; S.mfd.trip.odo+=S.gs*h/3600; S.mfd.util.timer+=h;
   const dd=activeDest(),ddis=dd?distNm({lat:S.lat,lon:S.lon},dd):99;
   {const L=aprLoaded(); // flight-phase annunciation [guide Table 2-1 / E scaling]
    if(cdiLabel()!=="GPS")S.phase="";

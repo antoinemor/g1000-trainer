@@ -295,6 +295,8 @@ function buildUnit(unit,isPFD){
     S.pfd.nrstIdx=clamp((S.pfd.nrstIdx||0)+d,0,24); }
    else if(S.pfdPanel==="TMR"){ // large/outer highlights, small/inner enters [guide]
     if(outer)S.refs.field=clamp(S.refs.field+d,0,5); // 0 timer,1 GLIDE,2 VR,3 VX,4 VY,5 MINIMUMS
+    else if(S.refs.field===0&&!S.timer.running){S.timer.preset=clamp(S.timer.preset+d*60,0,36000);
+     S.timer.mode=S.timer.preset>0?"DOWN":"UP";S.timer.elapsed=S.timer.preset||0;}
     else if(S.refs.field>0){const f=["vglide","vr","vx","vy","mins"][S.refs.field-1];
      S.refs[f]=clamp(S.refs[f]+d*(f==="mins"?50:1),0,f==="mins"?16000:250);} }
    else turnRange(true,d); } else fmsTurn(d,outer); },
@@ -376,7 +378,7 @@ function rightKey(lab,isPFD){
      if(a&&a.freq)S.com[0].s=parseFloat(a.freq);} // ENT loads COM standby [guide]
     else if(S.pfdPanel==="TMR"){const f=S.refs.field;
      if(f===0){if(S.timer.running)S.timer.running=false;
-      else if(S.timer.elapsed>0)S.timer.elapsed=0; else S.timer.running=true;}
+      else if(S.timer.elapsed!==(S.timer.preset||0))S.timer.elapsed=S.timer.preset||0; else S.timer.running=true;}
      else if(f>=1&&f<=4){const k=["vglide","vr","vx","vy"][f-1];
       S.refs.on=S.refs.on||{};S.refs.on[k]=!S.refs.on[k];} // ON/OFF field [guide]
      else if(f===5)S.refs.minsMode=S.refs.minsMode==="BARO"?"OFF":"BARO"; }
