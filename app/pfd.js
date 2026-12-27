@@ -525,8 +525,9 @@ function drawHSI(c){
  // keeps its frequency [guide p61; row of NO DATA not pictured, U]
  [0,1].forEach(i=>{const src=S.brgSrc[i],t=brgTarget(src); if(src==="OFF")return; brgTag(i?1:-1);
   const x=i?681.1:238.9,al=i?"r":undefined;
-  if(!t){txt(c,"NO DATA",x,630.6,17,C.w,al);txt(c,src,x,670.3,17,C.w,al);
-   if(src.startsWith("NAV"))txt(c,S.nav[+src[3]-1].a.toFixed(2),x,650.1,17,C.cyn,al);return;}
+  if(!t){const ils=src.startsWith("NAV")&&isLocFreq(S.nav[+src[3]-1].a);
+   txt(c,ils?"ILS":"NO DATA",x,630.6,17,C.w,al);txt(c,src,x,670.3,17,C.w,al);
+   if(src.startsWith("NAV")&&!ils)txt(c,S.nav[+src[3]-1].a.toFixed(2),x,650.1,17,C.cyn,al);return;} // ILS: pointer removed, ILS replaces freq [guide]
   txt(c,distNm({lat:S.lat,lon:S.lon},t).toFixed(1),x,630.6,17,C.w,al);
   txt(c,t.id,x,650.1,17,C.cyn,al);txt(c,src,x,670.3,17,C.w,al);});
  drawDmeBoxes(c);
