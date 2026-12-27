@@ -758,6 +758,17 @@ function winScroll(c,y0,y1,first,shown,all,x=WIN.x+293){if(all<=shown)return;con
  poly(c,[[x+2.5,y0-5],[x+5,y0-1],[x,y0-1]],"#808080");poly(c,[[x+2.5,y1+5],[x+5,y1+1],[x,y1+1]],"#808080");
  rect(c,x,y0,5,h,"#A0A0A0");
  const t=Math.max(12,h*shown/all);rect(c,x,y0+(h-t)*first/(all-shown),5,t,C.blk,C.w);}
+// The choices for a field, in a small raised window under it [guide Fig 5-94, 5-130, 5-131].
+// `items` are [text, small letters after it]; taller than `vis` lines, it scrolls [guide p. 8].
+function pickList(c,x,y,{items,at},vis,ymax){const n=Math.min(items.length,vis),off=clamp(at-(n>>1),0,items.length-n),bar=items.length>n?12:0,
+  tw=([s,small])=>textGps(c,s,0,0,null)+(small?txtW(c," ",17)*.6+txtW(c,small,14):0),w=Math.max(...items.map(tw))+34+bar,h=26+20*n;y=Math.min(y,ymax-h);
+ raised(c,x,y,w,h);rect(c,x+7,y+7,w-14,h-14,C.blk);rect(c,x+10,y+10,w-20,h-20,null,C.w);
+ items.slice(off,off+n).forEach((it,i)=>{const on=off+i===at,yy=y+23+20*i,col=on?C.blk:C.cyn;if(on)rect(c,x+14,yy-9,w-28-bar,19,C.cyn);
+  const e=textGps(c,it[0],x+17,yy,col);if(it[1])txt(c,it[1],e+txtW(c," ",17)*.6,yy+1.5,14,on?C.blk:C.w);});
+ winScroll(c,y+20,y+h-20,off,n,items.length,x+w-22);}
+// An approach's name, its GPS in small letters; gives back where it ends
+function textGps(c,s,x,y,col){titleParts(s).forEach((t,i)=>{const small=t==="GPS",pix=small?14:17;if(i===2)x+=txtW(c," ",17);
+ if(col)txt(c,t,x,y+(small?1.5:0),pix,col);x+=txtW(c,t,pix);});return x;}
 // Raised gray panel: page menus and lists of choices [guide Fig 2-5, 4-29]
 function raised(c,x,y,w,h){rect(c,x,y,w,h,"#404040");
  poly(c,[[x,y],[x+w,y],[x+w-6,y+6],[x+6,y+6],[x+6,y+h-6],[x,y+h]],"#808080");
@@ -858,8 +869,11 @@ function drawProcedures(c){const P=S.proc;
  [["AIRPORT",S.procAirport],[kind,p?p.name:"____"],
   ...P.kind==="DEP"?[["RUNWAY",p?procRwy():"____"]]:[],["TRANSITION",procTrans()||"____"],...P.kind==="ARR"?[["RUNWAY",p?procRwy():"____"]]:[],
   ...(P.kind==="APR"?[["MINIMUMS",(P.mins==null?"____":P.mins)+"FT"]]:[])]
-  .forEach(([l,v],i)=>{winLab(c,l,7,y+36+32*i);winVal(c,v,118,y+36+32*i,{on:P.stage===i});});
- winButton(c,"LOAD?",4,y+183,113,P.stage===4&&!act);if(P.kind==="APR")winButton(c,"ACTIVATE?",189,y+183,113,P.stage===4&&act);}
+  .forEach(([l,v],i)=>{winLab(c,l,7,y+36+32*i);const iaf=l==="TRANSITION"&&P.kind==="APR"&&p&&iafOf(p,procTrans())===procTrans(),on=P.stage===i;
+   if(i===1&&p){if(on)rect(c,WIN.x+116,y+59,textGps(c,procShort(p),0,0,null)+5,19,C.cyn);textGps(c,procShort(p),WIN.x+118,y+68,on?C.blk:C.cyn);}
+   else{winVal(c,v,118,y+36+32*i,{on});if(iaf)txt(c,"iaf",WIN.x+124+txtW(c,v,17),y+37.5+32*i,14,C.w);}});
+ winButton(c,"LOAD?",4,y+183,113,P.stage===4&&!act);if(P.kind==="APR")winButton(c,"ACTIVATE?",189,y+183,113,P.stage===4&&act);
+ const L=procChoices();if(L)pickList(c,WIN.x+114,y+47+32*P.stage,L,6,WIN.bottom-2);}
 
 function drawDirectTo(c,q){const D=S.dtoWin,w=q||wpt(D.id),act=D.stage==="activate",f=s=>({on:D.stage===s});
  const y=pfdWin(c,"DIRECT TO"),me={lat:S.lat,lon:S.lon},b=w?brgTo(me,w):0,brg=w?ang3(dispAngle(b)):"___°";
@@ -995,12 +1009,12 @@ function drawMapSymbol(c,p,x,y,scale,mapUp){
   const r={LARGE:11.5,MEDIUM:9.5,SMALL:7.5}[aptSizeClass(p)];
   // Serviced: protruding tick marks at screen top/bottom/left/right
   // [guide]. svc = fuel on field in NASR (proxy for serviced [U]).
-  if(p.svc){c.strokeStyle=col;c.lineWidth=3;c.beginPath();
-   c.moveTo(0,-r-4);c.lineTo(0,-r+0.5);c.moveTo(0,r-0.5);c.lineTo(0,r+4);
-   c.moveTo(-r-4,0);c.lineTo(-r+0.5,0);c.moveTo(r-0.5,0);c.lineTo(r+4,0);c.stroke();}
+  const tabs=(n,w,color)=>{c.strokeStyle=color;c.lineWidth=w;c.beginPath();c.moveTo(0,-n);c.lineTo(0,n);c.moveTo(-n,0);c.lineTo(n,0);c.stroke();};
+  if(p.svc)tabs(r+4.5,7.5,C.blk);
   c.beginPath();c.arc(0,0,r,0,7);
   c.fillStyle=col;c.fill();
   c.strokeStyle=C.blk;c.lineWidth=1.5;c.stroke();
+  if(p.svc)tabs(r+3.5,5,col);
   if(p.rstr){ // Restricted (private) [guide App F]: R centred, no runway
    txt(c,"R",0,r*0.53,r*1.47,C.w,"c");}
   else if(p.soft){ // soft-surface public [guide]: hollow circle centre
@@ -1013,8 +1027,7 @@ function drawMapSymbol(c,p,x,y,scale,mapUp){
    const rm=/^(\d{1,2})/.exec(p.rwy||"");
    const trueHdg=p.rwyTrue!=null?p.rwyTrue:rm?+rm[1]*10+S.magvar:null;
    c.rotate(trueHdg!=null?(trueHdg-(mapUp||0)-90)*Math.PI/180:-0.6);
-   rect(c,-(r-3),-0.5,2*(r-3),1,C.w);c.restore();} // 1px runway bar [extracted]
-  c.beginPath();c.arc(0,0,r,0,7);c.strokeStyle=C.blk;c.stroke();}
+   rect(c,-(r-3),-0.5,2*(r-3),1,C.w);c.restore();}} // 1px runway bar [extracted]
  else if(p.kind==="VOR"){ // extracted idx158-161, cyan/black
   const hex=(rx,ry)=>{c.beginPath();
    for(let k=0;k<6;k++){const a=k*Math.PI/3,px=Math.cos(a)*rx,py=Math.sin(a)*ry;

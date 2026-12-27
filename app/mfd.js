@@ -1403,29 +1403,32 @@ function drawPROC(c){
   const legs=p?P.kind==="APR"?procLegs(p,trans,P.kind):routeLegs(P.kind,p,trans,rwy):[];
   const at=id=>p&&p.rw&&id===p.map?{lat:p.rw[0],lon:p.rw[1],kind:"RWY"}:wpt(id); // its runway may not be a waypoint yet
   procMapPreview(c,0,0,588,686,legs.map(at));
-  const hl=(stage,x,y,w)=>{if(P.stage===stage)rect(c,x,y-20,w,26,"rgba(0,255,255,0.22)");};
-  gbox(c,597,24,270,104,"AIRPORT");hl(0,601,54,262);
-  val(c,S.procAirport,604,54);
-  lab(c,(wpt(S.procAirport)||{}).name||"",604,84);
-  if(p&&P.kind==="APR"&&p.freq&&!/^[HPR]/.test(p.cifp||""))lab(c,"PRIMARY FREQ "+(+p.freq).toFixed(2),604,118);
-  gbox(c,597,152,270,44,kindName);hl(1,601,182,262);
-  val(c,p?p.name:"NONE",604,182);
-  gbox(c,597,220,270,44,P.kind==="DEP"?"RUNWAY":"TRANSITION");hl(2,601,250,262);
-  val(c,P.kind==="DEP"?(p?rwy:"____"):(trans||"____"),604,250);
-  gbox(c,597,288,270,44,P.kind==="APR"?"MINIMUMS":P.kind==="ARR"?"RUNWAY":"TRANSITION");
-  hl(3,601,318,262);
-  val(c,P.kind==="APR"?(P.mins==null?"BARO ____":"BARO "+P.mins+"FT"):
-        P.kind==="ARR"?(p?rwy:"____"):(trans||"____"),604,318);
-  gbox(c,597,356,270,194,"SEQUENCE");
-  const seq=P.kind==="APR"&&p?[...legs,...(p.climb?[p.climb[0]+"FT"]:[]),...p.missed||[]]:legs,sh=Math.min(30,Math.max(20,166/Math.max(seq.length,1)));
-  seq.slice(0,8).forEach((id,i)=>{const y=384+sh*i,a=i&&at(seq[i-1]),q=at(id); // course and distance [guide Fig 5-102]
-   txt(c,id,604,y-6,sh<24?14:17,C.cyn);const role=p.faf===id&&P.kind==="APR"?"faf":p.map===id?"map":"";if(role)txt(c,role,610+txtW(c,id,sh<24?14:17),y-5,12,C.w);
-   if(a&&q&&a.lat!=null&&q.lat!=null){txt(c,ang3(dispAngle(brgTo(a,q))),775,y-6,14,C.cyn,"r");txt(c,U.dis(distNm(a,q)),860,y-6,14,C.cyn,"r");}});
-  rect(c,599,555,261,126,C.blk,C.w);
-  const choice=(t,i,y)=>{if(P.stage===4&&S.procCursor===i)rect(c,603,y-20,253,26,"rgba(0,255,255,0.22)");
-   txt(c,t,610,y-8,17,C.cyn);};
-  choice("LOAD?",0,595);
-  if(P.kind==="APR")choice("ACTIVATE",1,625);
+  // The boxes of guide Fig 5-95 and 5-131, top to bottom; the field the cursor is on is a cyan bar
+  const apr=P.kind==="APR",a0=wpt(S.procAirport)||{},on=st=>P.stage===st,X=604;
+  const field=(st,title,y,s,small)=>{gbox(c,597,y,270,44,title);if(on(st))rect(c,601,y+14,250,20,C.cyn);
+   const e=textGps(c,s,X,y+24,on(st)?C.blk:C.cyn);if(small)txt(c,small,e+6,y+25.5,14,on(st)?C.blk:C.w);};
+  gbox(c,597,25,270,101,"AIRPORT");if(on(0))rect(c,601,39,60,20,C.cyn);txt(c,S.procAirport,X,49,17,on(0)?C.blk:C.cyn);
+  if(a0.id){drawMapSymbol(c,a0,730,49,.85);txt(c,a0.rstr?"PRIVATE":"PUBLIC",761,49,17,C.cyn);txt(c,(a0.name||"").toUpperCase().slice(0,25),X,78,17,C.cyn);}
+  const name=p?procShort(p):"____",iaf=apr&&trans&&iafOf(p,trans)===trans?"iaf":"";let list=210,seqY=336;
+  if(apr){const ch=p&&p.ch||[],f=p&&p.freq&&!/^[HPR]/.test(p.cifp||"")?(+p.freq).toFixed(2):"___.__";
+   gbox(c,597,147,270,44,"APPROACH CHANNEL");txt(c,"CHANNEL",X,172.5,14,C.w);txt(c,ch[0]||"_____",676,171,17,C.cyn);txt(c,"ID",778,172.5,14,C.w);txt(c,ch[1]||"____",860,171,17,C.cyn,"r");
+   field(1,"APPROACH",210,name);field(2,"TRANSITION",273,trans||"____",iaf);
+   gbox(c,597,336,270,44,"MINIMUMS");const off=P.mins==null; // OFF until a height is set [guide p. 77]
+   poly(c,[[X,360],[X+7,353.5],[X+7,366.5]],off?"#505050":C.grn);if(on(3))rect(c,X+9,350,52,20,C.cyn);txt(c,off?"OFF":"BARO",X+12,360,17,on(3)?C.blk:C.cyn);
+   poly(c,[[X+78,360],[X+71,353.5],[X+71,366.5]],off?C.grn:"#505050");if(!off)val(c,P.mins+"FT",860,369,"r");
+   gbox(c,597,399,270,44,"PRIMARY FREQUENCY");txt(c,p&&p.freq&&f!=="___.__"?name.split(" ")[0]:"____",X,423,17,C.cyn);txt(c,f,860,423,17,C.cyn,"r");seqY=462;}
+  else{field(1,kindName,147,name);const rw=p?rwy:"____",tr=trans||"____";list=147;
+   field(2,P.kind==="DEP"?"RUNWAY":"TRANSITION",210,P.kind==="DEP"?rw:tr);field(3,P.kind==="DEP"?"TRANSITION":"RUNWAY",273,P.kind==="DEP"?tr:rw);}
+  const seqH=apr?130:196;gbox(c,597,seqY,270,seqH,"SEQUENCE");
+  const seq=apr&&p?[...legs,...(p.climb?[p.climb[0]+"FT"]:[]),...p.missed||[]]:legs,sh=30,vis=apr?4:6;
+  seq.slice(0,vis).forEach((id,i)=>{const y=seqY+23+sh*i,a=i&&at(seq[i-1]),q=at(id); // course and distance [guide Fig 5-102]
+   txt(c,id,X,y,17,C.cyn);const role=!apr?"":p.faf===id?"faf":p.map===id?"map":i<legs.indexOf(p.faf)&&id===iafOf(p,trans)?"iaf":"";if(role)txt(c,role,X+6+txtW(c,id,17),y+1.5,14,C.w);
+   if(a&&q&&a.lat!=null&&q.lat!=null){txt(c,ang3(dispAngle(brgTo(a,q))),775,y,17,C.cyn,"r");const d=U.dis(distNm(a,q)),n=d.replace(/[A-Z]+$/,""),u=d.slice(n.length);txt(c,u,853,y+1.5,14,C.cyn,"r");txt(c,n,853-txtW(c,u,14),y,17,C.cyn,"r");}});
+  winScroll(c,seqY+20,seqY+seqH-18,0,vis,seq.length,858);
+  const choice=(t,i,x)=>{const sel=P.stage===4&&S.procCursor===i;if(sel)rect(c,x-3,603,txtW(c,t,17)+6,20,C.cyn);txt(c,t,x,613,17,sel?C.blk:C.cyn);};
+  if(apr){choice("LOAD?",0,653);txt(c,"OR",714,614.5,14,C.w);choice("ACTIVATE?",1,746);}
+  else{const x=732-txtW(c,"LOAD?",17)/2;rect(c,x-8,597,txtW(c,"LOAD?",17)+16,32,C.blk,"#A0A0A0");choice("LOAD?",0,x);}
+  const L=procChoices();if(L)pickList(c,603,list+38+63*(P.stage-1),L,12,600);
  }
  c.restore();
 }

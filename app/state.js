@@ -1066,7 +1066,10 @@ const holdTime=m=>String(Math.floor(m)).padStart(2,"0")+":"+String(Math.round(m%
 // The rows of the flight plan as the unit lists them: white titles over the
 // departure, the enroute part, each airway, the arrival and the approach
 // [guide Fig 5-66 to 5-73, 5-88, 5-102], and an empty row to add to at the end.
-const aprTitle=L=>"Approach - "+L.apt+"-"+L.name.replace(/ OR LOC/,"").replace(/\((.*?)\) RWY (\S+)/,"$2 $1").replace(/ RWY /," ")+(L.service?" "+L.service:"");
+// The names the unit lists: "RNAV 22GPS LPV", "TIFTO2" [guide Fig 5-94, 5-98]
+const procShort=p=>S.proc.kind==="APR"?aprShort(p.name,procService(p)):p.cifp||p.name;
+const aprTitle=L=>"Approach - "+L.apt+"-"+aprShort(L.name,L.service);
+const aprShort=(name,service)=>name.replace(/ OR LOC/,"").replace(/\((.*?)\) (?:([A-Z]) )?RWY (\S+)/,(m,g,v,r)=>(v?v+" ":"")+r+" "+g).replace(/ RWY /," ")+(service?" "+service:"");
 function airwayShown(a){ const to=legTo(),i=to>=0?to:S.fplActive+1; // the To and the Next waypoint always show [guide p. 225]
  return !a.collapsed||[i,i+1].some(k=>k>=a.start&&k<a.start+a.len); }
 function fplRows(){ const L=aprLoaded(),{DEP,ARR}=S.proc.loaded,rows=[],title=(kind,label,key)=>rows.push({type:"header",kind,label,idx:null,key:key||kind,sel:kind!=="ENR"});
@@ -1154,7 +1157,7 @@ function wpeMatch(){ const e=S.wpe; if(!e)return null; if(e.tab!=null)return wpt
  return e.text?wpt(e.text)||dtoMatches(e.text)[0]||null:null; }
 function wpeEnt(){ if(S.wpe.tab!=null&&S.wpe.row<0){wpeTurn(1,true);return true;} // from the list's name into the list [I]
  const w=wpeMatch(),u=S.wpe.use; if(!w||u==="PROC"&&!PROCDB[w.id])return false; S.wpe=null;
- if(u==="PROC"){Object.assign(S.proc,{idx:0,trans:0,rwy:0});S.procAirport=w.id;recall(w.id);if(procList(w.id,S.proc.kind).length)S.proc.stage=1;return true;}
+ if(u==="PROC"){Object.assign(S.proc,{idx:0,trans:0,rwy:0,shut:false});S.procAirport=w.id;recall(w.id);if(procList(w.id,S.proc.kind).length)S.proc.stage=1;return true;}
  if(u==="DTO"){const same=S.dtoWin.id===w.id;Object.assign(S.dtoWin,{id:w.id,stage:"activate",hold:false,...same?{}:{idx:null,crs:null}});return true;}
  if(u==="CAT"){recall(w.id);catSplice(S.mfd.catRow,0,w.id);S.mfd.catRow++;return true;}
  if(u==="DTO"){const same=S.dtoWin.id===w.id;Object.assign(S.dtoWin,{id:w.id,stage:"activate",...same?{}:{idx:null,crs:null}});return true;}
@@ -1170,9 +1173,14 @@ const procField=(kind,stage)=>stage===2?(kind==="DEP"?"rwy":"trans"):stage===3?{
 // VECTORS first, then the transitions that begin at an IAF [guide Fig 5-131]
 const iafOf=(p,t)=>!p||!t||t==="VECTORS"?null:p.iaf&&t in p.iaf?p.iaf[t]:t;
 const transOf=p=>{const l=p&&p.trans||[],rank=t=>t==="VECTORS"?0:iafOf(p,t)===t?1:2;return S.proc.kind==="APR"?[...l].sort((a,b)=>rank(a)-rank(b)):l;};
+// The list open under the field the cursor is on: [text, small letters after it]. CLR or
+// pushing the knob closes it, the small knob opens it again [guide p. 242, 244]
+function procChoices(){ const P=S.proc,p=procSel(),f=P.stage===1?"proc":procField(P.kind,P.stage); if(P.view!=="load"||P.shut)return null;
+ const l=f==="proc"?procList(S.procAirport,P.kind).map(q=>[procShort(q),""]):f==="trans"?transOf(p).map(t=>[t,P.kind==="APR"&&iafOf(p,t)===t?"iaf":""]):f==="rwy"&&p?rwysOf(p).map(r=>[r,""]):[];
+ return l.length?{items:l,at:f==="proc"?P.idx:f==="trans"?P.trans:P.rwy||0}:null; }
 const procRwy=()=>rwysOf(procSel())[S.proc.rwy||0]||"ALL",procTrans=()=>transOf(procSel())[S.proc.trans]??null;
-function procKind(kind){ const L=aprLoaded(),{ARR}=S.proc.loaded; Object.assign(S.proc,{kind,view:"load",stage:0,idx:0,trans:0,rwy:0});
- const apt=kind==="DEP"?S.fpl[0]:L?L.apt:ARR?ARR.apt:S.fpl[S.fpl.length-1]; if(apt&&PROCDB[apt])S.procAirport=apt; }
+function procKind(kind){ const L=aprLoaded(),{ARR}=S.proc.loaded; Object.assign(S.proc,{kind,view:"load",stage:0,idx:0,trans:0,rwy:0,shut:false});
+ const apt=kind==="DEP"?S.fpl[0]:L?L.apt:ARR?ARR.apt:S.fpl[S.fpl.length-1]; if(apt&&PROCDB[apt]){S.procAirport=apt;if(procList(apt,kind).length)S.proc.stage=1;} } // its list at once [guide p. 268]
 function procTurn(d){ const P=S.proc;
  if(P.view==="window"){ let i=P.option; // skip greyed options [guide]
   do{i=clamp(i+d,0,PROC_OPTIONS.length-1);}
@@ -1193,7 +1201,7 @@ function procEnt(){ const P=S.proc;
  if(P.view==="window")return procChooseOption();
  if(P.stage===0&&!procList(S.procAirport,P.kind).length)return "stage"; // none here
  if(P.stage<4){ const p=procSel(); do P.stage++; while(procField(P.kind,P.stage)==="trans"&&p&&!(p.trans||[]).length); // nothing to choose
-  if(P.stage===4)S.procCursor=0; return "stage"; }
+  P.shut=false; if(P.stage===4)S.procCursor=0; return "stage"; }
  const p=procSel(); if(!p)return false;
  const trans=procTrans();
  const ok=procApply(P.kind,S.procAirport,p,trans,P.kind==="APR"&&S.procCursor===1,procRwy());
