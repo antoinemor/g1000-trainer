@@ -36,10 +36,10 @@ IM.diamond=mkTex(32,32,c=>filled(c,[[16,0],[32,16],[16,32],[0,16]],"#FFFFFF","#0
 IM.desiredBug=mkTex(32,16,c=>filled(c,
  [[1,1],[9.5,1],[16,10],[22.5,1],[31,1],[31,15],[1,15]],"#FFFFFF",null));
 IM.slipBar=mkTex(64,16,c=>filled(c,[[7,1],[57,1],[63,15],[1,15]],"#FFFFFF","#000000",1));
-IM.ringDot=mkTex(16,16,c=>{c.beginPath();c.arc(8,8,7,0,7);
- c.fillStyle="rgba(32,32,32,0.85)";c.fill();c.strokeStyle="#FFFFFF";c.lineWidth=3;c.stroke();});
-IM.largeRing=mkTex(256,256,c=>{c.beginPath();c.arc(128,128,124,0,7);
- c.strokeStyle="rgba(255,255,255,0.92)";c.lineWidth=3.2;c.stroke();});
+// Hollow dots and a thin ring, 1.5 px on the screen [guide Fig 2-1]
+IM.ringDot=mkTex(16,16,c=>{c.beginPath();c.arc(8,8,6.4,0,7);c.strokeStyle="#FFFFFF";c.lineWidth=2;c.stroke();});
+IM.largeRing=mkTex(256,256,c=>{c.beginPath();c.arc(128,128,126.5,0,7);
+ c.strokeStyle="#FFFFFF";c.lineWidth=2.4;c.stroke();});
 IM.hdgTag=mkTex(64,32,c=>{c.fillStyle="#000000";c.fillRect(1,7,62,24);});
 IM.redArrow=mkTex(64,64,c=>filled(c,
  [[20,0],[44,0],[64,64],[43,64],[32,30],[21,64],[0,64]],"#FF0000",null));
