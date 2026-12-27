@@ -720,7 +720,7 @@ function drawNavMap(c){
    txt(c,near.id+" "+U.dis(near.dist),px+34,py,14,C.cyn);}} // cursor info box
  // synthetic layer overlays (values labelled synthetic in PROGRESS)
  if(S.mfd.layers.TRAFFIC){drawTraffic(c,cx,cy,scale,rot,[mx,my,mw,mh]);drawTrafficIcon(c,mx+mw-34,my+mh-52);}
- if(S.mfd.layers.STRMSCP)for(let i=0;i<4;i++){c.strokeStyle=C.yel;c.beginPath();c.arc(cx,cy,60+i*35,Math.PI*1.05,Math.PI*1.55);c.stroke();}
+ if(S.mfd.layers.STRMSCP)drawStrikes(c,cx,cy,scale,rot,[mx,my,mw,mh],rangeNm);
  {const prods=[]; // NEXRAD/XM LTNG: No/1/2 declutter only [Table 5-3]
   if(S.declutterLevel<3&&S.mfd.layers.NEXRAD)prods.push("NEXRAD");
   if(S.declutterLevel<3&&S.mfd.layers["XM LTNG"])prods.push("LTNG");
@@ -753,6 +753,15 @@ function drawNavMap(c){
    if(mfdSoftInit().wxProd.LEGEND)drawWxLegend(c,prods);}}
 }
 
+/* ---- Stormscope strikes, by age [guide Table 6-13]: bolt, small bolt, cross,
+   small cross, gone after 3 minutes. Not below a 25 NM range, nor past 200 NM
+   [p. 370]. Sample strikes, at the sample lightning's places. ---- */
+function drawStrikes(c,cx,cy,scale,rot,clip,rangeNm){
+ if(rangeNm<25||S.mfd.strmCleared||S.declutterLevel===3)return;
+ WX.ltng.forEach((p,i)=>{if(distNm(S,p)>200)return;const[x,y]=proj(p,cx,cy,scale,rot),age=(S.time+i*37)%180;
+  if(x<clip[0]||x>clip[0]+clip[2]||y<clip[1]||y>clip[1]+clip[3])return;
+  if(age<60){const k=age<6?1.3:0.9;poly(c,[[2,-9],[-6,2],[-1,2],[-3,9],[6,-2],[1,-2],[5,-9]].map(([u,v])=>[x+u*k,y+v*k]),C.yel,C.blk,1);}
+  else{const r=age<120?6:3;rect(c,x-r-1,y-2,2*r+2,4,C.blk);rect(c,x-2,y-r-1,4,2*r+2,C.blk);rect(c,x-r,y-1,2*r,2,C.yel);rect(c,x-1,y-r,2,2*r,C.yel);}});}
 /* ---- Weather data link presentation (guide ch.6) ---- */
 function wxActiveProducts(){const m=mfdSoftInit(),out=[];
  if(S.mfd.page==="WX"){for(const k in m.wxProd)if(m.wxProd[k]&&k!=="LEGEND")out.push(k);
