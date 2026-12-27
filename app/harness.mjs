@@ -361,7 +361,7 @@ A(S.directTo===null&&S.proc.vtf===true&&api.activeDest().id==="KOLLI"&&Math.abs(
 api.rightKey("PROC"); S.proc.option=2; const ml=S.fpl.length; api.entPress();
 A(S.proc.confirmMissed===true,"ACTIVATE MISSED confirmation window");
 api.entPress();
-A(S.fpl.length===ml&&S.proc.missedActive===true&&api.activeDest().id==="SBJ",
+A(S.fpl.length===ml+1&&S.fpl[S.fpl.length-1]==="HOLD"&&S.proc.missedActive===true&&api.activeDest().id==="SBJ",
  "ACTIVATE MISSED sequences MAP->SBJ, no append: "+S.fpl.join(","));
 // departure + arrival selection
 api.rightKey("PROC"); S.proc.option=5; api.entPress();
@@ -397,7 +397,7 @@ S.nav[0].a=115.7;A(api.cdiLabel()==="VOR1","VOR1 annunciation on VOR freq");
 S.cdiSource="GPS";S.obs=false;S.pfdSoft=0;api.onSoftkey("PFD",4);A(S.obs===true,"OBS suspend GPS-only");api.onSoftkey("PFD",4);A(S.obs===false,"OBS off");
 S.afcs.rollCoupled="HDG";api.afcsPress("HDG");A(S.afcs.rollCoupled==="ROL","HDG toggle to ROL (no WINGS)");
 api.afcsPress("NAV");A(S.afcs.rollArmed==="GPS"&&S.afcs.rollCoupled==="ROL","NAV arms, coupled kept");
-S.afcs.rollArmed="";S.afcs.pitchCoupled="VS";S.afcs.vsRef=1900;api.afcsPress("UP");A(S.afcs.vsRef===2000,"NOSE UP VS clamp step");api.afcsPress("UP");A(S.afcs.vsRef===2000,"NOSE UP VS clamped");
+S.afcs.rollArmed="";S.afcs.pitchCoupled="VS";S.afcs.vsRef=1400;api.afcsPress("UP");A(S.afcs.vsRef===1500,"NOSE UP VS clamp step");api.afcsPress("UP");A(S.afcs.vsRef===1500,"NOSE UP VS clamped +1500 max");
 S.afcs.pitchCoupled="FLC";S.iasBug=110;api.afcsPress("DN");A(S.iasBug===111,"NOSE DN FLC ref speed increases");api.afcsPress("UP");A(S.iasBug===110,"NOSE UP FLC ref speed decreases");
 S.pfdSoft=0;api.onSoftkey("PFD",11);A(S.pfdPanel==="ALERTS"&&S.pfdSoft===0,"ALERTS pos12 stays on page");api.onSoftkey("PFD",11);
 S.pfdSoft=3;api.onSoftkey("PFD",7);for(const d of [1,2,0,0])api.onSoftkey("PFD",d);
@@ -670,7 +670,7 @@ console.log("ALL PASS");
   A(at(4210)==="LEFT"&&S.time-al.at<1,"alerting: left the 200 ft band, flashing");
   A(at(4190)==="HELD","alerting: back within 200 ft");
   api.setAltBug(5000); A(at(4190)==="NEAR"&&S.time-al.at>5,"alerting: a new altitude starts over");}
- {const p0=S.pitch,b0=S.altBug; api.afcsPress("UP"); A(S.pitch===p0+0.5&&S.altBug===b0,"NOSE UP in PIT moves pitch, not the bug");}
+ {S.afcs.pitRef=S.pitch;const p0=S.pitch,b0=S.altBug; api.afcsPress("UP"); A(S.afcs.pitRef===p0+0.5&&S.altBug===b0,"NOSE UP in PIT moves pitch reference, not the bug");}
  S.throttle=0.62;
  // FLC sign: IAS above bug pitches up (slow down), below pitches down
  S.afcs.pitchCoupled="FLC"; S.iasBug=90; S.ias=120;
@@ -766,9 +766,9 @@ console.log("ALL PASS");
  A(Math.abs(S.ias-iasL0)>1,"IAS tape live in climb ias="+S.ias.toFixed(1));
  A(rpmMx-rpmMn<25&&manMx-manMn<0.3,
    "MP/RPM stable fixed throttle rpmRange="+(rpmMx-rpmMn).toFixed(0)+" manRange="+(manMx-manMn).toFixed(2));
- resetSim(); S.pitch=10; S.afcs.ap=true; S.afcs.pitchCoupled="PIT"; const iasP0=S.ias; step(200);
+ resetSim(); S.pitch=10; S.afcs.ap=true; S.afcs.pitchCoupled="PIT"; S.afcs.pitRef=10; const iasP0=S.ias; step(200);
  A(S.ias<iasP0-3,"pitch up bleeds IAS "+iasP0.toFixed(0)+"->"+S.ias.toFixed(0));
- S.pitch=-5; const iasD0=S.ias; step(200);
+ S.pitch=-5; S.afcs.pitRef=-5; const iasD0=S.ias; step(200);
  A(S.ias>iasD0+3,"descent gains IAS "+iasD0.toFixed(0)+"->"+S.ias.toFixed(0));
 
  // Extended-run freeze guards: level cruise tapes wander slightly,
@@ -799,7 +799,7 @@ console.log("ALL PASS");
  A(api.startAircraft("?x=1")==="182T"&&api.startAircraft("?aircraft=DA40")==="DA40"&&api.startAircraft("?aircraft=172s")==="172S","?aircraft= picks the airplane to start with");
  // Performance at sea level against the handbooks. fly(): autopilot holds
  // the pitch we give it; altitude is put back, so the air stays the same.
- const fly=(ac,throttle,pitchFor,n=8000)=>{ api.setAircraft(ac); resetSim(); S.afcs.ap=true; S.throttle=throttle;
+ const fly=(ac,throttle,pitchFor,n=8000)=>{ api.setAircraft(ac); resetSim(); S.afcs.ap=true; S.afcs.pitRef=null; S.throttle=throttle;
   let vsSum=0,tasSum=0,k=0; for(let i=0;i<n;i++){ S.pitch=pitchFor(); api.stepSim(1/40); S.alt=S.altTrue=0; if(i>=n/2){vsSum+=S.vs;tasSum+=S.tas;k++;} }
   return{vs:vsSum/k,tas:tasSum/k,ias:S.ias}; };
  const near=(v,want,tol,msg)=>A(Math.abs(v-want)<=tol,msg+" "+v.toFixed(0)+" (handbook "+want+")");
@@ -1224,12 +1224,12 @@ console.log("ALL PASS (NRST/TMR)");
  // APR with GPS already coupled arms GP only, no duplicate roll arm
  S.afcs.rollCoupled="GPS";S.afcs.rollArmed="";S.afcs.pitchArmed2="";
  api.afcsPress("APR");
- A(!S.afcs.rollArmed&&S.afcs.pitchArmed2==="GP","APR coupled GPS -> GP armed only");
+ A(!S.afcs.rollArmed&&!S.afcs.pitchArmed2,"APR enroute GPS: GP not armed without approach");
  api.afcsPress("APR");
  A(!S.afcs.pitchArmed2,"APR again disarms GP");
  // APR with NAV armed arms the approach instead of cancelling both [guide p. 465]
  S.afcs.rollCoupled="HDG";S.afcs.rollArmed="";S.hdg=S.hdgBug=360;api.afcsPress("NAV");A(S.afcs.rollArmed==="GPS","NAV armed");
- api.afcsPress("APR");A(S.afcs.rollArmed==="GPS"&&S.afcs.pitchArmed2==="GP","then APR: GPS stays armed, with GP");
+ api.afcsPress("APR");A(S.afcs.rollArmed==="GPS"&&!S.afcs.pitchArmed2&&S.afcs.apr,"then APR: GPS stays armed, GP only with approach");
  api.afcsPress("APR");A(!S.afcs.rollArmed&&!S.afcs.pitchArmed2,"APR again disarms both"); S.afcs.rollCoupled="GPS";
  // NAV deselect coupled -> ROL
  api.afcsPress("NAV"); A(S.afcs.rollCoupled==="ROL","NAV deselect -> ROL");
@@ -1446,12 +1446,12 @@ console.log("ALL PASS (NRST/TMR)");
  S.pfdPanel="TMR";api.rightKey("MENU",true);S.pfdMenu.idx=2;api.rightKey("ENT",true);A2(S.refs.vglide===76&&S.refs.vr===59&&S.refs.vx===65&&S.refs.vy===80,"oracle TMR refs 76/59/65/80");S.pfdPanel=null;
  S.afcs.ap=false;api.afcsPress("AP");api.afcsPress("AP");
  A2(S.afcs.apDiscUntil>S.time,"oracle AP disconnect flash timer");
- api.afcsPress("FLC");A2(S.iasBug===100,"oracle FLC 100KT");
+ S.ias=112;api.afcsPress("FLC");A2(S.iasBug===112,"FLC syncs current IAS");
  A2(api.PROC_OPTIONS[0]==="ACTIVATE VECTOR-TO-FINAL"&&api.PROC_OPTIONS[3]==="SELECT APPROACH","oracle PROC order");
  S.mfd.page="NAVMAP";api.openPageMenu();
  A2(S.mfd.menu.items.join("|")==="Map Setup|Declutter|Measure Bearing/Distance|Clear Stormscope\u00ae Lightning|Show Chart","oracle MAP PAGE MENU");
  S.mfd.page="FPL";api.openPageMenu(); // toggles closed first
- api.openPageMenu();A2(S.mfd.menu.items.length===25,"FPL menu 25 items (22 oracle + 3 hold) "+S.mfd.menu.items.length);
+ api.openPageMenu();A2(S.mfd.menu.items.length===24,"FPL menu 24 items (22 oracle + 2 hold) "+S.mfd.menu.items.length);
  S.mfd.menu=null;S.mfd.page="FPLCAT";api.openPageMenu();
  A2(S.mfd.menu.items.length===8,"catalog menu 8");S.mfd.menu=null;
  S.mfd.page="TRAFFIC";S.mfdSoft=0;S.mfd.eis=null;

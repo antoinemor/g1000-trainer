@@ -1032,8 +1032,8 @@ function drawDtoWindow(c){ const w=wpt(S.dtoWin.id); if(!w)return;
  const dis=distNm({lat:S.lat,lon:S.lon},w),brg=brgTo({lat:S.lat,lon:S.lon},w);
  box("COURSE",469,92,[dispAngle(brg)+"°  "+U.dis(dis),"ETE "+(S.gs>5?Math.round(dis/S.gs*60):0)+" MIN"]);
  if(S.dtoWin.stage==="activate"){rect(c,19,575,256,44,"rgba(0,255,255,0.22)",C.w);
-  txt(c,S.dtoWin.hold?"HOLD?":"ACTIVATE?",148,597,17,C.cyn,"c");
-  txt(c,"FMS knob: ACTIVATE? / HOLD?",148,632,12,C.w,"c");}
+  txt(c,"ACTIVATE?",148,597,17,C.cyn,"c");
+}
  else txt(c,"ENT: ACTIVATE?",148,597,14,C.w,"c");
  c.restore();}
 // PROC — trainer layout, not invented:

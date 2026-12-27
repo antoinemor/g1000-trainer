@@ -351,9 +351,6 @@ function rightKey(lab,isPFD){
   else if(lab==="CLR")clrPress(false,true);
   else if(lab==="ENT"){ if(S.dtoWin&&S.dtoWin.unit==="PFD"){ // ENT -> ACTIVATE? highlighted, ENT again activates [guide Fig 5-50]
      if(S.dtoWin.stage==="edit")S.dtoWin.stage="activate";
-     else if(S.dtoWin.hold){const id=S.dtoWin.id;dtoActivate(id);S.dtoWin=null;S.dtoTyped="";
-      S.holdEdit={fix:id,field:0,course:360,dir:"INBOUND",mode:"TIME",len:1,turn:"RIGHT",efc:""};
-      setMfdPage("FPL");}
      else{dtoActivate(S.dtoWin.id);S.dtoWin=null;S.dtoTyped="";} }
     else if(S.pfdMenu){const it=S.pfdMenu.items[S.pfdMenu.idx];S.pfdMenu=null;
      if(it==="Activate Leg"){if(S.fplCursor>0)S.pfd.actConfirm=true;}
@@ -428,11 +425,15 @@ function dmeTune(mode){ const dw=S.pfd.dmeWin;dw.src=mode;dw.pick=null;
 function openDtoWindow(isPFD,presetId){ // DTO window on the unit whose D-> key
  // was pressed [guide: either MFD or PFD]; default = active FPL waypoint
  if(isPFD)pfdShow(null);
- const sel=presetId?wpt(presetId):S.dtoTyped?dtoMatches(S.dtoTyped)[0]:activeDest();
+ const pageSel=(()=>{if(isPFD)return null;const p=S.mfd.page;
+   if(p==="FPL")return wpt(S.fpl[S.fplCursor]);
+   if(p.startsWith("WPT")||p.startsWith("NRST")){const rows=wptRows(p);return rows[S.wptCursor%Math.max(rows.length,1)];}
+   return null;})(); // default = selected waypoint on page [guide]
+ const sel=presetId?wpt(presetId):pageSel||(S.dtoTyped?dtoMatches(S.dtoTyped)[0]:null)||activeDest();
  S.dtoWin={stage:"edit",id:sel?sel.id:"KTEB",unit:isPFD?"PFD":"MFD"};
  if(!isPFD)S.mfd.cursorOn=true; }
 function openPageMenu(){ if(S.mfd.menu){S.mfd.menu=null;return;}
- if(S.dtoWin){S.dtoWin=null;return;}
+ if(S.dtoWin){S.dtoWin=null;dtoCancel();return;} // MENU: Cancel Direct-To NAV [guide]
  const p=S.mfd.page; let items,disabled=[];
  if(p==="NAVMAP")items=["Map Setup","Declutter","Measure Bearing/Distance",
   "Clear Stormscope\u00ae Lightning","Show Chart"]; // oracle exact
@@ -443,7 +444,7 @@ function openPageMenu(){ if(S.mfd.menu){S.mfd.menu=null;return;}
    "Remove Approach","Closest Point of FPL","Parallel Track",
    "Load Waypoint","VNV Profile","Cancel VNV","Direct-To VNV",
    "ATK Offset","Load Approach","Load Arrival","Load Departure",
-   "Hold At Waypoint","Hold At Present Position","Remove Hold"];
+   "Hold At Waypoint","Hold At Present Position"];
   disabled=["SAR","Closest Point of FPL","Parallel Track"];
   const awFix=S.fpl[S.fplCursor];
   if(!(typeof FAA_AIRWAYS!=="undefined"&&FAA_AIRWAYS.some(a=>a.f.includes(awFix))))
@@ -453,7 +454,7 @@ function openPageMenu(){ if(S.mfd.menu){S.mfd.menu=null;return;}
   if(!S.proc.loaded.DEP)disabled.push("Remove Departure");
   if(!S.proc.loaded.ARR)disabled.push("Remove Arrival");
   if(!S.vnv.active&&!S.vnv.edit)disabled.push("Cancel VNV","Direct-To VNV");
-  if(!S.hold)disabled.push("Remove Hold");}
+}
  else if(p==="FPLCAT"){items=["Activate Flight Plan","Store Flight Plan",
    "Invert Flight Plan","Delete Flight Plan","Copy Flight Plan",
    "Edit Flight Plan","New Flight Plan","Show Chart"];} // catalog menu 8 [audit]
@@ -491,7 +492,6 @@ function menuChoose(){ const m=S.mfd.menu; if(!m)return; const it=m.items[m.idx]
   const fix=it==="Hold At Present Position"?"HOLD":(S.fpl[S.fplCursor]||activeDest()?.id);
   S.holdEdit={fix,field:0,course:Math.round(dtkLeg())||360,dir:"INBOUND",
    mode:"TIME",len:1,turn:"RIGHT",efc:""}; }
- else if(it==="Remove Hold")removeHold();
  else if(it==="Load Approach"||it==="Load Arrival"||it==="Load Departure"){
   setMfdPage("PROC");procOpen();
   S.proc.option=it==="Load Approach"?3:it==="Load Arrival"?4:5;procChooseOption();}
@@ -555,6 +555,8 @@ function clrPress(hold,isPFD){
  if(S.mfd.mapSetup){S.mfd.mapSetup=false;return;}
  if(S.mfd.eis){S.mfd.eis=null;S.mfdSoft=0;return;}
  if(S.mfdSoft){S.mfdSoft=0;return;} // submenu -> page top level
+ if(p==="FPL"&&S.holdRemoveConfirm){S.holdRemoveConfirm=false;return;} // CLR cancels removal
+ if(p==="FPL"&&S.mfd.cursorOn&&S.fpl[S.fplCursor]==="HOLD"&&S.hold){S.holdRemoveConfirm=true;return;}
  if(p==="FPL"&&S.fplEdit){S.fplEdit="";return;}
  if(p==="PROC"&&S.proc.view==="load"){S.proc.view="window";return;}
  if(S.mfd.cursorOn){S.mfd.cursorOn=false;return;} // tap backs out one level
@@ -584,6 +586,8 @@ function entPress(){ const p=S.mfd.page;
   if(ids.length)mfdSoftInit().wxInfo=ids[0].id; return;}
  if(S.mfdSoft===10){const m=mfdSoftInit(); // DIR CH: ENT activates channel [guide]
   if(m.xmDir)m.xm.ch=clamp(parseInt(m.xmDir,10),1,200); S.mfdSoft=5; return;}
+ if(S.holdRemoveConfirm){S.holdRemoveConfirm=false;removeHold();
+  const i=S.fpl.indexOf("HOLD");if(i>=0)S.fpl.splice(i,1);return;} // ENT confirms [guide]
  if(S.holdEdit){const h=S.holdEdit;
   if(h.field<6)h.field++;
   else{ if(h.fix==="HOLD")holdAtPresentPosition(h); else loadHold(h.fix,h);
@@ -591,9 +595,6 @@ function entPress(){ const p=S.mfd.page;
  if(S.mfd.menu){menuChoose();return;}
  if(S.dtoWin){ // two-step ACTIVATE? confirm [guide]
   if(S.dtoWin.stage==="edit")S.dtoWin.stage="activate";
-  else if(S.dtoWin.hold){const id=S.dtoWin.id;dtoActivate(id);S.dtoWin=null;
-   S.holdEdit={fix:id,field:0,course:Math.round(brgTo({lat:S.lat,lon:S.lon},wpt(id)))||360,
-    dir:"INBOUND",mode:"TIME",len:1,turn:"RIGHT",efc:""};setMfdPage("FPL");}
   else {dtoActivate(S.dtoWin.id);S.dtoWin=null;setMfdPage("NAVMAP");}
   return; }
  if(p==="FPL"){ if(S.fplEdit)fplInsertTyped(); } // ENT never activates a leg [guide]
@@ -610,7 +611,7 @@ function wptRows(p){ const kind={WPTAPT:"APT",WPTINT:"FIX",WPTNDB:"NDB",WPTVOR:"
  if(p.startsWith("NRST"))return kind==="APT"?nearestApt():nearest(kind);
  return WPTS.filter(w=>w.kind===kind); }
 function dtoTurn(d){
- if(S.dtoWin.stage==="activate"){S.dtoWin.hold=!S.dtoWin.hold;return;}
+ if(S.dtoWin.stage==="activate")return;
  const ids=dtoMatches(S.dtoTyped).map(w=>w.id);if(!ids.length)return;
  S.dtoWin.id=ids[(ids.indexOf(S.dtoWin.id)+d+ids.length)%ids.length];S.dtoWin.stage="edit"; }
 function fmsTurn(d,outer){ const p=S.mfd.page;

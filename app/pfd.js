@@ -95,13 +95,14 @@ function drawTopBar(c,unit,title){
   // pitch ref right x626 + small unit, armed x640/x703 white. Centre y41.
   LN(c,389.5,27,389.5,56,C.w,1);LN(c,480.5,27,480.5,56,C.w,1);
   const a=S.afcs;
-  if(a.rollArmed)txt(c,a.rollArmed,270,41,20,C.w);
+  if(a.rollArmed)txt(c,ann(a.rollArmed),270,41,20,C.w);
   // Lost mode: black on yellow in its field, flashing [guide Fig 7-4]
   const lost=(m,x)=>{if(Math.floor(S.time*2)%2)return;const w=txtW(c,m,20)+6;rect(c,x-w/2,31,w,21,C.yel);txt(c,m,x,41,20,C.blk,"c");};
   // Active mode: green, and black on green flashing after an automatic change [guide p443, Fig 7-6]
   const active=(m,x,auto)=>{const on=m===auto&&Math.floor(S.time*2)%2===0,w=txtW(c,m,20)+4;
    if(on)rect(c,x-w/2,31,w,21,C.grn);txt(c,m,x,41,20,on?C.blk:C.grn,"c");};
-  if(a.rollLost)lost(a.rollLost,358);else if(a.rollCoupled)active(a.rollCoupled,358,a.rollAuto);
+  const ann=m=>m.replace(/^(VOR|LOC)[12]$/,"$1"); // no suffix [guide Table 7-3]
+  if(a.rollLost)lost(ann(a.rollLost),358);else if(a.rollCoupled)active(ann(a.rollCoupled),358,a.rollAuto);
   if(a.ap)txt(c,"AP",395,41,20,C.grn);else if(a.apDiscUntil&&S.time<a.apDiscUntil&&Math.floor(S.time*2)%2===0)txt(c,"AP",395,41,20,C.yel);else if(a.fd)txt(c,"FD",395,41,20,C.grn); // AP disconnect yellow flash [oracle]
   if(a.yd)txt(c,"YD",451,41,20,C.grn);
   if(a.pitchLost)lost(a.pitchLost,511);else if(a.pitchCoupled)active(a.pitchCoupled,511,a.pitchAuto);
@@ -596,7 +597,7 @@ const PFD_SOFT=[ // oracle-verified Dec 20 2026
 ["","","","","","METERS","","IN","HPA","","BACK","ADVISORY"],
 ["","","","","","360 HSI","ARC HSI","","","","BACK","ADVISORY"]];
 function pfdSoftLabels(){ let labs=[...(PFD_SOFT[S.pfdSoft]||PFD_SOFT[0])];
- if(S.pfdSoft===0&&S.proc.susp)labs=labs.map(l=>l==="OBS"?"SUSP":l);
+ if(S.pfdSoft===0&&(S.proc.susp||(S.hold&&S.hold.active)))labs=labs.map(l=>l==="OBS"?"SUSP":l);
  if(S.alerts&&S.alerts.length)labs[11]="ALERTS"; // ADVISORY->ALERTS [oracle]
  if(S.pfdSoft===1&&S.pfd.insetLayers.TRAFFIC)labs[3]="TRFC-"+S.pfd.insetLayers.TRAFFIC; // [guide Fig 1-16]
  if(S.pfdSoft===1)labs[1]=S.declutterLevel===0?"DCLTR":"DCLTR-"+S.declutterLevel;

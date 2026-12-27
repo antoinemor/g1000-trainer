@@ -223,12 +223,12 @@ function vertDev(){ const lab=cdiLabel(),L=aprLoaded();
   return {kind:"GP",dev:clamp((S.altTrue-gpAlt)/500,-1,1)}; } // LNAV+V advisory GP [WAAS assumed, flagged]
  return null; }
 function fdCommands(){ let rollCmd=0,pitchCmd=S.pitch; const a=S.afcs;
- if(a.rollCoupled==="HDG") rollCmd=clamp(angDiff(S.hdgBug,S.hdg)*0.8,-25,25);
+ if(a.rollCoupled==="HDG") rollCmd=clamp(angDiff(S.hdgBug,S.hdg)*0.8,-22,22);
  else if(["GPS","VOR1","VOR2","LOC1","LOC2","BC"].includes(a.rollCoupled))
   // steer toward the needle: dev + (course right) => right bank
   rollCmd=a.rollCoupled==="GPS"?gpsSteerRoll():
-   clamp(cdiDev()*18+angDiff(a.rollCoupled==="BC"?S.crs+180:S.crs,S.hdg)*0.3,-25,25);
- else if(a.rollCoupled==="ROL") rollCmd=S.roll; // ROL holds current bank [guide]
+   clamp(cdiDev()*18+angDiff(a.rollCoupled==="BC"?S.crs+180:S.crs,S.hdg)*0.3,-22,22);
+ else if(a.rollCoupled==="ROL") rollCmd=Math.abs(S.roll)<6?0:clamp(S.roll,-22,22); // ROL: level <6, hold 6-22 [guide]
  if(a.pitchCoupled==="ALT"||a.pitchCoupled==="ALTS") pitchCmd=clamp(altHoldPitch(a.altRef),-11.5,12.5); // PD on indicated, no steady-state offset
  else if(a.pitchCoupled==="VS") pitchCmd=clamp(Math.atan2(a.vsRef/101.27,Math.max(S.tas,30))*180/Math.PI+(a.vsRef-S.vs)*0.002,-11.5,12.5);
  else if(a.pitchCoupled==="FLC") pitchCmd=clamp(2+(S.ias-S.iasBug)*0.15,-11.5,12.5); // FLC ref = IAS bug
@@ -236,13 +236,15 @@ function fdCommands(){ let rollCmd=0,pitchCmd=S.pitch; const a=S.afcs;
   pitchCmd=vc?clamp(Math.atan2(vc.vsReq/101.27,Math.max(S.tas,30))*180/Math.PI+(vc.vsReq-S.vs)*0.002,-11.5,12.5):S.pitch;}
  else if(a.pitchCoupled==="GS"||a.pitchCoupled==="GP"){const v=vertDev();
   pitchCmd=v?clamp(-3-v.dev*6,-11.5,12.5):S.pitch;} // 3deg path in this model (VS=sin(pitch)*TAS), dev+ = above => pitch down
- else if(a.pitchCoupled==="PIT") pitchCmd=S.pitch;
+ else if(a.pitchCoupled==="PIT") pitchCmd=a.pitRef??S.pitch;
  if(a.rollLost)rollCmd=0; // signal lost: wings level [guide p443]
  return{pitchCmd:clamp(pitchCmd,-20,20),rollCmd:clamp(rollCmd,-25,25)}; }
 // GFC700 AFCS [guide]. No WINGS mode. HDG toggles HDG/ROL. NAV/APR arm
 // without disturbing the coupled roll mode; capture is continuous in
 // stepSim (deviation + intercept criteria), not on keypress.
 function afcsPress(k){ const a=S.afcs;
+ if(["HDG","NAV","APR","BC","ALT","VS","FLC","VNV"].includes(k)&&!a.fd){a.fd=true;
+  if(!a.rollCoupled)a.rollCoupled="ROL"; if(!a.pitchCoupled)a.pitchCoupled="PIT";} // mode key activates FD [guide]
  if(["HDG","NAV","APR","BC","FD"].includes(k))a.rollAuto="";
  if(["ALT","VS","FLC","VNV","FD"].includes(k))a.pitchAuto="";
  if(["HDG","NAV","APR","BC","FD"].includes(k))a.rollLost=""; // a mode key stops the flashing [guide p443]
@@ -255,20 +257,25 @@ function afcsPress(k){ const a=S.afcs;
  // YD/KAP140 per DECISIONS, but Guy kept GFC700 scope, so YD stays manual]
  else if(k==="YD"){ a.yd=!a.yd; }
  else if(k==="HDG"){ a.rollCoupled=a.rollCoupled==="HDG"?"ROL":"HDG"; a.rollArmed=""; }
- else if(k==="NAV"){ if(["GPS","VOR1","VOR2","LOC1","LOC2","BC"].includes(a.rollCoupled)){a.rollCoupled="ROL";a.rollArmed="";}
-  else{a.rollArmed=a.rollArmed?"":cdiLabel();a.apr=false;} } // coupled (HDG/ROL) kept while armed; capture continuous
- else if(k==="APR"){ if(a.pitchArmed2||a.rollArmed&&a.apr){a.rollArmed=a.pitchArmed2="";a.apr=false;} // NAV armed: the approach is armed instead [guide p. 465]
-  else { // already coupled to source (NAV GPS/LOC): APR only arms vertical
-   a.apr=true; if(a.rollCoupled!==cdiLabel())a.rollArmed=cdiLabel();
-   a.pitchArmed2=cdiLabel()==="GPS"?"GP":cdiLabel().startsWith("LOC")?"GS":"";} }
- else if(k==="BC"){ a.rollArmed=a.rollArmed==="BC"?"":"BC"; } // LOC backcourse, reverse sensing in cdiDev
+ else if(k==="NAV"){ if(["GPS","VOR1","VOR2","LOC1","LOC2","BC"].includes(a.rollCoupled)&&!a.rollArmed){a.rollCoupled="ROL";a.apr=false;}
+  else {a.rollArmed=a.rollArmed?"":cdiLabel();a.apr=false;} } // NAV may arm; capture needs signal
+ else if(k==="APR"){ const lab=cdiLabel(),L=aprLoaded();
+  if(a.pitchArmed2||a.rollArmed&&a.apr){a.rollArmed=a.pitchArmed2="";a.apr=false;
+   if(["GS","GP"].includes(a.pitchCoupled))a.pitchCoupled="PIT";} // second press disarms [guide p. 465]
+  else if(lab==="GPS"&&S.proc.active&&L&&L.service){a.apr=true; // GP only SBAS approach
+   if(a.rollCoupled!=="GPS")a.rollArmed="GPS"; a.pitchArmed2="GP"; }
+  else if(lab.startsWith("LOC")&&L&&/ILS/.test(L.name)&&navSignal(lab)){a.apr=true; // GS only ILS
+   if(a.rollCoupled!==lab)a.rollArmed=lab; a.pitchArmed2="GS"; }
+  else if(navSignal(lab)){a.apr=true; if(a.rollCoupled!==lab)a.rollArmed=lab;} } // LOC-only lateral
+ else if(k==="BC"){ if(a.rollCoupled==="BC"){a.rollCoupled="ROL";a.rollArmed="";}
+  else if(cdiLabel().startsWith("LOC")&&navSignal(cdiLabel()))a.rollArmed=a.rollArmed==="BC"?"":"BC"; } // BC needs valid LOC
  else if(k==="ALT"){ if(a.pitchCoupled==="ALT")a.pitchCoupled="PIT";
   else {a.pitchCoupled="ALT"; a.altRef=S.demoAlt=Math.round(S.alt/10)*10;} } // holds the present altitude, nearest 10 ft [guide p447]
  else if(k==="VS"){ if(a.pitchCoupled==="VS")a.pitchCoupled="PIT";
-  else {a.pitchCoupled="VS"; a.vsRef=clamp(Math.round(S.vs/100)*100,-2000,2000);} } // ALT/VPTH stays armed for capture
+  else {a.pitchCoupled="VS"; a.vsRef=clamp(Math.round(S.vs/100)*100,-2000,1500);} } // ALT/VPTH stays armed for capture
  else if(k==="FLC"){ if(a.pitchCoupled==="FLC")a.pitchCoupled="PIT";
-  else {a.pitchCoupled="FLC"; S.iasBug=100;} } // oracle FLC ref 100KT // ALT/VPTH stays armed
- else if(k==="VNV"){ a.pitchArmed=a.pitchArmed==="VPTH"?"":"VPTH"; }
+  else {a.pitchCoupled="FLC"; S.iasBug=clamp(Math.round(S.ias),80,200);} } // FLC syncs current IAS [guide]
+ else if(k==="VNV"){ if(a.pitchCoupled==="VPTH"){a.pitchCoupled="PIT";a.pitchArmed="";} else a.pitchArmed=a.pitchArmed==="VPTH"?"":"VPTH"; }
  else if(k==="UP"||k==="DN"){ noseAdjust(k==="UP"?1:-1); } // NOSE UP/DN bezel labels
  armAlts();
 }
@@ -281,9 +288,9 @@ function armAlts(){ const a=S.afcs,on=["PIT","VS","FLC"].includes(a.pitchCoupled
 // NOSE UP/DN adjusts the active pitch reference, clamped [guide increments
 // VS 100 fpm / FLC 1 kt / PIT 0.5deg approx - flagged U exact steps]
 function noseAdjust(d){ const a=S.afcs;
- if(a.pitchCoupled==="VS")a.vsRef=clamp(a.vsRef+d*100,-2000,2000);
- else if(a.pitchCoupled==="FLC")S.iasBug=clamp(S.iasBug-d,40,200); // NOSE UP = slower ref, NOSE DN = faster [guide]
- else if(a.pitchCoupled!=="ALT"){a.pitchCoupled="PIT"; S.pitch=clamp(S.pitch+d*0.5,-15,20);} }
+ if(a.pitchCoupled==="VS")a.vsRef=clamp(a.vsRef+d*100,-2000,1500);
+ else if(a.pitchCoupled==="FLC")S.iasBug=clamp(S.iasBug-d,80,200); // NOSE UP = slower ref, NOSE DN = faster [guide]
+ else if(a.pitchCoupled==="PIT"){a.pitRef=clamp((a.pitRef??S.pitch)+d*0.5,-15,20);} } // other modes: NOSE does nothing [guide]
 // Armed to active by itself: the new mode flashes for 10 s [guide p443]
 function autoRoll(m){ const a=S.afcs; a.rollCoupled=a.rollAuto=m; a.rollAutoAt=S.time; }
 function autoPitch(m){ const a=S.afcs; a.pitchCoupled=a.pitchAuto=m; a.pitchAutoAt=S.time; }
@@ -297,6 +304,12 @@ function altitudeAlert(){ const al=S.altAlert,off=Math.abs(S.altBug-S.alt);
  const next=now==="HELD"?"HELD":["HELD","LEFT"].includes(al.phase)?"LEFT":now;
  if(next!==al.phase){al.phase=next;al.at=next?S.time:-9;} }
 function afcsCapture(){ const a=S.afcs;
+ // CDI source changed away from coupled/armed source: revert ROL, drop vertical [guide]
+ const lab=cdiLabel();
+ if(/^(GPS|VOR|LOC)/.test(a.rollCoupled)&&a.rollCoupled!==lab){
+  a.rollLost=a.rollCoupled;a.rollLostAt=S.time;a.rollCoupled="ROL";
+  if(["GS","GP"].includes(a.pitchCoupled))a.pitchCoupled="PIT"; a.pitchArmed2="";}
+ if(a.rollArmed&&a.rollArmed!=="BC"&&a.rollArmed!==lab&&!(a.rollArmed.startsWith("LOC")&&aprLoaded())){a.rollArmed="";a.pitchArmed2="";} // LOC+GS may arm while GPS CDI [guide]
  if(a.rollCoupled!==a.rollAuto||S.time-a.rollAutoAt>=10)a.rollAuto="";
  if(a.pitchCoupled!==a.pitchAuto||S.time-a.pitchAutoAt>=10)a.pitchAuto="";
  // Data lost: back to ROL (wings level) / PIT, lost mode flashes up to 10 s [guide p443]
@@ -505,6 +518,8 @@ function fplAddAirway(route,from,to,at){
 function holdInbound(h){return h.dir==="OUTBOUND"?wrap360(h.course+180):h.course;}
 function loadHold(fix,opts){
  const w=wpt(fix); if(!w)return false;
+ const hi=S.fpl.indexOf(fix); // HOLD waypoint inserted after fix [guide]
+ if(hi>=0&&S.fpl[hi+1]!=="HOLD")S.fpl.splice(hi+1,0,"HOLD");
  S.hold={fix,course:opts.course??Math.round(dtkLeg()),dir:opts.dir||"INBOUND",
   mode:opts.mode||"TIME",len:opts.len??1,turn:opts.turn||"RIGHT",
   efc:opts.efc||"",published:!!opts.published,active:false};
