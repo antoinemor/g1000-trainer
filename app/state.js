@@ -1169,7 +1169,8 @@ function awyTurn(d){ const w=S.awy,e=w.exits.indexOf(w.entry);
  if(w.field===0){w.ai=clamp(w.ai+d,0,w.list.length-1);awyExits();}
  else if(w.field===1){let i=w.ei+d;if(i===e)i+=Math.sign(d);if(w.exits[i])w.ei=i;} }
 function awyEnt(){ const w=S.awy; if(w.field<2){w.field++;return true;}
- const ok=fplAddAirway(w.list[w.ai],w.entry,w.exits[w.ei],w.at); S.awy=null; if(ok)S.fplCursor=clamp(w.at,0,S.fpl.length); return ok; }
+ const ok=fplAddAirway(w.list[w.ai],w.entry,w.exits[w.ei],w.at); S.awy=null;
+ if(ok){S.fplCursor=clamp(w.at,0,S.fpl.length);if(w.unit==="MFD")S.mfd.cursorOn=false;} return ok; } // the cursor is off again [guide p. 261]
 // --- Entering an identifier with the knobs [guide p. 190-191, 202] ---
 // Small knob clockwise: letters, large knob: the next place; counter-clockwise
 // first: the FPL, NRST, RECENT, USER and AIRWAY lists.
@@ -1265,7 +1266,7 @@ const atkOpen=(unit,i)=>(atkRoom(i,true)||atkRoom(i,false))?numOpen(unit,"atk","
 // The segment of the plan a leg to waypoint i belongs to [guide Table 5-7]
 function fplSeg(i){ const L=aprLoaded(),{DEP,ARR}=S.proc.loaded; return L&&i>=L.missedStart?4:L&&i>=L.start?3:ARR&&i>=ARR.start&&i<=ARR.start+ARR.len?2:DEP&&i<DEP.start+DEP.len?0:1; }
 // The map pointer: moves over the map, which follows once it is near the edge [guide p. 191, I]
-function mapFrame(){ const fpl=S.mfd.page==="FPL",up=S.mfd.orient==="N-UP"; return fpl?{cx:180,cy:470,box:[20,20,427,666]}:{cx:151+873/2,cy:56+686*(up?1/2:2/3),box:[181,86,994,712]}; }
+function mapFrame(){ const fpl=S.mfd.page==="FPL",up=S.mfd.orient==="N-UP"; return fpl&&S.mfd.fplView==="WIDE"?{cx:220,cy:505,box:[20,335,420,666]}:fpl?{cx:180,cy:470,box:[20,20,427,666]}:{cx:151+873/2,cy:56+686*(up?1/2:2/3),box:[181,86,994,712]}; }
 const ptrOn=()=>S.mfd.page==="FPL"?S.mfd.fplPtr&&S.mfd.fplView!=="WIDE":S.mfd.cursorOn&&["NAVMAP","WX"].includes(S.mfd.page);
 function ptrMove(dx,dy){ const m=S.mfd,{cx,cy,box}=mapFrame(),x=cx+m.ptr[0]+dx,y=cy+m.ptr[1]+dy,x1=clamp(x,box[0],box[2]),y1=clamp(y,box[1],box[3]); m.ptr=[x1-cx,y1-cy]; m.panX-=x-x1; m.panY-=y-y1; }
 function ptrSpot(){ const m=S.mfd,scale=686/Math.max(RANGE_STEPS[m.rangeIdx]||20,.1),a=rotForOrient()*Math.PI/180,px=(m.ptr[0]-m.panX)/scale,py=(m.ptr[1]-m.panY)/scale,x=px*Math.cos(a)-py*Math.sin(a),y=px*Math.sin(a)+py*Math.cos(a);

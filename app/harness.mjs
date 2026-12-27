@@ -1571,7 +1571,7 @@ console.log("ALL PASS (NRST/TMR)");
  api.fplAdd("IGN");A(rows().slice(-3).join()==="Enroute,IGN,_","after an airway: "+rows().slice(-3));
  S.fplActive=0;S.fplCursor=S.fpl.length;api.fplDo("Collapse Airways","MFD");if(seg.length>3){S.fpl.splice(0,0);S.fplActive=S.fpl.length-2;A(rows().includes("Airway - "+v+".CMK (collapsed)")&&!rows().includes(seg[1]),"collapsed: "+rows());}
  S.fplActive=0;A(rows().includes(seg[1]),"shown again when it holds the next waypoint");
- {const b=ids();S.fplHead=null;S.fplCursor=1;api.fmsTurn(1,true);api.fmsTurn(1,true);A(S.fplHead&&S.fplHead.startsWith("AWY"),"the cursor stops on the title");mfd("CLR");A(S.fmsAsk.text==="Remove "+v+".CMK?",S.fmsAsk.text);api.entPress();A(ids()==="KCDW,SAX,IGN","the whole airway goes: "+ids()+" from "+b);}
+ {const b=ids();A(!S.mfd.cursorOn,"the cursor is off once it is loaded");S.mfd.cursorOn=true;S.fplHead=null;S.fplCursor=1;api.fmsTurn(1,true);api.fmsTurn(1,true);A(S.fplHead&&S.fplHead.startsWith("AWY"),"the cursor stops on the title");mfd("CLR");A(S.fmsAsk.text==="Remove "+v+".CMK?",S.fmsAsk.text);api.entPress();A(ids()==="KCDW,SAX,IGN","the whole airway goes: "+ids()+" from "+b);}
  // Inverting: the fixes the other way, no titles
  go("KCDW","SAX","CMK");api.fplAddAirway(v,"SAX","CMK",2);api.fplDo("Invert Flight Plan","MFD");A(S.fmsAsk.text==="Invert Active Flight Plan?","asks");api.entPress();A(ids()===[...["KCDW",...seg]].reverse().join()&&!rows().some(r=>/Airway/.test(r)),"inverted: "+ids());
  api.fplDo("Delete Flight Plan","MFD");A(S.fmsAsk.text==="Delete all waypoints in flight plan?","asks");api.entPress();A(!S.fpl.length&&!api.activeDest()&&rows().join()==="_","deleted: navigation stops");
@@ -2100,8 +2100,10 @@ console.log("ALL PASS (NRST/TMR)");
  go("SAX","CMK","IGN");S.fplCursor=1;api.fplDo("Hold At Wpt","MFD");small(1);A2(S.num&&S.num.key==="hcrs","course");key("ENT");A2(S.holdEdit.field===1,"next field");S.holdEdit.field=3;small(1);A2(S.num.ch.join("")==="01:00","one minute");big(1,2);small(1,3);key("ENT");A2(S.holdEdit.len===1.5,"1:30 "+S.holdEdit.len);
  S.holdEdit.field=5;small(1);for(const c of "1845")api.numType(c);key("ENT");A2(S.holdEdit.efc==="1845","EFC "+S.holdEdit.efc);S.holdEdit=null;
  api.holdAtPresentPosition({course:90,mode:"TIME",len:1,turn:"RIGHT",dir:"INBOUND"});{const i=S.fpl.indexOf("PPOS-H");if(i>=0){S.fplCursor=i;S.fplHead=null;S.fplAlt=false;api.fplClear();A2(S.fmsAsk.text==="Remove Holding Pattern?",S.fmsAsk.text);key("ENT");}}
+ // Time to go
+ go("SAX","CMK");{const w=api.wpt("CMK");Object.assign(S,api.destPt(w,270,20),{gs:120});A2(/^(09|10):\d\d$/.test(api.dataBarValue("ETE")),"minutes and seconds: "+api.dataBarValue("ETE"));S.gs=10;A2(/^2:0\d$|^1:5\d$/.test(api.dataBarValue("ETE")),"hours and minutes: "+api.dataBarValue("ETE"));S.gs=108;}
  // All of it draws
- for(const f of [()=>{S.mfd.page="NAVMAP";api.openDtoWindow(false,"SAX");},()=>api.wpeOpen("MFD",1,"DTO"),()=>{S.wpe=null;S.dtoWin=null;S.mfd.page="FPL";S.fplCursor=1;api.fplDo("Hold At Wpt","MFD");}]){f();const cb=rafCb;rafCb=null;cb(S.time*1000+16);}
+ for(const f of [()=>{S.mfd.fplView="WIDE";S.mfd.fplCols="CUM";},()=>{S.mfd.page="NAVMAP";api.openDtoWindow(false,"SAX");},()=>api.wpeOpen("MFD",1,"DTO"),()=>{S.wpe=null;S.dtoWin=null;S.mfd.page="FPL";S.fplCursor=1;api.fplDo("Hold At Wpt","MFD");}]){f();const cb=rafCb;rafCb=null;cb(S.time*1000+16);}
  S.holdEdit=null;S.mfd.catalog=cat0;S.mfd.catCursor=0;api.clearPlan();S.mfd.cursorOn=false;S.fmsAsk=null;S.mfd.page="NAVMAP";S.mfd.fplCols="LEG-LEG";}
  S.mfd.page="NAVMAP";
  // Failure modes core [App A]
