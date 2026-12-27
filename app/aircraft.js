@@ -64,7 +64,8 @@ const AIRCRAFT={
    egt:{kind:"bar",label:"EGT",value:"egts",ticks:7,scale:[1000,1600],bands:[]},
    egtGraph:{kind:"columns",value:"egts",peak:"leanPeak",scale:[1300,1700]},
    chtGraph:{kind:"columns",value:"chts",scale:[100,500],warn:475,limit:475},
-   hoursRow:{kind:"row",label:"TTL TIME IN SVC",value:"engHrs",digits:1},
+   // No TTL TIME strip row: the strip figure (p.5) has none, and total
+   // time is on the full-page EIS-ENGINE display (p.6) only.
    endurRow:{kind:"row",label:"ENDUR",value:"endur"},
    rangeRow:{kind:"row",label:"RANGE NM",value:"rangeNm"},
    voltsRow:{kind:"row",label:"VOLTS",value:"volts",digits:1},
@@ -85,7 +86,7 @@ const AIRCRAFT={
   eis:{ // DA40 guide 190-00592-02 sec.3: single VOLTS/AMPS, no EGT bar
    ENGINE:[["man",67],["rpm",180],["ff",273],["cht",321],["oilT",369],["oilP",417],["ampsBar",465],["voltsBar",513],["fuel",575]],
    LEAN:[["man",67],["rpm",180],["ffRow",243],["egtGraph",271,376],["egtRow",407],["peakRow",430],["chtGraph",457,546],["chtRow",576]],
-   SYSTEM:[["man",67],["rpm",180],["oilPRow",244],["oilTRow",274],["hoursRow",305],["remRow",373],["usedRow",403],["endurRow",433],["rangeRow",463],["fuel",510],["voltsRow",585],["ampsRow",615]]},
+   SYSTEM:[["man",67],["rpm",180],["oilPRow",244],["oilTRow",274],["remRow",343],["usedRow",373],["endurRow",403],["rangeRow",433],["fuel",510],["voltsRow",585],["ampsRow",615]]},
   performance:{ // AFM 5.3.2 best-economy FF/MP at MSL; TAS from 5.3.9 example + Diamond specs [U]
    power:[[0,10,1000,1.5,10],
     [0.45,105,2200,6.3,20.2],[0.55,118,2200,7.2,22.4],

@@ -688,7 +688,17 @@ api.onSoftkey("MFD",10);A(!S.mfd.eis,"EIS BACK");
   for(const t of["194","75.0","12.2","25.0","___"])
    A(rad*api.EIS_DUAL.off+api.txtW(null,t,api.EIS_DUAL.digSize)/2<chord,"DA40 dual digital "+t+" inside dial");
   A(372-17>128&&api.LEAN_DY-14>381&&api.LEAN_DY+4<426,"DA40 lean marker/delta rows clear of cyl numbers and CHT label");
-  A(520+api.txtW(null,"Δ PEAK",14)<592,"DA40 delta-peak label clear of value");}}
+  A(520+api.txtW(null,"Δ PEAK",14)<592,"DA40 delta-peak label clear of value");}
+ // Strip rows fit: label (x=10, size 14) clear of right-aligned value
+ // (right edge 141, size 17); worst value is 6 chars (e.g. 2455.9).
+ A(!g.hoursRow&&!da.eis.SYSTEM.some(([n])=>n==="hoursRow"),"DA40 no TTL TIME strip row (full page only)");
+ const worst={engHrs:"8888.8",ff:"88.8",fuelUsed:"88.8",galRem:"88.8",volts:"88.8",
+  amps:"+88.8",endur:"8:88",rangeNm:"888",oilP:"888",oilT:"888",egts:"8888",
+  chts:"888",belowPeak:"-888°F"};
+ for(const a of Object.values(api.AIRCRAFT))for(const page of Object.values(a.eis))
+  for(const [n] of page){const gg=a.gauges[n];if(gg.kind!=="row")continue;
+   A(10+api.txtW(null,gg.label,14)+6<=141-api.txtW(null,worst[gg.value]||"8888",17),
+    "strip row label fits "+gg.label);}}
 S.mfd.page="CHKLIST";S.mfd.cursorOn=true;S.mfd.chkCat=0;S.mfd.chkItem=0;
 api.entPress();A(S.mfd.chkDone["0:0"]===true,"Checklist check-off");
 A(api.dataBarValue("ESA").length>0&&api.dataBarValue("TKE").includes("°"),"data bar ESA/TKE");
