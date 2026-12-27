@@ -487,12 +487,15 @@ function fmsWinTurn(unit,d,outer){ const w=fmsWin(unit); if(!w)return false;
  else if(w==="FPLWIN")fplWinTurn(d,outer);
  else holdTurn(d,outer);
  return true; }
-// Closest point of the plan [guide p. 226]
-function fplWinOpen(kind,unit){ S.fplWin={kind,unit,field:0}; }
+// Parallel track, closest point of the plan [guide p. 219-221, 226]
+function fplWinOpen(kind,unit){ S.fplWin={kind,unit,field:kind==="PTK"&&ptkOn()?2:0,...kind==="PTK"?{right:ptkOn()?S.ptk.nm>0:false,nm:ptkOn()?Math.abs(S.ptk.nm):1}:{}}; }
+const ptkNm=w=>w.right?w.nm:-w.nm;
 function fplWinTurn(d,outer){ const w=S.fplWin; d=Math.sign(d);
- if(!outer)wpeOpen(w.unit,d,"CPF"); }
+ if(w.kind==="PTK"){ if(ptkOn())return; if(outer)w.field=clamp(w.field+d,0,2); else if(w.field===0)w.right=!w.right; else if(w.field===1)w.nm=clamp(w.nm+d,1,50); } // 1 to 50 [guide p. 219]
+ else if(!outer)wpeOpen(w.unit,d,"CPF"); }
 function fplWinEnt(){ const w=S.fplWin;
- if(w.to)S.fplWin=null; }
+ if(w.kind==="PTK"){ if(w.field<2){w.field++;return;} if(ptkOn())S.ptk=null; else{if(ptkWhy(ptkNm(w)))return;S.ptk={nm:ptkNm(w),key:ptkKey()};} S.ptkFail=null; gpsCrs(); S.fplWin=null; }
+ else if(w.to)S.fplWin=null; }
 // Hold At window [guide p. 226-227]: the course defaults to the leg into the waypoint
 const HOLD_FIELDS=["course","dir","mode","len","turn","efc","act"];
 function holdOpen(unit,fix,idx){ const st=idx>0?legStats(idx-1):null,here=!fix;
@@ -535,10 +538,10 @@ function dtoMenuDo(it){ const w=S.dtoWin; if(it==="Cancel Direct-To NAV"){S.dtoW
 function fplMenu(unit){ const r=fplRows()[fplAt()]||{},{DEP,ARR}=S.proc.loaded,on=unit==="PFD"||S.mfd.cursorOn;
  const items=["Activate Leg",...unit==="MFD"?["Activate Flight Plan","SAR","Show Chart"]:[],
   "Store Flight Plan","Invert Flight Plan","Delete Flight Plan",
-  "Load Airway",S.airways.some(a=>a.collapsed)?"Expand Airways":"Collapse Airways","Remove Departure","Remove Arrival","Remove Approach","Closest Point Of FPL",
-  ...unit==="MFD"?["Parallel Track","Load Waypoint","Select VNV Profile Window",S.vnv.active?"Cancel VNV":"Enable VNV","VNV Direct-To"]:[],"Create ATK Offset Waypoint",
+  "Load Airway",S.airways.some(a=>a.collapsed)?"Expand Airways":"Collapse Airways","Remove Departure","Remove Arrival","Remove Approach","Closest Point Of FPL","Parallel Track",
+  ...unit==="MFD"?["Load Waypoint","Select VNV Profile Window",S.vnv.active?"Cancel VNV":"Enable VNV","VNV Direct-To"]:[],"Create ATK Offset Waypoint",
   "Load Approach","Load Arrival","Load Departure","Hold At Wpt","Hold At Present Position"];
- const disabled=["SAR","Parallel Track",...[[S.fpl.length<2,"Closest Point Of FPL"],[!ptrOn(),"Load Waypoint"],[!on||!(r.idx>=0)||r.type!=="wpt"||!(atkRoom(r.idx,true)||atkRoom(r.idx,false)),"Create ATK Offset Waypoint"],
+ const disabled=["SAR",...[[S.fpl.length<2,"Closest Point Of FPL"],[S.fpl.length<2,"Parallel Track"],[!ptrOn(),"Load Waypoint"],[!on||!(r.idx>=0)||r.type!=="wpt"||!(atkRoom(r.idx,true)||atkRoom(r.idx,false)),"Create ATK Offset Waypoint"],
   [!on||!(r.idx>0)||r.type!=="wpt","Activate Leg"],[S.fpl.length<2,"Invert Flight Plan"],[!on||!airwayEntry(),"Load Airway"],[!S.airways.length,"Collapse Airways"],
   [!DEP,"Remove Departure"],[!ARR,"Remove Arrival"],[!aprLoaded(),"Remove Approach"],[!vnvConstraint(),"VNV Direct-To"],
   [!on||r.type!=="wpt","Hold At Wpt"]].filter(x=>x[0]).map(x=>x[1])];
@@ -566,6 +569,7 @@ function fplDo(it,unit){ const r=fplRows()[fplAt()]||{},ask=(k,what)=>{const R=S
  else if(it==="Collapse Airways")S.airways.forEach(a=>{a.collapsed=true;});
  else if(it==="Expand Airways")S.airways.forEach(a=>{a.collapsed=false;});
  else if(it==="Closest Point Of FPL")fplWinOpen("CPF",unit);
+ else if(it==="Parallel Track")fplWinOpen("PTK",unit);
  else if(it==="Remove Departure")ask("DEP");
  else if(it==="Remove Arrival")ask("ARR");
  else if(it==="Remove Approach")ask("APR");
@@ -687,7 +691,7 @@ function openDtoWindow(isPFD,presetId,idx){ // DTO window on the unit whose D-> 
  if(!isPFD&&!presetId&&p==="FPL"&&S.mfd.cursorOn&&S.fplHead==null){presetId=S.fpl[S.fplCursor];idx=S.fplCursor;}
  if(rows.length)presetId=S.mfd.info||rows[S.wptCursor%rows.length].id;
  if(!isPFD&&!presetId&&ptrOn())presetId=ptrWpt(); // what the map pointer is on [guide p. 191]
- const sel=presetId?wpt(presetId):S.fpl.length>1||S.directTo?activeDest():null; S.wpe=null; if(!presetId&&!S.directTo)idx=legTo();
+ const d0=activeDest(),sel=presetId?wpt(presetId):S.fpl.length>1||S.directTo?d0&&d0.par?wpt(d0.par):d0:null; S.wpe=null; if(!presetId&&!S.directTo)idx=legTo();
  S.dtoWin={stage:"edit",id:sel&&sel.kind!=="ALT"?sel.id:"",idx:idx>=0?idx:null,unit:isPFD?"PFD":"MFD",alt:null,ofs:0,crs:null};
  const w=S.dtoWin; if(!w.id)return; // the altitude and offset already designated for it
  if(S.vnv.set&&S.vnv.wpt===w.id)Object.assign(w,{alt:S.vnv.alt,ofs:-S.vnv.offset}); else w.alt=vnvAlt(w.idx??S.fpl.indexOf(w.id))??null;

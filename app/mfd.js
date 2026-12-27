@@ -710,13 +710,15 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
  const vtf=S.proc.vtf&&aprLoaded(),active=[],seg=fplSeg(Math.max(legTo(),1)),LA=aprLoaded(); // the active leg goes on top of any leg it lies along
  const way=(l,col,w)=>{let was=null;for(const q of l){const at=proj(q,cx,cy,scale,rot);if(was)LN(c,...was,...at,col,w);was=at;}};
  // The turn at a waypoint, its first half with the leg into it: none where it is flown over
- const arcAt=i=>{const w=wpt(S.fpl[i]),b=wpt(S.fpl[i+1]),a=S.directTo&&S.dtoIndex===i?legFrom():i>0&&wpt(S.fpl[i-1]);if(!w||!a||!b||w.kind==="ALT"||b.kind==="ALT"||a.kind==="ALT"||LA&&i===LA.mapIdx||holdFor(i))return null;const t=turnArc(a,w,b);return t&&t.lead*scale>2?t.pts:null;};
- const half=(i,second)=>{const t=arcAt(i),m=t&&(t.length-1)/2;return t?second?t.slice(m):t.slice(0,m+1):[wpt(S.fpl[i])];};
+ const arcAt=i=>{const w=planPt(i),b=planPt(i+1),a=S.directTo&&S.dtoIndex===i?legFrom():i>0&&planPt(i-1);if(!w||!a||!b||w.kind==="ALT"||b.kind==="ALT"||a.kind==="ALT"||LA&&i===LA.mapIdx||holdFor(i))return null;const t=turnArc(a,w,b);return t&&t.lead*scale>2?t.pts:null;};
+ const half=(i,second)=>{const t=arcAt(i),m=t&&(t.length-1)/2;return t?second?t.slice(m):t.slice(0,m+1):[planPt(i)];};
  if(!route){ if(vtf&&mapItemVisible(cfg.aviation.activeFpl,effNm))active.push([legFrom(),activeDest()]);
- for(let i=0;i<S.fpl.length-1;i++){if(!wpt(S.fpl[i])||!wpt(S.fpl[i+1])||vtf&&i>=vtf.start-1&&i<vtf.mapIdx-1)continue;
-  const l=[...i>0?half(i,true):[wpt(S.fpl[i])],...S.directTo&&S.dtoIndex===i+1?[wpt(S.fpl[i+1])]:half(i+1,false)];
+ if(ptkOn())for(let i=S.fplActive;i<ptkEnd();i++)way([wpt(S.fpl[i]),wpt(S.fpl[i+1])],C.w,1.5); // the original track [guide Fig 5-81]
+ for(let i=0;i<S.fpl.length-1;i++){if(!planPt(i)||!planPt(i+1)||vtf&&i>=vtf.start-1&&i<vtf.mapIdx-1)continue;
+  const l=[...i>0?half(i,true):[planPt(i)],...S.directTo&&S.dtoIndex===i+1?[planPt(i+1)]:half(i+1,false)];
   if(i===S.fplActive&&!S.directTo){if(mapItemVisible(cfg.aviation.activeFpl,effNm))active.push(l);}else if(mapItemVisible(cfg.aviation.nonActiveFpl,effNm))way(l,C.w,fplSeg(i+1)===seg?3:1.5);} // thin outside the part being flown [guide Table 5-7]
- for(const l of active)way(l,C.mag,3); }
+ for(const l of active)way(l,C.mag,3);
+ if(ptkOn())for(let i=S.fplActive+1;i<=ptkEnd();i++){const[x,y]=proj(planPt(i),cx,cy,scale,rot);c.beginPath();c.arc(x,y,3,0,7);c.lineWidth=2;c.strokeStyle="#FF9000";c.stroke();} }
  const dest=route?null:activeDest();
  if(dest){const[x2,y2]=proj(dest,cx,cy,scale,rot);
   // Arrowhead barbs 10px cyan [E], along leg direction (prev FPL point ->
@@ -734,6 +736,7 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
   for(const r of fplRows())if(r.type==="hold"&&r.of!==own)at({...r,dir:"INBOUND"},S.fpl[r.of]);
   if(S.hold)at(S.hold,S.hold.fix);}
  const syms=[],labs=[],pts=mapWpts().filter(p=>p.kind!=="ATK");
+ if(!route&&ptkOn())for(let i=S.fplActive+1;i<=ptkEnd();i++){const p=planPt(i),[x,y]=proj(p,cx,cy,scale,rot);if(x>mx&&x<mx+mw&&y>my&&y<my+mh)labs.push({p,x,y});}
  if(route)for(const q of route.pts)if(q.kind!=="ATK"&&!pts.some(p=>p.id===q.id))pts.push(q);
  for(const id of route?[]:S.fpl){const w=atkAt(id);if(w){const[x,y]=proj(w,cx,cy,scale,rot);rect(c,x-5,y-5,10,10,null,"#FF9000",2);txt(c,String(w.nm),x,y+14,14,C.w,"c");}} // along track offset: an orange box [guide Fig 5-78]
  // Coincident-point suppression: a non-FPL intersection sitting on an
@@ -788,7 +791,7 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
   syms.push({x,y,r:p.kind==="APT"?{LARGE:11.5,MEDIUM:9.5,SMALL:7.5}[aptSizeClass(p)]+(p.svc?4:0):
    p.kind==="NDB"?11:10,p});
   const labPx=mapTextPx((inFpl?cfg.aviation.activeFplWpt:mapSymbolItem(p)).text,14);
-  if(labPx)labs.push({p,x,y,size:labPx});}); // TEXT None: symbol only [guide]
+  if(labPx&&(route||!S.fpl.some((id,i)=>id===p.id&&i>S.fplActive&&ptkAt(i))))labs.push({p,x,y,size:labPx});}); // TEXT None: symbol only [guide]
  // Labels decluttered around the map centre (ownship obstacle) and any
  // caller obstacles (compass-rose labels, range/heading boxes): alternate
  // sides first, skip the label if boxed in. Default right offset by
@@ -1213,7 +1216,7 @@ function drawFPL(c){ if(S.awy&&S.awy.unit==="MFD")return drawAirwayPage(c);
    if(r.type==="hold"){const now=S.hold&&S.hold.active&&S.hold.idx===r.of;cell("HOLD",bx+48,y,{on});cell(ang3(dispAngle(r.course)),cxD,y,{align:"c"});cell(now?U.dis(distNm(S,wpt(S.hold.fix)||S)):r.mode==="DIST"?U.dis(r.len):holdTime(r.len),cxDis,y,{align:"c"});return;}
    const x=bx+38+9*(r.ind||0);
    if(r.type==="blank"){cell("_____",x,y,{on,w:100});return;}
-   const i=r.idx,st=legShown(r),[id0,ofs]=idParts(r.id);let tw=cell(id0,x,y,{on:on&&!S.fplAlt,w:100});if(ofs)tw+=5+cell(ofs,x+tw+5,y+1.5,{pix:14,on:on&&!S.fplAlt});
+   const i=r.idx,st=legShown(r),[id0,ofs]=idParts(r.id);let tw=cell(id0+(ptkAt(i)?"-p":""),x,y,{on:on&&!S.fplAlt,w:100});if(ofs)tw+=5+cell(ofs,x+tw+5,y+1.5,{pix:14,on:on&&!S.fplAlt});
    if(on&&numDraw(c,"atk",x+tw+12,y));
    if(legRole(i))txt(c,legRole(i),x+7+tw,y+1.5,14,on&&!S.fplAlt?C.blk:C.w);
    if(i>0){cell(st&&st.dtk!=null?ang3(dispAngle(st.dtk)):"___°",cxD,y,{align:"c"});
@@ -1308,10 +1311,15 @@ function drawWptEntry(c){ const e=S.wpe,q=wpeMatch();
  c.restore();}
 const dm=(v,p,n,w)=>{const m=Math.round(Math.abs(v)*6000);return (v<0?n:p)+String(Math.floor(m/6000)).padStart(w,"0")+"°"+(m%6000/100).toFixed(2).padStart(5,"0")+"'";};
 const holdSide=h=>["NORTH","NORTHEAST","EAST","SOUTHEAST","SOUTH","SOUTHWEST","WEST","NORTHWEST"][Math.round(wrap360(holdInbound(h)+180)/45)%8];
-// Closest Point of FPL has no picture [U]
-function drawFplWin(c){ const w=S.fplWin,h=266; c.save();c.translate(151+577,56);raised(c,0,0,296,h);
- const mid=(s,y,pix=17,col=C.w)=>txt(c,s,148,y,pix,col,"c");
- if(w.kind==="CPF"){ mid("CLOSEST POINT OF FPL",20);gbox(c,20,44,256,44,"REFERENCE WAYPOINT");const s=w.id||"______";if(!w.to)rect(c,24,58,txtW(c,s,17)+4,20,C.cyn);txt(c,s,26,68,17,w.to?C.cyn:C.blk);
+// Parallel Track window [guide Fig 5-80 to 5-83]; Closest Point of FPL has no picture [U]
+function drawFplWin(c){ const w=S.fplWin,ptk=w.kind==="PTK",h=ptk?300:266; c.save();c.translate(151+577,56);raised(c,0,0,296,h);
+ const mid=(s,y,pix=17,col=C.w)=>txt(c,s,148,y,pix,col,"c"),val=(f,s,x,y,col=C.cyn)=>{const m=/^(.*?\d)(NM|KM|FT|M)$/.exec(s)||[s,s],a=txtW(c,m[1],17),t=a+(m[2]?txtW(c,m[2],14):0),on=w.field===f;if(on)rect(c,x-t-2,y-10,t+4,20,C.cyn);txt(c,m[1],x-t,y,17,on?C.blk:col);if(m[2])txt(c,m[2],x-t+a,y+1.5,14,on?C.blk:col);return t;};
+ const act=(s,y,on,off)=>{rect(c,24,y-16,248,32,C.blk,"#A0A0A0");LN(c,24,y-16,272,y-16,C.w,2);const tw=txtW(c,s,17);if(on)rect(c,148-tw/2-3,y-10,tw+6,20,off?"#008080":C.cyn);txt(c,s,148,y,17,on?C.blk:off?"#008080":C.cyn,"c");};
+ if(ptk){ const on=ptkOn(),why=on?"":ptkWhy(ptkNm(w)),dim="#008080",y=68,s=w.right?"RIGHT":"LEFT";mid("PARALLEL TRACK",20);gbox(c,20,44,256,106,"OFFSET");
+  txt(c,"DIRECTION",26,y,17,C.w);const t=val(0,s,256,y,on?dim:C.cyn),tri=(px,d,lit)=>poly(c,[[px,y-5],[px+7*d,y],[px,y+5]],lit?C.grn:"#505050");tri(256-t-7,-1,w.right);tri(262,1,!w.right&&!on);
+  txt(c,"DISTANCE",26,98,17,C.w);val(1,U.dis(w.nm).replace(/\.0/,""),260,98,on?dim:C.cyn);act(on?"CANCEL PARALLEL TRACK?":"ACTIVATE PARALLEL TRACK?",128,w.field===2,!!why);
+  gbox(c,20,174,256,76,"STATUS");if(on)mid("Parallel Track Active",198);else if(why){mid("Parallel Track Unavailable",198);mid(why,220);} }
+ else if(w.kind==="CPF"){ mid("CLOSEST POINT OF FPL",20);gbox(c,20,44,256,44,"REFERENCE WAYPOINT");const s=w.id||"______";if(!w.to)rect(c,24,58,txtW(c,s,17)+4,20,C.cyn);txt(c,s,26,68,17,w.to?C.cyn:C.blk);
   gbox(c,20,112,256,98,"CLOSEST POINT");const p=w.to;txt(c,p?p.id:"______",26,136,17,C.cyn);txt(c,"BRG",26,164,17,C.w);txt(c,p?ang3(dispAngle(p.brg)):"___\u00b0",80,164,17,C.cyn);txt(c,"DIS",150,164,17,C.w);txt(c,p?U.dis(p.dis):"____NM",266,164,17,C.cyn,"r"); }
  mid('Press "CLR" to cancel',h-28);c.restore(); }
 function drawHoldAt(c){ // HOLD AT window [guide Fig 5-89, 5-90]

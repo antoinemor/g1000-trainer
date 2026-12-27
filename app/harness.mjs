@@ -2133,6 +2133,18 @@ console.log("ALL PASS (NRST/TMR)");
  // --- Parallel track, closest point, temperature compensation, published altitudes, turns [guide p. 194, 219-221, 226, 233, 245-247] ---
  {const key=k=>api.rightKey(k),big=(d,n=1)=>{for(;n--;)api.fmsTurn(d,true);},small=(d,n=1)=>{for(;n--;)api.fmsTurn(d,false);},draw=()=>{const cb=rafCb;rafCb=null;cb(S.time*1000+16);},
   go=(...ids)=>{api.clearPlan();S.dtoWin=null;S.directTo=null;S.obs=false;S.proc.susp=false;S.cdiSource="GPS";S.fpl=ids;S.fplActive=0;S.mfd.page="FPL";S.mfd.cursorOn=true;S.mfdSoft=0;S.windSpd=0;S.fplHead=null;S.fmsAsk=null;S.fplWin=null;S.comp=null;};
+ // Parallel track
+ go("KTEB","CMK","IGN","HUO");{const a=api.wpt("KTEB"),b=api.wpt("CMK");Object.assign(S,api.destPt(a,api.brgTo(a,b),8),{gs:120});}
+ api.fplDo("Parallel Track","MFD");A2(S.fplWin&&S.fplWin.kind==="PTK"&&S.fplWin.field===0,"its window, the direction first");draw();small(1);key("ENT");small(1,2);A2(S.fplWin.right&&S.fplWin.nm===3,"3 NM right");key("ENT");key("ENT");
+ A2(api.ptkOn()&&!S.fplWin,"active");A2(api.activeDest().id==="CMK-p","to CMK-p: "+api.activeDest().id);A2(Math.abs(Math.abs(api.xtkNm())-3)<.05,"the airplane on the old track is 3 NM off the new one: "+api.xtkNm());A2(Math.abs(api.angDiff(api.dtkLeg(),api.brgTo(api.wpt("KTEB"),api.wpt("CMK"))))<1,"same course");
+ {const p=api.planPt(1),w=api.wpt("CMK");A2(api.distNm(p,w)>=3,"outside or inside the turn, more than 3 NM from it");}A2(api.vnvPath?api.vnvPath().length===0:true,"no VNV on it");draw();S.mfd.page="NAVMAP";draw();S.mfd.page="FPL";
+ api.fplDo("Parallel Track","MFD");A2(S.fplWin.field===2,"CANCEL is highlighted");draw();key("ENT");A2(!api.ptkOn()&&api.activeDest().id==="CMK","back on the plan");
+ const on=nm=>{S.ptk=null;api.fplWinOpen("PTK","MFD");Object.assign(S.fplWin,{nm:Math.abs(nm),right:nm>0,field:2});key("ENT");const r=api.ptkOn();S.fplWin=null;return r;};
+ A2(on(-5),"left too");S.fpl=["KTEB","CMK","IGN","HUO","SAX"];api.ptkStep();A2(!S.ptk,"another plan ends it");
+ A2(on(2),"again");api.dtoActivate("IGN",2);A2(!api.ptkOn(),"a direct-to ends it");A2(api.ptkWhy(2)==="Invalid Route Geometry","none on a direct-to");A2(!on(2),"so ENT does nothing");
+ go("KTEB","SAX","CMK");A2(api.ptkWhy(2)==="Invalid Route Geometry","none before a turn of more than 120 degrees");
+ // sequencing along it
+ go("KTEB","CMK","IGN","HUO");A2(on(2),"on");{const p=api.planPt(1),b=api.planPt(2);S.fplActive=1;api.ptkStep();A2(api.ptkOn()&&api.activeDest().id==="IGN-p","the next leg is offset as well");A2(api.distNm(api.planPt(2),b)<.01,"to the same point");}
  // Closest point
  go("KTEB","SAX","CMK","KHPN");api.fplDo("Closest Point Of FPL","MFD");draw();small(1);for(const c of "HUO")api.wpeType(c);key("ENT");{const t=S.fplWin.to,w=api.wpt("HUO");A2(t&&api.wpt(t.id).kind==="USER"&&t.id.startsWith("HUO"),"a user waypoint named after it");A2(Math.abs(api.angDiff(api.brgTo(t,w),api.brgTo(api.wpt("SAX"),api.wpt("CMK"))+270))<1.5,"square to the leg it is on "+api.brgTo(t,w));draw();key("ENT");A2(!S.fplWin,"closed");}
  // Published altitudes: transitions, arrivals, and how they are crossed
