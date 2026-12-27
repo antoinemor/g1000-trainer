@@ -193,8 +193,26 @@ export interface G1000Instance {
     delta?: number,
     opts?: { outer?: boolean; unit?: "PFD" | "MFD"; radio?: string }
   ): void;
-  /** AFCS keys: FD, AP, YD, HDG, NAV, APR, BC, ALT, VS, FLC, VNV, UP, DN. */
+  /** AFCS keys: FD, AP, YD, HDG, NAV, APR, BC, ALT, VS, FLC, VNV, UP, DN.
+   *  "GA" and "AP DISC" (the yoke/throttle switches) also work here. */
   afcs(label: string): void;
+  /**
+   * GMA 1347 audio panel key by panel label: "COM1 MIC", "COM2 MIC",
+   * COM1, COM2, PA (182T only), SPKR, "MKR/MUTE", "HI SENS", DME,
+   * NAV1, ADF, NAV2, "MAN SQ", PLAY, PILOT, COPLT, "DISPLAY BACKUP".
+   * False for keys not used in Cessna Nav III aircraft (COM3 MIC,
+   * COM3, "COM 1/2", TEL, AUX) and PA on other airplanes.
+   */
+  audio(key: string): boolean;
+  /** GA go-around switch: FD wings-level 7° pitch-up, AP disconnects,
+   *  missed approach activates when an approach is loaded. */
+  ga(): boolean;
+  /** CWS control wheel steering: hold (true) to hand-fly with the AP
+   *  engaged, release (false) to re-engage at the new reference. */
+  cws(held: boolean): boolean;
+  /** AP DISC red yoke switch: disconnect the autopilot; press again
+   *  during the yellow AP flash to silence the disconnect alert. */
+  apDisc(): boolean;
   /** Fail/restore a component; AHRS/ADC/AFCS failures disconnect the AP. */
   fail(name: FailureName, on?: boolean): boolean;
   failures(): Partial<Record<FailureName, boolean>>;

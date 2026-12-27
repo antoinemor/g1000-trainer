@@ -104,7 +104,7 @@ const S={
  fplEdit:"",fmsChapter:0, // FMS outer=chapter inner=cursor
  nrstTab:"APT", // APT VOR NDB FIX FREQ
  declutterLevel:1, // default DCLTR-1: wide-range map readable (Guy video) dtoTyped:"",dtoWin:null, // declutter: 0=No,1,2,3 [guide Table 5-3], DCLTR softkey cycles
- afcs:{fd:true,ap:false,yd:false,rollCoupled:"ROL",rollLost:"",rollLostAt:0,pitchLost:"",pitchLostAt:0,rollAuto:"",rollAutoAt:0,pitchAuto:"",pitchAutoAt:0,rollArmed:"",pitchCoupled:"PIT",pitchArmed:"ALTS",pitchArmed2:"",vsRef:0,altRef:3000,apDiscUntil:0}, // GFC700 kept per Guy; no WINGS mode exists
+ afcs:{fd:true,ap:false,yd:false,rollCoupled:"ROL",rollLost:"",rollLostAt:0,pitchLost:"",pitchLostAt:0,rollAuto:"",rollAutoAt:0,pitchAuto:"",pitchAutoAt:0,rollArmed:"",pitchCoupled:"PIT",pitchArmed:"ALTS",pitchArmed2:"",vsRef:0,altRef:3000,apDiscUntil:0,cws:false}, // GFC700 kept per Guy; no WINGS mode exists
  pfdSoft:0,mfdSoft:0,pfd:{windMode:1,inset:true,fdFormat:"SNGL",hsiFormat:"360",altUnit:"IN",insetRangeIdx:14,insetLayers:{TRAFFIC:false,TOPO:true,TERRAIN:false,STRMSCP:false,NEXRAD:false,"XM LTNG":false},nrstWindow:false,fplWindow:false,procWindow:false,fplCursorOn:true,actConfirm:false,insetPan:false,insetPanX:0,insetPanY:0},
  mfd:{page:"NAVMAP",prevPage:"NAVMAP",range:20,rangeIdx:16,orient:"N-UP",panX:0,panY:0,cursorOn:false,menu:null,info:null,chart:false,
   layers:{TRAFFIC:false,TOPO:true,TERRAIN:false,AIRWAYS:false,STRMSCP:false,NEXRAD:false,"XM LTNG":false,RADAR:false},
@@ -118,6 +118,14 @@ const S={
  altAlert:{bug:null,phase:"",at:-9},alerts:[],arrivalAnnounced:false,timer:{running:false,elapsed:0,mode:"UP",preset:0},refs:{...AIRCRAFT["182T"].speeds,mins:500,field:0,on:{vglide:true,vr:true,vx:true,vy:true},minsMode:"OFF"},pfdPanel:null,pfdMenu:null,alertMsg:"",
  demoMode:"TRK FPL+V",demoOverlayUntil:0,demoHdg:360,demoAlt:3000,seqSuspended:false,dtoFrom:null,dtoIndex:null, // demo setup [E enum MANUAL/TRK FPL/TRK FPL+V gains §6; default MANUAL here so HDG bug steers no-input, trainer param default is TRK FPL+V - flagged]
  vol:{nav:[5,5],com:[5,5]},navId:[false,false],comSq:[false,false], // audio state only, no numeric display on GDU [scale U]
+ // GMA 1347 audio panel [guide sec.4, Fig 4-2]: mic = transmitter
+ // selected (0 = PA, 1/2 = COM1/COM2); comRx/navRx = receiver audio
+ // heard; the rest are the panel keys of the same names.
+ audio:{mic:1,comRx:[true,false],navRx:[false,false],pa:false,spkr:false,
+  mkr:false,mkrMuted:false,hiSens:false,dme:false,adf:false,manSq:false,
+  playBlock:0,pilotIso:false,copltIso:false,knobMode:"VOL",
+  icsVol:{pilot:5,pass:5},icsSq:{pilot:5,pass:5}},
+ displayBackup:false, // red DISPLAY BACKUP button: manual reversionary
  fail:{},keys:{},engine:{rpm:1750,man:20.4,ff:8.7,oilP:75,oilT:180,cht:360,egt:1350,fuelL:30,fuelR:30,volts:28.2,amps:14,vac:5.0,engHrs:1245.6,cyl:0,assist:false,leanPeak:null,fuelUsed:0,galRem:60,co:0,essVolts:28.0,sbyAmps:0.0}, // synthetic values
 };
 
@@ -282,6 +290,7 @@ function fdCommands(){ let rollCmd=0,pitchCmd=S.pitch; const a=S.afcs;
   rollCmd=a.rollCoupled==="GPS"?gpsSteerRoll():
    clamp(cdiDev()*18+angDiff(a.rollCoupled==="BC"?S.crs+180:S.crs,S.hdg)*0.3,-22,22);
  else if(a.rollCoupled==="ROL") rollCmd=Math.abs(S.roll)<6?0:clamp(S.roll,-22,22); // ROL: level <6, hold 6-22 [guide]
+ else if(a.rollCoupled==="GA") rollCmd=0; // GA: wings level [guide sec.7]
  if(a.pitchCoupled==="ALT"||a.pitchCoupled==="ALTS") pitchCmd=clamp(altHoldPitch(a.altRef),-11.5,12.5); // PD on indicated, no steady-state offset
  else if(a.pitchCoupled==="VS") pitchCmd=clamp(Math.atan2(a.vsRef/101.27,Math.max(S.tas,30))*180/Math.PI+(a.vsRef-S.vs)*0.002,-11.5,12.5);
  else if(a.pitchCoupled==="FLC") pitchCmd=clamp(2+(S.ias-S.iasBug)*0.15,-11.5,12.5); // FLC ref = IAS bug
@@ -290,6 +299,11 @@ function fdCommands(){ let rollCmd=0,pitchCmd=S.pitch; const a=S.afcs;
  else if(a.pitchCoupled==="GS"||a.pitchCoupled==="GP"){const v=vertDev();
   pitchCmd=v?clamp(-3-v.dev*6,-11.5,12.5):S.pitch;} // 3deg path in this model (VS=sin(pitch)*TAS), dev+ = above => pitch down
  else if(a.pitchCoupled==="PIT") pitchCmd=a.pitRef??S.pitch;
+ else if(a.pitchCoupled==="GA") pitchCmd=7; // GA: 7-degree pitch-up [guide sec.7]
+ if(a.cws){ // CWS held: bars sync to the hand-flown attitude, pitch
+  // except in GS/GP/VPTH, roll only in Roll Hold [guide sec.7]
+  if(!["GS","GP","VPTH"].includes(a.pitchCoupled))pitchCmd=S.pitch;
+  if(a.rollCoupled==="ROL")rollCmd=S.roll; }
  if(a.rollLost)rollCmd=0; // signal lost: wings level [guide p443]
  return{pitchCmd:clamp(pitchCmd,-20,20),rollCmd:clamp(rollCmd,-25,25)}; }
 // GFC700 AFCS [guide]. No WINGS mode. HDG toggles HDG/ROL. NAV/APR arm
@@ -309,7 +323,9 @@ function afcsPress(k){ const a=S.afcs;
  // YD: manual only, never auto-engaged with AP [flagged: club 182T has no
  // YD/KAP140 per DECISIONS, but Guy kept GFC700 scope, so YD stays manual]
  else if(k==="YD"){ a.yd=!a.yd; }
- else if(k==="HDG"){ a.rollCoupled=a.rollCoupled==="HDG"?"ROL":"HDG"; a.rollArmed=""; }
+ else if(k==="GA"){ gaPress(); }
+ else if(k==="AP DISC"){ apDiscPress(); }
+ else if(k==="HDG"){ a.rollCoupled=a.rollCoupled==="HDG"?"ROL":"HDG"; a.rollArmed=""; } // from GA roll, HDG replaces wings-level; GA pitch stays [guide]
  else if(k==="NAV"){ if(["GPS","VOR1","VOR2","LOC1","LOC2","BC"].includes(a.rollCoupled)&&!a.rollArmed){a.rollCoupled="ROL";a.apr=false;}
   else {a.rollArmed=a.rollArmed?"":cdiLabel();a.apr=false;} } // NAV may arm; capture needs signal
  else if(k==="APR"){ const lab=cdiLabel(),L=aprLoaded();
@@ -332,18 +348,94 @@ function afcsPress(k){ const a=S.afcs;
  else if(k==="UP"||k==="DN"){ noseAdjust(k==="UP"?1:-1); } // NOSE UP/DN bezel labels
  armAlts();
 }
-// ALTS is armed whenever PIT/VS/FLC is active [guide Table 7-2]. altLeft:
+// ALTS is armed whenever PIT/VS/FLC/GA is active [guide Table 7-2]. altLeft:
 // just left the Selected Altitude, no recapture until 50 ft away.
-function armAlts(){ const a=S.afcs,on=["PIT","VS","FLC"].includes(a.pitchCoupled);
+function armAlts(){ const a=S.afcs,on=["PIT","VS","FLC","GA"].includes(a.pitchCoupled);
  if(["ALT","ALTS"].includes(a.pitchArmed))a.pitchArmed="";
  if(!a.pitchArmed)a.pitchArmed=on?"ALTS":a.pitchCoupled==="ALTS"?"ALT":""; // capturing arms ALT [guide p446]
  return on; }
 // NOSE UP/DN adjusts the active pitch reference, clamped [guide increments
 // VS 100 fpm / FLC 1 kt / PIT 0.5deg approx - flagged U exact steps]
 function noseAdjust(d){ const a=S.afcs;
- if(a.pitchCoupled==="VS")a.vsRef=clamp(a.vsRef+d*100,-2000,1500);
+ if(a.pitchCoupled==="GA"){ // modifying GA pitch reverts to Pitch/Roll Hold [guide sec.7]
+  a.pitchCoupled="PIT"; a.pitRef=S.pitch; if(a.rollCoupled==="GA")a.rollCoupled="ROL"; }
+ else if(a.pitchCoupled==="VS")a.vsRef=clamp(a.vsRef+d*100,-2000,1500);
  else if(a.pitchCoupled==="FLC")S.iasBug=clamp(S.iasBug-d,80,200); // NOSE UP = slower ref, NOSE DN = faster [guide]
  else if(a.pitchCoupled==="PIT"){a.pitRef=clamp((a.pitRef??S.pitch)+d*0.5,-15,20);} } // other modes: NOSE does nothing [guide]
+// --- Yoke / throttle AFCS switches [guide sec.7, Additional AFCS
+// Controls]: GA switch (panel above throttle), CWS button and red
+// AP DISC switch (pilot control wheel). Not GDU bezel keys.
+function gaPress(){ const a=S.afcs,wasAp=a.ap;
+ a.fd=true; a.ap=false; a.cws=false;
+ if(wasAp)a.apDiscUntil=S.time+5; // AP annunciation flashes yellow 5 s [guide p481]
+ a.rollCoupled="GA"; a.pitchCoupled="GA"; // wings level, 7-degree pitch-up, both fields annunciate GA
+ a.rollArmed=""; a.pitchArmed2=""; a.apr=false; // armed modes cancelled; ALTS re-arms below
+ a.rollLost=""; a.pitchLost=""; a.rollAuto=""; a.pitchAuto="";
+ const L=aprLoaded(),lab=cdiLabel();
+ // Missed approach activates with an approach loaded and GPS selected,
+ // or VOR/LOC selected with a valid frequency tuned [guide sec.7].
+ const locTuned=lab.startsWith("LOC")&&L&&(!L.freq||
+  Math.abs(+L.freq-S.nav[lab.endsWith("2")?1:0].a)<0.005);
+ if(L&&L.missed.length&&(lab==="GPS"||locTuned||navSignal(lab))){
+  if(lab.startsWith("LOC"))setCdi("GPS"); // ILS/LOC: CDI switches to GPS [guide p481]
+  procMissed(); }
+ armAlts(); return true; }
+function apDiscPress(){ const a=S.afcs;
+ if(a.ap){ a.ap=false; a.cws=false; a.apDiscUntil=S.time+5; return true; }
+ if(a.apDiscUntil&&S.time<a.apDiscUntil){ a.apDiscUntil=0; return true; } // press again mutes the disconnect alert [guide]
+ return false; }
+// CWS is momentary: hold to hand-fly with the AP still engaged
+// (servos released, white CWS replaces AP), release to re-engage.
+// New references on release in PIT/ROL/ALT/VS/FLC; HDG/NAV/APR/BC
+// and VPTH/GS/GP return to the previous reference [guide sec.7].
+function cwsPress(held){ const a=S.afcs;
+ if(held){ if(!a.ap||a.cws)return false; a.cws=true; return true; }
+ if(!a.cws)return false; a.cws=false;
+ if(a.pitchCoupled==="GA"){ a.pitchCoupled="PIT"; a.pitRef=S.pitch;
+  if(a.rollCoupled==="GA")a.rollCoupled="ROL"; } // modifying GA attitude reverts to Pitch/Roll Hold
+ else if(a.pitchCoupled==="PIT")a.pitRef=S.pitch;
+ else if(a.pitchCoupled==="ALT")a.altRef=S.demoAlt=Math.round(S.alt/10)*10;
+ else if(a.pitchCoupled==="VS")a.vsRef=clamp(Math.round(S.vs/100)*100,-2000,1500);
+ else if(a.pitchCoupled==="FLC")S.iasBug=clamp(Math.round(S.ias),80,200);
+ armAlts(); return true; }
+// --- GMA 1347 audio panel [guide sec.4]. Keys are the panel labels.
+// COM3 MIC/COM3/COM 1/2/TEL/AUX are fitted but not used in Cessna
+// Nav III aircraft, and PA only on 182T/(T)182T/(J)182T/206H/(T)206H
+// [guide p103]: those presses do nothing and return false.
+const AUDIO_UNUSED=["COM3 MIC","COM3","COM 1/2","TEL","AUX"];
+function audioIcsMode(){ const a=S.audio; // PILOT/COPLT isolation keys [guide sec.4]
+ return a.pilotIso&&a.copltIso?"CREW":a.pilotIso?"PILOT":a.copltIso?"COPILOT":"ALL"; }
+function audioPress(key){ const a=S.audio;
+ if(AUDIO_UNUSED.includes(key))return false;
+ if(key==="COM1 MIC"||key==="COM2 MIC"){ const i=key==="COM2 MIC"?1:0;
+  a.mic=i+1; a.pa=false; a.comRx[i]=true; return true; } // transmitter + its receiver audio [guide]
+ if(key==="COM1"||key==="COM2"){ const i=key==="COM2"?1:0;
+  a.comRx[i]=!a.comRx[i]; return true; } // monitor a COM receiver without changing the transmitter
+ if(key==="PA"){ if(S.aircraft!=="182T")return false;
+  a.pa=!a.pa; if(a.pa)a.mic=0; else if(!a.mic)a.mic=1; return true; } // PA deselects the COM transmitter [guide p103]
+ if(key==="SPKR"){ a.spkr=!a.spkr; return true; } // cabin speaker: COM/NAV receiver audio
+ if(key==="MKR/MUTE"){ if(a.playBlock){ a.playBlock=0; return true; } // stops clearance playback [guide p103]
+  a.mkr=!a.mkr; a.mkrMuted=false; return true; } // marker beacon audio on/off
+ if(key==="HI SENS"){ a.hiSens=!a.hiSens; return true; } // marker receiver sensitivity
+ if(key==="DME"){ a.dme=!a.dme; return true; } // optional DME audio
+ if(key==="ADF"){ a.adf=!a.adf; return true; } // optional ADF audio
+ if(key==="NAV1"||key==="NAV2"){ const i=key==="NAV2"?1:0;
+  a.navRx[i]=!a.navRx[i]; return true; } // NAV receiver audio (ident)
+ if(key==="MAN SQ"){ a.manSq=!a.manSq; if(!a.manSq)a.knobMode="VOL"; return true; } // manual intercom squelch
+ if(key==="PLAY"){ a.playBlock++; return true; } // last recorded COM audio, then each previous block [guide p103]
+ if(key==="PILOT"){ a.pilotIso=!a.pilotIso; return true; }
+ if(key==="COPLT"){ a.copltIso=!a.copltIso; return true; }
+ if(key==="DISPLAY BACKUP"){ S.displayBackup=!S.displayBackup; return true; } // manual reversionary; press again to deactivate
+ throw new TypeError("audioPress: unknown audio panel key "+key); }
+// Concentric PILOT (small/inner) / PASS (large/outer) knob: intercom
+// volume, or squelch threshold when MAN SQ is selected and the knob
+// has been pushed to SQ. Push switches VOL/SQ [guide p103].
+function audioKnob(dir,outer){ const a=S.audio,who=outer?"pass":"pilot";
+ const bag=a.knobMode==="SQ"&&a.manSq?a.icsSq:a.icsVol;
+ bag[who]=clamp(bag[who]+dir,0,10); return bag[who]; }
+function audioKnobPush(){ const a=S.audio;
+ if(!a.manSq){ a.knobMode="VOL"; return false; } // squelch adjustment needs MAN SQ [guide p103]
+ a.knobMode=a.knobMode==="VOL"?"SQ":"VOL"; return true; }
 // Armed to active by itself: the new mode flashes for 10 s [guide p443]
 function autoRoll(m){ const a=S.afcs; a.rollCoupled=a.rollAuto=m; a.rollAutoAt=S.time; }
 function autoPitch(m){ const a=S.afcs; a.pitchCoupled=a.pitchAuto=m; a.pitchAutoAt=S.time; }
@@ -465,10 +557,11 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
   if(S.altBug!==_altBugSeen){S.demoAlt=S.altBug;_altBugSeen=S.altBug;} // ALT bug -> demo altitude, like HDG bug: knob climbs/descends no-input demo (tapes live)
   if(S.paused)continue; S.time+=h;
   const fd=fdCommands(); const a=S.afcs;
-  if(S.ias>=30||S.gs>=30){ if(a.ap){ S.pitch+=(clamp(fd.pitchCmd,-40,40)-S.pitch)*Math.min(1,3*h); S.roll+=(clamp(fd.rollCmd,-60,60)-S.roll)*Math.min(1,3*h); }
+  if(S.ias>=30||S.gs>=30){ if(a.ap&&!a.cws){ S.pitch+=(clamp(fd.pitchCmd,-40,40)-S.pitch)*Math.min(1,3*h); S.roll+=(clamp(fd.rollCmd,-60,60)-S.roll)*Math.min(1,3*h); }
    else if(S.ail||S.ele){ // manual body rates 30deg/s [E]; ail+ = right bank, ele+ = nose up
     S.roll=clamp(S.roll+S.ail*30*h,-60,60); S.pitch=clamp(S.pitch+S.ele*30*h,-25,25);
     S.demoAlt=S.alt; S.demoHdg=S.hdg; } // release: demo holds alt/heading where left [I]
+   else if(a.cws){ S.demoAlt=S.alt; S.demoHdg=S.hdg; } // CWS held, no input: hand-flown attitude stays, demo does not steer back
    else { const dc=demoCommands(fd);
     S.pitch+=(clamp(dc.pitchCmd,-40,40)-S.pitch)*Math.min(1,dc.pitchLag*h);
     S.roll+=(clamp(dc.rollCmd,-60,60)-S.roll)*Math.min(1,dc.rollLag*h); } }

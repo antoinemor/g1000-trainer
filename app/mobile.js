@@ -20,11 +20,12 @@
  document.body.classList.add("mobile-mode");
  let shown="pfd",scale=1;
  const units=document.getElementById("units");
- const pfdU=document.getElementById("pfdUnit"),mfdU=document.getElementById("mfdUnit");
+ const pfdU=document.getElementById("pfdUnit"),mfdU=document.getElementById("mfdUnit"),
+  centreU=document.getElementById("centreUnit");
  // --- PFD|MFD toggle + hint (mobile chrome, not G1000) ---
  const bar=document.createElement("div"); bar.id="mobileBar";
  bar.innerHTML='<div class="seg" role="tablist">'+
-  '<button id="mbPfd" class="on">PFD</button><button id="mbMfd">MFD</button></div>'+
+  '<button id="mbPfd" class="on">PFD</button><button id="mbAudio">AUDIO</button><button id="mbMfd">MFD</button></div>'+
   '<span class="hint">Hold a knob for scrub controls · tap knob sides −/+ · pinch map/chart</span>';
  // Public chrome wraps #units in main#trainer, so header and #units are
  // no longer siblings: insert before #trainer (falling back to #units)
@@ -33,13 +34,16 @@
  const trainer=document.getElementById("trainer");
  const anchor=trainer&&trainer.parentNode?trainer:units;
  if(anchor&&anchor.parentNode)anchor.parentNode.insertBefore(bar,anchor);
- const btnP=bar.querySelector("#mbPfd"),btnM=bar.querySelector("#mbMfd");
+ const btnP=bar.querySelector("#mbPfd"),btnM=bar.querySelector("#mbMfd"),btnA=bar.querySelector("#mbAudio");
  function showUnit(which){ shown=which;
   if(pfdU)pfdU.style.display=which==="pfd"?"block":"none";
   if(mfdU)mfdU.style.display=which==="mfd"?"block":"none";
+  if(centreU)centreU.style.display=which==="audio"?"flex":"none";
   btnP.classList.toggle("on",which==="pfd"); btnM.classList.toggle("on",which==="mfd");
+  if(btnA)btnA.classList.toggle("on",which==="audio");
   layout(); }
  btnP.onclick=()=>showUnit("pfd"); btnM.onclick=()=>showUnit("mfd");
+ if(btnA)btnA.onclick=()=>showUnit("audio");
  function layout(){ if(document.fullscreenElement)return; // FS snap owns layout
   const vw=window.innerWidth||UNIT_W;
   const top=units.getBoundingClientRect?units.getBoundingClientRect().top+window.scrollY:0;
@@ -47,7 +51,9 @@
   scale=Math.min(vw/UNIT_W,availH/UNIT_H);
   units.style.height=Math.round(UNIT_H*scale)+"px";
   for(const u of[pfdU,mfdU]){ if(!u)continue;
-   u.style.transform=`translateX(${Math.max(0,(vw-UNIT_W*scale)/2)}px) scale(${scale})`; } }
+   u.style.transform=`translateX(${Math.max(0,(vw-UNIT_W*scale)/2)}px) scale(${scale})`; }
+  if(centreU){ const cs=Math.min(vw/264,availH/UNIT_H); // centre stack scales to its own width
+   centreU.style.transform=`translateX(${Math.max(0,(vw-264*cs)/2)}px) scale(${cs})`; } }
  window.addEventListener("resize",layout);
  window.addEventListener("orientationchange",()=>setTimeout(layout,60));
  // --- Knob scrub sheet ---
@@ -70,6 +76,7 @@
   if(/NAV tuning|COM tuning/.test(n))return["Outer · MHz","Inner · kHz"];
   if(/CRS\/BARO/.test(n))return["Outer · BARO","Inner · CRS"];
   if(/^FMS/.test(n))return["Outer · group","Inner · page/cursor"];
+  if(/^PILOT\/PASS/.test(n))return["Outer · PASS","Inner · PILOT"];
   return["Outer","Inner"]; }
  function fmtFreq(v){ return v.toFixed(3).replace(/0+$/,"").replace(/\.$/,".0"); }
  function readback(k){ const n=knobName(k);
@@ -87,6 +94,7 @@
     if(S.mfd.chart)return "Chart zoom "+(mfdSoftInit().chartZoom||1).toFixed(2)+"×";
     return "Range "+RANGE_STEPS[S.mfd.rangeIdx]+" NM"; }
    if(/^FMS/.test(n))return k.unit==="pfdUnit"?"PFD window":"Page "+S.mfd.page;
+   if(/^PILOT\/PASS/.test(n))return "Intercom "+S.audio.knobMode+" · "+audioIcsMode();
   }catch(_){}
   return ""; }
  function refresh(){ if(cur)ksValue.textContent=readback(cur); }
@@ -96,7 +104,7 @@
   if(idleT)clearTimeout(idleT); if(valT)clearInterval(valT); valT=null; }
  function openSheet(k,initialRing){ cur=k;
   ring=k.dual?(initialRing||k.lastRing||"inner"):"inner";
-  ksTitle.textContent=knobName(k)+(k.unit==="pfdUnit"?" · PFD":" · MFD");
+  ksTitle.textContent=knobName(k)+(k.unit==="pfdUnit"?" · PFD":k.unit==="audioPanel"?" · Audio":" · MFD");
   ksSeg.style.display=k.dual?"flex":"none";
   const labs=ringLabels(k);
   ksSeg.querySelectorAll("button").forEach((b,i)=>{ b.textContent=labs[i];

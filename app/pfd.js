@@ -83,7 +83,7 @@ function drawTopBar(c,unit,title){
  rect(c,42,tuneNav==="NAV1"?4:28,76,24,null,C.cyn);transferArrow(c,128,tuneNav==="NAV1"?16:40);
  for(let i=0;i<2;i++)if(failOn("gia"+(i+1))||failOn("nav"+(i+1)))redX(c,40,i?28:4,180,24);
  for(let i=0;i<2;i++){const y=i?39:15,ly=i?42:18;
-  txt(c,f(S.com[i].a,3),853,y,20,C.w,"r");
+  txt(c,f(S.com[i].a,3),853,y,20,S.audio&&S.audio.mic===i+1?C.grn:C.w,"r"); // green = COM selected for transmit on the audio panel [guide sec.4]
   txt(c,f(S.com[i].s,3),977,y,20,C.w,"r");txt(c,"COM"+(i+1),1019,ly,14,C.w,"r");}
  rect(c,889,tuneCom==="COM1"?4:28,90,24,null,C.cyn);transferArrow(c,868,tuneCom==="COM1"?16:40);
  for(let i=0;i<2;i++)if(failOn("gia"+(i+1))||failOn("com"+(i+1)))redX(c,800,i?28:4,180,24);
@@ -98,8 +98,9 @@ function drawTopBar(c,unit,title){
   txt(c,title||"NAVIGATION MAP",512,40.5,17,C.cyn,"c");
  }else{
   drawNavStatus(c,d,dis,brg);
-  if(S.hold&&d&&d.id===S.hold.fix)
-   txt(c,"HOLD "+holdEntry(S.hold,S.hdg),403,41,14,C.mag,"c");
+  if(S.hold&&d&&d.id===S.hold.fix){ // below the AFCS scoreboard, not over it
+   const hs="HOLD "+holdEntry(S.hold,S.hdg),hw=txtW(c,hs,14)+12;
+   rect(c,512-hw/2,60,hw,20,C.blk);txt(c,hs,512,70,14,C.mag,"c"); }
   // Scoreboard: separators x389.5/480.5; roll armed x270 white, coupled
   // centred x358 green, AP x395, YD x451, pitch coupled centred x511,
   // pitch ref right x626 + small unit, armed x640/x703 white. Centre y41.
@@ -113,7 +114,8 @@ function drawTopBar(c,unit,title){
    if(on)rect(c,x-w/2,31,w,21,C.grn);txt(c,m,x,41,20,on?C.blk:C.grn,"c");};
   const ann=m=>m.replace(/^(VOR|LOC)[12]$/,"$1"); // no suffix [guide Table 7-3]
   if(a.rollLost)lost(ann(a.rollLost),358);else if(a.rollCoupled)active(ann(a.rollCoupled),358,a.rollAuto);
-  if(a.ap)txt(c,"AP",395,41,20,C.grn);else if(a.apDiscUntil&&S.time<a.apDiscUntil&&Math.floor(S.time*2)%2===0)txt(c,"AP",395,41,20,C.yel);else if(a.fd)txt(c,"FD",395,41,20,C.grn); // AP disconnect yellow flash [oracle]
+  if(a.cws)txt(c,"CWS",395,41,20,C.w); // white CWS replaces AP while held [guide sec.7]
+  else if(a.ap)txt(c,"AP",395,41,20,C.grn);else if(a.apDiscUntil&&S.time<a.apDiscUntil&&Math.floor(S.time*2)%2===0)txt(c,"AP",395,41,20,C.yel);else if(a.fd)txt(c,"FD",395,41,20,C.grn); // AP disconnect yellow flash [oracle]
   if(a.yd)txt(c,"YD",451,41,20,C.grn);
   if(a.pitchLost)lost(a.pitchLost,511);else if(a.pitchCoupled)active(a.pitchCoupled,511,a.pitchAuto);
   let ref=null,unit2="";
@@ -876,7 +878,7 @@ function drawPFD(c){
  c.restore();
  drawTopBar(c,"PFD");
  drawSoftkeys(c,pfdSoftLabels(),"PFD");
- if(failOn("mfdDisplay")&&typeof drawEIS==="function")drawEIS(c); // composite [App A]
+ if((failOn("mfdDisplay")||S.displayBackup)&&typeof drawEIS==="function")drawEIS(c); // composite [App A; DISPLAY BACKUP manual reversionary]
 }
 function drawMiniMap(c,x,y,w,h){drawInsetMap(c,x,y,w,h);}
 // Map range: the distance from top to bottom [guide p. 142], in feet below 1 NM.

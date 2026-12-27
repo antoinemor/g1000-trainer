@@ -151,6 +151,16 @@ export function createG1000(options = {}) {
     key: (label, unit = "MFD") => rightKey(label, String(unit).toUpperCase() === "PFD"),
     knob,
     afcs: label => afcsPress(label),
+    // GMA 1347 audio panel key by its panel label; false for the keys
+    // not used in Cessna Nav III (COM3 MIC, COM3, COM 1/2, TEL, AUX)
+    // and for PA outside the 182T. "DISPLAY BACKUP" toggles manual
+    // reversionary mode.
+    audio: key => audioPress(key),
+    // Yoke/throttle AFCS switches: GA go-around, CWS hold/release,
+    // AP DISC autopilot disconnect.
+    ga: () => gaPress(),
+    cws: held => cwsPress(!!held),
+    apDisc: () => apDiscPress(),
     fail: (name, on = true) => setFail(name, on),
     failures: () => ({ ...S.fail }),
     step: dt => stepSim(dt),
