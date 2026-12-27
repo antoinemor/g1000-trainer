@@ -275,7 +275,7 @@ function afcsPress(k){ const a=S.afcs;
   else {a.pitchCoupled="VS"; a.vsRef=clamp(Math.round(S.vs/100)*100,-2000,2000);} } // ALT/VPTH stays armed for capture
  else if(k==="FLC"){ if(a.pitchCoupled==="FLC")a.pitchCoupled="PIT";
   else {a.pitchCoupled="FLC"; S.iasBug=100;} } // oracle FLC ref 100KT // ALT/VPTH stays armed
- else if(k==="VNV"){ a.pitchArmed=a.pitchArmed==="VPTH"?"":"VPTH"; }
+ else if(k==="VNV"){ if(a.pitchCoupled==="VPTH"){a.pitchCoupled="PIT";a.pitchArmed="";} else a.pitchArmed=a.pitchArmed==="VPTH"?"":"VPTH"; }
  else if(k==="UP"||k==="DN"){ noseAdjust(k==="UP"?1:-1); } // NOSE UP/DN bezel labels
  armAlts();
 }
