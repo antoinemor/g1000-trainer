@@ -127,6 +127,16 @@ A(typeof globalThis.S === "undefined" && typeof globalThis.drawPFD === "undefine
   A(box(2.1), "XTK with the CDI past two dots");
 }
 
+// Navigation status box [guide p. 138-139]: the leg is centred in its field.
+{
+  const ink = [];
+  const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => { if (k === "fillRect" && t.fillStyle === "#FF00FF") ink.push(args); }) });
+  const s = createG1000(), leg = () => { ink.length = 0; s.step(0.05); s.drawPFD(ctx); const r = ink.filter(([x, y, w, h]) => x > 263 && x + w < 542 && y >= 0 && y + h < 28); return r.length ? [Math.min(...r.map(q => q[0])), Math.max(...r.map(q => q[0] + q[2]))] : null; };
+  s.setFlightPlan(["KCDW", "SBJ"]);
+  const [l, r] = leg(); A(r - l > 90 && Math.abs((l + r) / 2 - 403) < 4, "leg KCDW to SBJ, centred: " + [l, r]);
+  s.state.directTo = "SBJ"; const [dl, dr] = leg(); A(dr - dl < r - l && dl > l + 20, "Direct-To: only where to");
+}
+
 A(a.softkeyLabels("PFD").length === 12 && a.softkeyLabels("MFD").length === 12, "softkey labels");
 // The last digits have a taller window than the rest [guide Fig 2-1, 2-3],
 // and the altitude tape a tick every 20 ft [guide p. 53].
