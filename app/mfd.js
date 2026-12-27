@@ -259,7 +259,7 @@ function eisReadings(){ const e=S.engine,n=acft().cylinders;
  const egts=cyls(e.egt,22),leanPeak=e.assist?e.leanPeak:null;
  const galRem=e.galRem??e.fuelL+e.fuelR,hrs=e.ff>0.1?galRem/e.ff:null;
  return{...e,egts,chts:cyls(e.cht,9),leanPeak,belowPeak:leanPeak==null?null:egts[e.cyl]-leanPeak,
-  galRem,fuelUnit:S.setup.fuelU==="L"?"L":"GAL",
+  galRem,alt:S.alt,fuelUnit:S.setup.fuelU==="L"?"L":"GAL",
   endur:hrs==null?"___":Math.floor(hrs)+":"+String(Math.floor(hrs%1*60)).padStart(2,"0"),
   rangeNm:hrs==null?null:Math.round(hrs*(S.gs||0))}; }
 function drawEIS(c){
