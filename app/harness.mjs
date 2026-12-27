@@ -1399,5 +1399,14 @@ console.log("ALL PASS (NRST/TMR)");
  A2(api.mfdSoftLabels().every(l=>!l),"oracle PROC softkeys blank");
  S.proc.view="load";A2(api.mfdSoftLabels()[7]==="APR"&&api.mfdSoftLabels()[10]==="GO BACK","oracle PROC loading keys");
  S.mfd.page="CHKLIST";api.onSoftkey("MFD",10);A2(S.mfd.page==="NAVMAP","oracle CHKLIST EXIT->MAP");
+ // Arc HSI: the outer ends of 13 ticks as measured in guide Fig 2-13, deg from the nose, field px
+ const off=[[-64,262.7,657],[-54,291.9,631.5],[-44,321.9,610.8],[-34,352.7,595.3],[-24,384.4,584],[-14,415.7,576.5],[6,479.4,574],
+  [16,510.7,577.8],[26,542.4,586],[36,573.2,598.5],[46,603.7,614.8],[56,633.9,636.5],[66,663.2,664]]
+  .map(([d,x,y])=>Math.hypot(...globalThis.arcPt(d,1).map((v,i)=>v-[x,y][i])));
+ A2(Math.max(...off)<1,"Arc HSI ticks as in guide Fig 2-13, worst "+Math.max(...off).toFixed(2)+" px");
+ {const k=[S.cdiSource,S.hdg,S.crs,S.obs];S.cdiSource="GPS";S.crs=S.hdg=90;const d=api.cdiDev(),t=globalThis.arcCdi().up;
+  S.hdg=90+104;const a=globalThis.arcCdi();S.hdg=90+106;const b=globalThis.arcCdi();
+  A2(d!==0&&a.dev===d&&a.up===t&&b.dev===-d&&b.up===!t,"Arc HSI: CDI changes sides past 105 deg off the course [guide p62]");
+  [S.cdiSource,S.hdg,S.crs,S.obs]=k;}
  console.log("ALL PASS (oracle)");
 }

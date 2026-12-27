@@ -317,6 +317,12 @@ A(true, "render with charts registered");
   A(d.bar === 0 && d.windows === 2 && d.pointers === 1, "VOR not received: no bar, no NAV1 pointer, window stays");
   d = draw({ brgSrc: ["OFF", "GPS"] });
   A(d.windows === 1 && d.pointers === 1, "bearing OFF: window removed");
+  // Arc HSI: a deviation box; no aircraft, bearing windows or pointers [guide p58, p60].
+  const plane = () => images(2, 0, 60, 64), box = () => drawn.some(([k, , ...at]) => k === "fillRect" && at.join() === "353,660,216,25");
+  d = draw({ brgSrc: ["NAV1", "GPS"] }); A(plane() === 1 && !box(), "360 HSI: aircraft, no box");
+  x.state.pfd.hsiFormat = "ARC"; d = draw({});
+  A(plane() === 0 && box() && d.windows === 0 && d.pointers === 0, "Arc HSI: box, no aircraft, no bearings");
+  x.state.pfd.hsiFormat = "360"; d = draw({ brgSrc: ["OFF", "GPS"] });
   x.setFlightPlan([]); d = draw({ cdiSource: "GPS" });
   A(d.bar === 0 && d.windows === 1 && d.pointers === 0, "GPS without a waypoint: no bar, window stays");
   x.state.afcs.rollLost = "VOR1"; A(draw({}).yellow === 1, "lost mode on yellow");
