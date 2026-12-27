@@ -20,5 +20,5 @@ jobs:
         if: github.event_name == 'pull_request'
         run: |
           git fetch origin ${{ github.base_ref }}
-          missing=$(git log $(git merge-base origin/${{ github.base_ref }} HEAD)..HEAD --format='%H' | while read c; do git log -1 --format='%B' $c | grep -qi '^Signed-off-by:' || echo $c; done)
+          missing=$(git log --no-merges $(git merge-base origin/${{ github.base_ref }} HEAD)..HEAD --format='%H' | while read c; do git log -1 --format='%B' $c | grep -qi '^Signed-off-by:' || echo $c; done)
           if [ -n "$missing" ]; then echo "Missing DCO sign-off: $missing"; exit 1; fi
