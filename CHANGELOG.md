@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.3 — 2026-12-26
+
+DA40 fuel indication dead zone: with long-range tanks the main
+indication caps at 16 gal/side and aux below 3 gal cannot be
+indicated, so 16-19 gal/side reads 16 (AFM 2.5/4A). Gauge models
+it; usable fuel corrected to 50 gal.
+
 ## 0.2.2 — 2026-12-26
 
 Fix duplicate script line from PR #9 merge that left aircraft.js

@@ -331,7 +331,8 @@ function drawEIS(c){
    const tri=(v,above,letter)=>{const cx=Math.round(px(v));
     poly(c,above?[[cx,y+14],[cx-12,y-4],[cx+12,y-4]]:[[cx,y+14],[cx-12,y+32],[cx+12,y+32]],C.w,C.blk,1);
     txt(c,letter,cx+1,above?y+2:y+26,10,C.blk,"c");};
-   tri(Math.min(e.fuelL,fmax),true,"L");tri(Math.min(e.fuelR,fmax),false,"R");
+   const ind=v=>{const dz=gauges.fuel.deadZone;return dz&&v>dz[0]&&v<dz[1]?dz[0]:v;};
+   tri(Math.min(ind(e.fuelL),fmax),true,"L");tri(Math.min(ind(e.fuelR),fmax),false,"R");
    for(let v=0;v<fmax;v+=10)txt(c,String(v),px(v),y+45,10,C.w,"c");
    txt(c,"F",px(fmax),y+45,10,C.w,"c");},
   // Club electrical six-line block (club wins; guide M/E BUS, M/S BATT)

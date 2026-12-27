@@ -21,7 +21,7 @@ const AIRCRAFT={
   speeds:{vr:59,vx:64,vy:66,vglide:73}, // lift-off/climb-out/glide at 1150kg; vx [U]
   asi:{red:[0,49],low:[49,52],white:[49,91],green:[52,129],yellow:[129,178]},
   cylinders:4,
-  fuel:{tabs:34,full:48}, // long-range tanks [U] usable
+  fuel:{tabs:34,full:50}, // long-range 2x25.5 total, 0.5/side unusable (AFM 2.12)
   gauges:{
    man:{scale:[10,35],bands:[[13,30,"green"]]},
    rpm:{scale:[0,2700],bands:[[500,2400,"green"],[2400,2700,"yellow"]]},
@@ -30,7 +30,7 @@ const AIRCRAFT={
    oilT:{scale:[75,250],bands:[[149,230,"green"],[231,245,"yellow"]]},
    cht:{scale:[100,500],bands:[[150,475,"green"],[476,500,"yellow"]]},
    egt:{scale:[1000,1600],bands:[]},
-   fuel:{scale:[0,25],bands:[[0,1,"red"],[1,25,"green"]]}},
+   fuel:{scale:[0,25],bands:[[0,1,"red"],[1,25,"green"]],deadZone:[16,19]}} // main caps 16, aux <3 unindicated: 16-19/side reads 16 (AFM 2.5/4A),
   eis:{ // layout as 182T [U]
    ENGINE:[["man",6],["rpm",129],["ff",273],["oilP",328],["oilT",374],["cht",420],["egt",466],["fuel",510],["electrical"]],
    LEAN:[["man",6],["rpm",129],["ffRow",271],["egtGraph",290,395],["egtRow",439],["peakRow",463],["chtGraph",485,570],["chtRow",604],["fuel",640]],
