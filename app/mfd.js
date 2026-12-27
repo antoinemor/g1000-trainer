@@ -1308,6 +1308,12 @@ function drawWptEntry(c){ const e=S.wpe,q=wpeMatch();
  c.restore();}
 const dm=(v,p,n,w)=>{const m=Math.round(Math.abs(v)*6000);return (v<0?n:p)+String(Math.floor(m/6000)).padStart(w,"0")+"°"+(m%6000/100).toFixed(2).padStart(5,"0")+"'";};
 const holdSide=h=>["NORTH","NORTHEAST","EAST","SOUTHEAST","SOUTH","SOUTHWEST","WEST","NORTHWEST"][Math.round(wrap360(holdInbound(h)+180)/45)%8];
+// Closest Point of FPL has no picture [U]
+function drawFplWin(c){ const w=S.fplWin,h=266; c.save();c.translate(151+577,56);raised(c,0,0,296,h);
+ const mid=(s,y,pix=17,col=C.w)=>txt(c,s,148,y,pix,col,"c");
+ if(w.kind==="CPF"){ mid("CLOSEST POINT OF FPL",20);gbox(c,20,44,256,44,"REFERENCE WAYPOINT");const s=w.id||"______";if(!w.to)rect(c,24,58,txtW(c,s,17)+4,20,C.cyn);txt(c,s,26,68,17,w.to?C.cyn:C.blk);
+  gbox(c,20,112,256,98,"CLOSEST POINT");const p=w.to;txt(c,p?p.id:"______",26,136,17,C.cyn);txt(c,"BRG",26,164,17,C.w);txt(c,p?ang3(dispAngle(p.brg)):"___\u00b0",80,164,17,C.cyn);txt(c,"DIS",150,164,17,C.w);txt(c,p?U.dis(p.dis):"____NM",266,164,17,C.cyn,"r"); }
+ mid('Press "CLR" to cancel',h-28);c.restore(); }
 function drawHoldAt(c){ // HOLD AT window [guide Fig 5-89, 5-90]
  const h=S.holdEdit,fix=h.here?{lat:S.lat,lon:S.lon}:wpt(h.fix);c.save();c.translate(151+577,56);rect(c,0,0,296,686,"#404040",C.w);txt(c,"HOLD AT",148,18,14,C.w,"c");
  const field=(f,s,x,y,align)=>{const tw=txtW(c,s,17),x0=align==="r"?x-tw:x,on=h.field===f;if(on)rect(c,x0-2,y-10,tw+4,20,C.cyn);txt(c,s,x0,y,17,on?C.blk:C.cyn);};
@@ -2215,6 +2221,7 @@ function drawOverlays(c){
   txt(c,S.dtoWin?"return to base page":"return to the previous page.",148,47+bh+59,14,C.w,"c");
   c.restore();}
  if(S.holdEdit&&S.holdEdit.unit!=="PFD")drawHoldAt(c);
+ if(S.fplWin&&S.fplWin.unit!=="PFD")drawFplWin(c);
  if(S.dtoWin&&S.dtoWin.unit!=="PFD"&&!S.mfd.menu&&fmsWin("MFD")!=="WPE")drawDtoWindow(c);
  if(S.wpe&&S.wpe.unit==="MFD")drawWptEntry(c);
  if(S.fmsAsk&&S.fmsAsk.unit!=="PFD")drawFmsAsk(c,630,330,330);
@@ -2254,7 +2261,7 @@ function drawMFD(c){
  // removed]. Strip above softkeys, right-aligned.
  const eff=eisFullActive()?null:FMS_GROUPS.some(([,p])=>p.includes(page))?page:S.mfd.prevPage;
  const g=FMS_GROUPS.find(([,pages])=>pages.includes(eff));
- if(g&&!["FPL","FPLCAT","PROC"].includes(page)&&!(S.dtoWin&&S.dtoWin.unit!=="PFD")&&!(S.wpe&&S.wpe.unit==="MFD")&&!(S.holdEdit&&S.holdEdit.unit!=="PFD")){const gw=FMS_GROUPS.reduce((a,[n])=>a+txtW(c,n,14)+12,0);
+ if(g&&!["FPL","FPLCAT","PROC"].includes(page)&&!(S.dtoWin&&S.dtoWin.unit!=="PFD")&&!(S.wpe&&S.wpe.unit==="MFD")&&!(S.holdEdit&&S.holdEdit.unit!=="PFD")&&!S.fplWin){const gw=FMS_GROUPS.reduce((a,[n])=>a+txtW(c,n,14)+12,0);
   const sw=g[1].length*16,w=gw+sw+16,x=1024-4-w,y=741-24;
   rect(c,x,y,w,24,C.blk);
   let px=x+8;

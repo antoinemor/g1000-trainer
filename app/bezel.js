@@ -469,12 +469,13 @@ function buildCentrePanel(unit){
  return centreRefresh; }
 
 // A window for the FMS on this unit takes the keys first: questions, identifier entry, holds, airways
-function fmsWin(unit){ return S.fmsAsk&&S.fmsAsk.unit===unit?"ASK":S.num&&S.num.unit===unit?"NUM":S.wpe&&S.wpe.unit===unit?"WPE":S.holdEdit&&(S.holdEdit.unit||"MFD")===unit?"HOLD":S.awy&&S.awy.unit===unit?"AWY":""; }
+function fmsWin(unit){ return S.fmsAsk&&S.fmsAsk.unit===unit?"ASK":S.num&&S.num.unit===unit?"NUM":S.wpe&&S.wpe.unit===unit?"WPE":S.fplWin&&S.fplWin.unit===unit?"FPLWIN":S.holdEdit&&(S.holdEdit.unit||"MFD")===unit?"HOLD":S.awy&&S.awy.unit===unit?"AWY":""; }
 function fmsWinKey(unit,key){ const w=fmsWin(unit),yes=key==="ENT"; if(!w)return false;
  if(w==="ASK")fmsAnswer(yes);
  else if(w==="NUM"){ if(yes)numEnt(); else S.num=null; }
  else if(w==="WPE"){ if(yes)wpeEnt(); else S.wpe=null; }
  else if(w==="AWY"){ if(yes)awyEnt(); else if(S.awy.field)S.awy.field--; else S.awy=null; }
+ else if(w==="FPLWIN"){ if(yes)fplWinEnt(); else S.fplWin=null; }
  else if(!yes)S.holdEdit=null;
  else holdEnt();
  return true; }
@@ -483,8 +484,15 @@ function fmsWinTurn(unit,d,outer){ const w=fmsWin(unit); if(!w)return false;
  else if(w==="NUM")numTurn(d,outer);
  else if(w==="WPE")wpeTurn(d,outer);
  else if(w==="AWY")awyTurn(d);
+ else if(w==="FPLWIN")fplWinTurn(d,outer);
  else holdTurn(d,outer);
  return true; }
+// Closest point of the plan [guide p. 226]
+function fplWinOpen(kind,unit){ S.fplWin={kind,unit,field:0}; }
+function fplWinTurn(d,outer){ const w=S.fplWin; d=Math.sign(d);
+ if(!outer)wpeOpen(w.unit,d,"CPF"); }
+function fplWinEnt(){ const w=S.fplWin;
+ if(w.to)S.fplWin=null; }
 // Hold At window [guide p. 226-227]: the course defaults to the leg into the waypoint
 const HOLD_FIELDS=["course","dir","mode","len","turn","efc","act"];
 function holdOpen(unit,fix,idx){ const st=idx>0?legStats(idx-1):null,here=!fix;
@@ -527,10 +535,10 @@ function dtoMenuDo(it){ const w=S.dtoWin; if(it==="Cancel Direct-To NAV"){S.dtoW
 function fplMenu(unit){ const r=fplRows()[fplAt()]||{},{DEP,ARR}=S.proc.loaded,on=unit==="PFD"||S.mfd.cursorOn;
  const items=["Activate Leg",...unit==="MFD"?["Activate Flight Plan","SAR","Show Chart"]:[],
   "Store Flight Plan","Invert Flight Plan","Delete Flight Plan",
-  "Load Airway",S.airways.some(a=>a.collapsed)?"Expand Airways":"Collapse Airways","Remove Departure","Remove Arrival","Remove Approach",
-  ...unit==="MFD"?["Closest Point of FPL","Parallel Track","Load Waypoint","Select VNV Profile Window",S.vnv.active?"Cancel VNV":"Enable VNV","VNV Direct-To"]:[],"Create ATK Offset Waypoint",
+  "Load Airway",S.airways.some(a=>a.collapsed)?"Expand Airways":"Collapse Airways","Remove Departure","Remove Arrival","Remove Approach","Closest Point Of FPL",
+  ...unit==="MFD"?["Parallel Track","Load Waypoint","Select VNV Profile Window",S.vnv.active?"Cancel VNV":"Enable VNV","VNV Direct-To"]:[],"Create ATK Offset Waypoint",
   "Load Approach","Load Arrival","Load Departure","Hold At Wpt","Hold At Present Position"];
- const disabled=["SAR","Closest Point of FPL","Parallel Track",...[[!ptrOn(),"Load Waypoint"],[!on||!(r.idx>=0)||r.type!=="wpt"||!(atkRoom(r.idx,true)||atkRoom(r.idx,false)),"Create ATK Offset Waypoint"],
+ const disabled=["SAR","Parallel Track",...[[S.fpl.length<2,"Closest Point Of FPL"],[!ptrOn(),"Load Waypoint"],[!on||!(r.idx>=0)||r.type!=="wpt"||!(atkRoom(r.idx,true)||atkRoom(r.idx,false)),"Create ATK Offset Waypoint"],
   [!on||!(r.idx>0)||r.type!=="wpt","Activate Leg"],[S.fpl.length<2,"Invert Flight Plan"],[!on||!airwayEntry(),"Load Airway"],[!S.airways.length,"Collapse Airways"],
   [!DEP,"Remove Departure"],[!ARR,"Remove Arrival"],[!aprLoaded(),"Remove Approach"],[!vnvConstraint(),"VNV Direct-To"],
   [!on||r.type!=="wpt","Hold At Wpt"]].filter(x=>x[0]).map(x=>x[1])];
@@ -557,6 +565,7 @@ function fplDo(it,unit){ const r=fplRows()[fplAt()]||{},ask=(k,what)=>{const R=S
  else if(it==="Create ATK Offset Waypoint")atkOpen(unit,r.idx);
  else if(it==="Collapse Airways")S.airways.forEach(a=>{a.collapsed=true;});
  else if(it==="Expand Airways")S.airways.forEach(a=>{a.collapsed=false;});
+ else if(it==="Closest Point Of FPL")fplWinOpen("CPF",unit);
  else if(it==="Remove Departure")ask("DEP");
  else if(it==="Remove Arrival")ask("ARR");
  else if(it==="Remove Approach")ask("APR");
@@ -641,7 +650,7 @@ function pfdShow(name){ const P=S.pfd; if(S.num&&S.num.unit==="PFD")S.num=null;
  S.pfdPanel=name==="TMR"||name==="ALERTS"?name:null;
  if(P.dmeWin){P.dmeWin.open=name==="DME";P.dmeWin.pick=null;}
  P.nrstInfo=P.nrstFreq=false;S.pfdMenu=null;
- for(const k of ["wpe","awy","fmsAsk","holdEdit"])if(S[k]&&(S[k].unit||"MFD")==="PFD")S[k]=null; }
+ for(const k of ["wpe","awy","fmsAsk","holdEdit","fplWin"])if(S[k]&&(S[k].unit||"MFD")==="PFD")S[k]=null; }
 function pfdToggle(name){ pfdShow(pfdWindow()===name?null:name); return pfdWindow()===name; }
 // NEAREST AIRPORTS: the cursor goes from an airport to its frequency and on to the
 // next airport. ENT on a frequency makes it the COM standby [guide p. 107]; on an
@@ -820,7 +829,7 @@ function clrPress(hold,isPFD){
   else if(pfdWindow()==="DME"){if(S.pfd.dmeWin.pick)S.pfd.dmeWin.pick=null;else S.pfd.dmeWin.open=false;}
   else if(S.pfdSoft){if(S.pfdSoft===4)S.xpdr.entry=null;S.pfdSoft=S.pfdSoft===4?3:[5,6,7,8].includes(S.pfdSoft)?2:0;}
   return; }
- S.fmsUnit="MFD"; if(hold){for(const k of ["wpe","awy","fmsAsk","holdEdit"])S[k]=null;S.mfd.catEdit=false;S.dtoWin=null;S.mfd.menu=null;setMfdPage("NAVMAP");return;} // hold -> NAV MAP
+ S.fmsUnit="MFD"; if(hold){for(const k of ["wpe","awy","fmsAsk","holdEdit","fplWin"])S[k]=null;S.mfd.catEdit=false;S.dtoWin=null;S.mfd.menu=null;setMfdPage("NAVMAP");return;} // hold -> NAV MAP
  const p=S.mfd.page; if(fmsWinKey("MFD","CLR"))return;
  if(mfdSoftInit().wxInfo){mfdSoftInit().wxInfo=null;return;}
  if(S.mfd.menu){S.mfd.menu=null;return;}

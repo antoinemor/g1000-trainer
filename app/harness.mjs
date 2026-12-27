@@ -2133,6 +2133,8 @@ console.log("ALL PASS (NRST/TMR)");
  // --- Parallel track, closest point, temperature compensation, published altitudes, turns [guide p. 194, 219-221, 226, 233, 245-247] ---
  {const key=k=>api.rightKey(k),big=(d,n=1)=>{for(;n--;)api.fmsTurn(d,true);},small=(d,n=1)=>{for(;n--;)api.fmsTurn(d,false);},draw=()=>{const cb=rafCb;rafCb=null;cb(S.time*1000+16);},
   go=(...ids)=>{api.clearPlan();S.dtoWin=null;S.directTo=null;S.obs=false;S.proc.susp=false;S.cdiSource="GPS";S.fpl=ids;S.fplActive=0;S.mfd.page="FPL";S.mfd.cursorOn=true;S.mfdSoft=0;S.windSpd=0;S.fplHead=null;S.fmsAsk=null;S.fplWin=null;S.comp=null;};
+ // Closest point
+ go("KTEB","SAX","CMK","KHPN");api.fplDo("Closest Point Of FPL","MFD");draw();small(1);for(const c of "HUO")api.wpeType(c);key("ENT");{const t=S.fplWin.to,w=api.wpt("HUO");A2(t&&api.wpt(t.id).kind==="USER"&&t.id.startsWith("HUO"),"a user waypoint named after it");A2(Math.abs(api.angDiff(api.brgTo(t,w),api.brgTo(api.wpt("SAX"),api.wpt("CMK"))+270))<1.5,"square to the leg it is on "+api.brgTo(t,w));draw();key("ENT");A2(!S.fplWin,"closed");}
  // Published altitudes: transitions, arrivals, and how they are crossed
  {let n=0,at=0,below=0;for(const[apt,e]of Object.entries(api.PROCDB))for(const p of e.ARR||[]){if(!p.alt||n>25)continue;const t=(p.trans||[])[0];go("KCDW",apt);if(!api.procApply("ARR",apt,p,t,false))continue;n++;
    S.fpl.forEach((id,i)=>{const q=api.pubAlt(i);if(q){A2(q.v===api.altTarget(p.alt[id]),"the arrival's altitude");at+=q.how==="@";below+=q.how==="-";}});draw();}A2(n>5&&at+below>3,"arrivals have altitudes "+[n,at,below]);}
@@ -2477,7 +2479,7 @@ console.log("ALL PASS (NRST/TMR)");
  step(2);A3(S.afcs.pitchCoupled==="ALTS"&&S.afcs.pitchArmed==="VPTH"&&S.vnv.ack===false,
   "ALTS captures selected altitude out of VPTH, VPTH re-armed unacknowledged");
  // Non-path descent: VS reverts VPTH to armed; re-capture gated, VNV x2 immediate
- resetVnv();api.vnvEnable();S.afcs.pitchCoupled="VPTH";
+ resetVnv();api.vnvEnable();api.setAltBug(1400);S.demoAlt=5500;S.afcs.pitchCoupled="VPTH";
  api.afcsPress("VS");A3(S.afcs.pitchCoupled==="VS"&&S.afcs.pitchArmed==="VPTH"&&S.vnv.nonPathAt>0,
   "VS key in VPTH: non-path descent, VPTH reverts to armed");
  step(5);A3(S.afcs.pitchCoupled==="VS","non-path re-capture gated (10 s / deviation)");

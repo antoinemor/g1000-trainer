@@ -864,6 +864,11 @@ function fplAddAirway(route,from,to,at=fplEnd()){ const seg=airwayFixes(route,fr
 // the one flown once in place of a procedure turn (HF).
 function holdInbound(h){return h.dir==="OUTBOUND"?wrap360(h.course+180):h.course;}
 const makeHold=(fix,o,idx)=>({fix,idx,course:o.course??(Math.round(dtkLeg())||360),dir:o.dir||"INBOUND",mode:o.mode||"TIME",len:o.len??1,turn:o.turn||"RIGHT",efc:o.efc||"",published:!!o.published,once:!!o.once,active:false});
+// Closest point of the plan to a waypoint, kept as a user waypoint named after it [guide p. 226; its name U]
+function closestPoint(id){ const w=wpt(id); let best=null; if(!w)return null;
+ for(let i=1;i<S.fpl.length;i++){const a=wpt(S.fpl[i-1]),b=wpt(S.fpl[i]);if(!a||!b)continue;const len=distNm(a,b),crs=brgTo(a,b),along=clamp(distNm(a,w)*Math.cos(angDiff(brgTo(a,w),crs)*Math.PI/180),0,len),p=along<.01?a:len-along<.01?b:destPt(a,brgTo(a,b),along),d=distNm(w,p);if(!best||d<best.dis)best={lat:p.lat,lon:p.lon,dis:d};}
+ if(!best)return null; best.brg=brgTo(w,best); let n=1; while(wpt(best.id=id.slice(0,4)+String(n).padStart(2,"0")))n++;
+ WPTS.push({id:best.id,name:"Closest point to "+id,kind:"USER",freq:null,lat:best.lat,lon:best.lon}); return best; }
 function loadHold(fix,opts,idx=S.fpl.indexOf(fix)){ if(!wpt(fix))return false;
  const h=makeHold(fix,opts,idx<0?null:idx),was=S.hold; S.holds=S.holds.filter(x=>x.idx!==h.idx);
  if(was&&was.idx!=null&&was.idx!==h.idx){ if(was.active){S.holds.push(h);return true;} S.holds.push(was); } // one at each waypoint
@@ -1260,6 +1265,7 @@ function wpeMatch(){ const e=S.wpe; if(!e)return null; if(e.tab!=null)return wpt
  return e.text?wpt(e.text)||dtoMatches(e.text)[0]||null:null; }
 function wpeEnt(){ if(S.wpe.tab!=null&&S.wpe.row<0){wpeTurn(1,true);return true;} // from the list's name into the list [I]
  const w=wpeMatch(),u=S.wpe.use; if(!w||u==="PROC"&&!PROCDB[w.id])return false; S.wpe=null;
+ if(u==="CPF"){Object.assign(S.fplWin,{id:w.id,to:closestPoint(w.id)});recall(w.id);return true;}
  if(u==="PROC"){Object.assign(S.proc,{idx:0,trans:0,rwy:0,shut:false});S.procAirport=w.id;recall(w.id);if(procList(w.id,S.proc.kind).length)S.proc.stage=1;return true;}
  if(u==="DTO"){const same=S.dtoWin.id===w.id;Object.assign(S.dtoWin,{id:w.id,stage:"activate",hold:false,...same?{}:{idx:null,crs:null}});return true;}
  if(u==="CAT"){recall(w.id);const r=catRowAt();if(planEdit(S.mfd.catCursor,()=>r&&r.idx!=null&&fplAdd(w.id,r.idx)))S.mfd.catRow=planView(catPlan()).rows.findIndex(x=>x.idx===r.idx+1&&x.sel);return true;}
