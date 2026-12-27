@@ -1381,6 +1381,17 @@ console.log("ALL PASS (NRST/TMR)");
  api.onSoftkey("PFD",6);A2(S.pfd.dmeWin.src==="NAV2","oracle DME NAV2");
  api.onSoftkey("PFD",6);A2(S.pfd.dmeWin.src==="HOLD","oracle DME HOLD");
  api.onSoftkey("PFD",6);A2(!S.pfd.dmeWin.open,"oracle DME toggle off");
+ // One window at a time on the PFD: the next one replaces it [guide p. 122].
+ {const windows=()=>[S.dtoWin&&S.dtoWin.unit==="PFD"&&"DTO",S.pfd.procWindow&&"PROC",S.pfd.fplWindow&&"FPL",
+   S.pfd.nrstWindow&&"NRST",S.pfdPanel,S.pfd.dmeWin?.open&&"DME"].filter(Boolean).join();
+  const open={TMR:()=>api.onSoftkey("PFD",9),NRST:()=>api.onSoftkey("PFD",10),DME:()=>api.onSoftkey("PFD",6),
+   ALERTS:()=>api.onSoftkey("PFD",11),FPL:()=>api.rightKey("FPL",true),PROC:()=>api.rightKey("PROC",true),DTO:()=>api.rightKey("D→",true)};
+  const bad=[];S.pfdSoft=0;S.pfdPanel=null;
+  for(const a in open)for(const b in open)if(a!==b){
+   open[a]();open[b]();if(windows()!==b)bad.push(a+" then "+b+": "+windows());
+   api.clrPress(true,true);if(windows())bad.push("CLR hold: "+windows());}
+  A2(!bad.length,"one PFD window at a time "+bad.slice(0,3).join("; "));
+  open.DME();api.clrPress(false,true);A2(windows()==="","CLR removes the DME window");}
  S.pfdPanel="TMR";api.rightKey("MENU",true);S.pfdMenu.idx=2;api.rightKey("ENT",true);A2(S.refs.vglide===76&&S.refs.vr===59&&S.refs.vx===65&&S.refs.vy===80,"oracle TMR refs 76/59/65/80");S.pfdPanel=null;
  S.afcs.ap=false;api.afcsPress("AP");api.afcsPress("AP");
  A2(S.afcs.apDiscUntil>S.time,"oracle AP disconnect flash timer");
