@@ -165,6 +165,27 @@ A(true, "softkey/key/afcs/step do not throw");
   A(error instanceof TypeError, "unknown font is refused");
 }
 
+// Softkeys: selected black on gray, not selected white, gray letters only for
+// a function that is not available [guide p. 17, 515].
+{
+  const drawn = [];
+  const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => { drawn.push([k, ...args, t.fillStyle]); }) });
+  const k = createG1000();
+  const NAME = { "#C0C0C0": "selected", "#707070": "dim", "#FFFFFF": "white" };
+  const look = (unit, i) => { drawn.length = 0; k["draw" + unit](ctx);
+    const seen = new Set(drawn.filter(([f, x, y]) => f === "fillRect" && x > 2 + 85 * i && x < 86 + 85 * i && y >= 742).map(r => NAME[String(r[5]).toUpperCase()]));
+    return seen.has("selected") ? "selected" : seen.has("dim") ? "dim" : seen.has("white") ? "white" : "none"; };
+  const row = (unit, soft) => { k.state[unit === "PFD" ? "pfdSoft" : "mfdSoft"] = soft; return k.softkeyLabels(unit).map((lb, i) => lb && lb + " " + look(unit, i)).filter(Boolean).join(", "); };
+  k.state.alerts = []; k.state.alertMsg = ""; k.state.pfd.windMode = 1;
+  A(row("PFD", 6) === "OPTN 1 selected, OPTN 2 white, OPTN 3 white, OFF white, BACK white, ADVISORY white", "WIND: " + row("PFD", 6));
+  A(!/dim/.test([1, 2, 3, 5, 7, 8].map(n => row("PFD", n)).join()), "no other PFD page has a dim key");
+  k.setState({ cdiSource: "VOR1" });
+  A(/OBS dim/.test(row("PFD", 0)), "OBS is not available on VOR: dim");
+  k.setState({ cdiSource: "GPS" });
+  A(!/dim/.test(row("PFD", 0)), "top level with GPS: none dim, " + row("PFD", 0));
+  A(!/dim/.test(row("MFD", 1)), "MFD map layers off: white, " + row("MFD", 1));
+}
+
 // Airplanes: the built-in ones, or your own.
 {
   const g = createG1000(), throws = fn => { try { fn(); return null; } catch (e) { return e instanceof TypeError ? e.message : "wrong error " + e; } };

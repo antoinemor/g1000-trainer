@@ -482,26 +482,26 @@ function pfdSoftLabels(){ let labs=[...(PFD_SOFT[S.pfdSoft]||PFD_SOFT[0])];
  if(S.pfdSoft===1)labs[1]=S.declutterLevel===0?"DCLTR":"DCLTR-"+S.declutterLevel;
  return labs; }
 if(typeof globalThis!=="undefined")globalThis.PFD_SOFT=PFD_SOFT;
-// Selected (highlight) / dimmed (unavailable or unselected) softkey state
+// Selected = black on gray, not selected = white, dim = not available only [guide p. 17, 515]
 function softState(unit,lb){
  if(unit==="PFD"){
   if(lb==="SUSP")return "sel";
   if(lb==="OBS")return (cdiLabel()!=="GPS"||!activeDest())?"dim":S.obs?"sel":"";
   if(lb==="INSET")return S.pfd.inset?"sel":"";
   if(S.pfdFlash&&S.pfdFlash.lb===lb&&S.time<S.pfdFlash.until)return "sel"; // momentary CDI/IDENT/TMR/REF/NRST/ALERTS [guide]
-  if(lb==="DME")return S.pfd.dmeWin&&S.pfd.dmeWin.open?"sel":"dim";
-  if(lb==="BRG1"||lb==="BRG2")return S.brgSrc[lb==="BRG1"?0:1]!=="OFF"?"sel":"dim";
-  if(["TRAFFIC","TOPO","TERRAIN","STRMSCP","NEXRAD","XM LTNG"].includes(lb))return S.pfd.insetLayers[lb]?"sel":"dim";
-      if(["STBY","ON","ALT","GND"].includes(lb))return S.xpdr.mode===lb?"sel":"dim";
-  if(lb==="SNGL CUE")return S.pfd.fdFormat==="SNGL"?"sel":"dim";
-  if(lb==="X POINTR")return S.pfd.fdFormat==="XPOINTR"?"sel":"dim";
-  if(lb.startsWith("OPTN"))return S.pfd.windMode===+lb.slice(5)?"sel":"dim";
-  if(lb==="OFF"&&S.pfdSoft===6)return S.pfd.windMode===0?"sel":"dim";
-  if(lb==="METERS")return (S.pfd.meters??S.pfd.altUnit==="METERS")?"sel":"dim";
-  if(lb==="IN"||lb==="HPA")return (S.pfd.baroUnit??(S.pfd.altUnit==="HPA"?"HPA":"IN"))===lb?"sel":"dim";
-  if(lb==="360 HSI")return S.pfd.hsiFormat==="360"?"sel":"dim";
-  if(lb==="ARC HSI")return S.pfd.hsiFormat==="ARC"?"sel":"dim";
-  if(lb==="ALERTS"||lb==="ADVISORY")return S.alerts.length?"":"dim"; // momentary highlight via pfdFlash [guide]
+  if(lb==="DME")return S.pfd.dmeWin&&S.pfd.dmeWin.open?"sel":"";
+  if(lb==="BRG1"||lb==="BRG2")return S.brgSrc[lb==="BRG1"?0:1]!=="OFF"?"sel":"";
+  if(["TRAFFIC","TOPO","TERRAIN","STRMSCP","NEXRAD","XM LTNG"].includes(lb))return S.pfd.insetLayers[lb]?"sel":"";
+      if(["STBY","ON","ALT","GND"].includes(lb))return S.xpdr.mode===lb?"sel":"";
+  if(lb==="SNGL CUE")return S.pfd.fdFormat==="SNGL"?"sel":"";
+  if(lb==="X POINTR")return S.pfd.fdFormat==="XPOINTR"?"sel":"";
+  if(lb.startsWith("OPTN"))return S.pfd.windMode===+lb.slice(5)?"sel":"";
+  if(lb==="OFF"&&S.pfdSoft===6)return S.pfd.windMode===0?"sel":"";
+  if(lb==="METERS")return (S.pfd.meters??S.pfd.altUnit==="METERS")?"sel":"";
+  if(lb==="IN"||lb==="HPA")return (S.pfd.baroUnit??(S.pfd.altUnit==="HPA"?"HPA":"IN"))===lb?"sel":"";
+  if(lb==="360 HSI")return S.pfd.hsiFormat==="360"?"sel":"";
+  if(lb==="ARC HSI")return S.pfd.hsiFormat==="ARC"?"sel":"";
+  if(lb==="ALERTS"||lb==="ADVISORY")return ""; // momentary highlight via pfdFlash [guide]
  }
  if(typeof mfdSoftState==="function")return mfdSoftState(lb);
  return ""; }
