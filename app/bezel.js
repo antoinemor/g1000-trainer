@@ -515,6 +515,8 @@ function clrPress(hold,isPFD){
  if(S.mfd.menu){S.mfd.menu=null;return;}
  if(S.actConfirm!=null){S.actConfirm=null;return;} // CLR cancels ACTIVATE? [guide]
  if(S.airwayEdit){S.airwayEdit=null;return;}
+ if(S.fplDelConfirm!=null){S.fplDelConfirm=null;return;} // CLR cancels REMOVE? [guide]
+ if(p==="FPL"&&S.mfd.cursorOn&&S.fpl.length>1){S.fplDelConfirm=S.fplCursor;return;}
  if(S.dtoWin){ if(S.dtoWin.stage==="activate")S.dtoWin.stage="edit"; else S.dtoWin=null; return; }
  if(S.mfdSoft===3){S.mfdSoft=2;return;} // GAL REM -> SYSTEM level
  if(S.mfdSoft===21){S.mfdSoft=20;return;}
@@ -541,6 +543,7 @@ function chartContextApt(){ const p=S.mfd.page;
  return null;} // generic: chartDefaultApt() destination/FPL airport
 function entPress(){ const p=S.mfd.page;
  if(S.actConfirm!=null){activateLeg(S.actConfirm);S.actConfirm=null;return;}
+ if(S.fplDelConfirm!=null){fplDelete(S.fplDelConfirm);S.fplDelConfirm=null;return;}
  if(S.airwayEdit){const a=S.airwayEdit;
   fplAddAirway(a.route,a.fix,a.exit,S.fplCursor+1);S.airwayEdit=null;return;}
  if(S.mfd.chart){const m=mfdSoftInit(),l=chartList();
@@ -566,7 +569,7 @@ function entPress(){ const p=S.mfd.page;
     dir:"INBOUND",mode:"TIME",len:1,turn:"RIGHT",efc:""};setMfdPage("FPL");}
   else {dtoActivate(S.dtoWin.id);S.dtoWin=null;setMfdPage("NAVMAP");}
   return; }
- if(p==="FPL"){ if(S.fplEdit)fplInsertTyped(); else if(S.mfd.cursorOn)activateLeg(Math.min(S.fplCursor,S.fpl.length-2)); }
+ if(p==="FPL"){ if(S.fplEdit)fplInsertTyped(); } // ENT never activates a leg [guide]
  else if(p==="FPLCAT"){ const c=S.mfd.catalog[S.mfd.catCursor]; if(c){S.fpl=[...c.legs];S.fplActive=0;setMfdPage("FPL");} }
  else if(p==="PROC"){ const r=procEnt(); if(r==="loaded"||r==="active"||r==="vtf"||r==="missed")setMfdPage("FPL"); }
  else if(p.startsWith("WPT")||p.startsWith("NRST")){ const rows=wptRows(p); const t=rows[S.wptCursor%Math.max(rows.length,1)];
