@@ -276,6 +276,17 @@ A(true, "global build instance renders");
 }
 
 
+// Selected Altitude: the bug beside it, and the last two digits on a smaller letter [guide Fig 2-1].
+{
+  const drawn = [];
+  const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => { drawn.push([k, t.fillStyle, ...args]); }) });
+  const x = createG1000();
+  x.setState({ altBug: 4800 }); x.drawPFD(ctx);
+  A(drawn.some(([k, , bx, by]) => k === "moveTo" && bx === 710 && by === 32), "Selected Altitude: bug");
+  const top = (from, to) => Math.min(...drawn.filter(([k, col, bx, by, w]) => k === "fillRect" && col === "#00FFFF" && w === 1 && bx >= from && bx < to && by > 27 && by < 55).map(d => d[3]));
+  A(top(740, 766) < top(767, 788), "Selected Altitude: last two digits smaller");
+}
+
 a.destroy(); b.destroy(); c.destroy(); g.destroy();
 A(pfdCanvas.removed === true, "destroy removes created canvases");
 console.log("ALL PACKAGE TESTS PASS");
