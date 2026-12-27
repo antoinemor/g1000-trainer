@@ -101,7 +101,8 @@ function drawTopBar(c,unit,title){
   // Active mode: green, and black on green flashing after an automatic change [guide p443, Fig 7-6]
   const active=(m,x,auto)=>{const on=m===auto&&Math.floor(S.time*2)%2===0,w=txtW(c,m,20)+4;
    if(on)rect(c,x-w/2,31,w,21,C.grn);txt(c,m,x,41,20,on?C.blk:C.grn,"c");};
-  if(a.rollLost)lost(a.rollLost,358);else if(a.rollCoupled)active(a.rollCoupled,358,a.rollAuto);
+  const ann=m=>m.replace(/^(VOR|LOC)[12]$/,"$1"); // no suffix [guide Table 7-3]
+  if(a.rollLost)lost(ann(a.rollLost),358);else if(a.rollCoupled)active(ann(a.rollCoupled),358,a.rollAuto);
   if(a.ap)txt(c,"AP",395,41,20,C.grn);else if(a.apDiscUntil&&S.time<a.apDiscUntil&&Math.floor(S.time*2)%2===0)txt(c,"AP",395,41,20,C.yel);else if(a.fd)txt(c,"FD",395,41,20,C.grn); // AP disconnect yellow flash [oracle]
   if(a.yd)txt(c,"YD",451,41,20,C.grn);
   if(a.pitchLost)lost(a.pitchLost,511);else if(a.pitchCoupled)active(a.pitchCoupled,511,a.pitchAuto);
