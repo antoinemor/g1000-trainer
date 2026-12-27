@@ -299,7 +299,12 @@ function drawTapes(c){
    rollDigits(c,d.thousands,25,754,cyT,30,718,209,36,39);
    rollDigits(c,d.hundreds,25,771,cyT,30,754,209,17,39);
    rollDigits(c,d.feet,20,802,cyT,28,771,199,33,58);}
-  {const my=clamp(yv(S.refs.mins),59,397);LN(c,703,my,720,my,C.w,3);txt(c,"M",712,my-12,10,C.w,"c");} // minimums bug
+  bugTex(c,710.5,clamp(yv(S.altBug),59,397),30,15,-90);
+  if(S.refs.minsMode==="BARO"){const my=clamp(yv(S.refs.mins),59,397),above=S.alt-S.refs.mins,
+   col=above<=0?C.yel:above<=100?C.w:"#7EC8FF"; // light blue >100, white <=100, yellow at/below [guide]
+   LN(c,703,my,720,my,col,3);txt(c,"M",712,my-12,10,col,"c");
+   rect(c,703,368,106,28,C.boxBg,col);txt(c,"BARO MIN",756,376,12,col,"c");
+   txt(c,S.refs.mins+"FT",756,390,14,col,"c");}
   // Selected Altitude: the bug beside it, last two digits small [guide p. 53, Fig 2-1]
   {const m=S.pfd.meters??S.pfd.altUnit==="METERS",v=String(m?Math.round(S.altBug*0.3048)+"M":S.altBug),
     n=m?v.length-1:v.length>2?v.length-2:v.length,big=v.slice(0,n),small=v.slice(n),x=Math.round(763.5-(txtW(c,big,20)+txtW(c,small,17))/2);
