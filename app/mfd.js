@@ -195,6 +195,7 @@ function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
  if(p==="FPL")return L({1:"ENGINE",3:"MAP",4:"LD WPT",5:"VIEW",6:"VNV PROF",
   7:S.vnv.active?"CNCL VNV":"ENBL VNV", // same slot, by state [guide Fig 5-85]
   8:"VNV \u2192",9:"ATK OFST",10:"ACT LEG",11:"SHW CHRT",12:"CHKLIST"}); // oracle FPL
+ if(p==="FPLCAT"&&S.mfd.catEdit)return L({1:"ENGINE",3:"MAP",6:"ACTIVE",12:"CHKLIST"});
  if(p==="FPLCAT")return L({1:"ENGINE",3:"MAP",5:"NEW",6:"ACTIVE",7:"INVERT",8:"EDIT",
   9:"COPY",10:"DELETE",12:"CHKLIST"});
  if(p==="WPTAPT")return L({1:"ENGINE",3:"MAP",4:"CHRT",5:"INFO",6:"DP",7:"STAR",8:"APR",
@@ -240,6 +241,7 @@ function mfdSoftState(lb){ const p=S.mfd.page,m=mfdSoftInit();
  if(lb==="LD WPT")return S.mfd.cursorOn?"":"dim";
  if(lb==="ACT LEG")return S.mfd.cursorOn&&S.fplHead==null&&S.fplCursor>0&&S.fplCursor<S.fpl.length?"":"dim";
  if(lb==="LD AIRWY")return airwayEntry()?"":"dim";
+ if(p==="FPLCAT"&&["ACTIVE","INVERT","EDIT","COPY","DELETE"].includes(lb))return catPlan()?"":"dim";
  if(lb==="NOTAM")return "dim";
  if(p==="WPTAPT"&&!m.chart&&["INFO","DP","STAR","APR","WX"].includes(lb)){
   if(lb===m.wptView)return "sel";
@@ -1236,14 +1238,25 @@ function drawFPL(c){ if(S.awy&&S.awy.unit==="MFD")return drawAirwayPage(c);
  lab(c,"OFFSET",bx+210,591);hl(2,bx+bw-107,591,107);val(c,U.dis(S.vnv.offset),bx+bw-7,591,"r");
  c.restore();
 }
-function drawFPLCat(c){ // FLIGHT PLAN CATALOG stream fa520 approx
+// Flight Plan Catalog and Stored Flight Plan pages [guide Fig 5-67, 5-77]
+function drawFPLCat(c){ const m=S.mfd,p=catPlan(),pts=p?p.legs.map(id=>wpt(id)).filter(Boolean):[];
  c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");
- gbox(c,26,24,820,560,"FLIGHT PLAN CATALOG");
- S.mfd.catalog.forEach((cat,i)=>{const y=80+i*44;
-  if(S.mfd.cursorOn&&i===S.mfd.catCursor)rect(c,40,y-22,790,34,"rgba(0,255,255,0.16)");
-  val(c,cat.name,60,y);lab(c,cat.legs.join(" - "),320,y);});
- if(!S.mfd.catalog.length)lab(c,"NO STORED FLIGHT PLANS",60,90);
- if(S.mfd.catConfirm)lab(c,S.mfd.catConfirm+"? Press again to confirm (OK), CLR cancels",60,540);
+ procMapPreview(c,0,0,440,686,pts);
+ if(m.catEdit&&p){ gbox(c,447,24,420,640,"STORED FLIGHT PLAN");val(c,planName(p),461,56);
+  txt(c,"DTK",674,97,14,C.w,"c");txt(c,"DIS",790,97,14,C.w,"c");LN(c,447,106,867,106,C.w,1);
+  const n=17,off=clamp(m.catRow-n+2,0,Math.max(p.legs.length+1-n,0));
+  [...p.legs,null].slice(off,off+n).forEach((id,k)=>{const i=off+k,y=124+30*k,on=m.cursorOn&&i===m.catRow,a=wpt(p.legs[i-1]),b=id&&wpt(id);
+   if(on)rect(c,482,y-10,100,20,C.cyn);txt(c,id||"_____",485,y,17,on?C.blk:C.cyn);
+   if(a&&b){val(c,ang3(dispAngle(brgTo(a,b))),674,y+8,"c");val(c,U.dis(distNm(a,b)),790,y+8,"c");}}); }
+ else{ gbox(c,447,24,420,330,"FLIGHT PLAN LIST");
+  const n=10,off=clamp(m.catCursor-n+2,0,Math.max(m.catalog.length-n,0));
+  m.catalog.slice(off,off+n).forEach((x,k)=>{const i=off+k,y=54+30*k,on=m.cursorOn&&i===m.catCursor;
+   if(on)rect(c,493,y-10,364,20,C.cyn);txt(c,String(i+1).padStart(2,"0"),461,y,17,C.w);txt(c,planName(x),496,y,17,on?C.blk:C.cyn);});
+  if(!m.catalog.length)lab(c,"NO STORED FLIGHT PLANS",461,66);
+  gbox(c,447,380,420,130,"FLIGHT PLAN INFO");
+  const dis=pts.slice(1).reduce((s,b,i)=>s+distNm(pts[i],b),0);
+  [["DEPARTURE",p&&p.legs[0]],["DESTINATION",p&&p.legs.length>1&&p.legs[p.legs.length-1]],["TOTAL DISTANCE",pts.length>1?U.dis(dis):"____NM"]] // no enroute safe altitude in the data [U]
+   .forEach(([l,v],i)=>{lab(c,l,461,416+32*i);val(c,v||"_____",853,416+32*i,"r");}); }
  c.restore();}
 // Select Airway Page [guide Fig 5-64, 5-65, 5-115]
 function drawAirwayPage(c){ const w=S.awy,seq=airwayFixes(w.list[w.ai],w.entry,w.exits[w.ei])||[],pts=seq.map(id=>wpt(id));
@@ -2209,6 +2222,7 @@ function drawMFD(c){
   (MFD_TITLES[S.mfd.prevPage]||"MAP - NAVIGATION MAP"):
   "PROC - "+{APR:"APPROACH",ARR:"ARRIVAL",DEP:"DEPARTURE"}[S.proc.kind]+" LOADING";
  if(page==="FPL"&&S.awy&&S.awy.unit==="MFD")title="FPL - SELECT AIRWAY";
+ if(page==="FPLCAT"&&S.mfd.catEdit)title="FPL - STORED FLIGHT PLAN";
  drawTopBar(c,"MFD",title);
  // Page group icons bottom right [guide Fig 1-22: MAP WPT AUX NRST +
  // page squares, selected filled; NOT dots next to title - invented,

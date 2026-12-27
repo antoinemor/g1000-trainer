@@ -584,8 +584,8 @@ api.onSoftkey("MFD",4);A(S.mfd.fplView==="WIDE","VIEW WIDE stateful");
 api.onSoftkey("MFD",8);A(S.mfd.fplCols==="CUM","VIEW CUM columns");
 api.onSoftkey("MFD",10);A(S.mfdSoft===0,"VIEW BACK");
 S.mfd.page="FPLCAT";S.mfd.cursorOn=true;const catN=S.mfd.catalog.length;
-api.onSoftkey("MFD",8);api.onSoftkey("MFD",8);A(S.mfd.catalog.length===catN+1,"Catalog COPY confirmed");
-api.onSoftkey("MFD",9);api.onSoftkey("MFD",9);A(S.mfd.catalog.length===catN,"Catalog DELETE confirmed");
+api.onSoftkey("MFD",8);A(S.mfd.catalog.length===catN,"COPY asks first");api.entPress();A(S.mfd.catalog.length===catN+1,"Catalog COPY");
+api.onSoftkey("MFD",9);api.entPress();A(S.mfd.catalog.length===catN,"Catalog DELETE");
 S.mfd.page="WPTAPT";S.mfd.cursorOn=true;S.wptCursor=0;S.directTo=null;
 api.entPress();A(!!S.mfd.info&&!S.directTo,"WPT ENT info window, not DTO");api.clrPress();
 // WPT Airport INFO/DP/STAR/APR/WX [guide pp.167-168,237-244,514]
@@ -1580,6 +1580,10 @@ console.log("ALL PASS (NRST/TMR)");
  // The loading page: departure asks for the runway, then the transition
  go("KFRG","CMK","KTEB");api.procOpen();S.proc.option=5;api.procChooseOption();A(S.procAirport==="KFRG"&&S.proc.kind==="DEP","departures at the first airport");S.mfd.page="PROC";for(let i=0;i<4;i++)api.entPress();A(S.proc.stage===4,"to LOAD?");api.entPress();A(S.fpl[1]==="DEEZZ"&&S.mfd.page==="FPL","loaded: "+ids());
  A(["DP","STAR","APR"].every(l=>{S.mfd.page="PROC";S.proc.view="load";key(l);return S.proc.kind==={DP:"DEP",STAR:"ARR",APR:"APR"}[l];}),"DP, STAR and APR change the page");
+ // Stored flight plans keep airways and procedures
+ go("KMMU","SAX","CMK","KCDW");api.fplAddAirway(v,"SAX","CMK",2);api.procLoad("KCDW",api.procList("KCDW","APR").findIndex(p=>p.cifp==="R22"));const all=rows().join("|"),n=S.mfd.catalog.length;
+ S.mfd.menu={items:["Store Flight Plan"],idx:0};api.entPress();api.entPress();api.clearPlan();S.mfd.page="FPLCAT";S.mfd.catCursor=n;api.catDo("ACTIVE");A(S.fmsAsk.text==="Activate Stored Flight Plan?","asks");api.entPress();A(rows().join("|")===all,"back as stored: "+rows().join("|"));
+ S.mfd.page="FPLCAT";S.mfd.catCursor=0;api.catDo("NEW");for(const c of "SAX")(S.wpe||api.wpeOpen("MFD",1,"CAT"),api.wpeType(c));api.entPress();A(S.mfd.catalog.at(-1).legs.join()==="SAX","a new stored plan");api.clrPress();api.catDo("DELETE");A(/^Delete Flight Plan \d\d\?$/.test(S.fmsAsk.text),S.fmsAsk.text);api.entPress();S.mfd.catalog.length=n;S.mfd.catCursor=0;S.mfd.catEdit=false;
  // Direct-to: typed, highlighted, with a course of one's own, cancelled from its menu
  go("KCDW","SAX","CMK");S.mfd.page="NAVMAP";mfd("D\u2192");A(S.dtoWin.id==="SAX","the active waypoint by default");for(const c of "KHPN")(S.wpe||api.wpeOpen("MFD",1,"DTO"),api.wpeType(c));api.entPress();A(S.dtoWin.id==="KHPN"&&S.dtoWin.stage==="activate","typed: "+S.dtoWin.id);api.entPress();A(S.directTo==="KHPN","direct to KHPN");
  mfd("D\u2192");A(S.dtoWin.id==="KHPN"&&!S.wpe,"no leftover of the last one typed");mfd("MENU");A(S.mfd.menu.items[0]==="Cancel Direct-To NAV","its menu");api.entPress();A(!S.directTo&&!S.dtoWin,"cancelled");
@@ -2312,7 +2316,7 @@ console.log("ALL PASS (NRST/TMR)");
   S.mfd.legAlt={};S.mfd.legAltEdit=false;S.mfd.atkEdit=false;
   S.vnv.active=false;S.vnv.set=false;S.vnv.edit=false;
   S.cdiSource="GPS";S.obs=false;S.seqSuspended=false;
-  S.holdEdit=null;S.mfd.chart=false;S.mfd.menu=null;S.airwayEdit=null;};
+  S.holdEdit=null;S.mfd.chart=false;S.mfd.menu=null;};
  const fieldTo=name=>{let guard=0;
   while(S.dtoWin.stage!==name&&guard++<10)api.dtoTurn(1,true);};
  // manual course: guidance along selected course, not bearing-to

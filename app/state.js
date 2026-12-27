@@ -1102,6 +1102,14 @@ function fplClear(){ const r=fplRows()[fplAt()]; if(!r||r.type==="blank")return 
  return fmsConfirm("Remove "+r.label.replace(/^\w+ - /,"")+" from flight plan?",()=>procRemove(r.kind)); }
 // ENT on a waypoint, or ACT LEG: the leg TO it [guide p. 222]
 function askLeg(i){ if(!(i>0)||i>=S.fpl.length)return false; return fmsConfirm(S.fpl[i-1]+" \u2192 "+S.fpl[i],()=>activateLeg(i-1),"ACTIVATE"); }
+function invertPlan(){ if(aprLoaded())return false; // the airways' titles go [guide p. 204]; an arrival's and a departure's too [I]
+ const legs=[...S.fpl].reverse(); clearPlan(); S.fpl=legs; S.fplCursor=1; gpsCrs(); return true; }
+// Stored flight plans keep their airways and procedures, not their altitudes [guide p. 230]
+function planSave(){ const L=aprLoaded(),{DEP,ARR}=S.proc.loaded,copy=o=>o&&{...o};
+ return{legs:L?[...S.fpl.slice(0,L.start),...ARR?[L.apt]:[]]:[...S.fpl],airways:S.airways.map(copy),DEP:copy(DEP),ARR:copy(ARR),APR:L&&{apt:L.apt,cifp:L.p.cifp,trans:L.trans}}; }
+function planLoad(p){ clearPlan(); S.fpl=[...p.legs]; S.airways=(p.airways||[]).map(a=>({...a})); for(const k of ["DEP","ARR"])S.proc.loaded[k]=p[k]?{...p[k]}:null; S.fplCursor=Math.min(1,S.fpl.length);
+ if(p.APR)procApply("APR",p.APR.apt,procList(p.APR.apt,"APR").find(x=>x.cifp===p.APR.cifp),p.APR.trans); gpsCrs(); return true; }
+const planName=p=>p.name||(p.legs.length?p.legs[0]+" / "+p.legs[p.legs.length-1]:"_____");
 // --- Select Airway [guide p. 202-204, 259] ---
 const AWY_ORDER=id=>/^[VT]/.test(id)?0:/^[JQ]/.test(id)?2:1; // low, all altitudes, high
 function airwaysAt(id){ if(typeof FAA_AIRWAYS==="undefined"||!id)return[];
@@ -1136,6 +1144,8 @@ function wpeBack(){ const e=S.wpe; e.text=e.text.slice(0,-1); e.pos=e.text.lengt
 function wpeMatch(){ const e=S.wpe; if(!e)return null; if(e.tab!=null)return wpt((wpeTabs()[e.tab]||[0,[]])[1][e.row])||null;
  return e.text?wpt(e.text)||dtoMatches(e.text)[0]||null:null; }
 function wpeEnt(){ const w=wpeMatch(),u=S.wpe.use; if(!w)return false; S.wpe=null;
+ if(u==="DTO"){const same=S.dtoWin.id===w.id;Object.assign(S.dtoWin,{id:w.id,stage:"activate",hold:false,...same?{}:{idx:null,crs:null}});return true;}
+ if(u==="CAT"){recall(w.id);catSplice(S.mfd.catRow,0,w.id);S.mfd.catRow++;return true;}
  if(u==="DTO"){const same=S.dtoWin.id===w.id;Object.assign(S.dtoWin,{id:w.id,stage:"activate",...same?{}:{idx:null,crs:null}});return true;}
  return fplAdd(w.id,S.fplCursor); } // in front of the highlighted one, which stays highlighted [guide p. 201]
 // "Turn right to 262\u00b0 in 7 seconds" from 10 s before the turn, "Next DTK" for a small one [guide p. 263, 595]
