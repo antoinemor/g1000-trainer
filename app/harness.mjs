@@ -664,8 +664,9 @@ console.log("ALL PASS");
   press(0);A(S.mfd.eis==="ENGINE"&&S.mfdSoft===2,"GAL ENGINE -> ENGINE level");
   press(10);A(!S.mfd.eis,"EIS BACK to page");S.aircraft="182T";
   // FPL VNV positions + CNCL
-  reset("FPL");A(SK()==="ENGINE||MAP|LD WPT|VIEW|VNV PROF|CNCL VNV|VNV \u2192|ATK OFST|ACT LEG|SHW CHRT|CHKLIST","FPL VNV6 CNCL7");
-  press(5);A(S.vnv.edit===true,"VNV PROF edit on");
+  S.vnv.active=false;reset("FPL");A(SK()==="ENGINE||MAP|LD WPT|VIEW|VNV PROF|ENBL VNV|VNV \u2192|ATK OFST|ACT LEG|SHW CHRT|CHKLIST","FPL VNV6 ENBL7 when disabled [guide Fig 5-85]");
+  press(5);A(S.vnv.edit===true&&S.vnv.active===false,"VNV PROF edits profile, does not enable guidance");
+  press(6);A(S.vnv.active===true&&api.mfdSoftLabels()[6]==="CNCL VNV","ENBL VNV enables, slot becomes CNCL VNV");
   press(6);A(S.vnv.edit===false&&S.vnv.active===false,"CNCL VNV cancels");
   // Checklist
   reset("CHKLIST");S.mfd.chkCat=0;S.mfd.chkItem=1;S.mfd.chkDone={};S.mfd.prevPage="NAVMAP";
@@ -1633,7 +1634,7 @@ console.log("ALL PASS (NRST/TMR)");
  S.mfd.page="NAVMAP";api.openPageMenu();
  A2(S.mfd.menu.items.join("|")==="Map Setup|Declutter|Measure Bearing/Distance|Clear Stormscope\u00ae Lightning|Show Chart","oracle MAP PAGE MENU");
  S.mfd.page="FPL";api.openPageMenu(); // toggles closed first
- api.openPageMenu();A2(S.mfd.menu.items.length===24,"FPL menu 24 items (22 oracle + 2 hold) "+S.mfd.menu.items.length);
+ api.openPageMenu();A2(S.mfd.menu.items.length===25,"FPL menu 25 items (22 oracle + 2 hold + Enable VNV) "+S.mfd.menu.items.length);
  S.mfd.menu=null;S.mfd.page="FPLCAT";api.openPageMenu();
  A2(S.mfd.menu.items.length===8,"catalog menu 8");S.mfd.menu=null;
  S.mfd.page="TRAFFIC";S.mfdSoft=0;S.mfd.eis=null;
@@ -1944,3 +1945,80 @@ console.log("ALL PASS (NRST/TMR)");
  S.mfd.rangeIdx=keep.rangeIdx;S.pfd.insetRangeIdx=keep.insetIdx;
  console.log("ALL PASS (map setup + auto zoom)");
 }
+// --- VNV: ALTV/ALTS, gating, acknowledgement [guide 5.7, 7.3, Table 2-2] ---
+{const A3=A,step=n=>{for(let i=0;i<n;i++)api.stepSim(1/40);};
+ const resetVnv=()=>{Object.assign(S,{lat:40.8752,lon:-74.2814,alt:5500,altTrue:5500,gs:120,tas:120,ias:115,vs:0,pitch:0,
+   fpl:["KCDW","DOWDY","KTEB"],fplActive:0,fplCursor:2,directTo:null,dtoFrom:null,obs:false,
+   seqSuspended:false,cdiSource:"GPS",demoMode:"MANUAL",demoAlt:5500,altBug:5500,paused:false});
+  S.mfd.legAlt={};S.mfd.atkOfst=0;S.proc.susp=false;
+  Object.assign(S.vnv,{wpt:"KTEB",alt:1500,offset:0,fpa:3,edit:false,active:false,set:true,
+   ack:false,immediate:false,nonPathAt:0,nonPathDev:0,prevVdev:null,confirm:null});
+  Object.assign(S.afcs,{fd:true,ap:false,pitchCoupled:"ALT",pitchArmed:"",pitchArmedV:"",
+   pitchArmed2:"",altRef:5500,pitchAuto:"",pitchLost:""});};
+ resetVnv();
+ api.afcsPress("VNV");A3(S.afcs.pitchArmed!=="VPTH","VNV key does not arm VPTH before ENBL VNV [guide Table 7-2]");
+ A3(api.vnvEnable()===true&&S.vnv.active,"ENBL VNV enables designated profile");
+ api.afcsPress("VNV");A3(S.afcs.pitchArmed==="VPTH"&&S.afcs.pitchArmedV==="ALTV",
+  "VPTH armed with ALTV capture armed, armedV="+S.afcs.pitchArmedV);
+ {const p=api.destPt(api.wpt("KTEB"),270,20);S.lat=p.lat;S.lon=p.lon;} // before TOD
+ api.setAltBug(3000);api.afcsCapture();
+ A3(S.afcs.pitchArmedV==="ALTS","Selected Altitude between aircraft and VNV target: ALTS armed instead of ALTV");
+ api.setAltBug(1400);S.demoAlt=5500;api.afcsCapture();
+ A3(S.afcs.pitchArmedV==="ALTV","Selected Altitude below VNV target: ALTV armed");
+ // Acknowledgement: past TOD in ALT hold, unacknowledged descent not captured
+ S.lat=40.8752;S.lon=-74.2814;S.vnv.ack=false;step(5);
+ A3(S.afcs.pitchCoupled==="ALT"&&S.afcs.pitchArmed==="VPTH","unacknowledged VPTH stays armed past TOD, ALT hold kept");
+ api.afcsPress("VNV");A3(S.vnv.ack===true&&S.afcs.pitchArmed==="VPTH","VNV key within 5 min acknowledges, does not deselect");
+ step(5);A3(S.afcs.pitchCoupled==="VPTH"&&!S.afcs.pitchArmed,"acknowledged VPTH captures descent path");
+ // ALTV capture, then ALT at 50 ft; last constraint cancels armed VNV
+ S.alt=1600;S.altTrue=1600;S.vs=-600;S.pitch=-3;S.vnv.prevVdev=null;step(2);
+ A3(S.afcs.pitchCoupled==="ALTV"&&S.afcs.pitchArmed==="ALT"&&S.afcs.altRef===1500,
+  "ALTV captures VNV target, ALT armed, ref=target coupled="+S.afcs.pitchCoupled);
+ S.alt=1540;S.altTrue=1540;step(2);
+ A3(S.afcs.pitchCoupled==="ALT"&&S.vnv.active===false&&!S.afcs.pitchArmedV,
+  "ALTV -> ALT at 50 ft, armed VNV cancelled at last constraint");
+ // ALTS capture out of VPTH when selected altitude comes first
+ resetVnv();api.vnvEnable();api.setAltBug(3000);S.demoAlt=3000;
+ Object.assign(S,{alt:3100,altTrue:3100,vs:-600,pitch:-3});
+ S.afcs.pitchCoupled="VPTH";api.afcsCapture();
+ A3(S.afcs.pitchArmedV==="ALTS","VPTH with selected altitude first arms ALTS");
+ step(2);A3(S.afcs.pitchCoupled==="ALTS"&&S.afcs.pitchArmed==="VPTH"&&S.vnv.ack===false,
+  "ALTS captures selected altitude out of VPTH, VPTH re-armed unacknowledged");
+ // Non-path descent: VS reverts VPTH to armed; re-capture gated, VNV x2 immediate
+ resetVnv();api.vnvEnable();S.afcs.pitchCoupled="VPTH";
+ api.afcsPress("VS");A3(S.afcs.pitchCoupled==="VS"&&S.afcs.pitchArmed==="VPTH"&&S.vnv.nonPathAt>0,
+  "VS key in VPTH: non-path descent, VPTH reverts to armed");
+ step(5);A3(S.afcs.pitchCoupled==="VS","non-path re-capture gated (10 s / deviation)");
+ api.afcsPress("VNV");api.afcsPress("VNV");step(5);
+ A3(S.afcs.pitchCoupled==="VPTH","VNV pressed twice re-arms for immediate re-capture");
+ // Gating: GPS source required; no capture with target >250 ft above
+ resetVnv();api.vnvEnable();S.cdiSource="VOR1";api.afcsPress("VNV");
+ A3(S.afcs.pitchArmed!=="VPTH","VPTH does not arm with VOR CDI source");
+ resetVnv();api.vnvEnable();Object.assign(S,{lat:40.8501,lon:-74.0608,alt:1000,altTrue:1000});
+ S.afcs.altRef=1000;api.setAltBug(900);S.demoAlt=1000;S.vnv.ack=true;
+ S.afcs.pitchArmed="VPTH";step(5);
+ A3(S.afcs.pitchCoupled==="ALT","no VPTH capture with VNV target >250 ft above aircraft");
+ // Indications: TOD within 1 minute shows target/VDI/RVSI; cancel removes
+ resetVnv();api.vnvEnable();
+ {const p=api.destPt(api.wpt("KTEB"),270,13.55);S.lat=p.lat;S.lon=p.lon;}
+ const vi=api.vnvIndications();
+ A3(vi.todSoon&&vi.target&&vi.vdi&&vi.rvsi,"TOD within 1 min: target altitude + VDI + RVSI shown");
+ api.vnvCancel();A3(api.vnvIndications().show===false,"CNCL VNV removes VDI/RVSI/target indications");
+ api.vnvEnable();S.alt=1200;S.altTrue=1200;
+ A3(api.vnvIndications().show===false,">250 ft below VNV target: indications removed [Table 2-2]");
+ // ENBL adopts first designated FPL constraint; VNV direct-to confirm
+ resetVnv();S.vnv.set=false;S.mfd.legAlt={1:3000};
+ A3(api.vnvEnable()&&S.vnv.wpt==="DOWDY"&&S.vnv.alt===3000,"ENBL VNV defaults to first designated FPL constraint");
+ resetVnv();S.mfd.legAlt={2:2000};S.fplCursor=2;
+ A3(api.vnvDirectTo()&&S.vnv.confirm.id==="KTEB"&&S.vnv.confirm.alt===2000,
+  "VNV Direct-To opens 'Activate vertical Direct-to' confirmation");
+ api.entPress();A3(S.vnv.active&&S.vnv.alt===2000&&S.directTo===null,
+  "ENT activates vertical guidance only, lateral plan unchanged");
+ api.vnvDirectTo();api.clrPress();A3(S.vnv.confirm===null,"CLR cancels VNV direct-to confirmation");
+ // Reversion to PIT on discontinuous deviation, VPTH re-armed
+ resetVnv();api.vnvEnable();S.afcs.pitchCoupled="VPTH";S.vnv.prevVdev=0;
+ Object.assign(S,{lat:40.8501,lon:-74.0608});step(2);
+ A3(S.afcs.pitchCoupled==="PIT"&&S.afcs.pitchArmed==="VPTH",
+  "discontinuous V DEV >200 ft reverts VPTH to PIT, VPTH re-armed");
+ resetVnv();api.vnvCancel();
+ console.log("ALL PASS (VNV ALTV/gating/ack)");}

@@ -585,7 +585,7 @@ function openPageMenu(){ if(S.mfd.mapSetup){mapSetupClose();S.mfd.cursorOn=false
    "Store Flight Plan","Invert Flight Plan","Delete Flight Plan",
    "Load Airway","Collapse Airways","Remove Departure","Remove Arrival",
    "Remove Approach","Closest Point of FPL","Parallel Track",
-   "Load Waypoint","Select VNV Profile Window","Cancel VNV","VNV Direct-To",
+   "Load Waypoint","Select VNV Profile Window","Enable VNV","Cancel VNV","VNV Direct-To",
    "Create ATK Offset Waypoint","Load Approach","Load Arrival","Load Departure",
    "Hold At Wpt","Hold At Present Position"];
   disabled=["SAR","Closest Point of FPL","Parallel Track"];
@@ -596,7 +596,9 @@ function openPageMenu(){ if(S.mfd.mapSetup){mapSetupClose();S.mfd.cursorOn=false
   if(aprLoaded())disabled.push("Invert Flight Plan"); else disabled.push("Remove Approach");
   if(!S.proc.loaded.DEP)disabled.push("Remove Departure");
   if(!S.proc.loaded.ARR)disabled.push("Remove Arrival");
-  if(!S.vnv.active&&!S.vnv.edit)disabled.push("Cancel VNV","VNV Direct-To");
+  if(S.vnv.active||!vnvConstraint())disabled.push("Enable VNV"); // [guide 5.7]
+  if(!S.vnv.active)disabled.push("Cancel VNV");
+  if(!vnvConstraint())disabled.push("VNV Direct-To");
   if(!S.hold)disabled.push("Remove Hold");}
  else if(p==="FPLCAT"){items=["Activate Flight Plan","Store Flight Plan",
    "Invert Flight Plan","Delete Flight Plan","Copy Flight Plan",
@@ -633,9 +635,10 @@ function menuChoose(){ const m=S.mfd.menu; if(!m)return; const it=m.items[m.idx]
  else if(it==="Remove Departure"){S.proc.loaded.DEP=null;}
  else if(it==="Remove Arrival"){S.proc.loaded.ARR=null;}
  else if(it==="Remove Approach")procRemoveApproach();
- else if(it==="Select VNV Profile Window"){S.vnv.edit=true;S.vnv.active=true;if(!S.vnv.wpt)S.vnv.wpt=activeDest()?.id;}
+ else if(it==="Select VNV Profile Window"){S.vnv.edit=true;if(!S.vnv.wpt)S.vnv.wpt=activeDest()?.id;}
+ else if(it==="Enable VNV")vnvEnable();
  else if(it==="Cancel VNV")vnvCancel();
- else if(it==="VNV Direct-To"){if(S.vnv.wpt)openDtoWindow(false,S.vnv.wpt);}
+ else if(it==="VNV Direct-To")vnvDirectTo(); // vertical only, confirm window [guide 5.7]
  else if(it==="Create ATK Offset Waypoint")S.mfd.atkEdit=!S.mfd.atkEdit;
  else if(it==="Hold At Wpt"||it==="Hold At Present Position"){
   const fix=it==="Hold At Present Position"?"HOLD":(S.fpl[S.fplCursor]||activeDest()?.id);
@@ -708,6 +711,7 @@ function clrPress(hold,isPFD){
  if(p==="CHKLIST"&&S.mfd.chkDone[S.mfd.chkCat+":"+S.mfd.chkItem]){
   chkToggle(S.mfd.chkCat,S.mfd.chkItem);return;} // CLR removes check [p.576]
  if(S.actConfirm!=null){S.actConfirm=null;return;} // CLR cancels ACTIVATE? [guide]
+ if(S.vnv.confirm){S.vnv.confirm=null;return;} // CLR cancels VNV direct-to confirm
  if(S.airwayEdit){S.airwayEdit=null;return;}
  if(S.fplDelConfirm!=null){S.fplDelConfirm=null;return;} // CLR cancels REMOVE? [guide]
  if(p==="FPL"&&S.mfd.cursorOn&&S.fpl.length>1){S.fplDelConfirm=S.fplCursor;return;}
@@ -739,6 +743,7 @@ function chartContextApt(){ const p=S.mfd.page;
  return null;} // generic: chartDefaultApt() destination/FPL airport
 function entPress(){ const p=S.mfd.page;
  if(S.mfd.mapSetup){mapSetupEnt();return;} // ENT accepts field, highlights next [guide]
+ if(S.vnv.confirm){vnvConfirmDirectTo();return;}
  if(S.actConfirm!=null){activateLeg(S.actConfirm);S.actConfirm=null;return;}
  if(S.fplDelConfirm!=null){fplDelete(S.fplDelConfirm);S.fplDelConfirm=null;return;}
  if(S.airwayEdit){const a=S.airwayEdit;
@@ -1004,8 +1009,10 @@ function onSoftkey(unit,i){
   else if(lb==="WIDE"||lb==="NARROW")m.fplView=lb;
   else if(lb==="LEG-LEG"||lb==="CUM")m.fplCols=lb;
   else if(lb==="VNV PROF"){ if(S.vnv.edit)vnvCycleField(1);
-   else {S.vnv.edit=true;S.vnv.active=true;m.cursorOn=true;if(!S.vnv.wpt)S.vnv.wpt=activeDest()?.id;} }
+   else {S.vnv.edit=true;m.cursorOn=true;if(!S.vnv.wpt)S.vnv.wpt=activeDest()?.id;} }
+  else if(lb==="ENBL VNV")vnvEnable();
   else if(lb==="CNCL VNV")vnvCancel();
+  else if(lb==="VNV \u2192")vnvDirectTo();
   else if(lb==="ATK OFST")m.atkEdit=!m.atkEdit;
   else if(lb==="ACT LEG"&&S.fplCursor>0)S.actConfirm=S.fplCursor-1; // ACTIVATE? confirmation [guide p.221]
   else if(lb==="LD WPT"){ // creates USRxxx at map pointer, loads in front of highlighted [guide p.201]

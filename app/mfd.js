@@ -187,7 +187,8 @@ function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
  if(p==="STRMSCP")return L({1:"ENGINE",3:"MAP",5:"MODE",6:"VIEW",8:"CLEAR",12:"CHKLIST"});
  if(p==="WX")return L({1:"ENGINE",3:"NEXRAD",4:"ECHO TOP",5:"CLD TOP",6:"LTNG",
   7:"CELL MOV",8:"SIG/AIR",9:"METAR",10:"LEGEND",11:"MORE WX",12:"CHKLIST"}); // guide Fig 6-3
- if(p==="FPL")return L({1:"ENGINE",3:"MAP",4:"LD WPT",5:"VIEW",6:"VNV PROF",7:"CNCL VNV",
+ if(p==="FPL")return L({1:"ENGINE",3:"MAP",4:"LD WPT",5:"VIEW",6:"VNV PROF",
+  7:S.vnv.active?"CNCL VNV":"ENBL VNV", // same slot, by state [guide Fig 5-85]
   8:"VNV \u2192",9:"ATK OFST",10:"ACT LEG",11:"SHW CHRT",12:"CHKLIST"}); // oracle FPL
  if(p==="FPLCAT")return L({1:"ENGINE",3:"MAP",5:"NEW",6:"ACTIVE",7:"INVERT",8:"EDIT",
   9:"COPY",10:"DELETE",12:"CHKLIST"});
@@ -229,7 +230,8 @@ function mfdSoftState(lb){ const p=S.mfd.page,m=mfdSoftInit();
  if(lb==="WIDE"||lb==="NARROW")return m.fplView===lb?"sel":"";
  if(lb==="LEG-LEG"||lb==="CUM")return m.fplCols===lb?"sel":"";
  if(lb==="VNV PROF")return S.vnv.edit?"sel":""; // opens profile window, never dim
- if(lb==="VNV \u2192")return S.vnv.active?"":"dim";
+ if(lb==="ENBL VNV")return vnvConstraint()?"":"dim"; // needs a designated constraint [guide 5.7]
+ if(lb==="VNV \u2192")return vnvConstraint()?"":"dim"; // VNV direct-to needs one too
  if(lb==="LD WPT")return S.mfd.cursorOn?"":"dim";
  if(lb==="ACT LEG")return S.mfd.cursorOn&&S.fplCursor>0?"":"dim";
  if(lb==="NOTAM")return "dim";
@@ -1138,6 +1140,9 @@ function drawFPL(c){
   txt(c,"ACTIVATE LEG TO",bx+bw/2,206,16,C.w,"c");
   txt(c,(S.fpl[S.actConfirm+1]||"")+"?  ENT / CLR",bx+bw/2,232,16,C.cyn,"c");}
  if(S.mfd.atkEdit||S.mfd.atkOfst)lab(c,"ATK OFST "+S.mfd.atkOfst.toFixed(1)+"NM",bx+14,430);
+ if(S.vnv.confirm){rect(c,bx+bw/2-210,180,420,76,C.boxBg,C.w); // [guide 5.7]
+  txt(c,"Activate vertical Direct-to to:",bx+bw/2,206,16,C.w,"c");
+  txt(c,S.vnv.confirm.alt+"FT at "+S.vnv.confirm.id+"?  ENT / CLR",bx+bw/2,234,16,C.cyn,"c");}
  gbox(c,bx,471,bw,134,"CURRENT VNV PROFILE"+(S.vnv.edit?" - EDIT":""));
  const vc=vnvCalc(),vf=S.vnv.edit?S.vnv.field:-1;
  const hl=(f,x,y,w)=>{if(vf===f)rect(c,x,y-20,w,26,"rgba(0,255,255,0.18)");};
@@ -1146,10 +1151,11 @@ function drawFPL(c){
  txt(c,"at",bx+bw-148,493,17,C.cyn);hl(1,bx+bw-130,501,130);val(c,U.alt(S.vnv.alt),bx+bw-7,501,"r");
  lab(c,"VS TGT",bx+7,531);val(c,vc?U.vs(vc.vsTgt):"_____",bx+193,531,"r");
  lab(c,"FPA",bx+210,531);hl(3,bx+bw-107,531,107);val(c,S.vnv.fpa.toFixed(1)+"°",bx+bw-7,531,"r");
- lab(c,"VS REQ",bx+7,561);val(c,vc?U.vs(vc.vsReq):"_____",bx+193,561,"r");
+ // Disabled/cancelled VNV: V DEV, VS REQ, TIME TO TOD dashed [guide 5.7]
+ lab(c,"VS REQ",bx+7,561);val(c,S.vnv.active&&vc?U.vs(vc.vsReq):"_____",bx+193,561,"r");
  lab(c,"TIME TO TOD",bx+210,561);
- val(c,vc?(vc.timeToTod<=0?"TOD":Math.floor(vc.timeToTod*60)+":"+String(Math.round((vc.timeToTod*3600)%60)).padStart(2,"0")):"--:--",bx+bw-7,561,"r");
- lab(c,"V DEV",bx+7,591);val(c,vc?U.alt(vc.vdev):"_____",bx+193,591,"r");
+ val(c,S.vnv.active&&vc?(vc.timeToTod<=0?"TOD":Math.floor(vc.timeToTod*60)+":"+String(Math.round((vc.timeToTod*3600)%60)).padStart(2,"0")):"--:--",bx+bw-7,561,"r");
+ lab(c,"V DEV",bx+7,591);val(c,S.vnv.active&&vc?U.alt(vc.vdev):"_____",bx+193,591,"r");
  lab(c,"OFFSET",bx+210,591);hl(2,bx+bw-107,591,107);val(c,U.dis(S.vnv.offset),bx+bw-7,591,"r");
  c.restore();
 }
