@@ -272,9 +272,9 @@ function afcsPress(k){ const a=S.afcs;
  else if(k==="ALT"){ if(a.pitchCoupled==="ALT")a.pitchCoupled="PIT";
   else {a.pitchCoupled="ALT"; a.altRef=S.demoAlt=Math.round(S.alt/10)*10;} } // holds the present altitude, nearest 10 ft [guide p447]
  else if(k==="VS"){ if(a.pitchCoupled==="VS")a.pitchCoupled="PIT";
-  else {a.pitchCoupled="VS"; a.vsRef=clamp(Math.round(S.vs/100)*100,-2000,2000);} } // ALT/VPTH stays armed for capture
+  else {a.pitchCoupled="VS"; a.vsRef=clamp(Math.round(S.vs/100)*100,-2000,1500);} } // ALT/VPTH stays armed for capture
  else if(k==="FLC"){ if(a.pitchCoupled==="FLC")a.pitchCoupled="PIT";
-  else {a.pitchCoupled="FLC"; S.iasBug=100;} } // oracle FLC ref 100KT // ALT/VPTH stays armed
+  else {a.pitchCoupled="FLC"; S.iasBug=clamp(Math.round(S.ias),80,200);} } // FLC syncs current IAS [guide]
  else if(k==="VNV"){ if(a.pitchCoupled==="VPTH"){a.pitchCoupled="PIT";a.pitchArmed="";} else a.pitchArmed=a.pitchArmed==="VPTH"?"":"VPTH"; }
  else if(k==="UP"||k==="DN"){ noseAdjust(k==="UP"?1:-1); } // NOSE UP/DN bezel labels
  armAlts();
@@ -288,8 +288,8 @@ function armAlts(){ const a=S.afcs,on=["PIT","VS","FLC"].includes(a.pitchCoupled
 // NOSE UP/DN adjusts the active pitch reference, clamped [guide increments
 // VS 100 fpm / FLC 1 kt / PIT 0.5deg approx - flagged U exact steps]
 function noseAdjust(d){ const a=S.afcs;
- if(a.pitchCoupled==="VS")a.vsRef=clamp(a.vsRef+d*100,-2000,2000);
- else if(a.pitchCoupled==="FLC")S.iasBug=clamp(S.iasBug-d,40,200); // NOSE UP = slower ref, NOSE DN = faster [guide]
+ if(a.pitchCoupled==="VS")a.vsRef=clamp(a.vsRef+d*100,-2000,1500);
+ else if(a.pitchCoupled==="FLC")S.iasBug=clamp(S.iasBug-d,80,200); // NOSE UP = slower ref, NOSE DN = faster [guide]
  else if(a.pitchCoupled==="PIT"){a.pitRef=clamp((a.pitRef??S.pitch)+d*0.5,-15,20);} } // other modes: NOSE does nothing [guide]
 // Armed to active by itself: the new mode flashes for 10 s [guide p443]
 function autoRoll(m){ const a=S.afcs; a.rollCoupled=a.rollAuto=m; a.rollAutoAt=S.time; }
