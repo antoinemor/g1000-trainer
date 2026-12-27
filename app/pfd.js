@@ -166,12 +166,13 @@ function drawAttitude(c){
  for(const[a,L]of[[-45,13.5],[-30,26.9],[-20,13.5],[-10,13.5],[10,13.5],[20,13.5],[30,26.9],[45,13.5]]){
   const ux=Math.sin(a*Math.PI/180),uy=-Math.cos(a*Math.PI/180);
   LN(c,ux*188.4,uy*188.4,ux*(188.4+L),uy*(188.4+L),C.w,2);}
- // Outer caret (id6 triangle redrawn): 22.4 quad centre hor-199.6, apex down
- texQuad(c,IM.triangle,-11.2,-210.8,22.4,22.4,{flipY:true});
+ // Roll pointers and slip bar: plain white, no outline [guide Fig 2-4]
+ poly(c,[[-10.4,-210.8],[10.4,-210.8],[0,-190.4]],C.w);
  c.restore();
- // Inner pointer fixed: centre hor-177.2 apex up; slip bar 33.2x7.6 hor-159.9
- texQuad(c,IM.triangle,cx-11.2,hor-188.4,22.4,22.4);
- texQuad(c,IM.slipBar,cx-16.6+clamp(S.slip,-1,1)*40,hor-163.7,33.2,7.6);
+ // Inner pointer and slip bar don't turn with roll
+ const sx=cx+clamp(S.slip,-1,1)*40;
+ poly(c,[[cx,hor-187.6],[cx+10.4,hor-167.2],[cx-10.4,hor-167.2]],C.w);
+ poly(c,[[sx-12.5,hor-163.2],[sx+12.5,hor-163.2],[sx+15.3,hor-157.4],[sx-15.3,hor-157.4]],C.w);
  // Outboard/FD/fixed raster textures: a texture may say where it goes
  // (quad), else the prototype quads
  const at=(im,def)=>(im&&im.quad)||def,sq=at(IM.side,[-200.9,-6.15,80.4,12.3]),
