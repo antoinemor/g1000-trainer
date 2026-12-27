@@ -378,9 +378,10 @@ function rightKey(lab,isPFD){
   return; }
  if(lab==="D→"){ openDtoWindow(); }
  else if(lab==="MENU"){ openPageMenu(); } // context Page Menu, never SETUP jump
- else if(lab==="FPL"){ // toggle Active <-> Catalog, remembers previous page
-  if(S.mfd.page==="FPL")setMfdPage("FPLCAT");
-  else if(S.mfd.page==="FPLCAT")setMfdPage(S.mfd.prevPage&&S.mfd.prevPage!=="FPL"&&S.mfd.prevPage!=="FPLCAT"?S.mfd.prevPage:"NAVMAP");
+ else if(lab==="FPL"){ // second press returns to previous page [guide];
+  // catalog is small-FMS-knob toggle from FPL, not the key
+  if(S.mfd.page==="FPL"||S.mfd.page==="FPLCAT")
+   setMfdPage(S.mfd.prevPage&&S.mfd.prevPage!=="FPL"&&S.mfd.prevPage!=="FPLCAT"?S.mfd.prevPage:"NAVMAP");
   else setMfdPage("FPL"); }
  else if(lab==="PROC"){ // toggle previous page [guide footer]
   if(S.mfd.page==="PROC"){ if(S.proc.view==="load")S.proc.view="window";
