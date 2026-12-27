@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.0 — 2026-12-27
+
+Merged Antoine Moreau PRs #14-#28: ILS/LOC frequencies for
+runways 1-9, CRS/BARO rings, approach NAV tuning + LOC switch,
+GS/GP scale per guide, solid attitude lines, softkey dimming,
+wind options, selected-altitude bug, OBS/SUSP placement, nav
+status box, PFD inset map, Arc HSI, one PFD window at a time,
+ALTS capture + mode flashing, EIS gauges as data.
+
 ## 0.2.4 — 2026-12-26
 
 Hide GS/GP vertical-deviation scale when no vertical regime
