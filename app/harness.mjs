@@ -1449,7 +1449,7 @@ console.log("ALL PASS (NRST/TMR)");
  S.pfdPanel="TMR";api.rightKey("MENU",true);S.pfdMenu.idx=2;api.rightKey("ENT",true);A2(S.refs.vglide===76&&S.refs.vr===59&&S.refs.vx===65&&S.refs.vy===80,"oracle TMR refs 76/59/65/80");S.pfdPanel=null;
  S.afcs.ap=false;api.afcsPress("AP");api.afcsPress("AP");
  A2(S.afcs.apDiscUntil>S.time,"oracle AP disconnect flash timer");
- api.afcsPress("FLC");A2(S.iasBug===100,"oracle FLC 100KT");
+ S.ias=112;api.afcsPress("FLC");A2(S.iasBug===112,"FLC syncs current IAS");
  A2(api.PROC_OPTIONS[0]==="ACTIVATE VECTOR-TO-FINAL"&&api.PROC_OPTIONS[3]==="SELECT APPROACH","oracle PROC order");
  S.mfd.page="NAVMAP";api.openPageMenu();
  A2(S.mfd.menu.items.join("|")==="Map Setup|Declutter|Measure Bearing/Distance|Clear Stormscope\u00ae Lightning|Show Chart","oracle MAP PAGE MENU");
