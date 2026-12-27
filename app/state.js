@@ -689,7 +689,10 @@ function fplRows(){ const L=aprLoaded(),rows=[];
 // 3 minimums (APR) / runway, 4 LOAD?/ACTIVATE choice (procCursor 0/1)
 function procStageCount(){ return 5; }
 function procTurn(d){ const P=S.proc;
- if(P.view==="window"){ P.option=clamp(P.option+d,0,PROC_OPTIONS.length-1); return; }
+ if(P.view==="window"){ let i=P.option; // skip greyed options [guide]
+  do{i=clamp(i+d,0,PROC_OPTIONS.length-1);}
+  while(procOptionDisabled(i)&&i>0&&i<PROC_OPTIONS.length-1);
+  if(!procOptionDisabled(i))P.option=i; return; }
  if(P.stage===0){ procCycleAirport(d); P.idx=0; P.trans=0; }
  else if(P.stage===1){ const n=procList(S.procAirport,P.kind).length;
   P.idx=clamp(P.idx+d,0,Math.max(n-1,0)); P.trans=0; }
@@ -723,8 +726,9 @@ function wptSearch(q){ q=(q||"").toUpperCase(); if(!q)return WPTS.slice();
 function nrstSelect(i){ const kind=S.nrstTab==="FREQ"?"APT":S.nrstTab;
  const rows=nearest(kind); const t=rows[i]; if(!t)return false; return dtoActivate(t.id); }
 function fplInsertTyped(){ const id=(S.fplEdit||"").toUpperCase();
- if(!id||!wpt(id))return false; const ok=fplAdd(id,S.fplCursor+1);
- if(ok){S.fplEdit="";S.fplCursor++;} return ok; }
+ if(!id||!wpt(id))return false;
+ const ok=fplAdd(id,S.fplCursor); // in FRONT of highlighted waypoint [guide pp.200-201]
+ if(ok)S.fplEdit=""; return ok; }
 
 function setAircraft(id){ if(!Object.hasOwn(AIRCRAFT,id))return false; S.aircraft=id;
  const{fuel,gauges,speeds}=acft(),side=gauges.fuel.scale[1],e=S.engine;
