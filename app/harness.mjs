@@ -1547,7 +1547,13 @@ console.log("ALL PASS (NRST/TMR)");
 
 // --- The flight plan pages, key by key [guide p. 189-229, 236-243, 259] ---
 {
- const go=(...p)=>{api.clearPlan();S.fpl=p;S.mfd.page="FPL";S.mfd.cursorOn=true;S.obs=false;S.fplHead=null;S.fplAlt=false;Object.assign(S,{lat:40.9,lon:-74.3});};
+ const mfd=k=>api.rightKey(k),ids=()=>S.fpl.join();
+ const key=(l)=>api.onSoftkey("MFD",api.mfdSoftLabels().indexOf(l));
+ const go=(...p)=>{api.clearPlan();S.fpl=p;S.mfd.menu=null;S.fmsAsk=null;S.mfd.page="FPL";S.mfd.cursorOn=true;S.mfdSoft=0;S.mfd.eis=null;S.mfd.chart=false;S.fplCursor=1;S.obs=false;S.fplHead=null;S.fplAlt=false;Object.assign(S,{lat:40.9,lon:-74.3});};
+ // Removing asks; the FAF is refused
+ go("KCDW","SAX","CMK");mfd("CLR");A(S.fmsAsk.text==="Remove SAX?","CLR: "+S.fmsAsk.text);mfd("CLR");A(ids()==="KCDW,SAX,CMK","CLR again: kept");mfd("CLR");api.fmsTurn(1,false);mfd("ENT");A(ids()==="KCDW,SAX,CMK","CANCEL: kept");mfd("CLR");mfd("ENT");A(ids()==="KCDW,CMK","OK: removed");
+ // The leg to the highlighted waypoint, after a question
+ go("KCDW","SAX","CMK");S.fplCursor=2;key("ACT LEG");A(S.fmsAsk.text==="SAX \u2192 CMK"&&S.fmsAsk.ok==="ACTIVATE"&&S.fplActive===0,"ACT LEG asks "+S.fmsAsk.text);api.entPress();A(S.fplActive===1,"the leg TO it");
  // Altitudes entered in the plan give the vertical guidance, along the plan
  go("KCDW","SAX","CMK");S.alt=S.altTrue=6000;S.vnv.set=false;S.vnv.active=true;A(api.vnvCalc()===null,"no altitude: no vertical guidance");S.fplCursor=2;S.fplAlt=true;S.fplAltEdit=3000;api.entPress();
  {const x=api.vnvCalc();A(x.wpt==="CMK"&&x.alt===3000&&x.dis>api.distNm(S,api.wpt("CMK"))-.01&&x.vsReq<0,"3000 FT at CMK, "+x.dis.toFixed(1)+" NM along the plan");S.obs=true;A(api.vnvCalc()===null,"none in OBS mode [guide p. 230]");S.obs=false;}
@@ -1715,10 +1721,10 @@ console.log("ALL PASS (NRST/TMR)");
  api.rightKey("MENU",true);
  A(S.pfdMenu&&S.pfdMenu.items[0]==="Activate Leg","PFD FPL MENU Activate Leg first");
  api.rightKey("ENT",true);
- A(!S.pfdMenu&&S.pfd.actConfirm===true,"Activate Leg opens confirmation");
- api.rightKey("CLR",true); A(S.pfd.actConfirm===false&&S.pfd.fplWindow,"CLR cancels Activate, window stays");
+ A(!S.pfdMenu&&S.fmsAsk.unit==="PFD"&&S.fmsAsk.text==="KCDW \u2192 DOWDY","Activate Leg opens confirmation");
+ api.rightKey("CLR",true); A(!S.fmsAsk&&S.pfd.fplWindow,"CLR cancels Activate, window stays");
  S.fplCursor=2; api.rightKey("ENT",true); api.rightKey("ENT",true);
- A(S.fplActive===1&&!S.pfd.actConfirm,"ENT/ENT activates leg to KTEB fplActive="+S.fplActive);
+ A(S.fplActive===1&&!S.fmsAsk,"ENT/ENT activates leg to KTEB fplActive="+S.fplActive);
  // D-> from highlighted waypoint
  S.fplCursor=1; api.rightKey("D→",true);
  A(S.dtoWin&&S.dtoWin.unit==="PFD"&&S.dtoWin.id==="DOWDY"&&!S.pfd.fplWindow,
@@ -1732,7 +1738,7 @@ console.log("ALL PASS (NRST/TMR)");
  for(let i=0;i<5;i++)api.rightKey("ENT",true);
  A(!S.pfd.procWindow&&S.pfd.fplWindow&&api.aprLoaded(),"PFD PROC LOAD? -> FPL window, approach loaded");
  A(api.fplRows().some(r=>r.type==="header"),"PFD FPL rows include approach header region");
- api.rightKey("CLR",true); A(!S.pfd.fplWindow,"CLR closes PFD FPL window");
+ api.rightKey("CLR",true); A(/^Remove /.test(S.fmsAsk.text)&&S.pfd.fplWindow,"CLR is about the highlighted waypoint [guide p. 214]");api.rightKey("CLR",true);api.rightKey("FPL",true); A(!S.fmsAsk&&!S.pfd.fplWindow,"FPL closes the window");
  // Bezel audit spot-checks (PFD): HDG sync via state, swaps, AFCS, VOL state
  const c1=S.com[0].a; api.swapFreq("COM1"); A(S.com[0].a!==c1,"audit COM swap works");
  S.nav[0].s=110.3;const n1=S.nav[0].a; api.swapFreq("NAV1"); A(S.nav[0].a!==n1,"audit NAV swap works");
@@ -2191,7 +2197,7 @@ console.log("ALL PASS (NRST/TMR)");
    seqSuspended:false,cdiSource:"GPS",demoMode:"MANUAL",demoAlt:5500,altBug:5500,paused:false});
   S.mfd.legAlt={};S.mfd.atkOfst=0;S.proc.susp=false;
   Object.assign(S.vnv,{wpt:"KTEB",alt:1500,offset:0,fpa:3,edit:false,active:false,set:true,
-   ack:false,immediate:false,nonPathAt:0,nonPathDev:0,prevVdev:null,confirm:null});
+   ack:false,immediate:false,nonPathAt:0,nonPathDev:0,prevVdev:null});
   Object.assign(S.afcs,{fd:true,ap:false,pitchCoupled:"ALT",pitchArmed:"",pitchArmedV:"",
    pitchArmed2:"",altRef:5500,pitchAuto:"",pitchLost:""});};
  resetVnv();
@@ -2249,11 +2255,11 @@ console.log("ALL PASS (NRST/TMR)");
  resetVnv();S.vnv.set=false;S.fplActive=0;S.mfd.legAlt={1:3000};
  A3(api.vnvEnable()&&S.vnv.wpt==="DOWDY"&&S.vnv.alt===3000,"ENBL VNV defaults to first designated FPL constraint");
  resetVnv();S.mfd.legAlt={2:2000};S.fplCursor=2;
- A3(api.vnvDirectTo()&&S.vnv.confirm.id==="KTEB"&&S.vnv.confirm.alt===2000,
+ A3(api.vnvDirectTo()&&S.fmsAsk.text==="Activate vertical Direct-to to: 2000FT at KTEB?",
   "VNV Direct-To opens 'Activate vertical Direct-to' confirmation");
  api.entPress();A3(S.vnv.active&&S.vnv.alt===2000&&S.directTo===null,
   "ENT activates vertical guidance only, lateral plan unchanged");
- api.vnvDirectTo();api.clrPress();A3(S.vnv.confirm===null,"CLR cancels VNV direct-to confirmation");
+ api.vnvDirectTo();api.clrPress();A3(S.fmsAsk===null,"CLR cancels VNV direct-to confirmation");
  // Reversion to PIT on discontinuous deviation, VPTH re-armed
  resetVnv();api.vnvEnable();S.afcs.pitchCoupled="VPTH";S.vnv.prevVdev=0;
  Object.assign(S,{lat:40.8501,lon:-74.0608});step(2);

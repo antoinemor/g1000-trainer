@@ -105,11 +105,11 @@ const S={
  tune:"COM1",xpdr:{mode:"ALT",code:1200,ident:0,entry:null,reply:0},
  cdiSource:"GPS",obs:false,phase:"TERM",brgSrc:["NAV1","GPS"],xpdrSel:1,
  fpl:["KCDW","DOWDY","KTEB"],fplActive:0,fplCursor:1,directTo:null,dtoInput:"",dtoSearch:"",procAirport:"KCDW",procCursor:0,proc:{view:"window",kind:"APR",option:3,stage:0,idx:0,trans:0,mins:null,loaded:{APR:null,ARR:null,DEP:null},active:false,susp:false,vtf:false,missedActive:false,confirmMissed:false,notGps:false},wptCursor:0,wptKind:"APT",setupCursor:0,
- fplEdit:"",dtoTyped:"",fplHead:null,fplAlt:false,dtoWin:null,fmsAsk:null,airways:[],hold:null,obsLeg:null,fmsChapter:0, // FMS outer=chapter inner=cursor
+ fplEdit:"",dtoTyped:"",fmsUnit:"MFD",fplHead:null,fplAlt:false,dtoWin:null,fmsAsk:null,airways:[],hold:null,obsLeg:null,fmsChapter:0, // FMS outer=chapter inner=cursor
  nrstTab:"APT", // APT VOR NDB FIX FREQ
  declutterLevel:1, // default DCLTR-1: wide-range map readable (Guy video). declutter: 0=No,1,2,3 [guide Table 5-3], DCLTR softkey cycles
  afcs:{fd:true,ap:false,yd:false,rollCoupled:"ROL",rollLost:"",rollLostAt:0,pitchLost:"",pitchLostAt:0,rollAuto:"",rollAutoAt:0,pitchAuto:"",pitchAutoAt:0,rollArmed:"",pitchCoupled:"PIT",pitchArmed:"ALTS",pitchArmedV:"",pitchArmed2:"",vsRef:0,altRef:3000,apDiscUntil:0,cws:false}, // GFC700 kept per Guy; no WINGS mode exists
- pfdSoft:0,mfdSoft:0,pfd:{windMode:1,inset:true,fdFormat:"SNGL",hsiFormat:"360",altUnit:"IN",insetRangeIdx:14,insetLayers:{TRAFFIC:false,TOPO:true,TERRAIN:false,STRMSCP:false,NEXRAD:false,"XM LTNG":false},nrstWindow:false,fplWindow:false,procWindow:false,fplCursorOn:true,actConfirm:false,insetPan:false,insetPanX:0,insetPanY:0},
+ pfdSoft:0,mfdSoft:0,pfd:{windMode:1,inset:true,fdFormat:"SNGL",hsiFormat:"360",altUnit:"IN",insetRangeIdx:14,insetLayers:{TRAFFIC:false,TOPO:true,TERRAIN:false,STRMSCP:false,NEXRAD:false,"XM LTNG":false},nrstWindow:false,fplWindow:false,procWindow:false,fplCursorOn:true,insetPan:false,insetPanX:0,insetPanY:0},
  mfd:{page:"NAVMAP",prevPage:"NAVMAP",range:20,rangeIdx:16,orient:"N-UP",panX:0,panY:0,cursorOn:false,menu:null,info:null,chart:false,
   layers:{TRAFFIC:false,TOPO:true,TERRAIN:false,AIRWAYS:false,STRMSCP:false,NEXRAD:false,"XM LTNG":false,RADAR:false},
   autoZoom:false,eis:null,mapSetup:false,fplView:"NARROW",fplCols:"LEG-LEG",atkOfst:0,atkEdit:false,
@@ -117,7 +117,7 @@ const S={
   legAlt:{},wptTab:"APT",chkCat:0,chkItem:0,chkDone:{},trip:{odo:0,tripOdo:0,tripTime:0,maxGs:0},util:{timer:0,flightCrit:"PWR-ON",depCrit:"PWR-ON",depTime:null},xm:{ch:1,vol:5,cat:"MUSIC"},
   trafficMode:"OPERATE",strmMode:"CELL",wxMode:"METAR"},
  setup:{...SETUP_DEFAULTS},
- vnv:{wpt:null,alt:1500,offset:0,fpa:3,edit:false,field:0,active:true,set:false,done:null,ack:false,immediate:false,nonPathAt:0,nonPathDev:0,prevVdev:null,confirm:null}, // active = VNV guidance enabled (ENBL VNV); on until canceled [guide p. 231]; set = altitude constraint designated by hand; done = the last one leveled off at
+ vnv:{wpt:null,alt:1500,offset:0,fpa:3,edit:false,field:0,active:true,set:false,done:null,ack:false,immediate:false,nonPathAt:0,nonPathDev:0,prevVdev:null}, // active = VNV guidance enabled (ENBL VNV); on until canceled [guide p. 231]; set = altitude constraint designated by hand; done = the last one leveled off at
  profile:{active:"DEFAULT",used:1,slots:{DEFAULT:null}},
  altAlert:{bug:null,phase:"",at:-9},alerts:[],arrivalAnnounced:false,timer:{running:false,elapsed:0,mode:"UP",preset:0},refs:{...AIRCRAFT["182T"].speeds,mins:500,field:0,on:{vglide:true,vr:true,vx:true,vy:true},minsMode:"OFF"},backlight:Object.fromEntries(["PFD DSPL","PFD KEY","MFD DSPL","MFD KEY"].map(k=>[k,{mode:"AUTO",pct:100}])),pfdPanel:null,pfdMenu:null,alertMsg:"",
  demoMode:"TRK FPL+V",demoOverlayUntil:0,demoHdg:360,demoAlt:3000,seqSuspended:false,dtoFrom:null,dtoIndex:null,dtoCourse:null,recent:[], // demo setup [E enum MANUAL/TRK FPL/TRK FPL+V gains §6; default MANUAL here so HDG bug steers no-input, trainer param default is TRK FPL+V - flagged]
@@ -786,7 +786,10 @@ function fplSplice(at,del,...ids){
  S.airways=S.airways.filter(a=>a.len>0);
  if(L){L.legs=S.fpl.slice(L.start,L.missedStart);if(whole)L.all=L.legs;L.missed=S.fpl.slice(L.missedStart);}
  S.fplActive=clamp(S.fplActive,0,Math.max(S.fpl.length-2,0)); S.fplCursor=clamp(S.fplCursor,0,S.fpl.length); S.fplHead=null; gpsCrs(); }
-function fmsNote(text){ S.fmsAsk={text,note:true}; return false; }
+function fmsNote(text){ S.fmsAsk={text,note:true,unit:S.fmsUnit}; return false; }
+// A window with two answers, "OK or CANCEL", the first one highlighted [guide p. 213-216]
+function fmsConfirm(text,act,ok="OK"){ S.fmsAsk={text,act,ok,no:false,unit:S.fmsUnit}; return true; }
+function fmsAnswer(yes){ const q=S.fmsAsk; S.fmsAsk=null; if(yes&&q&&!q.note&&!q.no)q.act(); }
 const fplEnd=()=>aprLoaded()?aprLoaded().start:S.fpl.length; // new waypoints go here unless a place is given
 function fplAdd(id,at=fplEnd()){ if(!wpt(id))return false; const L=aprLoaded(); // duplicate waypoints allowed [guide]
  if(S.fpl.length>=99)return fmsNote("Flight plan is full. Remove unnecessary waypoints."); // [guide p. 200]
@@ -1071,6 +1074,14 @@ function legShown(r){ const i=r.idx,to=legTo(); if(!(i>0)||i>=S.fpl.length)retur
  const leg=k=>k===to?{dis:distNm({lat:S.lat,lon:S.lon},wpt(S.fpl[k])),dtk:Math.round(dtkLeg())}:legStats(k-1)||{dis:0,dtk:0};
  let dis=0,cum=0; dis=leg(i).dis; for(let k=to>=0?to:1;k<=i;k++)cum+=leg(k).dis;
  return{dtk:leg(i).dtk,dis,cum,ete:S.gs>5?(cum)/S.gs:0}; }
+// CLR on a row [guide p. 214-215, 228]
+function fplClear(){ const r=fplRows()[fplAt()]; if(!r||r.type==="blank")return false;
+ if(S.fplAlt&&r.type==="wpt"){ if(S.mfd.legAlt[r.idx]==null)return false; return fmsConfirm("Remove VNV altitude constraint?",()=>{delete S.mfd.legAlt[r.idx];}); }
+ if(r.type==="wpt")return fmsConfirm("Remove "+r.id+"?",()=>fplDelete(r.idx));
+ if(r.type==="hold")return fmsConfirm("Remove Holding Pattern?",()=>{const L=aprLoaded(); if(S.hold&&S.hold.idx===r.of)removeHold(); else if(L&&r.of===reversalIdx())L.reversal=null; else if(L)L.hold=null;});
+ return fmsConfirm("Remove "+r.label.replace(/^\w+ - /,"")+" from flight plan?",()=>procRemoveApproach()); }
+// ENT on a waypoint, or ACT LEG: the leg TO it [guide p. 222]
+function askLeg(i){ if(!(i>0)||i>=S.fpl.length)return false; return fmsConfirm(S.fpl[i-1]+" \u2192 "+S.fpl[i],()=>activateLeg(i-1),"ACTIVATE"); }
 // "Turn right to 262\u00b0 in 7 seconds" from 10 s before the turn, "Next DTK" for a small one [guide p. 263, 595]
 function turnPrompt(){ const h=holdFor(legTo()),t=!h&&S.cdiSource==="GPS"&&turnAhead(); if(!t||t.secs>10||S.hold&&S.hold.active)return "";
  const crs=ang3(dispAngle(t.crs)),n=Math.max(0,Math.ceil(t.secs)),big=Math.abs(t.turn)>=10;
@@ -1380,7 +1391,7 @@ function vnvAdjust(d){const v=S.vnv;
 // CNCL VNV: guidance disabled until manually re-enabled; V DEV, VS REQ
 // and TIME TO TOD go invalid (dashed), VDI/RVSI are removed [guide 5.7].
 function vnvCancel(){S.vnv.active=false;S.vnv.edit=false;S.vnv.ack=false;
- S.vnv.immediate=false;S.vnv.nonPathAt=0;S.vnv.confirm=S.vnv.done=null;
+ S.vnv.immediate=false;S.vnv.nonPathAt=0;S.vnv.done=null;
  if(S.afcs.pitchArmed==="VPTH")S.afcs.pitchArmed="";
  S.afcs.pitchArmedV="";
  if(["VPTH","ALTV"].includes(S.afcs.pitchCoupled)){S.afcs.pitchCoupled="PIT";S.afcs.pitRef=S.pitch;}
@@ -1393,10 +1404,7 @@ function vnvDirectTo(){
  let id=S.fpl[S.fplCursor],alt=legAltAt(S.fplCursor);
  if(alt==null&&S.vnv.set&&S.vnv.wpt===id)alt=S.vnv.alt;
  if(alt==null){const c=vnvConstraint(); if(!c)return false; id=c.id;alt=c.alt;}
- S.vnv.confirm={id,alt};return true; }
-function vnvConfirmDirectTo(){const c=S.vnv.confirm; if(!c)return false;
- S.vnv.confirm=null;S.vnv.wpt=c.id;S.vnv.alt=c.alt;S.vnv.offset=0;
- S.vnv.set=true;S.vnv.active=true;S.vnv.ack=false;return true; }
+ return fmsConfirm("Activate vertical Direct-to to: "+alt+"FT at "+id+"?",()=>Object.assign(S.vnv,{wpt:id,alt,offset:0,set:true,active:true,ack:false})); }
 // After ALTV capture: arm VPTH for the next designated constraint in
 // the plan, or, at the last VNV waypoint, hold altitude and cancel
 // armed VNV modes [guide 7.3].

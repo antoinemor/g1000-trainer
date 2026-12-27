@@ -833,9 +833,7 @@ function drawFlightPlan(c){const y=pfdWin(c,"FLIGHT PLAN"),L=aprLoaded(),rows=fp
   c.save();c.beginPath();c.rect(WIN.x+3,y+62,24,146);c.clip();
   if(!S.directTo){rect(c,x,at(a)-2,16,5,C.mag);rect(c,x,at(a)-2,5,at(b)-at(a)+5,C.mag);}
   rect(c,x,at(b)-2,10,5,C.mag);poly(c,[[x+16,at(b)+.5],[x+9,at(b)-6],[x+9,at(b)+7]],C.mag);c.restore();}
- winScroll(c,y+72,y+192,first,n,rows.length);
- if(S.pfd.actConfirm){raised(c,WIN.x+53,y+96,200,86);txt(c,"ACTIVATE LEG?",WIN.x+153,y+118,17,C.w,"c");
-  winVal(c,"ACTIVATE",71,y+152,{on:true});txt(c,"CANCEL",WIN.x+203,y+152,17,C.w,"c");}}
+ winScroll(c,y+72,y+192,first,n,rows.length);}
 
 function drawProcedures(c){const P=S.proc;
  if(P.view==="window"){const y=pfdWin(c,"PROCEDURES");
@@ -917,7 +915,7 @@ function drawPFD(c){
   rows.forEach((m,i)=>{const d=Object.values(FAIL_DEFS).find(v=>[].concat(v[1]).includes(m));
    txt(c,m,880,y+14+i*19,12,m==="NO ALERTS"?C.w:d&&d[0]==="WARNING"?C.red:d&&d[0]==="MESSAGE"?C.w:C.yel);});}
  // Lower-right window, one at a time
- {const w=PFD_WINDOWS[pfdWindow()];if(w)w(c);}
+ {const w=PFD_WINDOWS[pfdWindow()];if(w)w(c);if(fmsWin("PFD")==="ASK")drawFmsAsk(c,WIN.x+12,WIN.bottom-WIN.h/2,WIN.w-24);}
  // ENGINE/LEAN/SYSTEM softkeys control MFD EIS strip only; no EIS on PFD [Guy Dec 21]
  if(S.demoOverlayUntil&&S.time<S.demoOverlayUntil){const x=640,y=80,w=360;
   rect(c,x,y,w,300,"rgba(0,0,0,0.92)",C.w);

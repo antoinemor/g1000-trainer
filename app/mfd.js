@@ -1218,19 +1218,10 @@ function drawFPL(c){
   if(rows.length>vis){const h=320,t=Math.max(20,h*vis/rows.length);rect(c,bx+bw-7,114,4,h,"#606060");rect(c,bx+bw-7,114+(h-t)*off/Math.max(rows.length-vis,1),4,t,"#C0C0C0");}}
  if(wide)txt(c,"*WIND extension - live winds aloft, not legacy G1000",bx+14,440,12,"#C0C0C0");
  if(S.fplEdit)val(c,"EDIT: "+S.fplEdit+"▮",bx+26,129+30*(S.fpl.length+1));
- if(S.fplDelConfirm!=null){rect(c,bx+bw/2-150,180,300,64,C.boxBg,C.w);
-  txt(c,"REMOVE "+(S.fpl[S.fplDelConfirm]||"")+"?",bx+bw/2,206,16,C.w,"c");
-  txt(c,"ENT / CLR",bx+bw/2,232,16,C.cyn,"c");}
  if(S.airwayEdit){rect(c,bx+bw/2-170,180,340,64,C.boxBg,C.w);
   txt(c,"LOAD AIRWAY "+S.airwayEdit.route,bx+bw/2,206,16,C.w,"c");
   txt(c,S.airwayEdit.fix+" TO "+S.airwayEdit.exit+"?  ENT / CLR",bx+bw/2,232,16,C.cyn,"c");}
- if(S.actConfirm!=null){rect(c,bx+bw/2-150,180,300,64,C.boxBg,C.w);
-  txt(c,"ACTIVATE LEG TO",bx+bw/2,206,16,C.w,"c");
-  txt(c,(S.fpl[S.actConfirm+1]||"")+"?  ENT / CLR",bx+bw/2,232,16,C.cyn,"c");}
  if(S.mfd.atkEdit||S.mfd.atkOfst)lab(c,"ATK OFST "+S.mfd.atkOfst.toFixed(1)+"NM",bx+14,430);
- if(S.vnv.confirm){rect(c,bx+bw/2-210,180,420,76,C.boxBg,C.w); // [guide 5.7]
-  txt(c,"Activate vertical Direct-to to:",bx+bw/2,206,16,C.w,"c");
-  txt(c,S.vnv.confirm.alt+"FT at "+S.vnv.confirm.id+"?  ENT / CLR",bx+bw/2,234,16,C.cyn,"c");}
  gbox(c,bx,471,bw,134,"CURRENT VNV PROFILE"+(S.vnv.edit?" - EDIT":""));
  const vc=S.vnv.active?vnvCalc():null,vf=S.vnv.edit?S.vnv.field:-1;
  const hl=(f,x,y,w)=>{if(vf===f)rect(c,x,y-20,w,26,"rgba(0,255,255,0.18)");};
@@ -1256,6 +1247,15 @@ function drawFPLCat(c){ // FLIGHT PLAN CATALOG stream fa520 approx
  if(!S.mfd.catalog.length)lab(c,"NO STORED FLIGHT PLANS",60,90);
  if(S.mfd.catConfirm)lab(c,S.mfd.catConfirm+"? Press again to confirm (OK), CLR cancels",60,540);
  c.restore();}
+// A question or a notice over the page [guide p. 214-216, 222]
+function drawFmsAsk(c,x,y,w){ const q=S.fmsAsk,lines=[];let l="";
+ for(const t of q.text.split(" ")){if(l&&txtW(c,l+" "+t,17)>w-36){lines.push(l);l="";}l=l?l+" "+t:t;} lines.push(l);
+ const h=70+22*lines.length;y-=h/2;raised(c,x,y,w,h);rect(c,x+8,y+8,w-16,h-16,C.blk,C.w);
+ lines.forEach((s,i)=>txt(c,s,x+w/2,y+30+22*i,17,C.w,"c"));
+ const by=y+h-28;if(q.note)return txt(c,"Press \"ENT\" to continue",x+w/2,by,14,C.w,"c");
+ LN(c,x+16,by-17,x+w-16,by-17,"#808080",1);
+ [[q.ok,.27,!q.no],["CANCEL",.75,q.no]].forEach(([s,f,on])=>{const cx=x+w*f,tw=txtW(c,s,17);if(on)rect(c,cx-tw/2-3,by-10,tw+6,20,C.cyn);txt(c,s,cx,by,17,on?C.blk:C.w,"c");});
+ txt(c,"or",x+w*.51,by,14,C.w,"c");}
 // DTO left-panel window [ML f71f8]: boxes IDENT/FACILITY/CITY/VNV/
 // LOCATION/COURSE, ACTIVATE? two-step, MENU cancels. No ACTIVATE softkey.
 function drawDtoWindow(c){ const w=wpt(S.dtoWin.id); if(!w)return;
@@ -2172,6 +2172,7 @@ function drawOverlays(c){
   txt(c,"FMS knob edits, ENT next",148,300,14,C.w,"c");
   c.restore();}
  if(S.dtoWin&&S.dtoWin.unit!=="PFD")drawDtoWindow(c);
+ if(S.fmsAsk&&S.fmsAsk.unit!=="PFD")drawFmsAsk(c,630,330,330);
 }
 function drawMfdContent(c,page){
  if(page==="NAVMAP")drawNavMap(c);
