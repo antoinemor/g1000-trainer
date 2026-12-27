@@ -504,6 +504,13 @@ api.onSoftkey("MFD",2);A(S.mfd.eis==="SYSTEM","SYSTEM strip subpage");
 A(api.mfdSoftLabels()[6]==="RST FUEL"&&api.mfdSoftLabels()[7]==="GAL REM","SYSTEM RST FUEL7 GAL REM8");
 {const sys=Object.fromEntries(api.AIRCRAFT["182T"].eis.SYSTEM);
  A(sys.fuel-26-sys.remRow>=15,"182T SYSTEM GAL REM clear of FUEL QTY label");}
+// Regression: no EIS element clipped by strip top / NAV freq box above it.
+// Top offset per kind from app/eis.js (arc radius 65, bar/tank label -26...).
+{const topOff={arc:65,bar:34,tank:34,numbers:30,row:14,title:14,columns:0};
+ for(const[id,ac]of Object.entries(api.AIRCRAFT))
+  for(const[page,items]of Object.entries(ac.eis))
+   for(const[name,y]of items){const g=ac.gauges[name];
+    A(y-(topOff[g.kind]??0)>=0,`${id} ${page} ${name} top inside EIS strip (y=${y})`);}}
 api.onSoftkey("MFD",7);A(S.mfdSoft===3&&api.mfdSoftLabels()[7]==="64 GAL"&&api.mfdSoftLabels()[8]==="87 GAL","GAL REM submenu 182 tab/full");
 S.engine.galRem=50;api.onSoftkey("MFD",3);A(S.engine.galRem===40,"-10 GAL");
 api.onSoftkey("MFD",6);A(S.engine.galRem===50,"+10 GAL");
