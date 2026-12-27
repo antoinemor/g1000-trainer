@@ -724,8 +724,12 @@ function onSoftkey(unit,i){
   else if(lb==="CNCL VNV")vnvCancel();
   else if(lb==="ATK OFST")m.atkEdit=!m.atkEdit;
   else if(lb==="ACT LEG"&&S.fplCursor>0)S.actConfirm=S.fplCursor-1; // ACTIVATE? confirmation [guide p.221]
-  else if(lb==="LD WPT"){const id=S.fpl[S.fplCursor];const w=wpt(id);
-   if(w){setMfdPage({APT:"WPTAPT",FIX:"WPTINT",NDB:"WPTNDB",VOR:"WPTVOR",USER:"WPTUSR"}[w.kind]||"WPTAPT");m.info=id;}}
+  else if(lb==="LD WPT"){ // creates USRxxx at map pointer, loads in front of highlighted [guide p.201]
+   let n=1;while(wpt("USR"+String(n).padStart(3,"0")))n++;
+   const id="USR"+String(n).padStart(3,"0");
+   const lat=S.lat-(S.mfd.panY||0)/4200,lon=S.lon+(S.mfd.panX||0)/4200;
+   WPTS.push({id,name:"User waypoint",lat,lon,kind:"USER",freq:null});
+   S.fpl.splice(S.fplCursor,0,id); }
   // --- FPL catalog ---
   else if(lb==="NEW"&&page==="FPLCAT"){m.catalog.push({name:"NEW PLAN",legs:[...S.fpl]});}
   else if(lb==="ACTIVE"){const c=m.catalog[m.catCursor];if(c){S.fpl=[...c.legs];setMfdPage("FPL");}}
