@@ -50,7 +50,7 @@ const AIRCRAFT={
   fuel:{full:50}, // long-range usable; no tabs concept (AFM 2.12)
   gauges:{...EIS_COMMON,
    man:{kind:"arc",label:"MAN IN",value:"man",digits:1,scale:[10,35],bands:[[13,30,"green"]]},
-   rpm:{kind:"arc",label:"RPM",value:"rpm",step:10,scale:[0,2700],bands:[[500,2400,"green"],[2400,2700,"yellow"]]},
+   rpm:{kind:"arc",label:"RPM",value:"rpm",step:10,scale:[0,2700],bands:[[500,2700,"green"]]},
    ff:{kind:"bar",label:"FFLOW GPH",value:"ff",ends:true,ticks:10,scale:[0,20],bands:[[1,20,"green"]]},
    oilP:{...EIS_COMMON.oilP,bands:[[0,25,"red"],[25,55,"yellow"],[56,95,"green"],[96,97,"yellow"]]},
    oilT:{...EIS_COMMON.oilT,bands:[[149,230,"green"],[231,245,"yellow"]]},
