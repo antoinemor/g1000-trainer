@@ -671,9 +671,6 @@ console.log("ALL PASS");
   A(at(4190)==="HELD","alerting: back within 200 ft");
   api.setAltBug(5000); A(at(4190)==="NEAR"&&S.time-al.at>5,"alerting: a new altitude starts over");}
  {S.afcs.pitRef=S.pitch;const p0=S.pitch,b0=S.altBug; api.afcsPress("UP"); A(S.afcs.pitRef===p0+0.5&&S.altBug===b0,"NOSE UP in PIT moves pitch reference, not the bug");}
-=======
- {S.afcs.pitRef=S.pitch;const p0=S.pitch,b0=S.altBug; api.afcsPress("UP"); A(S.afcs.pitRef===p0+0.5&&S.altBug===b0,"NOSE UP in PIT moves pitch reference, not the bug");}
->>>>>>> 5dec629 (test: PIT reference stored)
  S.throttle=0.62;
  // FLC sign: IAS above bug pitches up (slow down), below pitches down
  S.afcs.pitchCoupled="FLC"; S.iasBug=90; S.ias=120;
@@ -1232,7 +1229,7 @@ console.log("ALL PASS (NRST/TMR)");
  A(!S.afcs.pitchArmed2,"APR again disarms GP");
  // APR with NAV armed arms the approach instead of cancelling both [guide p. 465]
  S.afcs.rollCoupled="HDG";S.afcs.rollArmed="";S.hdg=S.hdgBug=360;api.afcsPress("NAV");A(S.afcs.rollArmed==="GPS","NAV armed");
- api.afcsPress("APR");A(S.afcs.rollArmed==="GPS"&&S.afcs.pitchArmed2==="GP","then APR: GPS stays armed, with GP");
+ api.afcsPress("APR");A(S.afcs.rollArmed==="GPS"&&!S.afcs.pitchArmed2&&S.afcs.apr,"then APR: GPS stays armed, GP only with approach");
  api.afcsPress("APR");A(!S.afcs.rollArmed&&!S.afcs.pitchArmed2,"APR again disarms both"); S.afcs.rollCoupled="GPS";
  // NAV deselect coupled -> ROL
  api.afcsPress("NAV"); A(S.afcs.rollCoupled==="ROL","NAV deselect -> ROL");
