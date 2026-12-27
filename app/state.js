@@ -307,7 +307,7 @@ function afcsCapture(){ const a=S.afcs;
  if(/^(GPS|VOR|LOC)/.test(a.rollCoupled)&&a.rollCoupled!==lab){
   a.rollLost=a.rollCoupled;a.rollLostAt=S.time;a.rollCoupled="ROL";
   if(["GS","GP"].includes(a.pitchCoupled))a.pitchCoupled="PIT"; a.pitchArmed2="";}
- if(a.rollArmed&&a.rollArmed!=="BC"&&a.rollArmed!==lab){a.rollArmed="";a.pitchArmed2="";}
+ if(a.rollArmed&&a.rollArmed!=="BC"&&a.rollArmed!==lab&&!(a.rollArmed.startsWith("LOC")&&aprLoaded())){a.rollArmed="";a.pitchArmed2="";} // LOC+GS may arm while GPS CDI [guide]
  if(a.rollCoupled!==a.rollAuto||S.time-a.rollAutoAt>=10)a.rollAuto="";
  if(a.pitchCoupled!==a.pitchAuto||S.time-a.pitchAutoAt>=10)a.pitchAuto="";
  // Data lost: back to ROL (wings level) / PIT, lost mode flashes up to 10 s [guide p443]
