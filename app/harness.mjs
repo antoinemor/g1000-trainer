@@ -1601,11 +1601,39 @@ console.log("ALL PASS (NRST/TMR)");
  // Altitudes entered in the plan give the vertical guidance, along the plan
  go("KCDW","SAX","CMK");S.alt=S.altTrue=6000;S.vnv.set=false;S.vnv.active=true;A(api.vnvCalc()===null,"no altitude: no vertical guidance");S.fplCursor=2;S.fplAlt=true;S.fplAltEdit=3000;api.entPress();
  {const x=api.vnvCalc();A(x.wpt==="CMK"&&x.alt===3000&&x.dis>api.distNm(S,api.wpt("CMK"))-.01&&x.vsReq<0,"3000 FT at CMK, "+x.dis.toFixed(1)+" NM along the plan");S.obs=true;A(api.vnvCalc()===null,"none in OBS mode [guide p. 230]");S.obs=false;}
+ // Vertical path to the altitude entered for a waypoint, leveled off there; guidance stays on for the next one
+ go("SAX","CMK","KPOU");{const f=(s,u)=>{for(let i=0;i<s*20;i++){api.stepSim(1/20);if(u&&u())return true;}return false;},c=api.brgTo(api.wpt("SAX"),api.wpt("CMK")),a=S.afcs;
+  Object.assign(S,api.destPt(api.wpt("CMK"),c+180,14),{alt:6000,altTrue:6000,altBug:2000,gs:120,vs:0,hdg:c,trk:c,cdiSource:"GPS"});S.mfd.legAlt={1:4000,2:3000};
+  Object.assign(a,{ap:false,fd:false,rollCoupled:"ROL",rollArmed:"",pitchCoupled:"PIT",pitchArmed:""});api.afcsPress("AP");api.afcsPress("ALT");api.afcsPress("NAV");api.afcsPress("VNV");api.afcsPress("VNV"); // armed, and acknowledged
+  A(api.vnvCalc().wpt==="CMK","next altitude: CMK");A(f(400,()=>a.pitchCoupled==="VPTH"),"VPTH at the top of descent");A(f(500,()=>/^ALT/.test(a.pitchCoupled)),"leveled off: "+a.pitchCoupled);A(f(60,()=>a.pitchCoupled==="ALT")&&a.altRef===4000&&a.pitchArmed==="VPTH","ALT at 4000 FT, VPTH armed for the next");
+  A(Math.abs(S.alt-4000)<60&&api.distNm(S,api.wpt("CMK"))<4,"4000 FT at CMK, where the turn cuts the corner: "+S.alt.toFixed(0)+" FT, "+api.distNm(S,api.wpt("CMK")).toFixed(1)+" NM");f(60);A(S.vnv.active&&api.vnvCalc()&&api.vnvCalc().wpt==="KPOU","then the next one");
+  if(a.ap)api.afcsPress("AP");Object.assign(a,{pitchArmed:"",pitchCoupled:"PIT",rollCoupled:"ROL"});}
  // The turn is announced from 10 s before it [guide Fig 5-122]
  go("SAX","CMK","IGN");{const h=api.wpt("CMK"),c=api.brgTo(h,api.wpt("SAX"));Object.assign(S,api.destPt(h,c,1),{gs:120,trk:(c+180)%360});A(/^Turn (right|left) to \d{3}\u00b0 (in \d+ seconds|now)$/.test(api.turnPrompt()),"1 NM out: "+api.turnPrompt());Object.assign(S,api.destPt(h,c,4));A(api.turnPrompt()==="","4 NM out: none");}
  // Everything draws, in each state
  for(const f of [()=>go("KCDW","SAX","CMK"),()=>api.wpeOpen("MFD",1,"FPL"),()=>api.wpeOpen("MFD",-1,"FPL"),()=>{S.wpe=null;api.awyOpen("MFD");},()=>{S.awy=null;S.mfd.page="FPLCAT";},()=>{S.mfd.catCursor=0;S.mfd.catEdit=true;S.mfd.catRow=1;},()=>{S.mfd.catEdit=false;S.mfd.page="FPL";pfd("FPL");api.wpeOpen("PFD",1,"FPL");api.wpeType("S");},()=>{S.wpe=null;api.awyOpen("PFD");},()=>{S.awy=null;api.fplDo("Hold At Present Position","PFD");},()=>{S.holdEdit=null;pfd("MENU");},()=>{S.pfdMenu=null;pfd("CLR");},()=>{S.fmsAsk=null;pfd("D\u2192");}]){f();const cb=rafCb;rafCb=null;cb(S.time*1000+16);}
  pfd("CLR");go("KCDW","DOWDY","KTEB");S.mfd.page="NAVMAP";S.mfd.cursorOn=false;S.windSpd=8;S.vnv.active=true;console.log("ALL PASS (flight plan pages)");
+}
+
+// --- A whole flight by the keys: airway, approach, missed approach, hold ---
+{
+ const a=S.afcs,press=k=>api.afcsPress(k),log=[],on=()=>S.fpl[api.legTo()];
+ const fly=(s,u)=>{let last=on();for(let i=0;i<s*8;i++){api.stepSim(1/8);const n=on();if(n!==last){log.push(n);last=n;}if(u&&u())return true;}return false;};
+ api.clearPlan();S.fpl=["KMMU","VOLLU","CMK"];S.fplActive=0;S.mfd.page="FPL";S.mfd.cursorOn=true;S.fplCursor=2;S.wpe=S.fmsAsk=S.dtoWin=null;S.pfd.windMode=0;S.windSpd=0;
+ api.awyOpen("MFD");while(S.awy.list[S.awy.ai]!=="V39")api.fmsTurn(1,false);for(let i=0;i<3;i++)api.entPress();
+ api.procLoad("KHPN",api.procList("KHPN","APR").findIndex(p=>p.cifp==="R16-Y"));const L=api.aprLoaded();
+ A(L&&S.fpl.slice(1,6).join()==="VOLLU,MICAL,CMK,KHPN,CMK","planned: "+S.fpl.join());
+ const start=api.destPt(api.wpt("VOLLU"),230,4);Object.assign(S,{lat:start.lat,lon:start.lon,alt:3000,altTrue:3000,altBug:3000,gs:120,ias:115,vs:0,hdg:50,trk:50,cdiSource:"GPS"});
+ Object.assign(a,{ap:false,fd:false,rollCoupled:"ROL",rollArmed:"",pitchCoupled:"PIT",pitchArmed:"",altRef:3000});press("AP");press("ALT");press("NAV");
+ const t0=Date.now();
+ A(fly(3600,()=>on()==="CMK"),"flown along the airway to CMK: "+log);A(log.join()==="MICAL,CMK","each fix in turn: "+log);
+ {const d=api.pathDev?Math.abs(api.pathDev(S,0)?.xtk??0):0;A(!(d>.3),"on the airway "+d);}
+ press("APR");A(fly(3600,()=>on()===L.faf),"to the FAF: "+log);A(fly(900,()=>a.pitchCoupled==="GP"||on()===S.fpl[L.mapIdx]&&S.alt<2500),"glidepath captured: "+a.pitchCoupled+" at "+S.alt.toFixed(0));A(a.pitchCoupled==="GP"&&a.rollCoupled==="GPS","GPS and GP: "+a.rollCoupled+" "+a.pitchCoupled);
+ A(fly(900,()=>S.alt<900),"down the glidepath");const m=api.wpt(S.fpl[L.mapIdx]);A(api.distNm(S,m)<2.5,"900 ft "+api.distNm(S,m).toFixed(1)+" NM from the runway");
+ api.gaPress();A(a.pitchCoupled==="GA"&&a.rollCoupled==="GA","go-around");S.altBug=3000;fly(20);if(!a.ap)press("AP");press("NAV");
+ A(fly(1800,()=>S.hold&&S.hold.active),"missed approach flown to its hold: "+log+" "+on()+" "+a.rollCoupled);const h=S.hold,f=api.wpt(h.fix);let far=0;fly(300,()=>{far=Math.max(far,api.distNm(S,f));return false;});A(S.hold===h&&h.active&&far<8,"still in the hold at "+h.fix+" 5 minutes later, never more than "+far.toFixed(1)+" NM away");
+ console.log("ALL PASS (whole flight, "+(Date.now()-t0)+" ms)");
+ if(a.ap)press("AP");api.clearPlan();Object.assign(S,{fpl:["KCDW","DOWDY","KTEB"],windSpd:8,windMode:1});
 }
 
 // --- Approach system end-to-end (guide: region/activate/VTF/SUSP/missed) ---

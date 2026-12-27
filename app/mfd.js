@@ -1233,7 +1233,7 @@ function drawFPL(c){ if(S.awy&&S.awy.unit==="MFD")return drawAirwayPage(c);
  lab(c,"VS REQ",bx+7,561);val(c,S.vnv.active&&vc?U.vs(vc.vsReq):"_____",bx+193,561,"r");
  lab(c,"TIME TO TOD",bx+210,561);
  val(c,S.vnv.active&&vc?(vc.timeToTod<=0?"TOD":Math.floor(vc.timeToTod*60)+":"+String(Math.round((vc.timeToTod*3600)%60)).padStart(2,"0")):"--:--",bx+bw-7,561,"r");
- lab(c,"V DEV",bx+7,591);val(c,S.vnv.active&&vc?U.alt(vc.vdev):"_____",bx+193,591,"r");
+ lab(c,"V DEV",bx+7,591);val(c,S.vnv.active&&vc&&vc.timeToTod*60<=1?U.alt(vc.vdev):"_____",bx+193,591,"r"); // from a minute before the top of descent, with the VDI [guide p. 232, I]
  lab(c,"OFFSET",bx+210,591);hl(2,bx+bw-107,591,107);val(c,U.dis(S.vnv.offset),bx+bw-7,591,"r");
  c.restore();
 }

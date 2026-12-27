@@ -574,7 +574,7 @@ function afcsCapture(){ const a=S.afcs;
    // is now under 200 ft (or VNV pressed twice for immediate) [guide].
    const reOk=S.vnv.immediate||!S.vnv.nonPathAt||
     (S.time-S.vnv.nonPathAt>=10&&S.vnv.nonPathDev>250&&Math.abs(vc.vdev)<200);
-   if(ackOk&&reOk){autoPitch("VPTH");a.pitchArmed="";
+   if(ackOk&&reOk){S.vnv.on=vnvConstraint();autoPitch("VPTH");a.pitchArmed="";
     S.vnv.nonPathAt=0;S.vnv.immediate=false;} }
   if(a.pitchCoupled==="VPTH"&&vc){
    if(a.pitchArmedV==="ALTS"&&S.vs<0&&S.alt>S.altBug&&S.alt-S.altBug<=nearV){
@@ -804,7 +804,7 @@ function fplAdd(id,at=fplEnd()){ if(!wpt(id))return false; const L=aprLoaded(); 
 // Nothing left of the old plan: navigation stops [guide p. 214]
 function clearPlan(){ const L=aprLoaded(); if(L)aprWpts(L.apt,L.p,false);
  Object.assign(S,{fpl:[],fplActive:0,fplCursor:0,directTo:null,dtoFrom:null,dtoIndex:null,obsLeg:null,obs:false,hold:null,airways:[],seqSuspended:false}); S.mfd.legAlt={};
- S.fplHead=null; S.proc.loaded={APR:null,ARR:null,DEP:null}; Object.assign(S.proc,{active:false,susp:false,vtf:false,missedActive:false,notGps:false}); vnvCancel(); }
+ S.fplHead=null; S.proc.loaded={APR:null,ARR:null,DEP:null}; Object.assign(S.proc,{active:false,susp:false,vtf:false,missedActive:false,notGps:false}); vnvCancel(); Object.assign(S.vnv,{active:true,wpt:null,offset:0}); } // on until canceled [guide p. 230]
 // Airways from FAA CIFP ER records (data-faa.js FAA_AIRWAYS, fix-id
 // sequences). Expand route between two fixes for FPL entry.
 function airwayFixes(route,from,to){
@@ -1411,7 +1411,10 @@ function vnvAlt(i){ const L=aprLoaded(),set=S.mfd.legAlt[i]; if(set!=null)return
  return L&&i>=L.start&&(i<fafIdx()||i===fafIdx()&&!["LPV","L/VNAV","LNAV+V"].includes(L.service)&&!L.freq)?legAltAt(i):null; }
 // The altitude constraint that gives the descent: the edited CURRENT VNV
 // PROFILE, or the first one ahead in the flight plan [guide 5.7].
-function vnvConstraint(){ const v=S.vnv,to=Math.max(legTo(),0);
+// While descending to one, that one until leveled off, though the turn at its
+// waypoint has begun [I].
+function vnvConstraint(){ const v=S.vnv,to=Math.max(legTo(),0),on=v.on;
+ if(on&&on.idx>=0&&on.idx<to&&on.id===v.wpt&&on.alt===v.alt&&S.fpl[on.idx]===on.id&&["VPTH","ALTV"].includes(S.afcs.pitchCoupled))return{...on,behind:true};
  if(v.set&&wpt(v.wpt))return{id:v.wpt,alt:v.alt,offset:v.offset,idx:S.fpl.indexOf(v.wpt,to)};
  for(let i=Math.max(to,1);i<S.fpl.length;i++){const alt=vnvAlt(i);
   if(alt!=null&&wpt(S.fpl[i])&&v.done!==S.fpl[i]+alt)return{id:S.fpl[i],alt,offset:0,idx:i};}
@@ -1429,7 +1432,8 @@ function vnvCalc(){ const v=S.vnv,t=!obsLabel()&&vnvConstraint(); if(!t)return n
  if(!v.set)Object.assign(v,{wpt:t.id,alt:t.alt,offset:0}); // on to the next one
  const w=wpt(t.id),own={lat:S.lat,lon:S.lon},to=legTo(),tan=Math.tan(v.fpa*Math.PI/180)*6076;
  let dis=distNm(own,w); if(t.idx>to&&to>=0){dis=distNm(own,activeDest());for(let k=to+1;k<=t.idx;k++)dis+=distNm(wpt(S.fpl[k-1]),wpt(S.fpl[k]));} // along the plan
- const altDiff=S.alt-v.alt,todDist=altDiff>0?altDiff/tan:0,left=dis-v.offset,distToTod=left-todDist;
+ const altDiff=S.alt-v.alt,todDist=altDiff>0?altDiff/tan:0; if(t.behind)dis=todDist+v.offset; // on down at the same angle
+ const left=dis-v.offset,distToTod=left-todDist;
  return{wpt:t.id,alt:v.alt,dis,altDiff,todDist,distToTod,timeToTod:S.gs>5?distToTod/S.gs:0,
   vsReq:S.gs>5?-Math.round(altDiff/(Math.max(left,0.01)/S.gs*60)):0, // from here to the waypoint
   vsTgt:-Math.round(S.gs*101.27*Math.tan(v.fpa*Math.PI/180)),
