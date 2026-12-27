@@ -1184,6 +1184,8 @@ function startAircraft(query){ setAircraft((new URLSearchParams(query).get("airc
 
 // --- MFD depth 2: VNV, units, setup effects, profiles, alerts ---
 function dispAngle(a){return Math.round(wrap360(a+(S.setup.navAngle==="TRUE"?S.magvar:0)))||360;}
+// Headings, courses and bearings always have three digits [DA42NG guide 190-00962-04 p. 239: "hdg 008°"]
+function ang3(a){return String(Math.round(wrap360(a))||360).padStart(3,"0")+"°";}
 const U={
  dis:nm=>S.setup.disSpd==="KM/KPH"?(nm*1.852).toFixed(1)+"KM":nm.toFixed(1)+"NM",
  spd:kt=>S.setup.disSpd==="KM/KPH"?Math.round(kt*1.852)+"KPH":Math.round(kt)+"KT",

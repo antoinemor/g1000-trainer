@@ -243,6 +243,16 @@ A(typeof globalThis.S === "undefined" && typeof globalThis.drawPFD === "undefine
   A(box(2.1), "XTK with the CDI past two dots");
 }
 
+// Three digits on headings, courses and bearings [DA42NG guide 190-00962-04 p. 239, "hdg 008°"].
+{
+  const x = createG1000();
+  x.setFlightPlan([{ id: "SOUTH", lat: 40, lon: -74 }, { id: "NORTH", lat: 41, lon: -74 }]);
+  x.setState({ lat: 40.5, lon: -74, hdg: 9, trk: 9, crs: 9, hdgBug: 90, cdiSource: "VOR1" });
+  const wide = bug => { const ink = []; const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => { if (k === "fillRect" && t.fillStyle === "#00FFFF" && args[0] > 300 && args[0] < 358 && args[1] > 376 && args[1] < 394) ink.push(args[0]); }) });
+    x.setState({ hdgBug: bug }); x.drawPFD(ctx); return Math.max(...ink) - Math.min(...ink); };
+  A(Math.abs(wide(9) - wide(180)) < 4 && Math.abs(wide(90) - wide(180)) < 4, "heading bug 9 and 90 are as wide as 180");
+}
+
 // Navigation status box [guide p. 138-139]: the leg is centred in its field.
 {
   const ink = [];

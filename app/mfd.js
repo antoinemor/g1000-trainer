@@ -703,9 +703,9 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
 function dataBarValue(k){const d=activeDest(),dis=d?distNm({lat:S.lat,lon:S.lon},d):0,
  brg=d?brgTo({lat:S.lat,lon:S.lon},d):0,ete=S.gs>5&&d?dis/S.gs:0;
  const eta=new Date(Date.now()+ete*3600e3);
- const m={GS:U.spd(S.gs),DTK:d?dispAngle(dtkLeg())+"°":"---", // DTK = leg course
- TRK:dispAngle(S.trk)+"°",ETE:Math.floor(ete)+":"+String(Math.round((ete%1)*60)).padStart(2,"0"),
- DIS:U.dis(dis),BRG:dispAngle(brg)+"°",XTK:xtkNm().toFixed(2),TAS:U.spd(S.tas),
+ const m={GS:U.spd(S.gs),DTK:d?ang3(dispAngle(dtkLeg())):"---", // DTK = leg course
+ TRK:ang3(dispAngle(S.trk)),ETE:Math.floor(ete)+":"+String(Math.round((ete%1)*60)).padStart(2,"0"),
+ DIS:U.dis(dis),BRG:ang3(dispAngle(brg)),XTK:xtkNm().toFixed(2),TAS:U.spd(S.tas),
  ESA:U.alt(3200),MSA:U.alt(2700), // synthetic enroute/min safe alt [labelled]
  TKE:Math.round(angDiff(S.trk,dtkLeg()))+"°",
  VSR:(ete>0?Math.round((S.alt-(d?(d.elev||0)+1000:0))/(ete*60)):0)+"FPM",
@@ -1115,14 +1115,14 @@ function drawFPL(c){
     c.moveTo(bx+19,y-15);c.lineTo(bx+12,y-15);c.lineTo(bx+12,y+15);c.lineTo(bx+19,y+15);c.stroke();}
    const ind=r.region==="enroute"?0:18; // approach/missed legs indented under header
    val(c,id,bx+26+ind,y);
-   if(st){val(c,dispAngle(st.dtk)+"°",cxD,y,"c");
+   if(st){val(c,ang3(dispAngle(st.dtk)),cxD,y,"c");
     val(c,U.dis(S.mfd.fplCols==="CUM"?st.cum:st.dis),cxDis,y,"c");
     if(wide){const lw=legWind(i-1),ete=S.gs>5?st.dis/S.gs:0;
      val(c,U.fuel(Math.max(0,(S.engine.galRem??60)-ete*S.engine.ff)),cxFuel,y,"c");
      val(c,Math.floor(ete)+":"+String(Math.round((ete%1)*60)).padStart(2,"0"),cxEte,y,"c");
      const eta=new Date(Date.now()+ete*3600000);
      val(c,String(eta.getUTCHours()).padStart(2,"0")+":"+String(eta.getUTCMinutes()).padStart(2,"0"),cxEta,y,"c");
-     val(c,dispAngle(brgTo({lat:S.lat,lon:S.lon},wpt(id)))+"°",cxBrg,y,"c");
+     val(c,ang3(dispAngle(brgTo({lat:S.lat,lon:S.lon},wpt(id)))),cxBrg,y,"c");
      if(lw)val(c,String(lw.dir).padStart(3,"0")+"°/"+lw.kt+
        (lw.head>0?" H"+lw.head:lw.head<0?" T"+(-lw.head):""),cxWnd,y,"r");}}
    const la=S.mfd.legAlt[i];
@@ -1196,8 +1196,8 @@ function drawDtoWindow(c){ const w=wpt(S.dtoWin.id); if(!w)return;
  if(fld==="OFFSET"&&win.stage!=="activate")rect(c,190,285,82,26,"rgba(0,255,255,0.22)",null);
  box("MAP",353,44,["NORTH UP 15NM"]);
  box("LOCATION",407,74,[w.lat.toFixed(4)+"  "+w.lon.toFixed(4),
-  "BRG "+dispAngle(brg)+"°  "+U.dis(dis)]);
- box("COURSE",491,74,[dispAngle(win.course)+"°  "+U.dis(dis),
+  "BRG "+ang3(dispAngle(brg))+"  "+U.dis(dis)]);
+ box("COURSE",491,74,[ang3(dispAngle(win.course))+"  "+U.dis(dis),
   "ETE "+(S.gs>5?Math.round(dis/S.gs*60):0)+" MIN"],"COURSE");
  if(win.mode==="FPL")txt(c,"ENT: INSERT",148,597,14,C.w,"c");
  else if(win.stage==="activate"){rect(c,19,575,256,44,"rgba(0,255,255,0.22)",C.w);
@@ -1362,7 +1362,7 @@ function drawWptApt(c,sel){
   lab(c,fmtLatLon(sel),X+7,116);
   lab(c,"Elevation "+(sel.elev??"----")+" FT",X+7,146);
   lab(c,"Fuel available: "+(sel.svc?"Yes":"----"),X+7,176);
-  lab(c,"Bearing "+dispAngle(brgTo({lat:S.lat,lon:S.lon},sel))+"°  "+
+  lab(c,"Bearing "+ang3(dispAngle(brgTo({lat:S.lat,lon:S.lon},sel)))+"  "+
    U.dis(distNm({lat:S.lat,lon:S.lon},sel)),X+7,206);
   if(WX.metars[sel.id])drawMetarFlag(c,X+7,214,WX.metars[sel.id].cat); // flag only, no METAR text [guide]
   const rw=(sel.rwy||"").match(/^(\S+)\s+(\d+)FT/);
@@ -1452,7 +1452,7 @@ function drawWptInfo(c,page,sel){
  gbox(c,X,24,W,104,kindName);
  val(c,sel.id,X+7,56);
  lab(c,sel.name.slice(0,26),X+7,86);
- lab(c,"Bearing "+dispAngle(brgTo({lat:S.lat,lon:S.lon},sel))+"°  "+
+ lab(c,"Bearing "+ang3(dispAngle(brgTo({lat:S.lat,lon:S.lon},sel)))+"  "+
   U.dis(distNm({lat:S.lat,lon:S.lon},sel)),X+7,112);
  gbox(c,X,144,W,150,"INFORMATION");
  lab(c,"Type "+(page==="WPTINT"?"Intersection":
@@ -1466,15 +1466,15 @@ function drawWptInfo(c,page,sel){
   gbox(c,X,310,W,170,"NEAREST VOR");
   if(v){val(c,v.id+"  "+v.name.slice(0,18),X+7,344);
    lab(c,"Frequency "+v.freq,X+7,374);
-   lab(c,"Radial "+dispAngle(brgTo(v,sel))+"°  "+U.dis(v.dist),X+7,404);
-   lab(c,"Bearing to VOR "+dispAngle(v.brg)+"°",X+7,434);}
+   lab(c,"Radial "+ang3(dispAngle(brgTo(v,sel)))+"  "+U.dis(v.dist),X+7,404);
+   lab(c,"Bearing to VOR "+ang3(dispAngle(v.brg)),X+7,434);}
   else lab(c,"NO VOR DATA",X+7,344);
   return;}
  if(page==="WPTUSR"){ // reference + list + count [Fig 5-45]
   const r=nearestOfKind(sel,"APT");
   gbox(c,X,310,W,140,"REFERENCE WAYPOINT");
   if(r){val(c,r.id,X+7,344);
-   lab(c,"Radial "+dispAngle(brgTo(r,sel))+"°  "+U.dis(r.dist),X+7,374);
+   lab(c,"Radial "+ang3(dispAngle(brgTo(r,sel)))+"  "+U.dis(r.dist),X+7,374);
    lab(c,"Nearest airport (derived)",X+7,404);}
   const users=wptRows("WPTUSR");
   gbox(c,X,466,W,196,"USER WAYPOINTS");
@@ -1490,7 +1490,7 @@ function drawWptInfo(c,page,sel){
  const a=nearestOfKind(sel,"APT");
  gbox(c,X,414,W,170,"NEAREST AIRPORT");
  if(a){val(c,a.id+"  "+a.name.slice(0,18),X+7,448);
-  lab(c,"Bearing "+dispAngle(a.brg)+"°  "+U.dis(a.dist),X+7,478);
+  lab(c,"Bearing "+ang3(dispAngle(a.brg))+"  "+U.dis(a.dist),X+7,478);
   lab(c,aptUsage(a),X+7,508);
   if(a.freq)lab(c,(a.towered?"Tower ":"CTAF ")+a.freq,X+7,538);}
  else lab(c,"NO AIRPORT DATA",X+7,448);
@@ -1525,7 +1525,7 @@ function drawWPTNRST(c,page){
      rect(c,X+24,y-19,W-28,26,"rgba(0,255,255,0.18)");}
    val(c,w.id,X+28,y);
    if(WX.metars[w.id])drawMetarFlag(c,X+104,y+2,WX.metars[w.id].cat);
-   val(c,dispAngle(w.brg)+"°",X+185,y,"r");
+   val(c,ang3(dispAngle(w.brg)),X+185,y,"r");
    val(c,U.dis(w.dist),X+W-7,y,"r");});
   if(sel){
    gbox(c,X,212,W,88,"INFORMATION");
@@ -1603,7 +1603,7 @@ function drawWPTNRST(c,page){
   if(ri===selIdx){selArrow(c,X+7,y);
    if(S.mfd.cursorOn)rect(c,X+24,y-19,W-28,26,"rgba(0,255,255,0.18)");}
   val(c,w.id,X+28,y);
-  val(c,dispAngle(w.brg)+"°",X+185,y,"r");
+  val(c,ang3(dispAngle(w.brg)),X+185,y,"r");
   val(c,U.dis(w.dist),X+W-7,y,"r");});
  gbox(c,X,380,W,140,"INFORMATION");
  if(sel){val(c,sel.id+"  "+sel.name.slice(0,18),X+7,414);
@@ -1617,13 +1617,13 @@ function drawWPTNRST(c,page){
   const v=sel?nearestOfKind(sel,"VOR"):null;
   if(v){val(c,v.id+"  "+v.name.slice(0,16),X+7,570);
    lab(c,"Frequency "+v.freq,X+7,600);
-   lab(c,"Radial "+dispAngle(brgTo(v,sel))+"°  "+U.dis(v.dist),X+7,630);}
+   lab(c,"Radial "+ang3(dispAngle(brgTo(v,sel)))+"  "+U.dis(v.dist),X+7,630);}
   else lab(c,"NO VOR DATA",X+7,570);}
  else if(page==="NRSTUSR"){
   gbox(c,X,536,W,126,"REFERENCE WAYPOINT");
   const r=sel?nearestOfKind(sel,"APT"):null;
   if(r){val(c,r.id,X+7,570);
-   lab(c,"Radial "+dispAngle(brgTo(r,sel))+"°  "+U.dis(r.dist),X+7,600);
+   lab(c,"Radial "+ang3(dispAngle(brgTo(r,sel)))+"  "+U.dis(r.dist),X+7,600);
    lab(c,"Nearest airport (derived)",X+7,630);}
   else lab(c,"----",X+7,570);}
  else{
@@ -1701,7 +1701,7 @@ function tripCalc(){const m=mfdSoftInit(),inp=tripInputs(),pos={lat:S.lat,lon:S.
   pts=[pos,...rest];legs=Math.max(rest.length,1);from="P.POS";
   to=rest[rest.length-1]||null;}
  let dis=0;for(let i=1;i<pts.length;i++)dis+=distNm(pts[i-1],pts[i]);
- const dtk=legs===1&&to?dispAngle(brgTo(pos,to))+"°":"---"; // dashed unless single leg [p.250]
+ const dtk=legs===1&&to?ang3(dispAngle(brgTo(pos,to))):"---"; // dashed unless single leg [p.250]
  const ete=inp.gs>5?dis/inp.gs:NaN,eta=new Date(Date.now()+(isFinite(ete)?ete:0)*3600e3+
   (parseInt(S.setup.timeOff)||0)*3600e3);
  const endur=inp.ff>0.1?inp.fob/inp.ff:NaN,fuelReq=isFinite(ete)?ete*inp.ff:NaN;
@@ -1805,7 +1805,7 @@ function drawGPS(c){const m=mfdSoftInit(),rx=m.gpsRx,failed=failOn("gps"+rx);
    ["HFOM",failed?dash:"15FT"],["VFOM",failed?dash:"22FT"],
    ["LAT",fmtLatLonVal(S.lat,true)],["LON",fmtLatLonVal(S.lon,false)],
    ["TIME",clockStrings().time],["ALTITUDE",U.alt(S.alt)],
-   ["GROUND SPEED",U.spd(S.gs)],["TRACK",dispAngle(S.trk)+"°"]]],
+   ["GROUND SPEED",U.spd(S.gs)],["TRACK",ang3(dispAngle(S.trk))]]],
   ["GPS STATUS",606,24,240,[["RECEIVER","GPS"+rx],
    ["SOLUTION",failed?"ACQUIRING":sbas?"3D DIFF NAV":"3D NAV"],
    ["SBAS",!m.sbasOn?"DISABLED":failed?"INACTIVE":"ACTIVE"]]]]);

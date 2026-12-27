@@ -60,7 +60,7 @@ function drawNavStatus(c,d,dis,brg){
  if(vnvIndications().todSoon){txt(c,"TOD within 1 minute",651,14,17,C.mag,"c");return;}
  const v=d?U.dis(dis).replace(/NM|KM/,""):"__._",u=km?"KM":"NM",w=txtW(c,v,20);
  txt(c,"DIS",549,17,14,C.w);txt(c,v,586,14,20,C.mag);txt(c,u,586+Math.ceil(w)+1,17,14,C.mag);
- txt(c,"BRG",669,17,14,C.w);txt(c,(d?dispAngle(brg):"___")+"°",702,14,20,C.mag);}
+ txt(c,"BRG",669,17,14,C.w);txt(c,d?ang3(dispAngle(brg)):"___°",702,14,20,C.mag);}
 // Frequency Transfer Arrow: one per side, beside the tuning box [guide p101, Fig 4-1]
 function transferArrow(c,x,y){rect(c,x-7,y-1,14,2,C.cyn);
  for(const d of[-1,1])poly(c,[[x+d*9,y],[x+d*4,y-5],[x+d*4,y+5]],C.cyn);}
@@ -429,10 +429,10 @@ function drawTapes(c){
 // Selected heading and course, upper left and right of the HSI [guide p58].
 function hdgCrsBoxes(c,x1,x2,y){
  rect(c,x1,y,85,27,C.blk,C.w);txt(c,"HDG",x1+5,y+14,17,C.w);
- txt(c,Math.round(wrap360(S.hdgBug)||360)+"°",x1+84,y+14,17,C.cyn,"r");
+ txt(c,ang3(S.hdgBug),x1+84,y+14,17,C.cyn,"r");
  const dtk=S.cdiSource==="GPS"&&!S.obs; // one box: DTK with GPS, CRS with VOR/LOC/OBS [guide p58]
  rect(c,x2,y,85,27,C.blk,C.w);txt(c,dtk?"DTK":"CRS",x2+5,y+14,17,C.w);
- txt(c,dtk&&!activeDest()?"---":(dtk?dispAngle(S.crs):Math.round(wrap360(S.crs)||360))+"°",x2+84,y+14,17,S.cdiSource==="GPS"?C.mag:C.grn,"r");
+ txt(c,dtk&&!activeDest()?"---":ang3(dtk?dispAngle(S.crs):S.crs),x2+84,y+14,17,S.cdiSource==="GPS"?C.mag:C.grn,"r");
 }
 /* Arc HSI [guide p58, Fig 2-13, 2-19]: the compass card leaned back, its top
    140 deg above the softkeys. arcPt puts a point of the flat card, deg from the
@@ -807,7 +807,7 @@ function drawNearest(c){const rows=nearestApt().slice(0,25),info=S.pfd.nrstInfo&
  const idx=clamp(S.pfd.nrstIdx||0,0,rows.length-1),first=clamp(idx-1,0,Math.max(rows.length-3,0));
  rows.slice(first,first+3).forEach((a,i)=>{const yy=y+33+63*i;
   const cur=first+i===idx;winVal(c,a.id,7,yy,{on:cur&&!S.pfd.nrstFreq});drawMapSymbol(c,a,WIN.x+70,yy,.85);
-  winVal(c,dispAngle(a.brg)+"°",126,yy,{align:"r"});winVal(c,U.dis(a.dist),209,yy,{align:"r"});
+  winVal(c,ang3(dispAngle(a.brg)),126,yy,{align:"r"});winVal(c,U.dis(a.dist),209,yy,{align:"r"});
   winVal(c,approachAt(a.id),287,yy,{align:"r"});
   winLab(c,a.towered?"TOWER":"CTAF",8,yy+24);winVal(c,a.freq?(+a.freq).toFixed(3):"_______",153,yy+24,{align:"r",on:cur&&!!S.pfd.nrstFreq});
   winLab(c,"RNWY",166,yy+24);winVal(c,((a.rwy||"").match(/(\d+)FT/)?.[1]||"____")+"FT",287,yy+24,{align:"r"});
@@ -822,7 +822,7 @@ function drawFlightPlan(c){const y=pfdWin(c,"FLIGHT PLAN"),L=aprLoaded(),rows=fp
   if(r.type!=="wpt")return winVal(c,r.label.slice(0,27),17,yy,{col:C.w}); // section titles white
   const st=r.idx>0?legStats(r.idx-1):null;
   winVal(c,r.id,r.region==="enroute"?27:37,yy,{on:S.pfd.fplCursorOn&&r.idx===S.fplCursor,w:r.region==="enroute"?120:110});
-  winVal(c,(st?dispAngle(st.dtk):"___")+"°",205,yy,{align:"r"});winVal(c,st?U.dis(st.dis):"____NM",284,yy,{align:"r"});});
+  winVal(c,st?ang3(dispAngle(st.dtk)):"___°",205,yy,{align:"r"});winVal(c,st?U.dis(st.dis):"____NM",284,yy,{align:"r"});});
  // Active leg: an arrow from the last waypoint to the next; direct-to has no start
  const row=id=>rows.findIndex(r=>r.idx===id)-first,to=S.directTo?S.fpl.indexOf(S.directTo):S.fplActive+1,x=WIN.x+5;
  if(to>0||S.directTo&&to===0){const a=S.directTo?row(to):row(S.fplActive),b=row(to);
@@ -845,7 +845,7 @@ function drawProcedures(c){const P=S.proc;
 
 function drawDirectTo(c){const win=S.dtoWin,w=wpt(win.id);if(!w)return;
  const y=pfdWin(c,"DIRECT TO"),me={lat:S.lat,lon:S.lon},act=win.stage==="activate",
-  brg=dispAngle(brgTo(me,w))+"°",fld=DTO_FIELDS[win.field],on=f=>!act&&fld===f&&!win.menu&&!win.submenu,
+  brg=ang3(dispAngle(brgTo(me,w))),fld=DTO_FIELDS[win.field],on=f=>!act&&fld===f&&!win.menu&&!win.submenu,
   buf=f=>win.editing&&win.editField===f?(win.buffer||"")+"_":null;
  winVal(c,(buf("IDENT")||win.ident||w.id).slice(0,6),7,y+33,{on:on("IDENT"),w:70});
  drawMapSymbol(c,w,WIN.x+88,y+33,.85);
@@ -856,7 +856,7 @@ function drawDirectTo(c){const win=S.dtoWin,w=wpt(win.id);if(!w)return;
  winLab(c,"OFFSET",173,y+90);
  winVal(c,"+"+win.offset.toFixed(1)+"NM",287,y+90,{align:"r",on:on("OFFSET")});winRule(c,y+105);
  winLab(c,"BRG",7,y+120);winVal(c,brg,43,y+120);winLab(c,"DIS",173,y+120);winVal(c,U.dis(distNm(me,w)),217,y+120);
- winLab(c,"CRS",7,y+149);winVal(c,dispAngle(win.course)+"°",43,y+149,{on:on("COURSE")});
+ winLab(c,"CRS",7,y+149);winVal(c,ang3(dispAngle(win.course)),43,y+149,{on:on("COURSE")});
  winButton(c,"ACTIVATE?",4,y+185,110,act);
  if(win.menu)drawPageMenu(c,WIN.x,y+30,win.menu.items,win.menu.idx);
  if(win.submenu){const rows=dtoSubmenuRows(win.submenu.tab);
