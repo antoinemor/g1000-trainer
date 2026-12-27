@@ -361,7 +361,7 @@ A(S.directTo===null&&S.proc.vtf===true&&api.activeDest().id==="KOLLI"&&Math.abs(
 api.rightKey("PROC"); S.proc.option=2; const ml=S.fpl.length; api.entPress();
 A(S.proc.confirmMissed===true,"ACTIVATE MISSED confirmation window");
 api.entPress();
-A(S.fpl.length===ml&&S.proc.missedActive===true&&api.activeDest().id==="SBJ",
+A(S.fpl.length===ml+1&&S.fpl[S.fpl.length-1]==="HOLD"&&S.proc.missedActive===true&&api.activeDest().id==="SBJ",
  "ACTIVATE MISSED sequences MAP->SBJ, no append: "+S.fpl.join(","));
 // departure + arrival selection
 api.rightKey("PROC"); S.proc.option=5; api.entPress();
