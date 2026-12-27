@@ -138,6 +138,8 @@ const FAIL_DEFS={
  volts:["CAUTION","VOLTS LOW"],amps:["CAUTION","AMPS FAILURE"],
  afcsPitch:["WARNING","PTCH"],afcsRoll:["WARNING","ROLL"],
  pfdDisplay:["WARNING","PFD FAILURE"],mfdDisplay:["WARNING","MFD FAILURE"]};
+for(let i=1;i<=6;i++){FAIL_DEFS["cht"+i]=["MESSAGE","CHT"+i+" FAILURE"];
+ FAIL_DEFS["egt"+i]=["MESSAGE","EGT"+i+" FAILURE"];} // per-cylinder probes [guide sec.3]
 const FAIL_NAMES=Object.keys(FAIL_DEFS);
 function failOn(n){return !!(S.fail&&S.fail[n]);}
 function failAlerts(){return FAIL_NAMES.filter(failOn).flatMap(n=>

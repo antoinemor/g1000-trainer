@@ -14,7 +14,46 @@ const pctx=buildUnit("pfdUnit",true), mctx=buildUnit("mfdUnit",false);
 const selAcft=document.getElementById("selAcft"); if(selAcft){
  for(const id in AIRCRAFT){const o=document.createElement("option");o.value=o.textContent=id;selAcft.appendChild(o);}
  selAcft.value=startAircraft(typeof location!=="undefined"?location.search:"");
- selAcft.onchange=()=>{setAircraft(selAcft.value);};}
+ selAcft.onchange=()=>{setAircraft(selAcft.value);buildFailPanel();};}
+
+// Instructor Failures panel: checkboxes grouped; engine sensors from
+// the selected type's gauges, rebuilt on aircraft change.
+const FAIL_LABELS={ahrs:"AHRS (attitude)",magnetometer:"Magnetometer",
+ adc:"ADC (air data)",oat:"OAT probe",gia1:"GIA 1 (COM/NAV/GPS 1)",
+ gia2:"GIA 2 (COM/NAV/GPS 2)",com1:"COM 1",com2:"COM 2",nav1:"NAV 1",
+ nav2:"NAV 2",gs1:"Glideslope 1",gs2:"Glideslope 2",gps1:"GPS 1",gps2:"GPS 2",
+ xpdr:"Transponder",gea:"GEA (all engine)",oilP:"Oil pressure",
+ oilT:"Oil temperature",cht:"CHT (all cylinders)",egt:"EGT (all cylinders)",
+ ff:"Fuel flow",rpm:"Tachometer (RPM)",man:"Manifold pressure",
+ fuelL:"Fuel quantity L",fuelR:"Fuel quantity R",vac:"Vacuum",
+ volts:"Volts",amps:"Amps",afcsPitch:"AFCS pitch axis",
+ afcsRoll:"AFCS roll axis",pfdDisplay:"PFD display",mfdDisplay:"MFD display"};
+const failLabel=n=>FAIL_LABELS[n]||n.replace(/^(cht|egt)(\d)$/,
+ (m,k,i)=>(k==="cht"?"CHT":"EGT")+" cylinder "+i);
+const FAIL_GROUPS=[["Air data / attitude",["ahrs","magnetometer","adc","oat"]],
+ ["Radios / GPS",["gia1","gia2","com1","com2","nav1","nav2","gs1","gs2","gps1","gps2","xpdr"]],
+ ["Engine / electrical",["gea","oilP","oilT","cht","egt","ff","rpm","man","fuelL","fuelR","vac","volts","amps"]],
+ ["AFCS / displays",["afcsPitch","afcsRoll","pfdDisplay","mfdDisplay"]]];
+function buildFailPanel(){
+ const host=document.getElementById("failGroups");if(!host)return;
+ host.innerHTML="";
+ const vals=new Set();for(const g of Object.values(acft().gauges)){
+  if(g.value)vals.add({chts:"cht",egts:"egt"}[g.value]||g.value);
+  for(const v of g.values||[])vals.add(v);}
+ for(const[title,names]of FAIL_GROUPS){
+  let names2=title.startsWith("Engine")?names.filter(n=>n==="gea"||vals.has(n)):names;
+  if(title.startsWith("Engine")){ // per-cylinder probes, fitted count only
+   for(const k of["cht","egt"])if(vals.has(k))
+    for(let i=1;i<=acft().cylinders;i++)names2.push(k+i);}
+  if(!names2.length)continue;
+  const fs=document.createElement("fieldset"),lg=document.createElement("legend");
+  lg.textContent=title;fs.appendChild(lg);
+  for(const n of names2){const lab=document.createElement("label");
+   const cb=document.createElement("input");cb.type="checkbox";cb.checked=!!S.fail[n];
+   cb.onchange=()=>{setFail(n,cb.checked);renderDirty=true;};
+   lab.appendChild(cb);lab.appendChild(document.createTextNode?document.createTextNode(" "+failLabel(n)):cb);fs.appendChild(lab);}
+  host.appendChild(fs);}}
+buildFailPanel();
 const btnWx=document.getElementById("btnWx");
 if(btnWx)btnWx.onclick=()=>{btnWx.textContent="WX …";
  wxFetchLive().then(ok=>{btnWx.textContent=ok?"WX LIVE":"WX sample";});};
@@ -216,4 +255,4 @@ if(document.addEventListener)document.addEventListener("fullscreenchange",()=>{
    document.body.classList.add("fs-active"); fsLayout(); }
  else fsRestore(); });
 if(window.addEventListener)window.addEventListener("resize",()=>{ if(fsActive())fsLayout(); });
-window.__G1000={setFail,FAIL_NAMES,navSignal,failAlerts,brgTo,destPt,distNm,AIRCRAFT,startAircraft,checklistText,placeMapLabels,mapWpts,drawMapSymbol,fsScale,fsEnter,fsExit,fsLayout,get fsMode(){return fsMode;},S,MAP_DATA:(typeof MAP_DATA!=="undefined"?MAP_DATA:null),airspaceNear,ringContains,airspaceVisible,wpt,WPTS,PROCDB,SETUP_FIELDS,afcsPress,swapFreq,stepFreq,stepSim,cdiDev,activeDest,onSoftkey,fplAdd,fplDelete,activateLeg,dtoActivate,procLoad,setupCycle,nearest,dtoMatches,legStats,rightKey,entPress,clrPress,fmsTurn,RANGE_STEPS,drumOffset,altDrum,iasDrum,dtoCancel,procCycleAirport,procOpen,procEnt,procTurn,procChooseOption,procActivateApproach,procVectorToFinal,procMissed,procRemoveApproach,suspPress,fplRows,aprLoaded,finalCourse,procOptionDisabled,procList,procSel,wptSearch,nrstSelect,fplInsertTyped,setAircraft,vnvCalc,vnvAdjust,vnvCycleField,vnvCancel,U,dispAngle,nearestApt,profileSave,profileLoad,profileNext,clockStrings,cdiFullScale,dataBarValue,stepFreq,openDtoWindow,openPageMenu,menuChoose,wptRows,chkToggle,CHECKLIST,mfdSoftLabels,pfdSoftLabels,PFD_SOFT,PROC_OPTIONS,cdiLabel,cdiCycle,vertDev,dtkLeg,toFrom,noseAdjust,afcsCapture,setBaro,setAltBug,setDemoMode,cycleDemoMode,DEMO_MODES,fdCommands,xtkNm,sequenceCheck,demoCommands,baroOffset,WX,wxFetchLive,wxCsv,wxFrzContours,wxBlitzDecode:(typeof wxBlitzDecode!=="undefined"?wxBlitzDecode:undefined),wxParseSfc,wxParseGairmet,wxMarkLive,wxIsLive,wxSourceLabel,wxLiveProducts,windAloft,legWind,parseMetar,metarCat,wxAgeMin,wxExpired,chartOpen,chartList,instanceHeard,instanceClaim,instancePaused,startSim,get simStarted(){return simStarted;},get instanceSuperseded(){return instSuperseded;}};
+window.__G1000={setFail,eisReadings,FAIL_NAMES,navSignal,failAlerts,brgTo,destPt,distNm,AIRCRAFT,startAircraft,checklistText,placeMapLabels,mapWpts,drawMapSymbol,fsScale,fsEnter,fsExit,fsLayout,get fsMode(){return fsMode;},S,MAP_DATA:(typeof MAP_DATA!=="undefined"?MAP_DATA:null),airspaceNear,ringContains,airspaceVisible,wpt,WPTS,PROCDB,SETUP_FIELDS,afcsPress,swapFreq,stepFreq,stepSim,cdiDev,activeDest,onSoftkey,fplAdd,fplDelete,activateLeg,dtoActivate,procLoad,setupCycle,nearest,dtoMatches,legStats,rightKey,entPress,clrPress,fmsTurn,RANGE_STEPS,drumOffset,altDrum,iasDrum,dtoCancel,procCycleAirport,procOpen,procEnt,procTurn,procChooseOption,procActivateApproach,procVectorToFinal,procMissed,procRemoveApproach,suspPress,fplRows,aprLoaded,finalCourse,procOptionDisabled,procList,procSel,wptSearch,nrstSelect,fplInsertTyped,setAircraft,vnvCalc,vnvAdjust,vnvCycleField,vnvCancel,U,dispAngle,nearestApt,profileSave,profileLoad,profileNext,clockStrings,cdiFullScale,dataBarValue,stepFreq,openDtoWindow,openPageMenu,menuChoose,wptRows,chkToggle,CHECKLIST,mfdSoftLabels,pfdSoftLabels,PFD_SOFT,PROC_OPTIONS,cdiLabel,cdiCycle,vertDev,dtkLeg,toFrom,noseAdjust,afcsCapture,setBaro,setAltBug,setDemoMode,cycleDemoMode,DEMO_MODES,fdCommands,xtkNm,sequenceCheck,demoCommands,baroOffset,WX,wxFetchLive,wxCsv,wxFrzContours,wxBlitzDecode:(typeof wxBlitzDecode!=="undefined"?wxBlitzDecode:undefined),wxParseSfc,wxParseGairmet,wxMarkLive,wxIsLive,wxSourceLabel,wxLiveProducts,windAloft,legWind,parseMetar,metarCat,wxAgeMin,wxExpired,chartOpen,chartList,instanceHeard,instanceClaim,instancePaused,startSim,get simStarted(){return simStarted;},get instanceSuperseded(){return instSuperseded;}};

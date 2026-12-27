@@ -502,6 +502,8 @@ api.onSoftkey("MFD",4);A(S.engine.cyl===1,"CYL SLCT");
 api.onSoftkey("MFD",5);A(S.engine.assist===true,"ASSIST on");
 api.onSoftkey("MFD",2);A(S.mfd.eis==="SYSTEM","SYSTEM strip subpage");
 A(api.mfdSoftLabels()[6]==="RST FUEL"&&api.mfdSoftLabels()[7]==="GAL REM","SYSTEM RST FUEL7 GAL REM8");
+{const sys=Object.fromEntries(api.AIRCRAFT["182T"].eis.SYSTEM);
+ A(sys.fuel-26-sys.remRow>=15,"182T SYSTEM GAL REM clear of FUEL QTY label");}
 api.onSoftkey("MFD",7);A(S.mfdSoft===3&&api.mfdSoftLabels()[7]==="64 GAL"&&api.mfdSoftLabels()[8]==="87 GAL","GAL REM submenu 182 tab/full");
 S.engine.galRem=50;api.onSoftkey("MFD",3);A(S.engine.galRem===40,"-10 GAL");
 api.onSoftkey("MFD",6);A(S.engine.galRem===50,"+10 GAL");
@@ -1487,5 +1489,24 @@ console.log("ALL PASS (NRST/TMR)");
   S.afcs.ap=true;api.setFail("afcsPitch",true);
   A2(!S.afcs.ap&&!S.afcs.fd,"AFCS pitch fail disconnects AP/FD");
   api.setFail("afcsPitch",false);}
+ for(const id of["172S","182T","DA40"]){api.setAircraft(id);
+  api.setFail("gea",true);api.setFail("oilP",true);
+  A2(S.alerts.includes("GEA FAILURE"),id+" GEA alert");
+  api.setFail("gea",false);api.setFail("oilP",false);}
+ api.setAircraft("182T");
+ {api.setFail("oilP",true);A2(api.eisReadings().oilP===null,"failed sensor readout removed (null, no pointer)");
+  api.setFail("oilP",false);api.setFail("cht6",true);api.setFail("egt1",true);
+  const r=api.eisReadings();
+  A2(r.chts[5]===null&&r.chts[0]!=null&&r.egts[0]===null&&r.egts[1]!=null,"per-cylinder cht6/egt1 fail individually");
+  A2(S.alerts.includes("CHT6 FAILURE")&&S.alerts.includes("EGT1 FAILURE"),"per-cylinder alerts");
+  api.setFail("cht6",false);api.setFail("egt1",false);
+  api.setFail("fuelL",true);const fl=api.eisReadings();
+  A2(fl.fuelL===null&&fl.fuelR!=null&&fl.galRem!=null,"fuelL fail: L gone, R + totalizer remain");
+  api.setFail("fuelL",false);api.setFail("fuelR",true);const fr=api.eisReadings();
+  A2(fr.fuelR===null&&fr.fuelL!=null,"fuelR fail: R gone, L remains");
+  api.setFail("fuelR",false);
+  api.setFail("gea",true);const g=api.eisReadings();
+  A2(g.rpm===null&&g.chts.every(v=>v===null)&&g.volts===null,"GEA removes all engine readouts");
+  api.setFail("gea",false);}
  console.log("ALL PASS (oracle)");
 }

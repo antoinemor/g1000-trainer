@@ -153,7 +153,9 @@ its `width`/`height` before mounting, to a whole multiple of
   modes per Pilot's Guide App A: `ahrs, magnetometer, adc, oat, gia1,
   gia2, com1, com2, nav1, nav2, gs1, gs2, gps1, gps2, xpdr, gea, oilP,
   oilT, cht, egt, ff, rpm, man, fuelL, fuelR, vac, volts, amps,
-  afcsPitch, afcsRoll, pfdDisplay, mfdDisplay`. Red-X invalid data,
+  cht1–cht6, egt1–egt6 (per-cylinder probes), afcsPitch, afcsRoll,
+  pfdDisplay, mfdDisplay`. Red-X invalid data with pointer/readout
+  removed,
   alerts window entries, AP disconnect on AHRS/ADC/AFCS failure,
   display reversion on PFD/MFD display failure. `failures()` reads
   the current map.
