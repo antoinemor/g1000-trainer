@@ -1234,13 +1234,13 @@ function drawFPL(c){
   txt(c,"Activate vertical Direct-to to:",bx+bw/2,206,16,C.w,"c");
   txt(c,S.vnv.confirm.alt+"FT at "+S.vnv.confirm.id+"?  ENT / CLR",bx+bw/2,234,16,C.cyn,"c");}
  gbox(c,bx,471,bw,134,"CURRENT VNV PROFILE"+(S.vnv.edit?" - EDIT":""));
- const vc=vnvCalc(),vf=S.vnv.edit?S.vnv.field:-1;
+ const vc=S.vnv.active?vnvCalc():null,vf=S.vnv.edit?S.vnv.field:-1;
  const hl=(f,x,y,w)=>{if(vf===f)rect(c,x,y-20,w,26,"rgba(0,255,255,0.18)");};
  lab(c,"ACTIVE VNV WPT",bx+7,501);hl(0,bx+193,501,bw-200);
- val(c,vc?vc.wpt:"_____",bx+bw-160,501,"r");
- txt(c,"at",bx+bw-148,493,17,C.cyn);hl(1,bx+bw-130,501,130);val(c,U.alt(S.vnv.alt),bx+bw-7,501,"r");
+ val(c,vc?vc.wpt:S.vnv.wpt&&S.vnv.active?S.vnv.wpt:"_____",bx+bw-160,501,"r");
+ txt(c,"at",bx+bw-148,493,17,C.cyn);hl(1,bx+bw-130,501,130);val(c,vc?U.alt(vc.alt):"_____FT",bx+bw-7,501,"r");
  lab(c,"VS TGT",bx+7,531);val(c,vc?U.vs(vc.vsTgt):"_____",bx+193,531,"r");
- lab(c,"FPA",bx+210,531);hl(3,bx+bw-107,531,107);val(c,S.vnv.fpa.toFixed(1)+"°",bx+bw-7,531,"r");
+ lab(c,"FPA",bx+210,531);hl(3,bx+bw-107,531,107);val(c,vc?"-"+S.vnv.fpa.toFixed(1)+"°":"____°",bx+bw-7,531,"r");
  // Disabled/cancelled VNV: V DEV, VS REQ, TIME TO TOD dashed [guide 5.7]
  lab(c,"VS REQ",bx+7,561);val(c,S.vnv.active&&vc?U.vs(vc.vsReq):"_____",bx+193,561,"r");
  lab(c,"TIME TO TOD",bx+210,561);

@@ -705,7 +705,7 @@ function menuChoose(){ const m=S.mfd.menu; if(!m)return; const it=m.items[m.idx]
  else if(it==="Remove Departure"){S.proc.loaded.DEP=null;}
  else if(it==="Remove Arrival"){S.proc.loaded.ARR=null;}
  else if(it==="Remove Approach")procRemoveApproach();
- else if(it==="Select VNV Profile Window"){S.vnv.edit=true;if(!S.vnv.wpt)S.vnv.wpt=activeDest()?.id;}
+ else if(it==="Select VNV Profile Window"){S.vnv.edit=true;}
  else if(it==="Enable VNV")vnvEnable();
  else if(it==="Cancel VNV")vnvCancel();
  else if(it==="VNV Direct-To")vnvDirectTo(); // vertical only, confirm window [guide 5.7]
@@ -1158,7 +1158,7 @@ function onSoftkey(unit,i){
   else if(lb==="WIDE"||lb==="NARROW")m.fplView=lb;
   else if(lb==="LEG-LEG"||lb==="CUM")m.fplCols=lb;
   else if(lb==="VNV PROF"){ if(S.vnv.edit)vnvCycleField(1);
-   else {S.vnv.edit=true;m.cursorOn=true;if(!S.vnv.wpt)S.vnv.wpt=activeDest()?.id;} }
+   else {S.vnv.edit=true;m.cursorOn=true;} }
   else if(lb==="ENBL VNV")vnvEnable();
   else if(lb==="CNCL VNV")vnvCancel();
   else if(lb==="VNV \u2192")vnvDirectTo();

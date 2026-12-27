@@ -230,9 +230,9 @@ S.mfd.page="NAVMAP"; S.mfdSoft=0;
 
 // --- MFD depth 2 ---
 S.fpl=["KCDW","DOWDY","KTEB"];S.fplActive=0;S.directTo=null;S.alt=5500;S.gs=120;S.altBug=5500;
-S.vnv.wpt="KTEB";S.vnv.alt=1500;S.vnv.fpa=3;S.vnv.offset=0;
+S.vnv.wpt="KTEB";S.vnv.alt=1500;S.vnv.set=true;S.vnv.fpa=3;S.vnv.offset=0;S.obs=false;S.proc.susp=false;
 const vc=api.vnvCalc();A(vc&&vc.todDist>10&&vc.todDist<15,"VNV TOD dist "+vc.todDist.toFixed(1)+"NM");
-A(vc.vsReq<-500&&vc.vsReq>-800,"VNV VS REQ "+vc.vsReq);
+A(vc.vsTgt<-600&&vc.vsTgt>-680&&Math.abs(vc.vsReq+4000/(vc.dis/120*60))<1,"VNV VS TGT "+vc.vsTgt+", VS REQ from here "+vc.vsReq);
 S.vnv.field=1;api.vnvAdjust(1);A(S.vnv.alt===1600,"VNV alt edit +100");
 api.vnvCycleField(1);api.vnvAdjust(1);A(S.vnv.offset===0.5,"VNV offset edit");
 S.setup.disSpd="KM/KPH";A(api.U.dis(10)==="18.5KM"&&api.U.spd(100)==="185KPH","units KM/KPH "+api.U.dis(10));
@@ -1548,6 +1548,9 @@ console.log("ALL PASS (NRST/TMR)");
 // --- The flight plan pages, key by key [guide p. 189-229, 236-243, 259] ---
 {
  const go=(...p)=>{api.clearPlan();S.fpl=p;S.obs=false;Object.assign(S,{lat:40.9,lon:-74.3});};
+ // Altitudes entered in the plan give the vertical guidance, along the plan
+ go("KCDW","SAX","CMK");S.alt=S.altTrue=6000;S.vnv.set=false;S.vnv.active=true;A(api.vnvCalc()===null,"no altitude: no vertical guidance");S.mfd.legAlt[2]=3000;
+ {const x=api.vnvCalc();A(x.wpt==="CMK"&&x.alt===3000&&x.dis>api.distNm(S,api.wpt("CMK"))-.01&&x.vsReq<0,"3000 FT at CMK, "+x.dis.toFixed(1)+" NM along the plan");S.obs=true;A(api.vnvCalc()===null,"none in OBS mode [guide p. 230]");S.obs=false;}
  // The turn is announced from 10 s before it [guide Fig 5-122]
  go("SAX","CMK","IGN");{const h=api.wpt("CMK"),c=api.brgTo(h,api.wpt("SAX"));Object.assign(S,api.destPt(h,c,1),{gs:120,trk:(c+180)%360});A(/^Turn (right|left) to \d{3}\u00b0 (in \d+ seconds|now)$/.test(api.turnPrompt()),"1 NM out: "+api.turnPrompt());Object.assign(S,api.destPt(h,c,4));A(api.turnPrompt()==="","4 NM out: none");}
  go("KCDW","DOWDY","KTEB");S.mfd.page="NAVMAP";console.log("ALL PASS (flight plan pages)");
@@ -2184,7 +2187,7 @@ console.log("ALL PASS (NRST/TMR)");
 // --- VNV: ALTV/ALTS, gating, acknowledgement [guide 5.7, 7.3, Table 2-2] ---
 {const A3=A,step=n=>{for(let i=0;i<n;i++)api.stepSim(1/40);};
  const resetVnv=()=>{Object.assign(S,{lat:40.8752,lon:-74.2814,alt:5500,altTrue:5500,gs:120,tas:120,ias:115,vs:0,pitch:0,
-   fpl:["KCDW","DOWDY","KTEB"],fplActive:0,fplCursor:2,directTo:null,dtoFrom:null,obs:false,
+   fpl:["KCDW","DOWDY","KTEB"],fplActive:1,fplCursor:2,directTo:null,dtoFrom:null,obs:false,
    seqSuspended:false,cdiSource:"GPS",demoMode:"MANUAL",demoAlt:5500,altBug:5500,paused:false});
   S.mfd.legAlt={};S.mfd.atkOfst=0;S.proc.susp=false;
   Object.assign(S.vnv,{wpt:"KTEB",alt:1500,offset:0,fpa:3,edit:false,active:false,set:true,
@@ -2211,7 +2214,7 @@ console.log("ALL PASS (NRST/TMR)");
  A3(S.afcs.pitchCoupled==="ALTV"&&S.afcs.pitchArmed==="ALT"&&S.afcs.altRef===1500,
   "ALTV captures VNV target, ALT armed, ref=target coupled="+S.afcs.pitchCoupled);
  S.alt=1540;S.altTrue=1540;step(2);
- A3(S.afcs.pitchCoupled==="ALT"&&S.vnv.active===false&&!S.afcs.pitchArmedV,
+ A3(S.afcs.pitchCoupled==="ALT"&&S.afcs.pitchArmed!=="VPTH"&&!S.afcs.pitchArmedV&&!api.vnvCalc(),
   "ALTV -> ALT at 50 ft, armed VNV cancelled at last constraint");
  // ALTS capture out of VPTH when selected altitude comes first
  resetVnv();api.vnvEnable();api.setAltBug(3000);S.demoAlt=3000;
@@ -2243,7 +2246,7 @@ console.log("ALL PASS (NRST/TMR)");
  api.vnvEnable();S.alt=1200;S.altTrue=1200;
  A3(api.vnvIndications().show===false,">250 ft below VNV target: indications removed [Table 2-2]");
  // ENBL adopts first designated FPL constraint; VNV direct-to confirm
- resetVnv();S.vnv.set=false;S.mfd.legAlt={1:3000};
+ resetVnv();S.vnv.set=false;S.fplActive=0;S.mfd.legAlt={1:3000};
  A3(api.vnvEnable()&&S.vnv.wpt==="DOWDY"&&S.vnv.alt===3000,"ENBL VNV defaults to first designated FPL constraint");
  resetVnv();S.mfd.legAlt={2:2000};S.fplCursor=2;
  A3(api.vnvDirectTo()&&S.vnv.confirm.id==="KTEB"&&S.vnv.confirm.alt===2000,
