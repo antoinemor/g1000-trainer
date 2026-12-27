@@ -528,7 +528,10 @@ api.entPress();A(S.mfd.mapSetup===true,"MENU Map Setup panel");api.clrPress();
 api.rightKey("D→");A(!!S.dtoWin&&S.dtoWin.stage==="edit","DTO window opens");
 api.entPress();A(S.dtoWin.stage==="activate"&&!S.directTo,"DTO ACTIVATE? two-step, not yet active");
 api.entPress();A(!S.dtoWin&&!!S.directTo&&S.mfd.page==="NAVMAP","DTO second ENT activates");
-api.rightKey("D→");api.rightKey("MENU");A(!S.dtoWin,"MENU cancels DTO");
+api.rightKey("D→");api.rightKey("MENU");
+A(!!S.dtoWin&&!!S.dtoWin.menu&&S.dtoWin.menu.items[0]==="Cancel Direct-To NAV",
+ "MENU in DTO window opens Page Menu [guide Fig 5-52]");
+api.entPress();A(!S.dtoWin&&!S.directTo,"Cancel Direct-To NAV resumes flight plan");
 // PFD DTO [guide Fig 5-50]: D-> on PFD opens PFD window (not NRST),
 // ENT highlights ACTIVATE?, ENT again goes direct (Guy bug Dec 20)
 S.directTo=null;S.dtoTyped="KHPN";
@@ -664,8 +667,9 @@ console.log("ALL PASS");
   press(0);A(S.mfd.eis==="ENGINE"&&S.mfdSoft===2,"GAL ENGINE -> ENGINE level");
   press(10);A(!S.mfd.eis,"EIS BACK to page");S.aircraft="182T";
   // FPL VNV positions + CNCL
-  reset("FPL");A(SK()==="ENGINE||MAP|LD WPT|VIEW|VNV PROF|CNCL VNV|VNV \u2192|ATK OFST|ACT LEG|SHW CHRT|CHKLIST","FPL VNV6 CNCL7");
-  press(5);A(S.vnv.edit===true,"VNV PROF edit on");
+  S.vnv.active=false;reset("FPL");A(SK()==="ENGINE||MAP|LD WPT|VIEW|VNV PROF|ENBL VNV|VNV \u2192|ATK OFST|ACT LEG|SHW CHRT|CHKLIST","FPL VNV6 ENBL7 when disabled [guide Fig 5-85]");
+  press(5);A(S.vnv.edit===true&&S.vnv.active===false,"VNV PROF edits profile, does not enable guidance");
+  press(6);A(S.vnv.active===true&&api.mfdSoftLabels()[6]==="CNCL VNV","ENBL VNV enables, slot becomes CNCL VNV");
   press(6);A(S.vnv.edit===false&&S.vnv.active===false,"CNCL VNV cancels");
   // Checklist
   reset("CHKLIST");S.mfd.chkCat=0;S.mfd.chkItem=1;S.mfd.chkDone={};S.mfd.prevPage="NAVMAP";
@@ -1073,6 +1077,18 @@ console.log("ALL PASS (FAA data)");
  A(!mfd.includes("group + page dots"),"invented title dots removed");
  A(mfd.includes("Page group icons bottom right"),"page group icons bottom right Fig1-22");
  A(pfd.includes("drawPageMenu(c,728,0,"),"PFD PAGE MENU right panel x728");
+ // DTO window box stack [guide Fig 5-49]: two-line boxes need h74
+ // (IDENT geometry; VNV h60 clipped the FPA line and MAP title,
+ // Dec 27), one-line h44, titles (y-9) clear of the box above, and
+ // COURSE bottom clear of ACTIVATE? at y575.
+ {const bx=[...mfd.matchAll(/box\("(IDENT|FACILITY|CITY|VNV|MAP|LOCATION|COURSE)",(\d+),(\d+),/g)]
+   .map(m=>({t:m[1],y:+m[2],h:+m[3]}));
+  const two=["IDENT","FACILITY","VNV","LOCATION","COURSE"];
+  A(bx.length===7&&bx.every(b=>b.h>=(two.includes(b.t)?74:44)),
+   "DTO boxes fit their lines "+JSON.stringify(bx));
+  A(bx.every((b,i)=>i===0||b.y-9>=bx[i-1].y+bx[i-1].h),
+   "DTO box titles clear of box above "+JSON.stringify(bx));
+  A(bx[6].y+bx[6].h<575,"DTO COURSE clear of ACTIVATE? "+JSON.stringify(bx[6]));}
  S.pfdMenu=null;api.rightKey("MENU",true);A(!!S.pfdMenu&&S.pfdMenu.items[0]==="No Options","PFD MENU opens Page Menu No Options");
  api.clrPress(false,true);A(!S.pfdMenu,"PFD CLR closes menu");}
 console.log("ALL PASS (popup geometry)");
@@ -1633,7 +1649,7 @@ console.log("ALL PASS (NRST/TMR)");
  S.mfd.page="NAVMAP";api.openPageMenu();
  A2(S.mfd.menu.items.join("|")==="Map Setup|Declutter|Measure Bearing/Distance|Clear Stormscope\u00ae Lightning|Show Chart","oracle MAP PAGE MENU");
  S.mfd.page="FPL";api.openPageMenu(); // toggles closed first
- api.openPageMenu();A2(S.mfd.menu.items.length===24,"FPL menu 24 items (22 oracle + 2 hold) "+S.mfd.menu.items.length);
+ api.openPageMenu();A2(S.mfd.menu.items.length===25,"FPL menu 25 items (22 oracle + 2 hold + Enable VNV) "+S.mfd.menu.items.length);
  S.mfd.menu=null;S.mfd.page="FPLCAT";api.openPageMenu();
  A2(S.mfd.menu.items.length===8,"catalog menu 8");S.mfd.menu=null;
  S.mfd.page="TRAFFIC";S.mfdSoft=0;S.mfd.eis=null;
@@ -1944,3 +1960,180 @@ console.log("ALL PASS (NRST/TMR)");
  S.mfd.rangeIdx=keep.rangeIdx;S.pfd.insetRangeIdx=keep.insetIdx;
  console.log("ALL PASS (map setup + auto zoom)");
 }
+// --- VNV: ALTV/ALTS, gating, acknowledgement [guide 5.7, 7.3, Table 2-2] ---
+{const A3=A,step=n=>{for(let i=0;i<n;i++)api.stepSim(1/40);};
+ const resetVnv=()=>{Object.assign(S,{lat:40.8752,lon:-74.2814,alt:5500,altTrue:5500,gs:120,tas:120,ias:115,vs:0,pitch:0,
+   fpl:["KCDW","DOWDY","KTEB"],fplActive:0,fplCursor:2,directTo:null,dtoFrom:null,obs:false,
+   seqSuspended:false,cdiSource:"GPS",demoMode:"MANUAL",demoAlt:5500,altBug:5500,paused:false});
+  S.mfd.legAlt={};S.mfd.atkOfst=0;S.proc.susp=false;
+  Object.assign(S.vnv,{wpt:"KTEB",alt:1500,offset:0,fpa:3,edit:false,active:false,set:true,
+   ack:false,immediate:false,nonPathAt:0,nonPathDev:0,prevVdev:null,confirm:null});
+  Object.assign(S.afcs,{fd:true,ap:false,pitchCoupled:"ALT",pitchArmed:"",pitchArmedV:"",
+   pitchArmed2:"",altRef:5500,pitchAuto:"",pitchLost:""});};
+ resetVnv();
+ api.afcsPress("VNV");A3(S.afcs.pitchArmed!=="VPTH","VNV key does not arm VPTH before ENBL VNV [guide Table 7-2]");
+ A3(api.vnvEnable()===true&&S.vnv.active,"ENBL VNV enables designated profile");
+ api.afcsPress("VNV");A3(S.afcs.pitchArmed==="VPTH"&&S.afcs.pitchArmedV==="ALTV",
+  "VPTH armed with ALTV capture armed, armedV="+S.afcs.pitchArmedV);
+ {const p=api.destPt(api.wpt("KTEB"),270,20);S.lat=p.lat;S.lon=p.lon;} // before TOD
+ api.setAltBug(3000);api.afcsCapture();
+ A3(S.afcs.pitchArmedV==="ALTS","Selected Altitude between aircraft and VNV target: ALTS armed instead of ALTV");
+ api.setAltBug(1400);S.demoAlt=5500;api.afcsCapture();
+ A3(S.afcs.pitchArmedV==="ALTV","Selected Altitude below VNV target: ALTV armed");
+ // Acknowledgement: past TOD in ALT hold, unacknowledged descent not captured
+ S.lat=40.8752;S.lon=-74.2814;S.vnv.ack=false;step(5);
+ A3(S.afcs.pitchCoupled==="ALT"&&S.afcs.pitchArmed==="VPTH","unacknowledged VPTH stays armed past TOD, ALT hold kept");
+ api.afcsPress("VNV");A3(S.vnv.ack===true&&S.afcs.pitchArmed==="VPTH","VNV key within 5 min acknowledges, does not deselect");
+ step(5);A3(S.afcs.pitchCoupled==="VPTH"&&!S.afcs.pitchArmed,"acknowledged VPTH captures descent path");
+ // ALTV capture, then ALT at 50 ft; last constraint cancels armed VNV
+ S.alt=1600;S.altTrue=1600;S.vs=-600;S.pitch=-3;S.vnv.prevVdev=null;step(2);
+ A3(S.afcs.pitchCoupled==="ALTV"&&S.afcs.pitchArmed==="ALT"&&S.afcs.altRef===1500,
+  "ALTV captures VNV target, ALT armed, ref=target coupled="+S.afcs.pitchCoupled);
+ S.alt=1540;S.altTrue=1540;step(2);
+ A3(S.afcs.pitchCoupled==="ALT"&&S.vnv.active===false&&!S.afcs.pitchArmedV,
+  "ALTV -> ALT at 50 ft, armed VNV cancelled at last constraint");
+ // ALTS capture out of VPTH when selected altitude comes first
+ resetVnv();api.vnvEnable();api.setAltBug(3000);S.demoAlt=3000;
+ Object.assign(S,{alt:3100,altTrue:3100,vs:-600,pitch:-3});
+ S.afcs.pitchCoupled="VPTH";api.afcsCapture();
+ A3(S.afcs.pitchArmedV==="ALTS","VPTH with selected altitude first arms ALTS");
+ step(2);A3(S.afcs.pitchCoupled==="ALTS"&&S.afcs.pitchArmed==="VPTH"&&S.vnv.ack===false,
+  "ALTS captures selected altitude out of VPTH, VPTH re-armed unacknowledged");
+ // Non-path descent: VS reverts VPTH to armed; re-capture gated, VNV x2 immediate
+ resetVnv();api.vnvEnable();S.afcs.pitchCoupled="VPTH";
+ api.afcsPress("VS");A3(S.afcs.pitchCoupled==="VS"&&S.afcs.pitchArmed==="VPTH"&&S.vnv.nonPathAt>0,
+  "VS key in VPTH: non-path descent, VPTH reverts to armed");
+ step(5);A3(S.afcs.pitchCoupled==="VS","non-path re-capture gated (10 s / deviation)");
+ api.afcsPress("VNV");api.afcsPress("VNV");step(5);
+ A3(S.afcs.pitchCoupled==="VPTH","VNV pressed twice re-arms for immediate re-capture");
+ // Gating: GPS source required; no capture with target >250 ft above
+ resetVnv();api.vnvEnable();S.cdiSource="VOR1";api.afcsPress("VNV");
+ A3(S.afcs.pitchArmed!=="VPTH","VPTH does not arm with VOR CDI source");
+ resetVnv();api.vnvEnable();Object.assign(S,{lat:40.8501,lon:-74.0608,alt:1000,altTrue:1000});
+ S.afcs.altRef=1000;api.setAltBug(900);S.demoAlt=1000;S.vnv.ack=true;
+ S.afcs.pitchArmed="VPTH";step(5);
+ A3(S.afcs.pitchCoupled==="ALT","no VPTH capture with VNV target >250 ft above aircraft");
+ // Indications: TOD within 1 minute shows target/VDI/RVSI; cancel removes
+ resetVnv();api.vnvEnable();
+ {const p=api.destPt(api.wpt("KTEB"),270,13.55);S.lat=p.lat;S.lon=p.lon;}
+ const vi=api.vnvIndications();
+ A3(vi.todSoon&&vi.target&&vi.vdi&&vi.rvsi,"TOD within 1 min: target altitude + VDI + RVSI shown");
+ api.vnvCancel();A3(api.vnvIndications().show===false,"CNCL VNV removes VDI/RVSI/target indications");
+ api.vnvEnable();S.alt=1200;S.altTrue=1200;
+ A3(api.vnvIndications().show===false,">250 ft below VNV target: indications removed [Table 2-2]");
+ // ENBL adopts first designated FPL constraint; VNV direct-to confirm
+ resetVnv();S.vnv.set=false;S.mfd.legAlt={1:3000};
+ A3(api.vnvEnable()&&S.vnv.wpt==="DOWDY"&&S.vnv.alt===3000,"ENBL VNV defaults to first designated FPL constraint");
+ resetVnv();S.mfd.legAlt={2:2000};S.fplCursor=2;
+ A3(api.vnvDirectTo()&&S.vnv.confirm.id==="KTEB"&&S.vnv.confirm.alt===2000,
+  "VNV Direct-To opens 'Activate vertical Direct-to' confirmation");
+ api.entPress();A3(S.vnv.active&&S.vnv.alt===2000&&S.directTo===null,
+  "ENT activates vertical guidance only, lateral plan unchanged");
+ api.vnvDirectTo();api.clrPress();A3(S.vnv.confirm===null,"CLR cancels VNV direct-to confirmation");
+ // Reversion to PIT on discontinuous deviation, VPTH re-armed
+ resetVnv();api.vnvEnable();S.afcs.pitchCoupled="VPTH";S.vnv.prevVdev=0;
+ Object.assign(S,{lat:40.8501,lon:-74.0608});step(2);
+ A3(S.afcs.pitchCoupled==="PIT"&&S.afcs.pitchArmed==="VPTH",
+  "discontinuous V DEV >200 ft reverts VPTH to PIT, VPTH re-armed");
+ resetVnv();api.vnvCancel();
+ console.log("ALL PASS (VNV ALTV/gating/ack)");}
+
+// --- DTO window fields/course + ident entry [guide 5.5/5.6] ---
+{const kcdw=api.wpt("KCDW");
+ const resetDto=()=>{S.lat=kcdw.lat;S.lon=kcdw.lon;S.alt=5500;S.gs=120;S.tas=120;
+  S.fpl=["KCDW","DOWDY","KTEB"];S.fplActive=0;S.fplCursor=1;S.directTo=null;
+  S.dtoCourse=null;S.dtoWin=null;S.dtoTyped="";S.mfd.page="NAVMAP";
+  S.mfd.legAlt={};S.mfd.legAltEdit=false;S.mfd.atkEdit=false;
+  S.vnv.active=false;S.vnv.set=false;S.vnv.edit=false;
+  S.cdiSource="GPS";S.obs=false;S.seqSuspended=false;
+  S.holdEdit=null;S.mfd.chart=false;S.mfd.menu=null;S.airwayEdit=null;};
+ const fieldTo=name=>{let guard=0;
+  while(api.DTO_FIELDS[S.dtoWin.field]!==name&&guard++<10)
+   api.dtoFmsTurn(api.DTO_FIELDS.indexOf(name)>S.dtoWin.field?1:-1,true);};
+ // manual course: guidance along selected course, not bearing-to
+ resetDto();api.openDtoWindow(false,"KTEB");
+ A(S.dtoWin.field===0&&S.dtoWin.id==="KTEB","DTO window opens on IDENT field");
+ fieldTo("COURSE");const brg0=S.dtoWin.course;
+ for(let i=0;i<30;i++)api.dtoFmsTurn(1,false);
+ A(S.dtoWin.courseManual&&S.dtoWin.course===(brg0+30)%360||S.dtoWin.course===((brg0+29)%360)+1,
+  "COURSE field editable with small FMS knob");
+ api.dtoEnt();A(S.dtoWin.stage==="activate","ENT from COURSE highlights ACTIVATE?");
+ api.dtoEnt();
+ A(S.directTo==="KTEB"&&S.dtoCourse!=null&&Math.abs(api.dtkLeg()-S.dtoCourse)<0.01,
+  "manual-course DTO: DTK is selected course");
+ A(Math.abs(api.xtkNm())>1,"manual-course DTO: XTK measured from selected course line");
+ // reselect direct course from present position
+ api.openDtoWindow(false,"KTEB");api.dtoEnt();api.dtoEnt();
+ A(S.directTo==="KTEB"&&S.dtoCourse===null&&Math.abs(api.xtkNm())<0.01,
+  "D-> ENT ENT reselects direct course from present position");
+ // VNV altitude/offset in DTO window, MSL then AGL
+ resetDto();S.mfd.legAlt={1:3000,2:2500};
+ api.openDtoWindow(false,"KTEB");
+ A(S.dtoWin.vnvAlt===2500,"DTO VNV field defaults to designated constraint");
+ fieldTo("VNV");for(let i=0;i<10;i++)api.dtoFmsTurn(-1,false);
+ A(S.dtoWin.vnvAlt===1500,"VNV altitude editable in DTO window");
+ api.dtoEnt();A(api.DTO_FIELDS[S.dtoWin.field]==="MSL/AGL","ENT from VNV offers MSL/AGL");
+ api.dtoEnt();A(api.DTO_FIELDS[S.dtoWin.field]==="OFFSET","ENT from MSL/AGL moves to offset");
+ api.dtoFmsTurn(1,false);api.dtoFmsTurn(1,false);
+ A(S.dtoWin.offset===1,"along-track offset editable");
+ api.dtoEnt();A(S.dtoWin.stage==="activate","ENT from offset highlights ACTIVATE?");
+ api.dtoEnt();
+ A(S.vnv.active&&S.vnv.wpt==="KTEB"&&S.vnv.alt===1500&&S.vnv.offset===1,
+  "DTO VNV constraint designated and guidance enabled");
+ A(S.mfd.legAlt[1]==null&&S.mfd.legAlt[2]===2500,
+  "VNV altitudes before DTO destination removed, following retained");
+ // AGL reference adds field elevation
+ resetDto();api.openDtoWindow(false,"KTEB");fieldTo("VNV");
+ S.dtoWin.vnvAlt=1000;api.dtoEnt();api.dtoFmsTurn(1,false);
+ A(S.dtoWin.vnvRef==="AGL","MSL/AGL selectable for airport");
+ api.dtoEnt();api.dtoEnt();api.dtoEnt();
+ A(S.vnv.alt===1000+api.wpt("KTEB").elev,"AGL constraint stored as MSL target");
+ // Clear Vertical Constraints + Cancel resume closest leg
+ api.openDtoWindow(false,"KTEB");api.dtoMenuOpen();
+ A(S.dtoWin.menu.items.includes("Clear Vertical Constraints"),
+  "DTO Page Menu offers Clear Vertical Constraints");
+ S.dtoWin.menu.idx=1;api.dtoEnt();
+ A(S.dtoWin.vnvAlt===null&&!S.vnv.set&&!S.vnv.active,"Clear Vertical Constraints removes constraint");
+ S.lat=api.wpt("KTEB").lat;S.lon=api.wpt("KTEB").lon; // beside last leg
+ api.dtoMenuOpen();api.dtoEnt();
+ A(!S.directTo&&S.fplActive===1,"Cancel Direct-To NAV resumes closest FPL leg");
+ // character-by-character ident entry, knob only: spell KTEB
+ resetDto();api.openDtoWindow(false,"KCDW");
+ const spell=word=>{for(const ch of word){
+   if(S.dtoWin.buffer&&S.dtoWin.buffer.length)api.dtoFmsTurn(1,true);
+   let guard=0;
+   while((S.dtoWin.buffer[S.dtoWin.char]||"")!==ch&&guard++<40)api.dtoFmsTurn(1,false);}};
+ spell("KTEB");
+ A(S.dtoWin.buffer==="KTEB"&&S.dtoWin.id==="KTEB",
+  "ident entered character-by-character with FMS knobs");
+ api.dtoEnt();A(S.dtoWin.stage==="activate","ENT after ident entry highlights ACTIVATE?");
+ api.dtoEnt();A(S.directTo==="KTEB","knob-entered DTO activates");
+ A(S.recent[0]==="KTEB","RECENT list tracks DTO destinations");
+ // CLR deletes a character and rematches
+ resetDto();api.openDtoWindow(false,"KCDW");spell("KTE");
+ api.dtoClr();
+ A(S.dtoWin.buffer==="KT","CLR deletes last ident character");
+ // selection submenu: small knob CCW from IDENT
+ resetDto();api.openDtoWindow(false,"KCDW");api.dtoFmsTurn(-1,false);
+ A(!!S.dtoWin.submenu&&S.dtoWin.submenu.tab==="FPL","small knob CCW opens selection submenu");
+ api.dtoFmsTurn(1,true);A(S.dtoWin.submenu.tab==="NRST","large knob cycles submenu tabs");
+ api.dtoFmsTurn(1,true);A(S.dtoWin.submenu.tab==="RECENT","RECENT tab present");
+ api.dtoClr();A(!S.dtoWin.submenu&&!!S.dtoWin,"CLR removes submenu, window stays");
+ api.dtoFmsTurn(-1,false);api.dtoFmsTurn(1,false); // FPL tab, second waypoint
+ api.dtoEnt();
+ A(S.dtoWin.stage==="activate"&&S.dtoWin.id==="DOWDY","submenu selection highlights ACTIVATE?");
+ // facility name entry
+ resetDto();api.openDtoWindow(false,"KCDW");fieldTo("FACILITY");spell("TETER");
+ A(api.wpt(S.dtoWin.id).name.startsWith("Teterboro"),"facility name entry matches waypoint");
+ // FPL insertion via Waypoint Information Window
+ resetDto();S.mfd.page="FPL";S.mfd.cursorOn=true;S.fplCursor=1;
+ api.fmsTurn(1,false); // small knob CW: blank window, first character
+ A(!!S.dtoWin&&S.dtoWin.mode==="FPL"&&S.dtoWin.buffer==="A",
+  "small FMS knob on FPL opens Waypoint Information Window");
+ S.dtoWin.buffer="";S.dtoWin.char=0;spell("KHPN");
+ A(S.dtoWin.id==="KHPN","waypoint window ident entry matches");
+ api.dtoEnt();
+ A(S.fpl.join(",")==="KCDW,KHPN,DOWDY,KTEB"&&!S.dtoWin,
+  "ENT inserts waypoint in front of highlighted");
+ S.mfd.page="NAVMAP";S.dtoWin=null;S.directTo=null;S.dtoCourse=null;
+ console.log("ALL PASS (DTO fields/course/ident)");}

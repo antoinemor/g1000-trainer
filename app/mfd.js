@@ -187,7 +187,8 @@ function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
  if(p==="STRMSCP")return L({1:"ENGINE",3:"MAP",5:"MODE",6:"VIEW",8:"CLEAR",12:"CHKLIST"});
  if(p==="WX")return L({1:"ENGINE",3:"NEXRAD",4:"ECHO TOP",5:"CLD TOP",6:"LTNG",
   7:"CELL MOV",8:"SIG/AIR",9:"METAR",10:"LEGEND",11:"MORE WX",12:"CHKLIST"}); // guide Fig 6-3
- if(p==="FPL")return L({1:"ENGINE",3:"MAP",4:"LD WPT",5:"VIEW",6:"VNV PROF",7:"CNCL VNV",
+ if(p==="FPL")return L({1:"ENGINE",3:"MAP",4:"LD WPT",5:"VIEW",6:"VNV PROF",
+  7:S.vnv.active?"CNCL VNV":"ENBL VNV", // same slot, by state [guide Fig 5-85]
   8:"VNV \u2192",9:"ATK OFST",10:"ACT LEG",11:"SHW CHRT",12:"CHKLIST"}); // oracle FPL
  if(p==="FPLCAT")return L({1:"ENGINE",3:"MAP",5:"NEW",6:"ACTIVE",7:"INVERT",8:"EDIT",
   9:"COPY",10:"DELETE",12:"CHKLIST"});
@@ -229,7 +230,8 @@ function mfdSoftState(lb){ const p=S.mfd.page,m=mfdSoftInit();
  if(lb==="WIDE"||lb==="NARROW")return m.fplView===lb?"sel":"";
  if(lb==="LEG-LEG"||lb==="CUM")return m.fplCols===lb?"sel":"";
  if(lb==="VNV PROF")return S.vnv.edit?"sel":""; // opens profile window, never dim
- if(lb==="VNV \u2192")return S.vnv.active?"":"dim";
+ if(lb==="ENBL VNV")return vnvConstraint()?"":"dim"; // needs a designated constraint [guide 5.7]
+ if(lb==="VNV \u2192")return vnvConstraint()?"":"dim"; // VNV direct-to needs one too
  if(lb==="LD WPT")return S.mfd.cursorOn?"":"dim";
  if(lb==="ACT LEG")return S.mfd.cursorOn&&S.fplCursor>0?"":"dim";
  if(lb==="NOTAM")return "dim";
@@ -603,7 +605,8 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
   LN(c,x2,y2,x2-Math.cos(ang-0.42)*10,y2-Math.sin(ang-0.42)*10,C.cyn,2);
   LN(c,x2,y2,x2-Math.cos(ang+0.42)*10,y2-Math.sin(ang+0.42)*10,C.cyn,2);}
  if(S.directTo&&dest&&mapItemVisible(cfg.aviation.activeFpl,effNm)){const[x,y]=proj(dest,cx,cy,scale,rot);
-  const[ox,oy]=proj(S,cx,cy,scale,rot);LN(c,ox,oy,x,y,C.mag,3);} // DTO leg solid magenta
+  const[ox,oy]=proj(S.dtoCourse!=null?legFrom():S,cx,cy,scale,rot);
+  LN(c,ox,oy,x,y,C.mag,3);} // DTO leg solid magenta, along selected course
  const syms=[],labs=[],pts=mapWpts();
  // Coincident-point suppression: a non-FPL intersection sitting on an
  // airport (or FPL waypoint) symbol is not drawn — guide declutter
@@ -1138,6 +1141,9 @@ function drawFPL(c){
   txt(c,"ACTIVATE LEG TO",bx+bw/2,206,16,C.w,"c");
   txt(c,(S.fpl[S.actConfirm+1]||"")+"?  ENT / CLR",bx+bw/2,232,16,C.cyn,"c");}
  if(S.mfd.atkEdit||S.mfd.atkOfst)lab(c,"ATK OFST "+S.mfd.atkOfst.toFixed(1)+"NM",bx+14,430);
+ if(S.vnv.confirm){rect(c,bx+bw/2-210,180,420,76,C.boxBg,C.w); // [guide 5.7]
+  txt(c,"Activate vertical Direct-to to:",bx+bw/2,206,16,C.w,"c");
+  txt(c,S.vnv.confirm.alt+"FT at "+S.vnv.confirm.id+"?  ENT / CLR",bx+bw/2,234,16,C.cyn,"c");}
  gbox(c,bx,471,bw,134,"CURRENT VNV PROFILE"+(S.vnv.edit?" - EDIT":""));
  const vc=vnvCalc(),vf=S.vnv.edit?S.vnv.field:-1;
  const hl=(f,x,y,w)=>{if(vf===f)rect(c,x,y-20,w,26,"rgba(0,255,255,0.18)");};
@@ -1146,10 +1152,11 @@ function drawFPL(c){
  txt(c,"at",bx+bw-148,493,17,C.cyn);hl(1,bx+bw-130,501,130);val(c,U.alt(S.vnv.alt),bx+bw-7,501,"r");
  lab(c,"VS TGT",bx+7,531);val(c,vc?U.vs(vc.vsTgt):"_____",bx+193,531,"r");
  lab(c,"FPA",bx+210,531);hl(3,bx+bw-107,531,107);val(c,S.vnv.fpa.toFixed(1)+"°",bx+bw-7,531,"r");
- lab(c,"VS REQ",bx+7,561);val(c,vc?U.vs(vc.vsReq):"_____",bx+193,561,"r");
+ // Disabled/cancelled VNV: V DEV, VS REQ, TIME TO TOD dashed [guide 5.7]
+ lab(c,"VS REQ",bx+7,561);val(c,S.vnv.active&&vc?U.vs(vc.vsReq):"_____",bx+193,561,"r");
  lab(c,"TIME TO TOD",bx+210,561);
- val(c,vc?(vc.timeToTod<=0?"TOD":Math.floor(vc.timeToTod*60)+":"+String(Math.round((vc.timeToTod*3600)%60)).padStart(2,"0")):"--:--",bx+bw-7,561,"r");
- lab(c,"V DEV",bx+7,591);val(c,vc?U.alt(vc.vdev):"_____",bx+193,591,"r");
+ val(c,S.vnv.active&&vc?(vc.timeToTod<=0?"TOD":Math.floor(vc.timeToTod*60)+":"+String(Math.round((vc.timeToTod*3600)%60)).padStart(2,"0")):"--:--",bx+bw-7,561,"r");
+ lab(c,"V DEV",bx+7,591);val(c,S.vnv.active&&vc?U.alt(vc.vdev):"_____",bx+193,591,"r");
  lab(c,"OFFSET",bx+210,591);hl(2,bx+bw-107,591,107);val(c,U.dis(S.vnv.offset),bx+bw-7,591,"r");
  c.restore();
 }
@@ -1170,21 +1177,45 @@ function drawDtoWindow(c){ const w=wpt(S.dtoWin.id); if(!w)return;
  // right, full height]. Stream coords are window-local, NOT left panel.
  c.save();c.translate(151+577,56);
  rect(c,0,0,296,686,"#404040",C.w);
- txt(c,"DIRECT TO",148,28,17,C.w,"c");
- const box=(title,y,h,lines)=>{gbox(c,19,y,256,h,title);
+ const win=S.dtoWin,fld=DTO_FIELDS[win.field],dis=distNm({lat:S.lat,lon:S.lon},w),
+  brg=brgTo({lat:S.lat,lon:S.lon},w);
+ txt(c,win.mode==="FPL"?"WAYPOINT":"DIRECT TO",148,28,17,C.w,"c");
+ const box=(title,y,h,lines,field)=>{gbox(c,19,y,256,h,title);
+  if(field&&fld===field&&win.stage!=="activate"&&!win.menu&&!win.submenu)
+   rect(c,22,y+16,250,26,"rgba(0,255,255,0.22)",null); // highlighted field
   lines.forEach((l,i)=>val(c,l,26,y+30+i*28));};
- box("IDENT",47,74,[w.id+(S.dtoTyped?"  "+S.dtoTyped:"")]);
- box("FACILITY",135,74,[w.name.slice(0,24),w.kind]);
- box("CITY",223,44,[(w.name.split(" ")[0]||"")]); // synthetic city stand-in
- const vc=vnvCalc(); box("VNV",281,60,["____FT  +0NM","FPA "+S.vnv.fpa.toFixed(1)+"°"]);
- box("MAP",345,40,["NORTH UP 15NM"]);
- box("LOCATION",395,64,[w.lat.toFixed(4),w.lon.toFixed(4)]);
- const dis=distNm({lat:S.lat,lon:S.lon},w),brg=brgTo({lat:S.lat,lon:S.lon},w);
- box("COURSE",469,92,[dispAngle(brg)+"°  "+U.dis(dis),"ETE "+(S.gs>5?Math.round(dis/S.gs*60):0)+" MIN"]);
- if(S.dtoWin.stage==="activate"){rect(c,19,575,256,44,"rgba(0,255,255,0.22)",C.w);
-  txt(c,"ACTIVATE?",148,597,17,C.cyn,"c");
-}
+ // Box stack: two-line boxes h74 (IDENT geometry), one-line h44,
+ // 10px gaps; VNV at h60 clipped FPA line + MAP title (Dec 27).
+ const buf=f=>win.editing&&win.editField===f?(win.buffer||"")+"_":null;
+ box("IDENT",47,74,[buf("IDENT")||win.ident||w.id,w.kind],"IDENT");
+ box("FACILITY",131,74,[(buf("FACILITY")||w.name).slice(0,24),w.kind],"FACILITY");
+ box("CITY",215,44,[(buf("CITY")||w.name.split(" ")[0]||"").slice(0,24)],"CITY"); // synthetic city stand-in
+ box("VNV",269,74,[(win.vnvAlt==null?"____FT":win.vnvAlt+"FT "+win.vnvRef)+
+  "  +"+win.offset.toFixed(1)+"NM","FPA "+S.vnv.fpa.toFixed(1)+"°"],"VNV");
+ if(fld==="MSL/AGL"&&win.stage!=="activate")rect(c,150,285,80,26,"rgba(0,255,255,0.22)",null);
+ if(fld==="OFFSET"&&win.stage!=="activate")rect(c,190,285,82,26,"rgba(0,255,255,0.22)",null);
+ box("MAP",353,44,["NORTH UP 15NM"]);
+ box("LOCATION",407,74,[w.lat.toFixed(4)+"  "+w.lon.toFixed(4),
+  "BRG "+dispAngle(brg)+"°  "+U.dis(dis)]);
+ box("COURSE",491,74,[dispAngle(win.course)+"°  "+U.dis(dis),
+  "ETE "+(S.gs>5?Math.round(dis/S.gs*60):0)+" MIN"],"COURSE");
+ if(win.mode==="FPL")txt(c,"ENT: INSERT",148,597,14,C.w,"c");
+ else if(win.stage==="activate"){rect(c,19,575,256,44,"rgba(0,255,255,0.22)",C.w);
+  txt(c,"ACTIVATE?",148,597,17,C.cyn,"c");}
  else txt(c,"ENT: ACTIVATE?",148,597,14,C.w,"c");
+ if(win.menu){rect(c,19,47,256,44+win.menu.items.length*30,"#202020",C.w);
+  txt(c,"PAGE MENU",148,69,17,C.w,"c");
+  win.menu.items.forEach((it,i)=>{const y=97+i*30;
+   if(i===win.menu.idx)rect(c,24,y-15,246,26,"rgba(0,255,255,0.22)",null);
+   txt(c,it,32,y,15,i===win.menu.idx?C.cyn:C.w);});}
+ if(win.submenu){const rows=dtoSubmenuRows(win.submenu.tab);
+  rect(c,19,47,256,74+Math.max(rows.length,1)*28,"#202020",C.w);
+  txt(c,win.submenu.tabs.join("  "),148,69,15,C.w,"c");
+  txt(c,win.submenu.tab,148,95,15,C.cyn,"c");
+  rows.forEach((r,i)=>{const y=125+i*28;
+   if(i===win.submenu.idx)rect(c,24,y-15,246,26,"rgba(0,255,255,0.22)",null);
+   txt(c,r.id+"  "+r.name.slice(0,18),32,y,15,i===win.submenu.idx?C.cyn:C.w);});
+  if(!rows.length)txt(c,"NONE",32,125,15,C.w);}
  c.restore();}
 // PROC — trainer layout, not invented:
 // Window: stream 0xfd088 panel 296 wide placed RIGHT (field x577,

@@ -56,6 +56,8 @@ function drawNavStatus(c,d,dis,brg){
    else if(t==="DTO")directTo(c,x,14.5,C.mag);
    else{rect(c,x,12,18,5,C.mag);poly(c,[[x+18,8],[x+25,14.5],[x+18,21]],C.mag);}
    x+=Math.ceil(w)+7;}}
+ // "TOD within 1 minute" annunciates here, in place of DIS/BRG [guide 5.1]
+ if(vnvIndications().todSoon){txt(c,"TOD within 1 minute",651,14,17,C.mag,"c");return;}
  const v=d?U.dis(dis).replace(/NM|KM/,""):"__._",u=km?"KM":"NM",w=txtW(c,v,20);
  txt(c,"DIS",549,17,14,C.w);txt(c,v,586,14,20,C.mag);txt(c,u,586+Math.ceil(w)+1,17,14,C.mag);
  txt(c,"BRG",669,17,14,C.w);txt(c,(d?dispAngle(brg):"___")+"°",702,14,20,C.mag);}
@@ -121,12 +123,21 @@ function drawTopBar(c,unit,title){
   let ref=null,unit2="";
   if(a.pitchCoupled==="VS"){ref=Math.abs(a.vsRef);unit2="FPM";}
   else if(a.pitchCoupled==="FLC"){ref=S.iasBug;unit2="KT";} // FLC ref = IAS bug
-  else if(["ALT","ALTS"].includes(a.pitchCoupled)){ref=a.altRef;unit2="FT";} // ALT/ALTS/VS/FLC only [guide p444, 446]
+  else if(["ALT","ALTS","ALTV"].includes(a.pitchCoupled)){ref=a.altRef;unit2="FT";} // altitude reference beside ALT/ALTS/ALTV [guide p444, 446, ALTV]
   if(ref!=null){txt(c,ref,603,41,20,C.grn,"r");txt(c,unit2,602,44,14,C.grn);
    if(unit2==="FPM"&&a.vsRef){const x=594-txtW(c,ref,20),d=Math.sign(a.vsRef); // up or down arrow, 11 by 18 [guide Fig 7-8]
     poly(c,[[x,41-9*d],[x+5.5,41-3.5*d],[x+1.5,41-3.5*d],[x+1.5,41+9*d],[x-1.5,41+9*d],[x-1.5,41-3.5*d],[x-5.5,41-3.5*d]],C.grn);}}
-  if(a.pitchArmed)txt(c,a.pitchArmed,640,41,20,C.w);
-  if(a.pitchArmed2)txt(c,a.pitchArmed2,703,41,20,C.w);
+  // Armed pitch modes, white: VPTH ("/V" when GP/GS is concurrently
+  // armed), the ALTV/ALTS capture under it, then GP/GS [guide 7.3].
+  // White VPTH flashes inside 1 min of the path until the descent is
+  // acknowledged [guide 7.3].
+  {const vc=vnvCalc(),ackFlash=a.pitchArmed==="VPTH"&&!S.vnv.ack
+     &&["ALT","ALTS"].includes(a.pitchCoupled)&&vc&&vc.timeToTod<=1/60;
+   const armed=[a.pitchArmed==="VPTH"&&a.pitchArmed2?"/V":a.pitchArmed,
+     a.pitchArmedV,a.pitchArmed2].filter(Boolean);
+   let x=640; armed.forEach((m,i)=>{
+    if(!(i===0&&ackFlash&&Math.floor(S.time*2)%2))txt(c,m,x,41,20,C.w);
+    x+=txtW(c,m,20)+10;});}
   // AFCS failure: PTCH/ROLL red boxed; both = AFCS [App A]
   {const f=[failOn("afcsPitch")&&"PTCH",failOn("afcsRoll")&&"ROLL"].filter(Boolean);
    if(f.length===2)f.splice(0,2,"AFCS");
@@ -377,21 +388,33 @@ function drawTapes(c){
   if(Math.abs(S.vs)>=100){const vsTxt=String(Math.round(S.vs/50)*50),vw=txtW(c,vsTxt,17);
    rect(c,875-vw-4,py-10,vw+7,20,C.blk);
    txt(c,vsTxt,875,py,17,C.w,"r");}
+  // VNV indications [guide 2.2, Fig 2-11/2-31]: magenta VNV Target
+  // Altitude above the VSI and Required Vertical Speed chevron on it,
+  // from "TOD within 1 minute" until the Table 2-2 removal criteria.
+  const vi=vnvIndications();
+  if(vi.target){rect(c,809.5,44.5,55,26,C.boxBg,C.w);
+   txt(c,String(S.vnv.alt),837.5,57.5,17,C.mag,"c");}
+  if(vi.rvsi){const ry=clamp(228-vi.vc.vsReq*0.06952,82,374);
+   poly(c,[[795,ry-9],[809,ry],[795,ry+9],[800,ry]],C.mag);} // RVSI chevron
   // GS/GP/VDI scale only when a vertical regime applies [guide 2-9]:
   // GS = localizer received, heading within 107 degrees of the course
   // [guide p. 56]; GP = GPS approach w/ vertical guidance loaded;
-  // VDI = VNV near TOD (not drawn yet). "NO GP" is not modelled.
+  // VDI = baro-VNV deviation near/after TOD. "NO GP" is not modelled.
   const vd=vertDev(),lab=cdiLabel(),loc=lab.startsWith("LOC");
-  if(loc?navSignal(lab)&&Math.abs(angDiff(S.crs,S.hdg))<=107:vd){
+  const showVdi=vi.vdi&&!vd;
+  if(loc?navSignal(lab)&&Math.abs(angDiff(S.crs,S.hdg))<=107:vd||showVdi){
    rect(c,680,120,23,217,"rgba(64,64,64,0.43)",C.w);
-   if(vd)LN(c,680,228.5,703,228.5,C.w,1);
-   for(const dy of vd?[-86.8,-43.4,43.4,86.8]:[-86.8,86.8]){ // hollow dots, two is full scale [guide Fig 2-11]
+   if(vd||showVdi)LN(c,680,228.5,703,228.5,C.w,1);
+   for(const dy of vd||showVdi?[-86.8,-43.4,43.4,86.8]:[-86.8,86.8]){ // hollow dots, two is full scale [guide Fig 2-11]
     c.beginPath();c.arc(691.5,228.5+dy,3,0,7);c.lineWidth=1.5;c.strokeStyle=C.w;c.stroke();}
-   // NO GS takes the place of the diamond and the inner dots; the G stays [photo of a unit].
-   rect(c,679,97,24,24,C.boxBg,C.w);txt(c,"G",691,109,17,loc?"#00FF00":C.mag,"c");
-   if(vd){const gy=228.5+clamp(vd.dev,-1,1)*86.8; // dev + = above the path: diamond below centre [guide p. 56]
-    texQuad(c,tinted("diamond",vd.kind==="GP"?"#FF00FF":"#00FF00"),691.5-8.625,gy-10.85,17.25,21.7);}
-   else for(const[l,dy]of[["N",-46],["O",-22],["G",22],["S",46]])txt(c,l,691.5,228.5+dy,17,C.w,"c");
+   if(showVdi){ // VDI magenta chevron, full scale 1000 ft [guide Fig 2-11]
+    const gy=228.5+clamp(vi.vc.vdev/1000,-1,1)*86.8;
+    poly(c,[[683,gy-9],[700,gy],[683,gy+9],[688,gy]],C.mag);}
+   else{ // NO GS takes the place of the diamond and the inner dots; the G stays [photo of a unit].
+    rect(c,679,97,24,24,C.boxBg,C.w);txt(c,"G",691,109,17,loc?"#00FF00":C.mag,"c");
+    if(vd){const gy=228.5+clamp(vd.dev,-1,1)*86.8; // dev + = above the path: diamond below centre [guide p. 56]
+     texQuad(c,tinted("diamond",vd.kind==="GP"?"#FF00FF":"#00FF00"),691.5-8.625,gy-10.85,17.25,21.7);}
+    else for(const[l,dy]of[["N",-46],["O",-22],["G",22],["S",46]])txt(c,l,691.5,228.5+dy,17,C.w,"c");}
   }
   if(failOn("adc")){ // tapes black, no numbers [guide Fig A-4]; baro box
    rect(c,703,57,106,343,C.blk,C.w); // (pilot-set) and selected-alt remain
@@ -801,14 +824,25 @@ function drawProcedures(c){const P=S.proc;
   .forEach(([l,v],i)=>{winLab(c,l,7,y+36+32*i);winVal(c,v,118,y+36+32*i,{on:P.stage===i});});
  winButton(c,"LOAD?",4,y+183,113,P.stage===4&&!act);if(P.kind==="APR")winButton(c,"ACTIVATE?",189,y+183,113,P.stage===4&&act);}
 
-function drawDirectTo(c){const w=wpt(S.dtoWin.id);if(!w)return;
- const y=pfdWin(c,"DIRECT TO"),me={lat:S.lat,lon:S.lon},act=S.dtoWin.stage==="activate",brg=dispAngle(brgTo(me,w))+"°";
- winVal(c,(S.dtoTyped||w.id).slice(0,5),7,y+33,{on:!act,w:60});drawMapSymbol(c,w,WIN.x+88,y+33,.85);
- winVal(c,(w.name||"").toUpperCase().slice(0,28),7,y+62);winRule(c,y+76); // facility; the data has no city [U]
- winLab(c,"ALT",7,y+90);winVal(c,"_____FT",43,y+90);winLab(c,"OFFSET",173,y+90);winVal(c,"+0NM",287,y+90,{align:"r"});winRule(c,y+105);
+function drawDirectTo(c){const win=S.dtoWin,w=wpt(win.id);if(!w)return;
+ const y=pfdWin(c,"DIRECT TO"),me={lat:S.lat,lon:S.lon},act=win.stage==="activate",
+  brg=dispAngle(brgTo(me,w))+"°",fld=DTO_FIELDS[win.field],on=f=>!act&&fld===f&&!win.menu&&!win.submenu,
+  buf=f=>win.editing&&win.editField===f?(win.buffer||"")+"_":null;
+ winVal(c,(buf("IDENT")||win.ident||w.id).slice(0,6),7,y+33,{on:on("IDENT"),w:70});
+ drawMapSymbol(c,w,WIN.x+88,y+33,.85);
+ winVal(c,(buf("FACILITY")||w.name||"").toUpperCase().slice(0,28),7,y+62,{on:on("FACILITY")||on("CITY")});
+ winRule(c,y+76); // facility; the data has no city [U]
+ winLab(c,"ALT",7,y+90);
+ winVal(c,win.vnvAlt==null?"_____FT":win.vnvAlt+"FT "+win.vnvRef,43,y+90,{on:on("VNV")||on("MSL/AGL")});
+ winLab(c,"OFFSET",173,y+90);
+ winVal(c,"+"+win.offset.toFixed(1)+"NM",287,y+90,{align:"r",on:on("OFFSET")});winRule(c,y+105);
  winLab(c,"BRG",7,y+120);winVal(c,brg,43,y+120);winLab(c,"DIS",173,y+120);winVal(c,U.dis(distNm(me,w)),217,y+120);
- winLab(c,"CRS",7,y+149);winVal(c,brg,43,y+149);
- winButton(c,"ACTIVATE?",4,y+185,110,act&&!S.dtoWin.hold);winButton(c,"HOLD?",232,y+185,70,act&&!!S.dtoWin.hold);}
+ winLab(c,"CRS",7,y+149);winVal(c,dispAngle(win.course)+"°",43,y+149,{on:on("COURSE")});
+ winButton(c,"ACTIVATE?",4,y+185,110,act);
+ if(win.menu)drawPageMenu(c,WIN.x,y+30,win.menu.items,win.menu.idx);
+ if(win.submenu){const rows=dtoSubmenuRows(win.submenu.tab);
+  drawPageMenu(c,WIN.x,y+30,rows.map(r=>r.id+"  "+r.name.slice(0,18)),
+   win.submenu.idx);}}
 
 function drawDmeTuning(c){const y=pfdWin(c,"DME TUNING"),dw=S.pfd.dmeWin;
  winLab(c,"DME",7,y+31);winLab(c,"MODE",67,y+31);winVal(c,dw.src,118,y+31,{on:true});
