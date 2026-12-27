@@ -45,7 +45,7 @@ const EIS_COMMON={
 const AIRCRAFT={
  "DA40":{ // Diamond DA 40 AFM Doc. 6.01.01-E Rev. 8/9 (IO-360 XLS, as N949KC)
   speeds:{vr:59,vx:64,vy:66,vglide:73}, // lift-off/climb-out/glide at 1150kg; vx [U]
-  asi:{red:[0,49],low:[49,52],white:[49,91],green:[52,129],yellow:[129,178]},
+  asi:{red:[20,53],low:[53,58],white:[58,91],green:[58,129],yellow:[129,178]}, // AFMS 2.3
   cylinders:4,
   fuel:{tabs:34,full:50}, // long-range 2x25.5 total, 0.5/side unusable (AFM 2.12)
   gauges:{...EIS_COMMON,
@@ -71,7 +71,7 @@ const AIRCRAFT={
    climb:780,stall:52}},
  "182T":{ // handbook 182TPHBUS-03
   speeds:{vr:59,vx:65,vy:80,vglide:76}, // sec. 3 and 4; vr within its 50-60
-  asi:{red:[0,50],low:[50,60],white:[60,85],green:[75,129],yellow:[129,163]}, // placeholders [U]
+  asi:{red:[20,41],white:[41,100],green:[51,140],yellow:[140,175]}, // POH Fig 2-2
   cylinders:6,
   fuel:{tabs:64,full:87},
   gauges:{...EIS_COMMON,
@@ -95,7 +95,7 @@ const AIRCRAFT={
    climb:924,stall:51}},
  "172S":{ // handbook 172SPHBUS-00
   speeds:{vr:55,vx:62,vy:74,vglide:68}, // sec. 3 and 4
-  asi:{red:[0,50],low:[50,60],white:[60,85],green:[75,129],yellow:[129,163]}, // placeholders [U]
+  asi:{red:[20,40],white:[40,85],green:[48,129],yellow:[129,163]}, // POH markings
   cylinders:4,
   fuel:{tabs:35,full:53},
   gauges:{...EIS_COMMON,
