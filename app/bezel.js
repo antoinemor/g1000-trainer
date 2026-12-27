@@ -224,7 +224,8 @@ function buildUnit(unit,isPFD){
  // CRS is the right CRS/BARO inner disc). Guy Dec 20: MFD was mislabelled CRS.
  makeKnob(unit,102,366,86,"HDG — click pushes HDG SYNC",d=>{S.hdgBug=wrap360(S.hdgBug+d);},()=>{S.hdgBug=Math.round(S.hdg);});
  // ALT knob (55,678) is in the shared frame artwork on both units
- makeKnob(unit,102,848,86,"ALT",d=>setAltBug(S.altBug+d*100),()=>{});
+ makeKnob(unit,102,848,86,"ALT — outer ring thousands, inner disc hundreds [guide]",
+  (d,outer)=>setAltBug(S.altBug+d*(outer?1000:100)),()=>{},58);
  // AFCS grid 158: cols centres 34/78 -> x19/63, rows centres 449+34k
  AFCS158.forEach((row,r)=>row.forEach((lab,ci)=>{ const b=makeKey(unit,ci?106:32,452+r*53,lab,()=>afcsPress(lab==="NOSE UP"?"UP":lab==="NOSE DN"?"DN":lab)); if(lab.startsWith("NOSE")&&b.style)b.style.fontSize="11px";b.style.lineHeight="1.05"; }));
  // right CRS/BARO + RANGE + keys + FMS (both units, per bezel inventory)
