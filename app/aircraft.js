@@ -57,12 +57,16 @@ const AIRCRAFT={
    cht:{...EIS_COMMON.cht,scale:[100,500],bands:[[150,475,"green"],[476,500,"yellow"]]},
    egt:{kind:"bar",label:"EGT",value:"egts",ticks:7,scale:[1000,1600],bands:[]},
    egtGraph:{kind:"columns",value:"egts",peak:"leanPeak",scale:[1000,1600]},
-   hoursRow:{kind:"row",label:"ENG HRS",value:"engHrs",digits:1},
+   hoursRow:{kind:"row",label:"TTL TIME IN SVC",value:"engHrs",digits:1},
+   endurRow:{kind:"row",label:"ENDUR",value:"endur"},
+   rangeRow:{kind:"row",label:"RANGE NM",value:"rangeNm"},
+   voltsRow:{kind:"row",label:"VOLTS",value:"volts",digits:1},
+   ampsRow:{kind:"row",label:"AMPS",value:"amps",digits:1,signed:true},
    fuel:{kind:"tank",label:"FUEL QTY",values:["fuelL","fuelR"],scale:[0,25],bands:[[0,1,"red"],[1,25,"green"]],every:5,deadZone:[16,19]}}, // main caps 16, aux <3 unindicated: 16-19/side reads 16 (AFM 2.5/4A)
-  eis:{ // layout as 182T [U], without the vacuum gauge
-   ENGINE:[["man",67],["rpm",180],["ff",273],["oilP",318],["oilT",366],["cht",414],["egt",462],["fuel",510],["electrical",565],["volts",611],["amps",667]],
-   LEAN:[["man",67],["rpm",180],["ffRow",243],["egtGraph",271,376],["egtRow",407],["peakRow",430],["chtGraph",457,546],["chtRow",576],["fuel",641]],
-   SYSTEM:[["man",67],["rpm",180],["oilPRow",244],["oilTRow",274],["hoursRow",305],["fuelCalc",373],["ffRow",397],["usedRow",427],["remRow",458],["fuel",510],["electrical",565],["volts",611],["amps",667]]},
+  eis:{ // DA40 guide 190-00592-02 sec.3: single VOLTS/AMPS, no EGT bar
+   ENGINE:[["man",67],["rpm",180],["ff",273],["cht",321],["oilP",369],["oilT",417],["fuel",465],["voltsRow",544],["ampsRow",574]],
+   LEAN:[["man",67],["rpm",180],["ffRow",243],["egtGraph",271,376],["egtRow",407],["peakRow",430],["chtGraph",457,546],["chtRow",576]],
+   SYSTEM:[["man",67],["rpm",180],["oilPRow",244],["oilTRow",274],["hoursRow",305],["remRow",373],["usedRow",403],["endurRow",433],["rangeRow",463],["fuel",510],["voltsRow",585],["ampsRow",615]]},
   performance:{ // AFM 5.3.2 best-economy FF/MP at MSL; TAS from 5.3.9 example + Diamond specs [U]
    power:[[0,10,1000,1.5,10],
     [0.45,105,2200,6.3,20.2],[0.55,118,2200,7.2,22.4],

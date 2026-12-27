@@ -255,8 +255,11 @@ const MFD_TITLES={NAVMAP:"MAP - NAVIGATION MAP",TRAFFIC:"MAP - TRAFFIC MAP",STRM
 function eisReadings(){ const e=S.engine,n=acft().cylinders;
  const cyls=(base,step)=>[...Array(n)].map((_,i)=>base+(i-(n-1)/2)*step+((i*37)%5-2)*step*0.4);
  const egts=cyls(e.egt,22),leanPeak=e.assist?e.leanPeak:null;
+ const galRem=e.galRem??e.fuelL+e.fuelR,hrs=e.ff>0.1?galRem/e.ff:null;
  return{...e,egts,chts:cyls(e.cht,9),leanPeak,belowPeak:leanPeak==null?null:egts[e.cyl]-leanPeak,
-  galRem:e.galRem??e.fuelL+e.fuelR,fuelUnit:S.setup.fuelU==="L"?"L":"GAL"}; }
+  galRem,fuelUnit:S.setup.fuelU==="L"?"L":"GAL",
+  endur:hrs==null?"___":Math.floor(hrs)+":"+String(Math.floor(hrs%1*60)).padStart(2,"0"),
+  rangeNm:hrs==null?null:Math.round(hrs*(S.gs||0))}; }
 function drawEIS(c){
  c.save();c.translate(0,56);
  rect(c,0,0,151,686,"#202020");rect(c,0,0,151,3,C.blk);
