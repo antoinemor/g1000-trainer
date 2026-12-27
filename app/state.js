@@ -1180,7 +1180,10 @@ function procChoices(){ const P=S.proc,p=procSel(),f=P.stage===1?"proc":procFiel
  return l.length?{items:l,at:f==="proc"?P.idx:f==="trans"?P.trans:P.rwy||0}:null; }
 const procRwy=()=>rwysOf(procSel())[S.proc.rwy||0]||"ALL",procTrans=()=>transOf(procSel())[S.proc.trans]??null;
 function procKind(kind){ const L=aprLoaded(),{ARR}=S.proc.loaded; Object.assign(S.proc,{kind,view:"load",stage:0,idx:0,trans:0,rwy:0,shut:false});
- const apt=kind==="DEP"?S.fpl[0]:L?L.apt:ARR?ARR.apt:S.fpl[S.fpl.length-1]; if(apt&&PROCDB[apt]){S.procAirport=apt;if(procList(apt,kind).length)S.proc.stage=1;} } // its list at once [guide p. 268]
+ const apt=kind==="DEP"?S.fpl[0]:L?L.apt:ARR?ARR.apt:S.fpl[S.fpl.length-1]; if(apt&&PROCDB[apt]){S.procAirport=apt;if(procList(apt,kind).length)S.proc.stage=1;} // its list at once [guide p. 268]
+ // What is loaded there is still chosen, its transition too, so going through the fields again doesn't turn it into VECTORS [I]
+ const now=S.proc.loaded[kind],i=now&&now.apt===S.procAirport?procList(now.apt,kind).findIndex(p=>p.cifp===(now.p||now).cifp):-1;
+ if(i>=0){ S.proc.idx=i; Object.assign(S.proc,{trans:Math.max(transOf(procSel()).indexOf(now.trans),0),rwy:Math.max(rwysOf(procSel()).indexOf(now.rwy),0)}); } }
 function procTurn(d){ const P=S.proc;
  if(P.view==="window"){ let i=P.option; // skip greyed options [guide]
   do{i=clamp(i+d,0,PROC_OPTIONS.length-1);}
