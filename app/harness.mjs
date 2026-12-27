@@ -1140,14 +1140,14 @@ console.log("ALL PASS (FAA data)");
  A(mfd.includes("Page group icons bottom right"),"page group icons bottom right Fig1-22");
  A(pfd.includes("drawPageMenu(c,728,0,"),"PFD PAGE MENU right panel x728");
  // DTO window box stack [guide Fig 5-51]: each box holds its lines (44 for one, 100 for
- // the identifier's two), titles (y-9) clear of the box above, COURSE clear of ACTIVATE? at y632
- {const dto=mfd.slice(mfd.indexOf("function drawDtoWindow"),mfd.indexOf('btn("ACTIVATE?"'));
-  const bx=[...dto.matchAll(/gbox\(c,19,(\d+),256,(\d+),"([^"]+)"/g)].map(m=>({t:m[3],y:+m[1],h:+m[2]}));
+ // the identifier's two), titles (y-9) clear of the box above, COURSE clear of ACTIVATE? beside it
+ {const dto=mfd.slice(mfd.indexOf("function drawDtoWindow"),mfd.indexOf('fmsBtn(c,"ACTIVATE?",164'));
+  const bx=[...dto.matchAll(/gbox\(c,19,(\d+),(\d+),(\d+),"([^"]+)"/g)].map(m=>({t:m[4],y:+m[1],w:+m[2],h:+m[3]}));
   A(bx.map(b=>b.t).join("|")==="IDENT, FACILITY, CITY|VNV|MAP|LOCATION|COURSE"&&bx.every((b,i)=>b.h>=[100,44,44,44,40][i]),
    "DTO boxes fit their lines "+JSON.stringify(bx));
   A(bx.every((b,i)=>i===0||b.y-9>=bx[i-1].y+bx[i-1].h),
    "DTO box titles clear of box above "+JSON.stringify(bx));
-  A(bx[4].y+bx[4].h<632,"DTO COURSE clear of ACTIVATE? "+JSON.stringify(bx[4]));}
+  A(19+bx[4].w<164-10,"DTO COURSE clear of ACTIVATE? "+JSON.stringify(bx[4]));}
  S.pfdMenu=null;S.pfd.nrstWindow=true;api.rightKey("MENU",true);A(!!S.pfdMenu&&S.pfdMenu.items[0]==="No Options","PFD MENU over a window without a menu: No Options");
  api.clrPress(false,true);A(!S.pfdMenu,"PFD CLR closes menu");S.pfd.nrstWindow=false;
  api.rightKey("MENU",true);const w=()=>S.pfd.setup,L=S.backlight;
@@ -2101,7 +2101,7 @@ console.log("ALL PASS (NRST/TMR)");
  S.holdEdit.field=5;small(1);for(const c of "1845")api.numType(c);key("ENT");A2(S.holdEdit.efc==="1845","EFC "+S.holdEdit.efc);S.holdEdit=null;
  api.holdAtPresentPosition({course:90,mode:"TIME",len:1,turn:"RIGHT",dir:"INBOUND"});{const i=S.fpl.indexOf("PPOS-H");if(i>=0){S.fplCursor=i;S.fplHead=null;S.fplAlt=false;api.fplClear();A2(S.fmsAsk.text==="Remove Holding Pattern?",S.fmsAsk.text);key("ENT");}}
  // All of it draws
- for(const f of [()=>{S.wpe=null;S.dtoWin=null;S.mfd.page="FPL";S.fplCursor=1;api.fplDo("Hold At Wpt","MFD");}]){f();const cb=rafCb;rafCb=null;cb(S.time*1000+16);}
+ for(const f of [()=>{S.mfd.page="NAVMAP";api.openDtoWindow(false,"SAX");},()=>api.wpeOpen("MFD",1,"DTO"),()=>{S.wpe=null;S.dtoWin=null;S.mfd.page="FPL";S.fplCursor=1;api.fplDo("Hold At Wpt","MFD");}]){f();const cb=rafCb;rafCb=null;cb(S.time*1000+16);}
  S.holdEdit=null;S.mfd.catalog=cat0;S.mfd.catCursor=0;api.clearPlan();S.mfd.cursorOn=false;S.fmsAsk=null;S.mfd.page="NAVMAP";S.mfd.fplCols="LEG-LEG";}
  S.mfd.page="NAVMAP";
  // Failure modes core [App A]
