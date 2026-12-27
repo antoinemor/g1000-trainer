@@ -68,7 +68,7 @@
  function knobName(k){ return k.label.split(" — ")[0]; }
  function ringLabels(k){ const n=knobName(k);
   if(/NAV tuning|COM tuning/.test(n))return["Outer · MHz","Inner · kHz"];
-  if(/CRS\/BARO/.test(n))return["Outer · CRS","Inner · BARO"];
+  if(/CRS\/BARO/.test(n))return["Outer · BARO","Inner · CRS"];
   if(/^FMS/.test(n))return["Outer · group","Inner · page/cursor"];
   return["Outer","Inner"]; }
  function fmtFreq(v){ return v.toFixed(3).replace(/0+$/,"").replace(/\.$/,".0"); }
