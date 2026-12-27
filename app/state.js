@@ -236,7 +236,7 @@ function fdCommands(){ let rollCmd=0,pitchCmd=S.pitch; const a=S.afcs;
   pitchCmd=vc?clamp(Math.atan2(vc.vsReq/101.27,Math.max(S.tas,30))*180/Math.PI+(vc.vsReq-S.vs)*0.002,-11.5,12.5):S.pitch;}
  else if(a.pitchCoupled==="GS"||a.pitchCoupled==="GP"){const v=vertDev();
   pitchCmd=v?clamp(-3-v.dev*6,-11.5,12.5):S.pitch;} // 3deg path in this model (VS=sin(pitch)*TAS), dev+ = above => pitch down
- else if(a.pitchCoupled==="PIT") pitchCmd=S.pitch;
+ else if(a.pitchCoupled==="PIT") pitchCmd=a.pitRef??S.pitch;
  if(a.rollLost)rollCmd=0; // signal lost: wings level [guide p443]
  return{pitchCmd:clamp(pitchCmd,-20,20),rollCmd:clamp(rollCmd,-25,25)}; }
 // GFC700 AFCS [guide]. No WINGS mode. HDG toggles HDG/ROL. NAV/APR arm
@@ -288,7 +288,7 @@ function armAlts(){ const a=S.afcs,on=["PIT","VS","FLC"].includes(a.pitchCoupled
 function noseAdjust(d){ const a=S.afcs;
  if(a.pitchCoupled==="VS")a.vsRef=clamp(a.vsRef+d*100,-2000,2000);
  else if(a.pitchCoupled==="FLC")S.iasBug=clamp(S.iasBug-d,40,200); // NOSE UP = slower ref, NOSE DN = faster [guide]
- else if(a.pitchCoupled!=="ALT"){a.pitchCoupled="PIT"; S.pitch=clamp(S.pitch+d*0.5,-15,20);} }
+ else if(a.pitchCoupled==="PIT"){a.pitRef=clamp((a.pitRef??S.pitch)+d*0.5,-15,20);} } // other modes: NOSE does nothing [guide]
 // Armed to active by itself: the new mode flashes for 10 s [guide p443]
 function autoRoll(m){ const a=S.afcs; a.rollCoupled=a.rollAuto=m; a.rollAutoAt=S.time; }
 function autoPitch(m){ const a=S.afcs; a.pitchCoupled=a.pitchAuto=m; a.pitchAutoAt=S.time; }
