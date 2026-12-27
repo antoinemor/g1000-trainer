@@ -930,7 +930,17 @@ function dtoActivate(id,idx,opts={}){ const w=wpt(id); if(!w)return false; leave
  else S.proc.active=S.proc.missedActive=false;
  for(const k in S.mfd.legAlt)if(+k<idx)delete S.mfd.legAlt[k]; // altitudes before it go [guide p. 193]
  gpsCrs(); return true; } // no AFCS auto-arm [guide]
-function procList(apt,kind){ const d=PROCDB[apt]; return d?(d[kind||"APR"]||[]).filter(p=>!/^H/.test(p.cifp)):[]; } // RNP AR approaches need more than this system has [I]
+// By kind, then runway [guide Fig 5-98; where the VOR ones go is I]. RNP AR approaches need more
+// than this system has, and those to a point in space (R027) are for helicopters [I].
+const APR_KINDS=["ILS","LOC","LDA","SDF","RNAV","GPS","VOR","NDB"],_procs=new WeakMap();
+function procList(apt,kind){ const l=(PROCDB[apt]||{})[kind||"APR"]; if(!l)return []; if((kind||"APR")!=="APR")return l;
+ if(!_procs.has(l)){const key=p=>{const[k,r]=aprParts(p);return String(APR_KINDS.indexOf(k)+1).padStart(2,"0")+r;};_procs.set(l,l.filter(p=>!/^H|^R\d{3}$/.test(p.cifp)).sort((a,b)=>key(a)<key(b)?-1:1));}
+ return _procs.get(l); }
+// ["RNAV","06 Y"] from the approach's code: its kind, its runway and its letter [ARINC 424 5.10]
+function aprParts(p){ const m=/^([A-Z])(\d\d[LRC]?)-?([A-Z])?$/.exec(p.cifp||""),c=/^(\w+)-([A-Z])$/.exec(p.cifp||"");
+ if(m)return[{I:"ILS",L:"LOC",B:"LOC",X:"LDA",U:"SDF",R:"RNAV",P:"GPS",V:"VOR",D:"VOR",S:"VOR",N:"NDB",Q:"NDB"}[m[1]]||m[1],m[2]+(m[3]?" "+m[3]:"")];
+ if(c)return[c[1]==="RNV"?"RNAV":c[1],c[2]];
+ const n=p.name||"",r=/RWY (\w+)/.exec(n),v=/^[^(]*?\b([A-Z]) (?:OR|RWY)|\) ([A-Z]) RWY/.exec(n); return[n.split(/[ /-]/)[0],(r?r[1]:"")+(v?" "+(v[1]||v[2]):"")]; }
 function procSel(){ return procList(S.procAirport,S.proc.kind)[S.proc.idx]||null; }
 // Vectors to final: the final approach fix and what follows it.
 function onFinal(legs,faf){ return legs.slice(Math.max(legs.indexOf(faf),0)); }
@@ -962,7 +972,7 @@ function procLegs(p,trans,kind){ if(!p)return[]; let legs=[...p.legs];
  return legs; }
 // The GPS service level of the FAA's file [guide Table 2-1]; an LNAV approach with a
 // published descent angle is an LNAV+V [I]. None: not approved for GPS.
-function procService(p){ return p.level==="LNAV"&&p.gp?"LNAV+V":p.level||(/RNAV|GPS|^RNV/.test(p.name)?"LNAV":null); }
+function procService(p){ return p.level==="LNAV"&&p.gp?"LNAV+V":p.level||(/^(RNAV|GPS)/.test(p.name)?"LNAV":null); }
 // Approach = separate region BELOW destination in the FPL [guide]: enroute
 // portion stays, header + transition/approach legs + missed legs appended.
 // Loading a new approach replaces the old region. LOAD does not navigate it;
@@ -1104,10 +1114,11 @@ const holdTime=m=>String(Math.floor(m)).padStart(2,"0")+":"+String(Math.round(m%
 // departure, the enroute part, each airway, the arrival and the approach
 // [guide Fig 5-66 to 5-73, 5-88, 5-102], and an empty row to add to at the end.
 // The names the unit lists: "RNAV 22GPS LPV", "TIFTO2" [guide Fig 5-94, 5-98]
-const procShort=p=>S.proc.kind==="APR"?aprShort(p.name,procService(p)):p.cifp||p.name;
-const procTitle=(kind,L)=>kind==="APR"?L.apt+"-"+aprShort(L.name,L.service):kind==="DEP"?[L.apt+"-"+L.rwy,L.cifp,L.trans||L.legs[L.legs.length-1]].join("."):[L.apt+"-"+(L.trans||L.legs[0]),L.cifp,L.rwy].join(".");
+const procShort=p=>S.proc.kind==="APR"?aprShort(p,procService(p)):p.cifp||p.name;
+const procTitle=(kind,L)=>kind==="APR"?L.apt+"-"+aprShort(L.p||L,L.service):kind==="DEP"?[L.apt+"-"+L.rwy,L.cifp,L.trans||L.legs[L.legs.length-1]].join("."):[L.apt+"-"+(L.trans||L.legs[0]),L.cifp,L.rwy].join(".");
 const aprTitle=L=>"Approach - "+procTitle("APR",L);
-const aprShort=(name,service)=>name.replace(/ OR LOC/,"").replace(/\((.*?)\) (?:([A-Z]) )?RWY (\S+)/,(m,g,v,r)=>(v?v+" ":"")+r+" "+g).replace(/ RWY /," ")+(service?" "+service:"");
+// "RNAV 35RGPS LPV" [guide Fig 5-98]; a letter goes before the runway, as in the chart's title [I]
+const aprShort=(p,service)=>{const[k,r]=aprParts(p),[rwy,v]=r.split(" ");return k+" "+(v?v+" ":"")+rwy+(k==="RNAV"?"GPS":"")+(service?" "+service:"");};
 function airwayShown(a){ const to=legTo(),i=to>=0?to:S.fplActive+1; // the To and the Next waypoint always show [guide p. 225]
  return !a.collapsed||[i,i+1].some(k=>k>=a.start&&k<a.start+a.len); }
 function fplRows(){ const L=aprLoaded(),{DEP,ARR}=S.proc.loaded,rows=[],title=(kind,label,key)=>rows.push({type:"header",kind,label,idx:null,key:key||kind,sel:kind!=="ENR"});

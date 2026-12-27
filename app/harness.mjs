@@ -2125,6 +2125,11 @@ console.log("ALL PASS (NRST/TMR)");
  // All of it draws
  for(const f of [()=>{S.mfd.fplView="WIDE";S.mfd.fplCols="CUM";},()=>{S.mfd.fplView="NARROW";S.mfd.page="FPLCAT";S.mfd.catCursor=1;},()=>{S.mfd.catEdit=true;S.mfd.catRow=-1;},()=>{S.mfd.catCursor=40;S.mfd.catEdit=false;},()=>{S.mfd.page="NAVMAP";api.openDtoWindow(false,"SAX");},()=>api.wpeOpen("MFD",1,"DTO"),()=>{S.wpe=null;S.dtoWin=null;S.mfd.page="FPL";S.fplCursor=1;api.fplDo("Hold At Wpt","MFD");}]){f();const cb=rafCb;rafCb=null;cb(S.time*1000+16);}
  S.holdEdit=null;S.mfd.catalog=cat0;S.mfd.catCursor=0;api.clearPlan();S.mfd.cursorOn=false;S.fmsAsk=null;S.mfd.page="NAVMAP";S.mfd.fplCols="LEG-LEG";}
+ // --- Approach names and their order [guide Fig 5-98] ---
+ {const n=a=>api.procList(a,"APR").map(p=>api.aprShort(p,api.procService(p)));
+ A2(n("KTEB").join("|").startsWith("ILS Y 06|ILS Z 06|ILS 19|LOC Y 06|LOC Z 06|LOC 19|RNAV X 06GPS LP"),"by kind, runway and letter: "+n("KTEB").join("|"));
+ for(const a of Object.keys(api.PROCDB)){const l=n(a);for(const s of l)A2(/^(ILS|LOC|LDA|SDF|RNAV|GPS|VOR|NDB) (([A-Z] )?\d\d[LRC]?|[A-Z])(GPS( (LPV|LP|L\/VNAV|LNAV|LNAV\+V))?)?$/.test(s),a+" "+s);A2(new Set(l).size===l.length,a+": each once "+l);}
+ A2(!n("KJFK").some(s=>/027/.test(s)),"no helicopter approaches");}
  S.mfd.page="NAVMAP";
  // Failure modes core [App A]
  {const apWas=S.afcs.ap;S.afcs.ap=true;api.setFail("ahrs",true);

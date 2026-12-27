@@ -277,11 +277,11 @@ def main():
                 tpp_names[icao].append(d)
 
     TYPE = {"I": "ILS", "L": "LOC", "R": "RNAV (GPS)", "H": "RNAV (RNP)", "V": "VOR", "N": "NDB",
-            "D": "VOR/DME", "B": "LOC BC", "X": "LDA", "Q": "NDB/DME", "P": "GPS", "S": "VOR/DME RNAV"}
+            "D": "VOR/DME", "B": "LOC BC", "X": "LDA", "Q": "NDB/DME", "P": "GPS", "S": "VOR", "U": "SDF"}  # ARINC 424 5.10
     def apr_name(apt, pid):
         # match d-TPP chart by runway + type letter
-        m = re.match(r"([A-Z])(\d\d)([A-Z]?)(?:-([A-Z]))?$", pid)
-        if not m: return pid
+        m = re.match(r"([A-Z])(\d\d)([LRC]?)-?([A-Z])?$", pid)
+        if not m: return pid.replace("RNV-", "RNAV (GPS)-")  # circling only, or not to a runway
         typ, rwy, suf, var = m.groups(); rwy = rwy.lstrip("0") or "0"
         for d in tpp_names.get(apt, []):
             cn = d["chart_name"]
@@ -292,7 +292,7 @@ def main():
                 (typ == "V" and cn.startswith("VOR")) or (typ == "N" and cn.startswith("NDB"))):
                 if var and f" {var} " not in cn and not cn.rstrip().endswith(" " + var): continue
                 return cn
-        return f"{TYPE.get(typ, typ)} RWY {rwy}{suf}" + (f" {var}" if var else "")
+        return TYPE.get(typ, typ) + (f" {var}" if var else "") + f" RWY {rwy.zfill(2)}{suf}"
 
     def leg_fix(l):
         fid = l[29:34].strip(); sec = l[35:37]
