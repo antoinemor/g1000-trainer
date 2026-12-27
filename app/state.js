@@ -454,6 +454,7 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
   afcsCapture();
   {const burn=S.engine.ff*h/3600; S.engine.fuelUsed+=burn; S.engine.galRem=Math.max(0,(S.engine.galRem??60)-burn); const side=S.engine.fuelL>=S.engine.fuelR?"fuelL":"fuelR"; S.engine[side]=Math.max(0,S.engine[side]-burn);} // fuel burn synthetic
   if(S.xpdr.reply>0)S.xpdr.reply-=h;
+  stepTraffic(h);checkTraffic(h);
   const vc=vnvCalc();
   if(S.afcs.pitchArmed==="VPTH"&&vc&&vc.timeToTod<=0){autoPitch("VPTH");S.afcs.pitchArmed="";S.vnv.active=true;}
   if(S.vnv.active&&S.alt<=S.vnv.alt+20){S.vnv.active=false;
@@ -765,6 +766,45 @@ function airspaceNear(lat,lon,alt,buf){
   const d=inside?0:ringDistNm(ar.r,lat,lon);
   if(inside||d<2)out.push({id:a.id,name:a.name,cls:a.cls,floor:ar.f,ceil:ar.c,inside,dist:d});}
  return out.sort((x,y)=>x.dist-y.dist); }
+// Traffic Advisory System [guide p. 410-418]. There is no traffic feed: these
+// are sample airplanes that fly straight and come back once out of range.
+// brg and trk from our heading, dh ft above us.
+const SAMPLE_TRAFFIC=[{brg:40,nm:3,dh:1100,trk:-80,gs:110,vs:600},{brg:-70,nm:4,dh:-900,trk:15,gs:125,vs:0},
+ {brg:165,nm:5,dh:2500,trk:25,gs:140,vs:-600,adsb:false},{brg:-25,nm:8,dh:-2000,trk:170,gs:120,vs:0}];
+function placeTraffic(t,nm,trk){const at=destPt(S,S.hdg+t.brg,nm);
+ return{...at,alt:S.altTrue+t.dh,trk:wrap360(S.hdg+trk),gs:t.gs,vs:t.vs,adsb:t.adsb};}
+function stepTraffic(h){
+ S.traffic??=SAMPLE_TRAFFIC.map(t=>placeTraffic(t,t.nm,t.trk));
+ S.traffic.forEach((t,i)=>{Object.assign(t,destPt(t,t.trk,t.gs*h/3600));t.alt+=t.vs*h/60;
+  const again=SAMPLE_TRAFFIC[i%SAMPLE_TRAFFIC.length];
+  if(distNm(S,t)>13||Math.abs(t.alt-S.altTrue)>4500)S.traffic[i]=placeTraffic(again,12,again.brg+165);}); }
+// TA by closing time or distance [guide Table 6-29], 8 s at least; PA inside
+// 6 NM and 1200 ft [p. 411]. Others within the ALT MODE band [p. 417].
+function trafficThreat(t,e,n,nm,dh){
+ const[sec,ft,near]=S.gs<120?[20,600,0.2]:[30,800,0.55],rad=Math.PI/180;
+ const ve=t.gs*Math.sin(t.trk*rad)-S.gs*Math.sin(S.trk*rad),vn=t.gs*Math.cos(t.trk*rad)-S.gs*Math.cos(S.trk*rad);
+ const closing=-(e*ve+n*vn)/Math.max(nm,0.01),side=closing>0?nm/closing*3600:Infinity;
+ const dv=t.vs-S.vs,up=dh*dv<0?Math.abs(dh/dv)*60:Infinity,level=Math.abs(dh)<=ft;
+ return side<sec&&(level||up<sec)||nm<=near&&level; }
+function trafficTargets(){
+ if(S.mfd.trafficMode!=="OPERATE")return[];
+ const[lo,hi]={ABOVE:[-2700,9000],NORMAL:[-2700,2700],BELOW:[-9000,2700]}[S.mfd.trafficAlt]||[-9900,9900];
+ return(S.traffic||[]).map(t=>{const nm=distNm(S,t),b=brgTo(S,t)*Math.PI/180,e=nm*Math.sin(b),n=nm*Math.cos(b),dh=t.alt-S.altTrue;
+  if(trafficThreat(t,e,n,nm,dh))t.taUntil=S.time+8;
+  return{...t,e,n,nm,dh,kind:t.taUntil>S.time?"TA":nm<=6&&Math.abs(dh)<=1200?"PA":"OTHER"};})
+  .filter(t=>t.kind==="TA"||t.dh>=lo&&t.dh<=hi); }
+let _trafficT=0;
+function checkTraffic(h){_trafficT+=h;if(_trafficT<1)return;_trafficT=0;
+ const n=trafficTargets().filter(t=>t.kind==="TA").length;
+ if(n>(S.trafficTa||0)){S.trafficTaAt=S.time; // new TA: the inset comes up with traffic [guide p. 413]
+  S.pfd.inset=true;S.pfd.insetLayers.TRAFFIC||=1;}
+ S.trafficTa=n;}
+const TRAFFIC_RINGS=[[2],[2,6],[6,12]]; // NM [guide p. 419]
+function turnRange(pfd,d){ // the map's range, or the rings of a Traffic Map
+ const o=pfd?S.pfd:S.mfd;
+ if(pfd?S.pfd.inset&&S.pfd.insetLayers.TRAFFIC===2:S.mfd.page==="TRAFFIC")o.rings=clamp((o.rings??1)+d,0,2);
+ else if(pfd)S.pfd.insetRangeIdx=clamp(S.pfd.insetRangeIdx+d,0,RANGE_STEPS.length-1);
+ else{S.mfd.rangeIdx=clamp(S.mfd.rangeIdx+d,0,RANGE_STEPS.length-1);S.mfd.range=RANGE_STEPS[S.mfd.rangeIdx];} }
 let _alertT=0;
 function checkAlerts(ddis){_alertT+=1/40;if(_alertT<1)return;_alertT=0;
  const buf=parseInt(S.setup.altBuf)||200,msgs=[],seen=new Set();
