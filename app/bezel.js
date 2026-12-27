@@ -474,16 +474,34 @@ function buildCentrePanel(unit){
  centreRefresh();
  return centreRefresh; }
 
-// A window for the FMS on this unit takes the keys first: questions, identifier entry
-function fmsWin(unit){ return S.fmsAsk&&S.fmsAsk.unit===unit?"ASK":S.wpe&&S.wpe.unit===unit?"WPE":""; }
+// A window for the FMS on this unit takes the keys first: questions, identifier entry, holds
+function fmsWin(unit){ return S.fmsAsk&&S.fmsAsk.unit===unit?"ASK":S.wpe&&S.wpe.unit===unit?"WPE":S.holdEdit&&(S.holdEdit.unit||"MFD")===unit?"HOLD":""; }
 function fmsWinKey(unit,key){ const w=fmsWin(unit),yes=key==="ENT"; if(!w)return false;
  if(w==="ASK")fmsAnswer(yes);
  else if(w==="WPE"){ if(yes)wpeEnt(); else S.wpe=null; }
+ else if(!yes)S.holdEdit=null;
+ else holdEnt();
  return true; }
 function fmsWinTurn(unit,d,outer){ const w=fmsWin(unit); if(!w)return false;
  if(w==="ASK"){if(!S.fmsAsk.note)S.fmsAsk.no=d>0;}
  else if(w==="WPE")wpeTurn(d,outer);
+ else holdTurn(d,outer);
  return true; }
+// Hold At window [guide p. 226-227]: the course defaults to the leg into the waypoint
+const HOLD_FIELDS=["course","dir","mode","len","turn","efc","act"];
+function holdOpen(unit,fix,idx){ const st=idx>0?legStats(idx-1):null,here=!fix;
+ S.holdEdit={unit,fix:fix||"P.POS",here,idx,field:here?2:0,course:here?Math.round(S.trk)||360:st?st.dtk||360:Math.round(brgTo({lat:S.lat,lon:S.lon},wpt(fix)))||360,dir:"INBOUND",mode:"TIME",len:1,turn:"RIGHT",efc:""}; }
+function holdEnt(){ const h=S.holdEdit; if(h.field<6){h.field++;return;} S.holdEdit=null;
+ if(h.here)holdAtPresentPosition(h); else loadHold(h.fix,h,h.idx); }
+function holdTurn(d,outer){ const h=S.holdEdit;
+ if(outer)h.field=clamp(h.field+d,h.here?2:0,6);
+ else if(h.field===0)h.course=wrap360(h.course+d)||360;
+ else if(h.field===1)h.dir=h.dir==="INBOUND"?"OUTBOUND":"INBOUND";
+ else if(h.field===2){h.mode=h.mode==="TIME"?"DIST":"TIME";h.len=h.mode==="TIME"?1:4;}
+ else if(h.field===3)h.len=clamp(+(h.len+d*(h.mode==="TIME"?0.25:0.5)).toFixed(2),0.25,20);
+ else if(h.field===4)h.turn=h.turn==="RIGHT"?"LEFT":"RIGHT";
+ else if(h.field===5){const m=(parseInt(h.efc||"0",10)+d*5+1440)%1440;
+  h.efc=String(Math.floor(m/60)).padStart(2,"0")+String(m%60).padStart(2,"0");} }
 function rightKey(lab,isPFD){ const unit=isPFD?"PFD":"MFD"; S.fmsUnit=unit;
  if((lab==="ENT"||lab==="CLR")&&fmsWinKey(unit,lab))return;
  if(isPFD){ // cross-unit keys act on own unit [guide]
@@ -501,10 +519,8 @@ function rightKey(lab,isPFD){ const unit=isPFD?"PFD":"MFD"; S.fmsUnit=unit;
     else if(S.pfdMenu){const it=S.pfdMenu.items[S.pfdMenu.idx];S.pfdMenu=null;
      if(it==="Activate Leg")askLeg(S.fplHead==null?S.fplCursor:0);
      else if(it==="Direct-To"){openDtoWindow(true,S.fpl[S.fplCursor]);}
-     else if(it==="Hold At Wpt"||it==="Hold At Present Position"){
-      S.holdEdit={fix:it==="Hold At Present Position"?"HOLD":S.fpl[S.fplCursor],
-       field:0,course:Math.round(dtkLeg())||360,dir:"INBOUND",mode:"TIME",
-       len:1,turn:"RIGHT",efc:""}; setMfdPage("FPL"); }
+     else if(it==="Hold At Wpt"){const i=S.fpl[S.fplCursor]?S.fplCursor:legTo();holdOpen("PFD",S.fpl[i],i);}
+     else if(it==="Hold At Present Position")holdOpen("PFD",null,null);
      else if(it==="Remove Approach")procRemoveApproach();
      else if(it==="Invert Flight Plan"&&!aprLoaded()){S.fpl.reverse();S.fplActive=0;S.fplCursor=1;}
      if(it==="Restore Defaults")Object.assign(S.refs,acft().speeds);
@@ -563,7 +579,7 @@ function pfdShow(name){ const P=S.pfd;
  S.pfdPanel=name==="TMR"||name==="ALERTS"?name:null;
  if(P.dmeWin){P.dmeWin.open=name==="DME";P.dmeWin.pick=null;}
  P.nrstInfo=P.nrstFreq=false;S.pfdMenu=null;
- for(const k of ["wpe","fmsAsk"])if(S[k]&&(S[k].unit||"MFD")==="PFD")S[k]=null; }
+ for(const k of ["wpe","fmsAsk","holdEdit"])if(S[k]&&(S[k].unit||"MFD")==="PFD")S[k]=null; }
 function pfdToggle(name){ pfdShow(pfdWindow()===name?null:name); return pfdWindow()===name; }
 // NEAREST AIRPORTS: the cursor goes from an airport to its frequency and on to the
 // next airport. ENT on a frequency makes it the COM standby [guide p. 107]; on an
@@ -717,11 +733,10 @@ function menuChoose(){ const m=S.mfd.menu; if(!m)return; const it=m.items[m.idx]
  else if(it==="Enable VNV")vnvEnable();
  else if(it==="Cancel VNV")vnvCancel();
  else if(it==="VNV Direct-To")vnvDirectTo(); // vertical only, confirm window [guide 5.7]
- else if(it==="Create ATK Offset Waypoint")S.mfd.atkEdit=!S.mfd.atkEdit;
- else if(it==="Hold At Wpt"||it==="Hold At Present Position"){
-  const fix=it==="Hold At Present Position"?"HOLD":(S.fpl[S.fplCursor]||activeDest()?.id);
-  S.holdEdit={fix,field:0,course:Math.round(dtkLeg())||360,dir:"INBOUND",
-   mode:"TIME",len:1,turn:"RIGHT",efc:""}; }
+ else if(it==="ATK Offset")S.mfd.atkEdit=!S.mfd.atkEdit;
+ else if(it==="Hold At Wpt"){const i=S.fpl[S.fplCursor]?S.fplCursor:legTo();holdOpen("MFD",S.fpl[i],i);}
+ else if(it==="Hold At Present Position")holdOpen("MFD",null,null);
+ else if(it==="Remove Hold")removeHold();
  else if(it==="Load Approach"||it==="Load Arrival"||it==="Load Departure"){
   setMfdPage("PROC");procOpen();
   S.proc.option=it==="Load Approach"?3:it==="Load Arrival"?4:5;procChooseOption();}
@@ -782,7 +797,7 @@ function clrPress(hold,isPFD){
   else if(pfdWindow()==="DME"){if(S.pfd.dmeWin.pick)S.pfd.dmeWin.pick=null;else S.pfd.dmeWin.open=false;}
   else if(S.pfdSoft){if(S.pfdSoft===4)S.xpdr.entry=null;S.pfdSoft=S.pfdSoft===4?3:[5,6,7,8].includes(S.pfdSoft)?2:0;}
   return; }
- S.fmsUnit="MFD"; if(hold){for(const k of ["wpe","fmsAsk"])S[k]=null;S.dtoWin=null;S.mfd.menu=null;setMfdPage("NAVMAP");return;} // hold -> NAV MAP
+ S.fmsUnit="MFD"; if(hold){for(const k of ["wpe","fmsAsk","holdEdit"])S[k]=null;S.dtoWin=null;S.mfd.menu=null;setMfdPage("NAVMAP");return;} // hold -> NAV MAP
  const p=S.mfd.page; if(fmsWinKey("MFD","CLR"))return;
  if(mfdSoftInit().wxInfo){mfdSoftInit().wxInfo=null;return;}
  if(S.mfd.menu){S.mfd.menu=null;return;}
@@ -828,10 +843,6 @@ function entPress(){ const p=S.mfd.page; S.fmsUnit="MFD"; if(fmsWinKey("MFD","EN
   if(ids.length)mfdSoftInit().wxInfo=ids[0].id; return;}
  if(S.mfdSoft===10){const m=mfdSoftInit(); // DIR CH: ENT activates channel [guide]
   if(m.xmDir)m.xm.ch=clamp(parseInt(m.xmDir,10),1,200); S.mfdSoft=5; return;}
- if(S.holdEdit){const h=S.holdEdit;
-  if(h.field<6)h.field++;
-  else{ if(h.fix==="HOLD")holdAtPresentPosition(h); else loadHold(h.fix,h);
-   S.holdEdit=null; } return;}
  if(S.mfd.menu){menuChoose();return;}
  if(S.dtoWin&&S.dtoWin.unit!=="PFD"){dtoEnt();return;} // DTO field ENT flow [guide 5.5]
  if(p==="FPL"){ // ENT never activates a leg [guide]
@@ -948,16 +959,6 @@ function fmsTurn(d,outer){ const p=S.mfd.page;
   else{const m=mfdSoftInit(),l=chartList();
    const n=l.length||chartAptIds().length;
    m.chartIdx=clamp(m.chartIdx+d,0,Math.max(n-1,0));}
-  return;}
- if(S.holdEdit){const h=S.holdEdit;
-  if(outer)h.field=clamp(h.field+d,0,6);
-  else if(h.field===0)h.course=wrap360(h.course+d)||360;
-  else if(h.field===1)h.dir=h.dir==="INBOUND"?"OUTBOUND":"INBOUND";
-  else if(h.field===2){h.mode=h.mode==="TIME"?"DIST":"TIME";h.len=h.mode==="TIME"?1:4;}
-  else if(h.field===3)h.len=clamp(+(h.len+d*(h.mode==="TIME"?0.25:0.5)).toFixed(2),0.25,20);
-  else if(h.field===4)h.turn=h.turn==="RIGHT"?"LEFT":"RIGHT";
-  else if(h.field===5){const m=(parseInt(h.efc||"0",10)+d*5+1440)%1440;
-   h.efc=String(Math.floor(m/60)).padStart(2,"0")+String(m%60).padStart(2,"0");}
   return;}
  if(fmsWinTurn("MFD",d,outer))return;
  if(S.mfd.mapSetup){mapSetupTurn(d,outer);return;} // large=field, small=value [guide]

@@ -1056,7 +1056,8 @@ function fplRows(){ const L=aprLoaded(),rows=[],title=(kind,label,key)=>rows.pus
  S.fpl.forEach((id,i)=>{ const inApr=L&&i>=L.start;
   if(L&&i===L.start)title("APR",aprTitle(L));
   rows.push({type:"wpt",idx:i,id,key:i,sel:true,ind:inApr?1:0,region:L?(i>=L.missedStart?"missed":i>=L.start?"approach":"enroute"):"enroute"});
-  if(i===reversalIdx())hold({...L.reversal,dir:"INBOUND"},i,{});
+  if(S.hold&&S.hold.idx===i&&!S.hold.once)hold(S.hold,i,{});
+  else if(i===reversalIdx())hold({...L.reversal,dir:"INBOUND"},i,{});
   else if(L&&L.hold&&L.missed.length&&i===S.fpl.length-1)hold({...L.hold,dir:"INBOUND"},i,{}); });
  rows.push({type:"blank",idx:S.fpl.length,key:S.fpl.length,sel:true}); return rows; }
 const fplAt=()=>{const r=fplRows();return Math.max(0,r.findIndex(x=>S.fplHead!=null?x.key===S.fplHead:x.idx===S.fplCursor));};

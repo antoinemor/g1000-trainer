@@ -101,9 +101,6 @@ function drawTopBar(c,unit,title){
   txt(c,title||"NAVIGATION MAP",512,40.5,17,C.cyn,"c");
  }else{
   drawNavStatus(c,d,dis,brg);
-  if(S.hold&&d&&d.id===S.hold.fix){ // below the AFCS scoreboard, not over it
-   const hs="HOLD "+holdEntry(S.hold,S.hdg),hw=txtW(c,hs,14)+12;
-   rect(c,512-hw/2,60,hw,20,C.blk);txt(c,hs,512,70,14,C.mag,"c"); }
   // Scoreboard: separators x389.5/480.5; roll armed x270 white, coupled
   // centred x358 green, AP x395, YD x451, pitch coupled centred x511,
   // pitch ref right x626 + small unit, armed x640/x703 white. Centre y41.
@@ -840,6 +837,13 @@ function drawPfdWptEntry(c){const e=S.wpe,q=wpeMatch(),own={lat:S.lat,lon:S.lon}
  if(!q)return;drawMapSymbol(c,q,WIN.x+88,y+33,.85);winVal(c,(q.name||"").toUpperCase().slice(0,28),7,y+62);winRule(c,y+76);
  winLab(c,"BRG",7,y+100);winVal(c,ang3(dispAngle(brgTo(own,q))),43,y+100);winLab(c,"DIS",173,y+100);winVal(c,U.dis(distNm(own,q)),217,y+100);
  txt(c,'Press "ENT" to accept',WIN.x+WIN.w/2,y+196,14,C.w,"c");}
+function drawPfdHold(c){const h=S.holdEdit,y=pfdWin(c,"HOLD AT"),v=(f,s,x,yy,o)=>winVal(c,s,x,yy,{on:h.field===f,...o});
+ winLab(c,"HOLD "+["N","NE","E","SE","S","SW","W","NW"][Math.round(wrap360(holdInbound(h)+180)/45)%8]+" OF",7,y+33);winVal(c,h.fix,292,y+33,{align:"r"});
+ winLab(c,"COURSE",7,y+59);v(0,String(h.course).padStart(3,"0")+"°",82,y+59);v(1,h.dir,292,y+59,{align:"r"});winRule(c,y+73);
+ winLab(c,"LEG",7,y+90);v(2,h.mode,82,y+90);v(3,h.mode==="TIME"?holdTime(h.len):U.dis(h.len),292,y+90,{align:"r"});
+ winLab(c,"TURN",7,y+117);v(4,h.turn,82,y+117);winRule(c,y+131);
+ winLab(c,"EXPECT FURTHER CLEARANCE",7,y+148);v(5,h.efc?h.efc.slice(0,2)+":"+h.efc.slice(2):"__:__",292,y+148,{align:"r"});
+ winButton(c,h.here||h.dto?"ACTIVATE?":"LOAD?",189,y+180,113,h.field===6);}
 function drawProcedures(c){const P=S.proc;
  if(P.view==="window"){const y=pfdWin(c,"PROCEDURES");
   PROC_OPTIONS.forEach((o,i)=>winVal(c,o,7,y+36+29*i,{on:i===P.option,col:procOptionDisabled(i)?"#606060":C.cyn}));
@@ -920,7 +924,7 @@ function drawPFD(c){
   rows.forEach((m,i)=>{const d=Object.values(FAIL_DEFS).find(v=>[].concat(v[1]).includes(m));
    txt(c,m,880,y+14+i*19,12,m==="NO ALERTS"?C.w:d&&d[0]==="WARNING"?C.red:d&&d[0]==="MESSAGE"?C.w:C.yel);});}
  // Lower-right window, one at a time
- {const f=fmsWin("PFD"),w={WPE:drawPfdWptEntry}[f]||PFD_WINDOWS[pfdWindow()];if(w)w(c);if(f==="ASK")drawFmsAsk(c,WIN.x+12,WIN.bottom-WIN.h/2,WIN.w-24);}
+ {const f=fmsWin("PFD"),w={WPE:drawPfdWptEntry,HOLD:drawPfdHold}[f]||PFD_WINDOWS[pfdWindow()];if(w)w(c);if(f==="ASK")drawFmsAsk(c,WIN.x+12,WIN.bottom-WIN.h/2,WIN.w-24);}
  // ENGINE/LEAN/SYSTEM softkeys control MFD EIS strip only; no EIS on PFD [Guy Dec 21]
  if(S.demoOverlayUntil&&S.time<S.demoOverlayUntil){const x=640,y=80,w=360;
   rect(c,x,y,w,300,"rgba(0,0,0,0.92)",C.w);

@@ -2179,13 +2179,13 @@ function drawOverlays(c){
   txt(c,"Press the FMS CRSR knob to",148,47+bh+36,14,C.w,"c");
   txt(c,"return to the previous page.",148,47+bh+59,14,C.w,"c");
   c.restore();}
- if(S.holdEdit){ // HOLD AT window [guide]: course/dir/mode/len/turn/EFC
+ if(S.holdEdit&&S.holdEdit.unit!=="PFD"){ // HOLD AT window [guide]: course/dir/mode/len/turn/EFC
   const h=S.holdEdit;c.save();c.translate(151+577,56);
   rect(c,0,0,296,330,"#404040",C.w);txt(c,"HOLD AT "+h.fix,148,28,17,C.w,"c");
   gbox(c,19,47,257,224,"HOLDING PATTERN");
   const rows=[["COURSE",String(h.course).padStart(3,"0")+"\u00b0"],["DIRECTION",h.dir],
    ["LEG MODE",h.mode],["LEG LENGTH",h.mode==="TIME"?h.len.toFixed(2)+" MIN":h.len.toFixed(1)+" NM"],
-   ["TURN",h.turn],["EFC TIME",h.efc||"----"],[h.fix==="HOLD"?"ACTIVATE?":"LOAD?","ENT"]] // present-position ACTIVATE? [guide];
+   ["TURN",h.turn],["EFC TIME",h.efc||"----"],[h.here||h.dto?"ACTIVATE?":"LOAD?",""]];
   rows.forEach((r,i)=>{const y=77+i*30;
    if(i===h.field)rect(c,23,y-20,249,26,C.cyn);
    txt(c,r[0],26,y-8,14,i===h.field?C.blk:C.w);
