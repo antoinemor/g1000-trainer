@@ -1991,6 +1991,14 @@ console.log("ALL PASS (NRST/TMR)");
  {const rec=[],cc=new Proxy({},{get:(t,k)=>k in t?t[k]:k==="measureText"?()=>({width:8}):()=>({addColorStop(){}}),set:(t,k,v)=>{t[k]=v;if(k==="strokeStyle")rec.push(String(v).toUpperCase());return true;}});
   api.drawMapSymbols(cc,400,400,20,[0,0,800,800]);const m=rec.lastIndexOf("#FF00FF");
   A2(S.proc.vtf&&m>0&&rec[0]==="#FFFFFF"&&rec[m+1]==="#00FFFF","active leg last, then its arrow: "+rec.slice(0,m+3));}
+ // --- Procedures [guide p. 236-248] ---
+ {const load=(apt,find,trans,act)=>{S.procAirport=apt;Object.assign(S.proc,{kind:"APR",view:"load",idx:api.procList(apt,"APR").findIndex(find),stage:4});S.proc.trans=api.transOf(api.procSel()).indexOf(trans);S.procCursor=act?1:0;S.mfd.page="PROC";api.entPress();};
+ api.clearPlan();S.fpl=["KTEB","KHPN"];
+ load("KHPN",p=>p.cifp==="I16","CZIMR");
+ A2(S.fpl.slice(2,4).join()==="CZIMR,RW16","KHPN ILS 16 via CZIMR: its hold is flown once, then on: "+S.fpl.join());
+ // Arrival or departure into an empty plan
+ api.clearPlan();{const d=api.PROCDB.KEWR.ARR[0];api.procApply("ARR","KEWR",d,(d.trans||[])[0],false);}A2(S.fpl.length>2&&S.fplActive===0,"an arrival into an empty plan begins with its first leg "+S.fplActive);
+ }
  S.mfd.page="NAVMAP";
  // Failure modes core [App A]
  {const apWas=S.afcs.ap;S.afcs.ap=true;api.setFail("ahrs",true);

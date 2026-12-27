@@ -926,7 +926,7 @@ function procLegs(p,trans,kind){ if(!p)return[]; let legs=[...p.legs];
  const tl=p.transLegs&&p.transLegs[trans];
  if(tl&&tl.length){ // real CIFP transition sequence
    legs=kind==="DEP"?[...legs,...tl.filter(id=>!legs.includes(id))]
-                    :[...tl,...legs.slice(legs[0]===tl[tl.length-1]?1:0)];
+                    :[...tl,...legs.slice(legs.lastIndexOf(tl[tl.length-1])+1)]; // on from where the transition ends
  } else if(trans&&wpt(trans)&&!legs.includes(trans))legs=[trans,...legs];
  return legs; }
 // The GPS service level of the FAA's file [guide Table 2-1]; an LNAV approach with a
@@ -963,7 +963,8 @@ function procApply(kind,apt,p,trans,activate,rwy){
    if(S.fpl[1]===legs[legs.length-1]&&!(S.airways.length&&S.airways[0].start===1))fplSplice(1,1); }
   else{ const end=L?L.start:S.fpl.length; if(S.fpl[end-1]===apt&&end>1)start=end-1; else{start=end;if(!L){fplSplice(end,0,apt);}}
    if(S.fpl[start-1]===legs[0])fixes=legs.slice(1); }
-  if(fixes.length)fplSplice(start,0,...fixes);
+  const none=S.fpl.length<=1; if(fixes.length)fplSplice(start,0,...fixes);
+  if(none)S.fplActive=0; // it begins a plan that had no leg
   S.proc.loaded[kind]={apt,name:p.name,cifp:p.cifp,trans:trans||null,rwy,legs,start,len:fixes.length}; syncDest();
   if(activate)activateLeg(Math.max(start-1,0));
   return true; }
