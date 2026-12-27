@@ -557,7 +557,6 @@ function fplDo(it,unit){ const r=fplRows()[fplAt()]||{},ask=(k,what)=>{const R=S
  else if(it==="VNV Direct-To")vnvDirectTo();
  else if(it==="Hold At Wpt")holdOpen(unit,r.id,r.idx);
  else if(it==="Hold At Present Position")holdOpen(unit,null,null);
-
  else if(/^Load (Approach|Arrival|Departure)$/.test(it)){ if(unit==="PFD")pfdShow("PROC"); else setMfdPage("PROC"); procOpen(); procKind({Approach:"APR",Arrival:"ARR",Departure:"DEP"}[it.slice(5)]); if(unit==="MFD")S.mfd.cursorOn=true; }
  else return false;
  return true; }

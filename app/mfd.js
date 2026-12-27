@@ -1198,7 +1198,7 @@ function drawFPL(c){ if(S.awy&&S.awy.unit==="MFD")return drawAirwayPage(c);
    if(o.on)rect(c,x0-3,y-10,Math.max(o.w||0,tw+6),20,C.cyn);txt(c,s,x0,y,pix,o.on?C.blk:o.col||C.cyn);return tw;};
   const row=(r,ri)=>{const y=at(ri),on=S.mfd.cursorOn&&!S.vnv.edit&&off+ri===cur;
    if(r.type==="header"){{let x=bx+30;titleParts(r.label).forEach((s,k)=>{x+=cell(s,x,y+(k===1?1.5:0),{on,col:C.w,pix:k===1?14:17})+(k?4:0);});}return;}
-   if(r.type==="hold"){cell("HOLD",bx+48,y,{on});cell(ang3(dispAngle(r.course)),cxD,y,{align:"c"});cell(r.mode==="DIST"?U.dis(r.len):holdTime(r.len),cxDis,y,{align:"c"});return;}
+   if(r.type==="hold"){const now=S.hold&&S.hold.active&&S.hold.idx===r.of;cell("HOLD",bx+48,y,{on});cell(ang3(dispAngle(r.course)),cxD,y,{align:"c"});cell(now?U.dis(distNm(S,wpt(S.hold.fix)||S)):r.mode==="DIST"?U.dis(r.len):holdTime(r.len),cxDis,y,{align:"c"});return;}
    const x=bx+38+9*(r.ind||0);
    if(r.type==="blank"){cell("_____",x,y,{on,w:100});return;}
    const i=r.idx,st=legShown(r),tw=cell(r.id,x,y,{on:on&&!S.fplAlt,w:100});
@@ -1219,7 +1219,7 @@ function drawFPL(c){ if(S.awy&&S.awy.unit==="MFD")return drawAirwayPage(c);
    if(how!=null){const x0=cxAlt-(wide?tw2/2:tw2);if(how!=="-")LN(c,x0,y+9,x0+tw2,y+9,col,1.5);if(["-","B",""].includes(how))LN(c,x0,y-9,x0+tw2,y-9,col,1.5);}};
   rows.slice(off,off+vis+1).forEach(row);
   // Active leg: an arrow from the last waypoint to the next; direct-to and vectors to final have no start
-  const y=i=>{const k=rows.findIndex(r=>r.idx===i);return k<0?null:at(k-off);},b=y(to),lone=S.directTo||S.proc.vtf||S.hold&&S.hold.active,a=lone?null:y(to-1),ax=bx+10;
+  const inHold=S.hold&&S.hold.active,y=i=>{const k=rows.findIndex(r=>inHold&&i===to?r.type==="hold"&&r.of===i:r.idx===i);return k<0?null:at(k-off);},b=y(to),lone=S.directTo||S.proc.vtf||S.hold&&S.hold.active,a=lone?null:y(to-1),ax=bx+10;
   if(to>=0&&b!=null){if(a!=null){rect(c,ax,a-2,14,4,C.mag);rect(c,ax,a-2,4,b-a+4,C.mag);}
    rect(c,ax,b-2,9,4,C.mag);poly(c,[[ax+16,b],[ax+8,b-6],[ax+8,b+6]],C.mag);}
   c.restore();

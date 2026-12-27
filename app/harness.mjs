@@ -2066,6 +2066,8 @@ console.log("ALL PASS (NRST/TMR)");
  // Not approved for GPS: a message as it loads, on no page
  go("KTEB","KCDW");api.procKind("APR");S.procAirport="KCDW";{const i=api.procList("KCDW","APR").findIndex(p=>/^L22/.test(p.cifp));S.proc.view="load";S.proc.idx=i;S.proc.stage=4;S.procCursor=0;S.mfd.page="PROC";S.fmsUnit="MFD";key("ENT");A2(i>=0&&S.fmsAsk&&S.fmsAsk.text==="NOT APPROVED FOR GPS"&&S.fmsAsk.note,"LOC 22 says so once");key("ENT");A2(!S.fmsAsk,"and ENT closes it");
   A2(api.procTitle("APR",api.aprLoaded())==="KCDW-LOC 22","its name in the Procedures window: "+api.procTitle("APR",api.aprLoaded()));}
+ // Holds at two waypoints; the first one flown doesn't take the other away
+ go("SAX","CMK","IGN","KPOU");api.loadHold("CMK",{course:90},1);api.loadHold("IGN",{course:180},2);A2(api.holdsAt(1).length===1&&api.holdsAt(2).length===1,"one at each");A2(api.fplRows().filter(r=>r.type==="hold").length===2,"two HOLD rows");api.removeHold(1);A2(!api.holdsAt(1).length&&api.holdsAt(2).length===1,"removed one at a time");
  api.clearPlan();S.mfd.legAlt={};S.vnv.wpt=null;S.mfd.cursorOn=false;S.dtoWin=null;S.fmsAsk=null;S.mfd.page="NAVMAP";S.mfd.menu=null;S.wpe=null;
  }
  S.mfd.page="NAVMAP";
