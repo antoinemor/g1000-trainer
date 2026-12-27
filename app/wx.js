@@ -28,7 +28,7 @@
    Training only, not for navigation. */
 const WX_EXPIRY={NEXRAD:30,"ECHO TOP":30,"CLD TOP":60,LTNG:30,"CELL MOV":30,
  "SIG/AIR":60,METAR:90,TAF:360,PIREP:180,SFC:60,"FRZ LVL":60,WIND:60,COUNTY:60,CYCLONE:60}; // guide Table 6-1
-const WX_CAT_COL={VFR:"#00C000",MVFR:"#3060FF",IFR:"#FF2020",LIFR:"#FF00FF",UNKNOWN:"#808080"};
+const WX_CAT_COL={VFR:"#00FFFF",MVFR:"#00C000",IFR:"#FFFF00",LIFR:"#FF00FF",UNKNOWN:"#808080"}; // XM flag colours [guide Fig 6-27]: cyan/green/yellow/magenta/gray
 const WX_DBZ=[[15,"#04E9E7"],[20,"#019FF4"],[25,"#0300F4"],[30,"#02FD02"],[35,"#01C501"],
  [40,"#008E00"],[45,"#FDF802"],[50,"#E5BC00"],[55,"#FD9500"],[60,"#FD0000"],[65,"#D40000"],[70,"#BC0000"],[75,"#F800FD"]]; // NEXRAD L3 scale
 function wxDbzCol(dbz){let c=WX_DBZ[0][1];for(const[v,col]of WX_DBZ)if(dbz>=v)c=col;return c;}

@@ -1364,9 +1364,7 @@ function drawWptApt(c,sel){
   lab(c,"Fuel available: "+(sel.svc?"Yes":"----"),X+7,176);
   lab(c,"Bearing "+dispAngle(brgTo({lat:S.lat,lon:S.lon},sel))+"°  "+
    U.dis(distNm({lat:S.lat,lon:S.lon},sel)),X+7,206);
-  const mm=WX.metars[sel.id];
-  if(mm)txt(c,"METAR "+mm.cat+"  "+mm.vis+" SM",X+7,222,13,
-   WX_CAT_COL[mm.cat]||C.w);
+  if(WX.metars[sel.id])drawMetarFlag(c,X+7,214,WX.metars[sel.id].cat); // flag only, no METAR text [guide]
   const rw=(sel.rwy||"").match(/^(\S+)\s+(\d+)FT/);
   gbox(c,X,250,W,m.wptInfo===1?220:170,"RUNWAYS");
   if(rw){val(c,"Runway "+rw[1],X+7,284);
@@ -1534,9 +1532,7 @@ function drawWPTNRST(c,page){
    val(c,sel.id+"  "+sel.name.slice(0,20),X+7,244);
    lab(c,aptUsage(sel),X+7,268);
    lab(c,"Elev "+(sel.elev??"----")+" FT",X+7,292);
-   const mm0=WX.metars[sel.id];
-   if(mm0)txt(c,"METAR "+mm0.cat,X+W-7,286,13,
-    WX_CAT_COL[mm0.cat]||C.w,"r");
+   // No METAR text on NRST page [guide]: coloured flag by ident only.
    const rw=(sel.rwy||"").match(/^(\S+)\s+(\d+)FT/);
    gbox(c,X,316,W,88,"RUNWAYS");
    if(rw){val(c,"Runway "+rw[1],X+7,348);
