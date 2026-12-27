@@ -195,7 +195,7 @@ function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
  if(p==="FPL")return L({1:"ENGINE",3:"MAP",4:"LD WPT",5:"VIEW",6:"VNV PROF",
   7:S.vnv.active?"CNCL VNV":"ENBL VNV", // same slot, by state [guide Fig 5-85]
   8:"VNV \u2192",9:"ATK OFST",10:"ACT LEG",11:"SHW CHRT",12:"CHKLIST"}); // oracle FPL
- if(p==="FPLCAT"&&S.mfd.catEdit)return L({1:"ENGINE",3:"MAP",6:"ACTIVE",12:"CHKLIST"});
+ if(p==="FPLCAT"&&S.mfd.catEdit)return S.wpe?L({1:"ENGINE",3:"MAP",5:"LD AIRWY",12:"CHKLIST"}):L({1:"ENGINE",3:"MAP",6:"LD DP",7:"LD STAR",8:"LD APR",10:"ACTIVE",12:"CHKLIST"}); // [guide Fig 5-61]
  if(p==="FPLCAT")return L({1:"ENGINE",3:"MAP",5:"NEW",6:"ACTIVE",7:"INVERT",8:"EDIT",
   9:"COPY",10:"DELETE",12:"CHKLIST"});
  if(p==="WPTAPT")return L({1:"ENGINE",3:"MAP",4:"CHRT",5:"INFO",6:"DP",7:"STAR",8:"APR",
@@ -240,7 +240,7 @@ function mfdSoftState(lb){ const p=S.mfd.page,m=mfdSoftInit();
  if(lb==="LD WPT")return ptrOn()?"":"dim";
  if(lb==="ATK OFST")return S.mfd.cursorOn&&S.fplHead==null&&(atkRoom(S.fplCursor,true)||atkRoom(S.fplCursor,false))?"":"dim";
  if(lb==="ACT LEG")return S.mfd.cursorOn&&S.fplHead==null&&S.fplCursor>0&&S.fplCursor<S.fpl.length?"":"dim";
- if(lb==="LD AIRWY")return airwayEntry()?"":"dim";
+ if(lb==="LD AIRWY"){if(p!=="FPLCAT")return airwayEntry()?"":"dim";const r=catRowAt();return r&&r.idx>0&&airwaysAt(catPlan().legs[r.idx-1]).length?"":"dim";}
  if(p==="FPLCAT"&&["ACTIVE","INVERT","EDIT","COPY","DELETE"].includes(lb))return catPlan()?"":"dim";
  if(lb==="NOTAM")return "dim";
  if(p==="WPTAPT"&&!m.chart&&["INFO","DP","STAR","APR","WX"].includes(lb)){
@@ -1188,7 +1188,7 @@ function drawFPL(c){ if(S.awy&&S.awy.unit==="MFD")return drawAirwayPage(c);
   mapTags(c,...mb,S.mfd.rangeIdx);c.restore();rect(c,...mb,null,C.w);
   if(S.mfd.layers.NEXRAD)drawWxAges(c,["NEXRAD"],432,mb[1]+32);}
  const bh=wide?276:401,vis=wide?6:10;gbox(c,bx,24,bw,bh,"ACTIVE FLIGHT PLAN");
- {const L=aprLoaded();val(c,(S.fpl[0]||"_____")+" / "+(L?L.apt:S.fpl.length>1?S.fpl[S.fpl.length-1]:"_____"),bx+14,56);}
+ {const L=aprLoaded();const s=fplTitle(),on=S.mfd.cursorOn&&S.fplHead==="NAME"&&!S.vnv.edit;if(!numDraw(c,"name",bx+39,48)){if(on)rect(c,bx+36,38,txtW(c,s,17)+6,20,C.cyn);txt(c,s,bx+39,48,17,on?C.blk:C.cyn);}}
  const cxD=wide?250:bx+bw*0.54,cxDis=wide?330:bx+bw*0.72,
        cxAlt=wide?450:bx+bw-12,cxFuel=602,cxEte=682,cxEta=785,cxBrg=852;
  txt(c,"DTK",cxD,97,14,C.w,"c");
@@ -1197,12 +1197,12 @@ function drawFPL(c){ if(S.awy&&S.awy.unit==="MFD")return drawAirwayPage(c);
  if(wide){txt(c,"FUEL",560,82,14,C.w,"c");txt(c,"REM",560,97,14,C.w,"c");txt(c,"ETE",661,97,14,C.w,"c");txt(c,"ETA",755,97,14,C.w,"c");txt(c,"BRG",835,97,14,C.w,"c");} // [guide Fig 5-87]
  LN(c,bx,106,bx+bw,106,C.w,1);
  {const rows=fplRows(),to=legTo(); // scroll window keeps cursor/active visible
-  const cur=S.mfd.cursorOn?fplAt():Math.max(0,rows.findIndex(r=>r.idx===to)),off=clamp(cur-vis+3,0,Math.max(rows.length-vis,0)),path=S.vnv.active?vnvPath():[],at=ri=>120+30*ri;
+  const cur=S.mfd.cursorOn&&S.fplHead!=="NAME"?fplAt():Math.max(0,rows.findIndex(r=>r.idx===to)),off=clamp(cur-vis+3,0,Math.max(rows.length-vis,0)),path=S.vnv.active?vnvPath():[],at=ri=>120+30*ri;
   c.save();c.beginPath();c.rect(bx,107,bw,bh-85);c.clip();
   // One field of a row: cyan, or black on cyan under the cursor
   const cell=(s,x,y,o)=>{o=o||{};const pix=o.pix||17,tw=txtW(c,s,pix),x0=o.align==="r"?x-tw:o.align==="c"?x-tw/2:x;
    if(o.on)rect(c,x0-3,y-10,Math.max(o.w||0,tw+6),20,C.cyn);txt(c,s,x0,y,pix,o.on?C.blk:o.col||C.cyn);return tw;};
-  const row=(r,ri)=>{const y=at(ri),on=S.mfd.cursorOn&&!S.vnv.edit&&off+ri===cur;
+  const row=(r,ri)=>{const y=at(ri),on=S.mfd.cursorOn&&!S.vnv.edit&&S.fplHead!=="NAME"&&off+ri===cur;
    if(r.type==="header"){{let x=bx+30;titleParts(r.label).forEach((s,k)=>{x+=cell(s,x,y+(k===1?1.5:0),{on,col:C.w,pix:k===1?14:17})+(k?4:0);});}return;}
    if(r.type==="hold"){const now=S.hold&&S.hold.active&&S.hold.idx===r.of;cell("HOLD",bx+48,y,{on});cell(ang3(dispAngle(r.course)),cxD,y,{align:"c"});cell(now?U.dis(distNm(S,wpt(S.hold.fix)||S)):r.mode==="DIST"?U.dis(r.len):holdTime(r.len),cxDis,y,{align:"c"});return;}
    const x=bx+38+9*(r.ind||0);
@@ -1249,25 +1249,28 @@ function drawFPL(c){ if(S.awy&&S.awy.unit==="MFD")return drawAirwayPage(c);
 }
 const fplFoot=c=>txt(c,'Press the "FPL" key to view the previous page',657,675,14,C.w,"c");
 // Flight Plan Catalog and Stored Flight Plan pages [guide Fig 5-67, 5-77]
-function drawFPLCat(c){ const m=S.mfd,p=catPlan(),pts=p?p.legs.map(id=>wpt(id)).filter(Boolean):[];
+function drawFPLCat(c){ const m=S.mfd,p=catPlan(),V=planView(p);
  c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");
- procMapPreview(c,0,0,440,686,pts);
- if(m.catEdit&&p){ gbox(c,447,24,420,640,"STORED FLIGHT PLAN");val(c,planName(p),461,56);
-  txt(c,"DTK",674,97,14,C.w,"c");txt(c,"DIS",790,97,14,C.w,"c");LN(c,447,106,867,106,C.w,1);
-  const n=17,off=clamp(m.catRow-n+2,0,Math.max(p.legs.length+1-n,0));
-  [...p.legs,null].slice(off,off+n).forEach((id,k)=>{const i=off+k,y=124+30*k,on=m.cursorOn&&i===m.catRow,a=wpt(p.legs[i-1]),b=id&&wpt(id);
-   if(on)rect(c,482,y-10,100,20,C.cyn);txt(c,id||"_____",485,y,17,on?C.blk:C.cyn);
-   if(a&&b){val(c,ang3(dispAngle(brgTo(a,b))),674,y+8,"c");val(c,U.dis(distNm(a,b)),790,y+8,"c");}}); }
+ procMapPreview(c,0,0,440,686,V.pts,null,{airways:V.airways});
+ if(m.catEdit&&p){ const rows=V.rows,vis=10,off=clamp(m.catRow-vis+2,0,Math.max(rows.length-vis,0)),bx=447;gbox(c,bx,24,420,401,"STORED FLIGHT PLAN");
+  txt(c,String(m.catCursor+1).padStart(2,"0"),bx+12,48,17,C.cyn);{const s=planName(p),on=m.cursorOn&&m.catRow<0;if(!numDraw(c,"name",bx+53,48)){if(on)rect(c,bx+50,38,txtW(c,s,17)+6,20,C.cyn);txt(c,s,bx+53,48,17,on?C.blk:C.cyn);}}
+  txt(c,"DTK",674,97,14,C.w,"c");txt(c,"DIS",749,97,14,C.w,"c");txt(c,"ALT",841,97,14,C.w,"c");LN(c,bx,106,867,106,C.w,1);
+  rows.slice(off,off+vis).forEach((r,k)=>{const y=122+30*k,on=m.cursorOn&&off+k===m.catRow,x=bx+(r.type==="header"?30:r.type==="hold"?48:38+9*(r.ind||0));
+   if(r.type==="header"){let w=0;const parts=titleParts(r.label);for(const[i,t]of parts.entries())w+=txtW(c,t,i===1?14:17)+4;if(on)rect(c,x-3,y-10,w+4,20,C.w);let px=x;parts.forEach((t,i)=>{txt(c,t,px,y+(i===1?1.5:0),i===1?14:17,on?C.blk:C.w);px+=txtW(c,t,i===1?14:17)+4;});return;}
+   const id=r.type==="hold"?"HOLD":r.type==="blank"?"_____":r.id;if(on)rect(c,x-3,y-10,100,20,C.cyn);txt(c,id,x,y,17,on?C.blk:C.cyn);
+   if(r.role)txt(c,r.role,x+7+txtW(c,id,17),y+1.5,14,on?C.blk:C.w);if(r.type!=="wpt")return;
+   if(r.idx){txt(c,r.dtk!=null?ang3(dispAngle(r.dtk)):"___°",674,y,17,C.cyn,"c");txt(c,U.dis(r.dis),783,y,17,C.cyn,"r");}
+   if(r.alt!=null)txt(c,altShown(r.alt),855,y,r.own?17:14,r.own?C.cyn:C.w,"r");else if(r.idx)txt(c,"_____FT",855,y,17,C.cyn,"r");});
+  winScroll(c,118,412,off,vis,rows.length,860); }
  else{ gbox(c,447,24,420,330,"FLIGHT PLAN LIST");
   const n=10,off=clamp(m.catCursor-n+2,0,Math.max(m.catalog.length-n,0));
   m.catalog.slice(off,off+n).forEach((x,k)=>{const i=off+k,y=54+30*k,on=m.cursorOn&&i===m.catCursor;
    if(on)rect(c,493,y-10,364,20,C.cyn);txt(c,String(i+1).padStart(2,"0"),461,y,17,C.w);txt(c,planName(x),496,y,17,on?C.blk:C.cyn);});
   if(!m.catalog.length)lab(c,"NO STORED FLIGHT PLANS",461,66);
   gbox(c,447,380,420,130,"FLIGHT PLAN INFO");
-  const dis=pts.slice(1).reduce((s,b,i)=>s+distNm(pts[i],b),0);
-  [["DEPARTURE",p&&p.legs[0]],["DESTINATION",p&&p.legs.length>1&&p.legs[p.legs.length-1]],["TOTAL DISTANCE",pts.length>1?U.dis(dis):"____NM"]] // no enroute safe altitude in the data [U]
+  [["DEPARTURE",p&&p.legs[0]],["DESTINATION",p&&p.legs.length>1&&p.legs[p.legs.length-1]],["TOTAL DISTANCE",V.pts.length>1?U.dis(V.dis):"____NM"]] // no enroute safe altitude in the data [U]
    .forEach(([l,v],i)=>{lab(c,l,461,416+32*i);val(c,v||"_____",853,416+32*i,"r");}); }
- c.restore();}
+ fplFoot(c);c.restore();}
 // Select Airway Page [guide Fig 5-64, 5-65, 5-115]
 // A framed prompt: LOAD?, ACTIVATE?, HOLD? [guide Fig 5-51, 5-89]
 function fmsBtn(c,s,x,y,on,align="c"){ const tw=txtW(c,s,17),x0=align==="l"?x:align==="r"?x-tw:x-tw/2;rect(c,x0-9,y-16,tw+18,32,C.blk,"#A0A0A0");if(on)rect(c,x0-2,y-10,tw+4,20,C.cyn);txt(c,s,x0,y,17,on?C.blk:C.cyn); }
@@ -1434,7 +1437,7 @@ function drawPROC(c){
    if(a&&q&&a.lat!=null&&q.lat!=null){txt(c,ang3(dispAngle(brgTo(a,q))),775,y,17,C.cyn,"r");const d=U.dis(distNm(a,q)),n=d.replace(/[A-Z]+$/,""),u=d.slice(n.length);txt(c,u,853,y+1.5,14,C.cyn,"r");txt(c,n,853-txtW(c,u,14),y,17,C.cyn,"r");}});
   winScroll(c,seqY+20,seqY+seqH-18,0,vis,seq.length,858);
   const choice=(t,i,x)=>{const sel=P.stage===4&&S.procCursor===i;if(sel)rect(c,x-3,603,txtW(c,t,17)+6,20,C.cyn);txt(c,t,x,613,17,sel?C.blk:C.cyn);};
-  if(apr){choice("LOAD?",0,653);txt(c,"OR",714,614.5,14,C.w);choice("ACTIVATE?",1,746);}
+  if(apr&&P.into==null){choice("LOAD?",0,653);txt(c,"OR",714,614.5,14,C.w);choice("ACTIVATE?",1,746);}
   else{const x=732-txtW(c,"LOAD?",17)/2;rect(c,x-8,597,txtW(c,"LOAD?",17)+16,32,C.blk,"#A0A0A0");choice("LOAD?",0,x);}
   const L=procChoices();if(L)pickList(c,603,list+38+63*(P.stage-1),L,12,600);
  }

@@ -2096,6 +2096,20 @@ console.log("ALL PASS (NRST/TMR)");
   go=(...ids)=>{api.clearPlan();S.dtoWin=null;S.directTo=null;S.obs=false;S.proc.susp=false;S.cdiSource="GPS";S.fpl=ids;S.fplActive=0;S.mfd.page="FPL";S.mfd.cursorOn=true;S.mfd.fplPtr=false;S.mfdSoft=0;S.windSpd=0;S.fplHead=null;S.fmsAsk=null;},
   live=()=>JSON.stringify([S.fpl,S.fplActive,S.fplCursor,S.airways,S.mfd.legAlt,S.crs,S.crsKept,S.nav,S.com,S.vnv,S.refs,S.holds,S.fplName]),rows=()=>api.planView(S.mfd.catalog[S.mfd.catCursor]).rows;
  S.mfd.catalog=[{legs:["KCDW","DOWDY","KTEB"]},{legs:["KCDW","GREKI","KHPN"]}];go("SAX","CMK","IGN");S.mfd.legAlt={1:5000};
+ S.mfd.page="FPLCAT";S.mfd.cursorOn=true;
+ // Procedures in a stored plan leave the one being flown alone
+ {S.mfd.catCursor=1;const was=live(),n=api.wpt("KHPN")&&1;soft("EDIT");soft("LD APR");A2(S.mfd.page==="PROC"&&S.procAirport==="KHPN"&&S.proc.into===1,"the loading page for its destination: "+S.procAirport);
+  S.proc.idx=api.procList("KHPN","APR").findIndex(p=>p.cifp==="I16");S.proc.stage=4;key("ENT");A2(S.mfd.page==="FPLCAT"&&S.mfd.catEdit&&S.proc.into==null,"and back to the stored plan");if(S.fmsAsk)key("ENT");
+  A2(rows().some(r=>r.type==="header"&&/^Approach - KHPN-ILS 16/.test(r.label))&&rows().some(r=>r.role==="faf"&&r.alt),"its approach, with roles and altitudes: "+rows().map(r=>r.label||r.id).join("|"));A2(live()===was,"the active plan is as it was");A2(!S.proc.loaded.APR,"nothing loaded there");
+  S.mfd.catRow=rows().findIndex(r=>r.type==="header"&&r.kind==="APR");key("CLR");A2(/^Remove KHPN-ILS 16.* from flight plan\?$/.test(S.fmsAsk.text),S.fmsAsk&&S.fmsAsk.text);key("ENT");A2(!S.mfd.catalog[1].APR&&S.mfd.catalog[1].legs.join()==="KCDW,GREKI,KHPN","removed again: "+S.mfd.catalog[1].legs);A2(live()===was,"still as it was");
+  // A waypoint in front of the highlighted one, an airway after it
+  S.mfd.catRow=1;for(const c of "SAX")(S.wpe||api.wpeOpen("MFD",1,"CAT"),api.wpeType(c));key("ENT");A2(S.mfd.catalog[1].legs.join()==="KCDW,SAX,GREKI,KHPN"&&api.planView(S.mfd.catalog[1]).rows[S.mfd.catRow].id==="GREKI","in front of it, which stays highlighted");
+  key("MENU");A2(S.mfd.menu.items.includes("Load Airway")&&S.mfd.menu.disabled.includes("Remove Approach"),"its menu");S.mfd.menu.idx=S.mfd.menu.items.indexOf("Load Airway");key("ENT");A2(!!S.awy&&S.awy.entry==="SAX","airways of SAX");key("ENT");key("ENT");key("ENT");
+  A2(rows().some(r=>r.kind==="AWY"),"its airway: "+rows().map(r=>r.label||r.id).join("|"));const n1=S.mfd.catalog[1].legs.length;S.mfd.catRow=rows().findIndex(r=>r.id==="KHPN");for(const c of "CMK")(S.wpe||api.wpeOpen("MFD",1,"CAT"),api.wpeType(c));key("ENT");A2(rows().some(r=>r.kind==="AWY")&&S.mfd.catalog[1].legs.length===n1+1,"adding a waypoint keeps the airway");A2(live()===was,"and the active plan");
+ }
+ // Comments [guide p. 217]
+ S.mfd.catRow=0;big(-1);A2(S.mfd.catRow===-1,"above the first row");small(1);A2(S.num&&S.num.key==="name","letter by letter");for(const c of "HOME")api.numType(c);S.num.ch.fill(" ",4);key("ENT");A2(api.planName(S.mfd.catalog[1])==="HOME",api.planName(S.mfd.catalog[1]));S.mfd.catEdit=false;
+ go("SAX","CMK");S.fplCursor=0;S.fplAlt=false;big(-1);A2(S.fplHead==="NAME","the active plan's too");small(1);for(const c of "AB")api.numType(c);S.num.ch.fill(" ",2);key("ENT");A2(api.fplTitle()==="AB",api.fplTitle());api.fplDo("Store Flight Plan","MFD");key("ENT");A2(S.mfd.catalog.some(p=>p&&p.name==="AB"),"stored under it");key("CLR");A2(api.fplTitle()==="SAX / CMK","CLR takes it away");big(1);A2(S.fplHead==null&&S.fplCursor===0,"down to the first row");
  // Hold At: digits [guide p. 226]
  go("SAX","CMK","IGN");S.fplCursor=1;api.fplDo("Hold At Wpt","MFD");small(1);A2(S.num&&S.num.key==="hcrs","course");key("ENT");A2(S.holdEdit.field===1,"next field");S.holdEdit.field=3;small(1);A2(S.num.ch.join("")==="01:00","one minute");big(1,2);small(1,3);key("ENT");A2(S.holdEdit.len===1.5,"1:30 "+S.holdEdit.len);
  S.holdEdit.field=5;small(1);for(const c of "1845")api.numType(c);key("ENT");A2(S.holdEdit.efc==="1845","EFC "+S.holdEdit.efc);S.holdEdit=null;
@@ -2103,7 +2117,7 @@ console.log("ALL PASS (NRST/TMR)");
  // Time to go
  go("SAX","CMK");{const w=api.wpt("CMK");Object.assign(S,api.destPt(w,270,20),{gs:120});A2(/^(09|10):\d\d$/.test(api.dataBarValue("ETE")),"minutes and seconds: "+api.dataBarValue("ETE"));S.gs=10;A2(/^2:0\d$|^1:5\d$/.test(api.dataBarValue("ETE")),"hours and minutes: "+api.dataBarValue("ETE"));S.gs=108;}
  // All of it draws
- for(const f of [()=>{S.mfd.fplView="WIDE";S.mfd.fplCols="CUM";},()=>{S.mfd.page="NAVMAP";api.openDtoWindow(false,"SAX");},()=>api.wpeOpen("MFD",1,"DTO"),()=>{S.wpe=null;S.dtoWin=null;S.mfd.page="FPL";S.fplCursor=1;api.fplDo("Hold At Wpt","MFD");}]){f();const cb=rafCb;rafCb=null;cb(S.time*1000+16);}
+ for(const f of [()=>{S.mfd.fplView="WIDE";S.mfd.fplCols="CUM";},()=>{S.mfd.fplView="NARROW";S.mfd.page="FPLCAT";S.mfd.catCursor=1;},()=>{S.mfd.catEdit=true;S.mfd.catRow=-1;},()=>{S.mfd.page="NAVMAP";api.openDtoWindow(false,"SAX");},()=>api.wpeOpen("MFD",1,"DTO"),()=>{S.wpe=null;S.dtoWin=null;S.mfd.page="FPL";S.fplCursor=1;api.fplDo("Hold At Wpt","MFD");}]){f();const cb=rafCb;rafCb=null;cb(S.time*1000+16);}
  S.holdEdit=null;S.mfd.catalog=cat0;S.mfd.catCursor=0;api.clearPlan();S.mfd.cursorOn=false;S.fmsAsk=null;S.mfd.page="NAVMAP";S.mfd.fplCols="LEG-LEG";}
  S.mfd.page="NAVMAP";
  // Failure modes core [App A]
