@@ -137,6 +137,10 @@ function mfdSoftInit(){ const m=S.mfd; // lazy state (state.js untouched)
  m.chartOptAt??=0; return m; }
 function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
  const L=o=>{const a=Array(12).fill("");for(const k in o)a[k-1]=o[k];return a;};
+ if(m.eis&&acft().eisFull&&(m.eis==="ENGINE"||m.eis==="LEAN"))
+  // DA40 EIS-ENGINE page [Cockpit Reference p.6]: ENGINE returns to
+  // default operation, LEAN centre, fuel totalizer keys at right.
+  return L({1:"ENGINE",6:"LEAN",10:"DEC FUEL",11:"INC FUEL",12:"RST FUEL"});
  if(m.eis){ // EIS level replaces page keys; CHKLIST12 retained
   if(S.mfdSoft===3){const{tabs,full}=acft().fuel;
    if(tabs===undefined) // DA40 guide: DEC/INC FUEL +-1, RST FUEL to capacity
@@ -304,6 +308,8 @@ function eisReadings(){ const e=S.engine,n=acft().cylinders;
   endur:hrs==null?"___":Math.floor(hrs)+":"+String(Math.floor(hrs%1*60)).padStart(2,"0"),
   rangeNm:hrs==null?null:Math.round(hrs*(S.gs||0))};
  for(const k of["rpm","man","ff","oilP","oilT","vac","fuelL","fuelR"])if(dead(k))r[k]=null;
+ r.rpm100=r.rpm==null?null:r.rpm/100;
+ if(failOn("gea"))r.fuelPres=r.co=null;
  if(dead("volts"))r.volts=r.essVolts=null;
  if(dead("amps"))r.amps=r.sbyAmps=null;
  if(failOn("gea"))r.engHrs=r.fuelUsed=null;
@@ -327,6 +333,65 @@ function drawEIS(c){
     redX(c,4,failOn("fuelL")?y-22:y-2,143,failOn("fuelL")?24:30);
    else redX(c,4,(g.kind==="arc"?y-58:g.kind==="bar"||g.kind==="tank"?y-34:y-14),143,h);}}
  c.restore();
+}
+// Full-page EIS-ENGINE display [DA40 Cockpit Reference p.6-9]: six dials
+// 2x3 at left, EGT over CHT columns centre, electrical / CO (lean) /
+// fuel calculator / total time at right. LEAN adds peak markers and
+// delta-peak for the first/last cylinder to peak.
+function eisFullActive(){return !!acft().eisFull&&(S.mfd.eis==="ENGINE"||S.mfd.eis==="LEAN");}
+const LEAN_DY=408; // delta-peak row: below cyl numbers (381), above CHT label (426)
+function drawEisFull(c){
+ const{gauges}=acft(),r=eisReadings(),lean=S.mfd.eis==="LEAN";
+ rect(c,0,56,1024,686,C.blk);
+ const dial=(name,cx,cy,fails)=>{const g=gauges[name],rad=98;
+  EIS_KINDS[g.kind](c,g,r,cx,cy,rad);
+  if(failOn("gea"))redX(c,cx-rad,cy-rad,2*rad,2*rad);
+  else if(g.kind==="dual")fails.forEach((f,i)=>{if(failOn(f))
+   redX(c,i?cx+8:cx-rad+8,cy-rad+14,rad-16,2*rad-28);}); // failed needle's half
+  else if(fails.some(f=>failOn(f)))redX(c,cx-rad,cy-rad,2*rad,2*rad);};
+ dial("manDial",135,178,["man"]);dial("rpmDial",365,178,["rpm"]);
+ dial("oilDial",135,402,["oilT","oilP"]);dial("fuelDial",365,402,["ff","gea"]);
+ dial("fuelLDial",135,626,["fuelL"]);dial("fuelRDial",365,626,["fuelR"]);
+ // Centre temperature box: EGT columns over CHT columns.
+ rect(c,478,66,222,664,null,C.w);
+ txt(c,"TEMPERATURE",589,84,13,C.w,"c");
+ const temp=(label,graph,vals,top,bottom,scale)=>{const g=gauges[graph];
+  txt(c,label,486,top-26,13,C.w);
+  for(const t of scale){const y=bottom-(bottom-top)*(t-g.scale[0])/(g.scale[1]-g.scale[0]);
+   txt(c,String(t),548,y+4,12,C.w,"r");LN(c,552,y,560,y,C.w,1);}
+  EIS_KINDS.columns(c,g,r,top,bottom,564,128);
+  vals.forEach((v,i)=>txt(c,v==null?"___":String(Math.round(v)),564+128*(i+.5)/vals.length,top-8,12,C.w,"c"));};
+ temp("EGT °F","egtGraph",r.egts,128,372,[1300,1400,1500,1600,1700]);
+ if(lean){const pk=r.leanPeak!=null?r.cyl:-1; // peaked cylinder, even once below peak
+  // Marker at the peaked column's base [Ref p.8]; delta row clear below
+  // the cylinder numbers, value beside its label (no indicia overlap).
+  if(pk>=0){const mx=564+128*(pk+.5)/r.egts.length;
+   rect(c,Math.round(mx)-14,372-17,28,15,C.cyn);
+   txt(c,pk===r.egts.length-1?"Last":"1st",mx,372-5,12,C.blk,"c");}
+  txt(c,"Δ PEAK",520,LEAN_DY,14,C.w);
+  txt(c,r.belowPeak==null?"___":String(Math.round(r.belowPeak)),592,LEAN_DY,16,C.cyn);}
+ temp("CHT °F","chtGraph",r.chts,452,688,[100,200,300,400,500]);
+ // Right column boxes.
+ const box=(y,h,title)=>{rect(c,714,y,296,h,null,C.w);
+  if(title)txt(c,title,862,y+18,13,C.w,"c");};
+ box(66,196,"ELECTRICAL");
+ EIS_KINDS.bar(c,gauges.ampsBar,r,140,744,210);
+ txt(c,r.amps==null?"___":(r.amps>=0?"+":"")+r.amps.toFixed(0),862,166,15,C.w,"c");
+ EIS_KINDS.bar(c,gauges.voltsBar,r,222,744,210);
+ txt(c,r.volts==null?"___":r.volts.toFixed(1),862,248,15,C.w,"c");
+ if(failOn("gea")||failOn("amps"))redX(c,730,86,264,66);
+ if(failOn("gea")||failOn("volts"))redX(c,730,168,264,66);
+ if(lean){box(276,64,"CARBON MONOXIDE");
+  txt(c,r.co==null?"___ PPM":Math.round(r.co)+" PPM",862,326,17,C.w,"c");}
+ box(452,176,"FUEL CALCULATOR");
+ const rows=[["GALLONS REMAIN",r.galRem==null?"___":r.galRem.toFixed(1)],
+  ["GALLONS USED",r.fuelUsed==null?"___":r.fuelUsed.toFixed(1)],
+  ["ENDURANCE",r.endur],["RANGE NM",r.rangeNm==null?"___":String(r.rangeNm)]];
+ rows.forEach(([k,v],i)=>{txt(c,k,730,506+i*32,14,C.w);
+  txt(c,v,994,506+i*32,16,C.cyn,"r");});
+ box(642,88,null);
+ txt(c,"TOTAL TIME IN SERVICE",862,670,13,C.w,"c");
+ txt(c,r.engHrs==null?"___ HRS":r.engHrs.toFixed(1)+" HRS",862,706,18,C.w,"c");
 }
 let mapPan=null; // the PFD inset pans apart from the MFD: set while it draws
 function proj(p,cx,cy,scale,rotDeg){
@@ -2127,14 +2192,13 @@ function drawMFD(c){
   txt(c,"MFD FAILURE",512,368,25,C.yel,"c");redX(c,312,184,400,400);return;}
  c.clearRect(0,0,1024,768);rect(c,0,0,1024,768,C.blk);
  const page=S.mfd.page;
- drawMfdContent(c,page);
- drawOverlays(c);
- drawEIS(c);
+ if(eisFullActive()){drawEisFull(c);drawOverlays(c);}
+ else{drawMfdContent(c,page);drawOverlays(c);drawEIS(c);}
  // Page title box upper centre below nav status box [guide Fig 1-21;
  // E STS stream title centred x512 y48]. PROC window overlays the
  // previous page, whose title stays (Fig 5-88 FPL title); loading
  // page title PROC - <kind> LOADING (Fig 5-88/5-89).
- let title=MFD_TITLES[page]||"MAP - NAVIGATION MAP";
+ let title=eisFullActive()?"EIS - ENGINE":MFD_TITLES[page]||"MAP - NAVIGATION MAP";
  if(page==="PROC")title=S.proc.view==="window"?
   (MFD_TITLES[S.mfd.prevPage]||"MAP - NAVIGATION MAP"):
   "PROC - "+{APR:"APPROACH",ARR:"ARRIVAL",DEP:"DEPARTURE"}[S.proc.kind]+" LOADING";
@@ -2142,7 +2206,7 @@ function drawMFD(c){
  // Page group icons bottom right [guide Fig 1-22: MAP WPT AUX NRST +
  // page squares, selected filled; NOT dots next to title - invented,
  // removed]. Strip above softkeys, right-aligned.
- const eff=FMS_GROUPS.some(([,p])=>p.includes(page))?page:S.mfd.prevPage;
+ const eff=eisFullActive()?null:FMS_GROUPS.some(([,p])=>p.includes(page))?page:S.mfd.prevPage;
  const g=FMS_GROUPS.find(([,pages])=>pages.includes(eff));
  if(g){const gw=FMS_GROUPS.reduce((a,[n])=>a+txtW(c,n,14)+12,0);
   const sw=g[1].length*16,w=gw+sw+16,x=1024-4-w,y=741-24;

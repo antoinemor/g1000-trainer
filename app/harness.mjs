@@ -670,6 +670,35 @@ api.onSoftkey("MFD",7);A(S.engine.galRem===64,"64 GAL tab set");
 api.onSoftkey("MFD",10);A(S.mfdSoft===2&&S.mfd.eis==="SYSTEM","GAL BACK -> SYSTEM level");
 S.engine.fuelUsed=5;api.onSoftkey("MFD",6);A(S.engine.fuelUsed===0&&S.engine.galRem===0,"RST FUEL zeroes used/rem");
 api.onSoftkey("MFD",10);A(!S.mfd.eis,"EIS BACK");
+// DA40 strip scales/order + full-page EIS-ENGINE [Cockpit Ref p.5-9]
+{const da=api.AIRCRAFT["DA40"],g=da.gauges;
+ A(g.man.scale[1]===31&&g.rpm.scale[1]===3000&&g.ff.scale[1]===25&&g.fuel.scale[1]===25,"DA40 strip scales MAN31 RPM3000 FF25 FUEL25");
+ A(da.eis.ENGINE.map(([n])=>n).join()==="man,rpm,ff,cht,oilT,oilP,ampsBar,voltsBar,fuel","DA40 strip order, fuel qty last");
+ A(da.eisFull&&g.oilDial.kind==="dual"&&g.fuelDial.needles.length===2,"DA40 full-page dual-needle dials");
+ const keep=S.aircraft;api.setAircraft("DA40");S.mfd.page="NAVMAP";S.mfd.eis=null;S.mfdSoft=0;
+ api.onSoftkey("MFD",0);A(S.mfd.eis==="ENGINE","DA40 ENGINE opens full page");
+ A(api.mfdSoftLabels()[5]==="LEAN"&&api.mfdSoftLabels()[9]==="DEC FUEL"&&api.mfdSoftLabels()[11]==="RST FUEL","DA40 EIS-ENGINE softkeys");
+ const before=S.engine.galRem;api.onSoftkey("MFD",10);A(S.engine.galRem===before+1,"DA40 INC FUEL +1");
+ api.onSoftkey("MFD",5);A(S.mfd.eis==="LEAN","DA40 LEAN full page");
+ api.onSoftkey("MFD",0);A(!S.mfd.eis&&S.mfdSoft===0,"DA40 ENGINE again returns to default");
+ api.setFail("oilP",true);A(api.eisReadings().oilP===null&&api.eisReadings().oilT!=null,"DA40 dual needle fails per side");
+ api.setFail("oilP",false);api.setAircraft(keep);S.mfd.eis=null;S.mfdSoft=0;
+ // Geometry: dual digitals inside dial rim; lean indicia no overlap.
+ {const rad=98,dy=rad*api.EIS_DUAL.digY,chord=Math.sqrt(rad*rad-dy*dy)-12; // inside bands
+  for(const t of["194","75.0","12.2","25.0","___"])
+   A(rad*api.EIS_DUAL.off+api.txtW(null,t,api.EIS_DUAL.digSize)/2<chord,"DA40 dual digital "+t+" inside dial");
+  A(372-17>128&&api.LEAN_DY-14>381&&api.LEAN_DY+4<426,"DA40 lean marker/delta rows clear of cyl numbers and CHT label");
+  A(520+api.txtW(null,"Δ PEAK",14)<592,"DA40 delta-peak label clear of value");}
+ // Strip rows fit: label (x=10, size 14) clear of right-aligned value
+ // (right edge 141, size 17); worst value is 6 chars (e.g. 2455.9).
+ A(!g.hoursRow&&!da.eis.SYSTEM.some(([n])=>n==="hoursRow"),"DA40 no TTL TIME strip row (full page only)");
+ const worst={engHrs:"8888.8",ff:"88.8",fuelUsed:"88.8",galRem:"88.8",volts:"88.8",
+  amps:"+88.8",endur:"8:88",rangeNm:"888",oilP:"888",oilT:"888",egts:"8888",
+  chts:"888",belowPeak:"-888°F"};
+ for(const a of Object.values(api.AIRCRAFT))for(const page of Object.values(a.eis))
+  for(const [n] of page){const gg=a.gauges[n];if(gg.kind!=="row")continue;
+   A(10+api.txtW(null,gg.label,14)+6<=141-api.txtW(null,worst[gg.value]||"8888",17),
+    "strip row label fits "+gg.label);}}
 S.mfd.page="CHKLIST";S.mfd.cursorOn=true;S.mfd.chkCat=0;S.mfd.chkItem=0;
 api.entPress();A(S.mfd.chkDone["0:0"]===true,"Checklist check-off");
 A(api.dataBarValue("ESA").length>0&&api.dataBarValue("TKE").includes("°"),"data bar ESA/TKE");

@@ -51,24 +51,42 @@ const AIRCRAFT={
   cylinders:4,
   fuel:{full:50}, // long-range usable; no tabs concept (AFM 2.12)
   gauges:{...EIS_COMMON,
-   man:{kind:"arc",label:"MAN IN",value:"man",digits:1,scale:[10,35],bands:[[13,30,"green"]]},
-   rpm:{kind:"arc",label:"RPM",value:"rpm",step:10,scale:[0,2700],bands:[[500,2700,"green"]]},
-   ff:{kind:"bar",label:"FFLOW GPH",value:"ff",ends:true,ticks:10,scale:[0,20],bands:[[1,20,"green"]]},
+   // Strip scales/order: Cockpit Reference 190-00324-10 p.5 (DA40 column,
+   // extended-range tanks; FUEL PRES bar is EASA-only, omitted for N949KC).
+   man:{kind:"arc",label:"MAN IN",value:"man",digits:1,scale:[10,31],bands:[[10,31,"green"]]},
+   rpm:{kind:"arc",label:"RPM",value:"rpm",step:10,scale:[0,3000],bands:[[500,2700,"green"],[2700,3000,"red"]]},
+   ff:{kind:"bar",label:"FUEL FLOW GPH",value:"ff",ends:true,ticks:10,scale:[0,25],bands:[[0,2,"red"],[2,20,"green"],[20,25,"yellow"]]},
    oilP:{...EIS_COMMON.oilP,bands:[[0,25,"red"],[25,55,"yellow"],[56,95,"green"],[96,97,"yellow"]]},
    oilT:{...EIS_COMMON.oilT,bands:[[149,230,"green"],[231,245,"yellow"]]},
    cht:{...EIS_COMMON.cht,scale:[100,500],bands:[[150,475,"green"],[476,500,"yellow"]]},
+   ampsBar:{kind:"bar",label:"AMPS",value:"amps",ends:true,scale:[0,80],bands:[[0,5,"red"],[5,15,"yellow"],[15,80,"green"]]},
+   voltsBar:{kind:"bar",label:"VOLTS",value:"volts",scale:[20,34],bands:[[20,24,"red"],[24,26,"yellow"],[26,30,"green"],[30,32,"yellow"],[32,34,"red"]]}, // scale [U]: no end numbers in guide figure
    egt:{kind:"bar",label:"EGT",value:"egts",ticks:7,scale:[1000,1600],bands:[]},
-   egtGraph:{kind:"columns",value:"egts",peak:"leanPeak",scale:[1000,1600]},
-   hoursRow:{kind:"row",label:"TTL TIME IN SVC",value:"engHrs",digits:1},
+   egtGraph:{kind:"columns",value:"egts",peak:"leanPeak",scale:[1300,1700]},
+   chtGraph:{kind:"columns",value:"chts",scale:[100,500],warn:475,limit:475},
+   // No TTL TIME strip row: the strip figure (p.5) has none, and total
+   // time is on the full-page EIS-ENGINE display (p.6) only.
    endurRow:{kind:"row",label:"ENDUR",value:"endur"},
    rangeRow:{kind:"row",label:"RANGE NM",value:"rangeNm"},
    voltsRow:{kind:"row",label:"VOLTS",value:"volts",digits:1},
    ampsRow:{kind:"row",label:"AMPS",value:"amps",digits:1,signed:true},
-   fuel:{kind:"tank",label:"FUEL QTY",values:["fuelL","fuelR"],scale:[0,24],bands:[[0,3,"yellow"],[3,16,"green"],[19,24,"green"]],every:5,deadZone:[16,19]}}, // AFMS: yellow 0-3, break 16-19, max indicated 24 // main caps 16, aux <3 unindicated: 16-19/side reads 16 (AFM 2.5/4A)
+   fuel:{kind:"tank",label:"FUEL QTY",values:["fuelL","fuelR"],scale:[0,25],endLabel:"25",bands:[[0,3,"yellow"],[3,16,"green"],[19,25,"green"]],every:5,deadZone:[16,19]}, // AFMS: yellow 0-3, break 16-19, max indicated 24 on a 0-25 scale
+   // Full-page EIS-ENGINE dials [Cockpit Reference p.6-9].
+   manDial:{kind:"dial",label:"MAN IN HG",value:"man",digits:1,scale:[10,31],ticks:[10,15,20,25,30],bands:[[10,31,"green"]]},
+   rpmDial:{kind:"dial",label:"RPM",value:"rpm100",digital:"rpm",step:10,scale:[0,30],ticks:[0,5,10,15,20,25,30],bands:[[5,27,"green"],[27,30,"red"]]},
+   oilDial:{kind:"dual",label:"OIL",needles:[
+    {value:"oilT",unit:"°F",scale:[100,250],bands:[[100,149,"yellow"],[149,230,"green"],[230,245,"yellow"],[245,250,"red"]]},
+    {value:"oilP",unit:"PSI",digits:1,scale:[0,120],bands:[[0,25,"red"],[25,55,"yellow"],[56,95,"green"],[96,120,"yellow"]]}]},
+   fuelDial:{kind:"dual",label:"FUEL",needles:[
+    {value:"ff",unit:"GPH",digits:1,scale:[0,25],bands:[[0,2,"red"],[2,20,"green"],[20,25,"yellow"]]},
+    {value:"fuelPres",unit:"PSI",digits:1,scale:[0,50],bands:[[0,10,"red"],[10,40,"green"],[40,50,"yellow"]]}]}, // fuel pressure scale [U]
+   fuelLDial:{kind:"dial",label:"L FUEL QTY\nGAL",value:"fuelL",digital:false,scale:[0,25],ticks:[0,5,10,15,20,25],bands:[[0,3,"yellow"],[3,16,"green"],[19,25,"green"]],deadZone:[16,19]},
+   fuelRDial:{kind:"dial",label:"R FUEL QTY\nGAL",value:"fuelR",digital:false,scale:[0,25],ticks:[0,5,10,15,20,25],bands:[[0,3,"yellow"],[3,16,"green"],[19,25,"green"]],deadZone:[16,19]}},
+  eisFull:true, // ENGINE softkey opens the full-page EIS-ENGINE display
   eis:{ // DA40 guide 190-00592-02 sec.3: single VOLTS/AMPS, no EGT bar
-   ENGINE:[["man",67],["rpm",180],["ff",273],["cht",321],["oilP",369],["oilT",417],["fuel",465],["voltsRow",544],["ampsRow",574]],
+   ENGINE:[["man",67],["rpm",180],["ff",273],["cht",321],["oilT",369],["oilP",417],["ampsBar",465],["voltsBar",513],["fuel",575]],
    LEAN:[["man",67],["rpm",180],["ffRow",243],["egtGraph",271,376],["egtRow",407],["peakRow",430],["chtGraph",457,546],["chtRow",576]],
-   SYSTEM:[["man",67],["rpm",180],["oilPRow",244],["oilTRow",274],["hoursRow",305],["remRow",373],["usedRow",403],["endurRow",433],["rangeRow",463],["fuel",510],["voltsRow",585],["ampsRow",615]]},
+   SYSTEM:[["man",67],["rpm",180],["oilPRow",244],["oilTRow",274],["remRow",343],["usedRow",373],["endurRow",403],["rangeRow",433],["fuel",510],["voltsRow",585],["ampsRow",615]]},
   performance:{ // AFM 5.3.2 best-economy FF/MP at MSL; TAS from 5.3.9 example + Diamond specs [U]
    power:[[0,10,1000,1.5,10],
     [0.45,105,2200,6.3,20.2],[0.55,118,2200,7.2,22.4],
@@ -140,7 +158,8 @@ function addAircraft(a){
   const g=Object.hasOwn(a.gauges,name)?a.gauges[name]:null;
   need(g,"eis: no gauge is called "+name);
   need(Object.hasOwn(EIS_KINDS,g.kind),`gauges.${name}: no kind is called ${g.kind}`);
-  if(["arc","bar","tank","columns"].includes(g.kind))need(range(g.scale)&&(g.kind==="columns"||Array.isArray(g.bands)),`gauges.${name} needs a scale and bands`); }
+  if(["arc","bar","tank","columns","dial"].includes(g.kind))need(range(g.scale)&&(g.kind==="columns"||Array.isArray(g.bands)),`gauges.${name} needs a scale and bands`);
+  if(g.kind==="dual")need(Array.isArray(g.needles)&&g.needles.length===2&&g.needles.every(n=>range(n.scale)&&Array.isArray(n.bands)),`gauges.${name} needs two needles with scale and bands`); }
  const p=a.performance?.power;
  need(Array.isArray(p)&&p.length>1&&p[0][0]===0&&p[p.length-1][0]===1&&p.every((r,i)=>r.slice(0,4).every(num)&&r.length>3&&(!i||r[0]>p[i-1][0])),
   "performance.power must run from 0 to 1, each row [power, KTAS, RPM, GPH]");

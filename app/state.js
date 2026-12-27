@@ -126,7 +126,7 @@ const S={
   playBlock:0,pilotIso:false,copltIso:false,knobMode:"VOL",
   icsVol:{pilot:5,pass:5},icsSq:{pilot:5,pass:5}},
  displayBackup:false, // red DISPLAY BACKUP button: manual reversionary
- fail:{},keys:{},engine:{rpm:1750,man:20.4,ff:8.7,oilP:75,oilT:180,cht:360,egt:1350,fuelL:30,fuelR:30,volts:28.2,amps:14,vac:5.0,engHrs:1245.6,cyl:0,assist:false,leanPeak:null,fuelUsed:0,galRem:60,co:0,essVolts:28.0,sbyAmps:0.0}, // synthetic values
+ fail:{},keys:{},engine:{rpm:1750,man:20.4,ff:8.7,oilP:75,oilT:180,cht:360,egt:1350,fuelL:30,fuelR:30,volts:28.2,amps:14,vac:5.0,engHrs:1245.6,cyl:0,assist:false,leanPeak:null,fuelUsed:0,galRem:60,co:32,fuelPres:25,essVolts:28.0,sbyAmps:0.0}, // synthetic values
 };
 
 // --- Failure modes [Pilot's Guide 190-00498-08 App A; DA40 AFMS wording].
