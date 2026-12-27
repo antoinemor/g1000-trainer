@@ -425,12 +425,17 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
    else {const dest=L?wpt(L.apt):wpt(S.fpl[S.fpl.length-1]);
     const dd2=dest?distNm({lat:S.lat,lon:S.lon},dest):ddis;
     S.phase=dd2<=30?"TERM":"ENR";} // TERM within 30 NM of destination [guide]
-   // Auto GPS->LOC CDI switch [guide/E 15 NM]: LOC/ILS approach active,
-   // FAF active-to (or VTF), valid LOC freq tuned in NAV1, <15 NM to FAF.
-   if(L&&S.proc.active&&L.freq&&isLocFreq(+L.freq)&&S.cdiSource==="GPS"&&
+   // Auto GPS->LOC CDI switch [guide p. 63, E 15 NM]: LOC/ILS approach active,
+   // FAF active-to (or VTF) and ahead, valid LOC freq tuned in NAV1, <15 NM to
+   // FAF, GPS CDI under 1.2 times full scale. Once: GPS can be selected again.
+   const own={lat:S.lat,lon:S.lon},faf=L&&wpt(L.faf);
+   const onLoc=!!(L&&S.proc.active&&L.freq&&isLocFreq(+L.freq)&&faf&&
       Math.abs(S.nav[0].a-(+L.freq))<0.005&&
       (S.proc.vtf||(activeDest()&&activeDest().id===L.faf))&&
-      distNm({lat:S.lat,lon:S.lon},wpt(L.faf))<15)cdiToLoc();
+      distNm(own,faf)<15&&Math.abs(angDiff(brgTo(own,faf),S.trk))<90&&
+      Math.abs(xtkNm())<1.2*cdiFullScale());
+   if(onLoc&&!S.proc.onLoc&&S.cdiSource==="GPS")cdiToLoc();
+   S.proc.onLoc=onLoc;
    gpsCrs();}
   afcsCapture();
   {const burn=S.engine.ff*h/3600; S.engine.fuelUsed+=burn; S.engine.galRem=Math.max(0,(S.engine.galRem??60)-burn); const side=S.engine.fuelL>=S.engine.fuelR?"fuelL":"fuelR"; S.engine[side]=Math.max(0,S.engine[side]-burn);} // fuel burn synthetic
@@ -543,11 +548,12 @@ function procApply(kind,apt,p,trans,activate){
  const start=S.fpl.length;
  S.fpl.push(...legs,...missed);
  S.proc.loaded.APR={apt,name:p.name,trans:trans||null,legs,missed,rwy:p.rwy||null,
-  freq:p.freq||null,start,mapIdx:start+legs.length-1,missedStart:start+legs.length,
+  freq:/^[HPR]/.test(p.cifp||"")?null:p.freq||null, // RNAV rows of a runway with an ILS carry its frequency
+  start,mapIdx:start+legs.length-1,missedStart:start+legs.length,
   faf:legs[legs.length-2],service:procService(p),hold:p.hold||null};
  S.proc.active=false; S.proc.susp=false; S.proc.vtf=false; S.proc.missedActive=false;
  S.proc.notGps=!procService(p); // LOC/ILS/VOR final: NOT APPROVED FOR GPS [guide]
- if(p.freq&&isLocFreq(+p.freq))S.nav[0].s=+p.freq; // ILS/LOC freq to NAV1 standby
+ procTune();
  if(S.proc.mins!=null)S.refs.mins=S.proc.mins;
  if(activate)return trans==="VECTORS"?procVectorToFinal():procActivateApproach();
  return true; }
@@ -579,13 +585,22 @@ function procChooseOption(){ const o=PROC_OPTIONS[S.proc.option];
   if(!S.proc.confirmMissed){S.proc.confirmMissed=true;return "confirm";}
   S.proc.confirmMissed=false; return procMissed()?"missed":false; }
  return false; }
+// Loading or activating a VOR or ILS/LOC approach tunes it [guide p. 120]:
+// GPS on the CDI = NAV1 active, the old frequency to standby (or the two
+// swapped); NAV1 or NAV2 on the CDI = standby of that radio.
+function procTune(){ const L=aprLoaded(),f=L&&+L.freq; if(!f)return;
+ const gps=S.cdiSource==="GPS",n=S.nav[gps?0:navIdx(S.cdiSource)];
+ if(Math.abs(n.a-f)<0.005)return;
+ if(gps)[n.s,n.a]=[n.a,f]; else n.s=f; }
 function procActivateApproach(){ const L=aprLoaded(); if(!L)return false;
+ procTune();
  // Activating overrides enroute portion: direct to first approach fix
  // (transition/IAF), then sequences through approach [guide/Guy check: yes]
  S.proc.active=true; S.proc.susp=false; S.proc.missedActive=false; S.proc.vtf=false;
  S.fplActive=Math.max(L.start-1,0);
  return dtoActivate(S.fpl[L.start],L.start); }
 function procVectorToFinal(){ const L=aprLoaded(); if(!L||!L.faf)return false;
+ procTune();
  // Inbound course to FAF becomes active leg: guidance relative to final
  // course line (extended), NOT direct-to FAF [guide]
  S.proc.active=true; S.proc.vtf=true; S.proc.susp=false; S.proc.missedActive=false;
