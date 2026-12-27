@@ -453,6 +453,20 @@ A(true, "core entry renders outside bundled data region");
 }
 
 
+// Airspace messages [guide p. 188-190, Table 5-6].
+{
+  const r = createG1000(), S = r.state, says = (patch, setup = {}) => { Object.assign(S.setup, setup); r.setState(patch); for (let i = 0; i < 12; i++) r.step(0.1); return S.alerts.join("|"); };
+  const cdw = { lat: 40.8752, lon: -74.2814, alt: 2000, gs: 100, hdg: 180, trk: 180, vs: 0 };
+  A(says(cdw) === "" && S.setup.clsD === "OFF", "airspace alerts are off by default");
+  A(says(cdw, { clsD: "ON" }).startsWith("INSIDE ARSPC") && S.alertsNew, "inside class D");
+  A(S.pfdPanel !== "ALERTS", "the window waits for the softkey");
+  r.softkey("PFD", 11); A(S.pfdPanel === "ALERTS" && !S.alertsNew, "ALERTS opens it and acknowledges");
+  A(!says({ ...cdw, alt: 9000 }).includes("INSIDE"), "above it: not inside");
+  A(says({ ...cdw, lat: 41.1, hdg: 193, trk: 193 }).includes("ARSPC AHEAD"), "13 NM north, flying to it: ahead"); // 193 magnetic = south
+  A(says({ ...cdw, lat: 41.1, hdg: 13, trk: 13 }) === "", "flying away: nothing");
+  r.fail("gps1", true); A(S.alertsNew && S.alerts.includes("GPS1 FAIL"), "a failure flashes the softkey too"); r.fail("gps1", false);
+}
+
 // Vertical deviation: above the path the diamond sits below the middle of
 // the scale (y 228.5), "like a glideslope needle" [guide p. 56].
 {

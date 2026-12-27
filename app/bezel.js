@@ -298,6 +298,7 @@ function buildUnit(unit,isPFD){
    else if(S.pfd.fplWindow){ // cursor not required on PFD; large knob highlights wpt [guide]
     if(outer)fplTurn(d,false); else if(S.fplHead==null)wpeOpen("PFD",d,"FPL"); }
    else if(S.pfd.nrstWindow)nrstTurn(d);
+   else if(S.pfdPanel==="ALERTS")alertsTurn(d);
    else if(S.pfdPanel==="TMR"){ // large/outer highlights, small/inner enters [guide]
     refsTurn(d,outer); }
    else turnRange(true,d); } else fmsTurn(d,outer); },
@@ -669,6 +670,8 @@ function pfdToggle(name){ pfdShow(pfdWindow()===name?null:name); return pfdWindo
 // NEAREST AIRPORTS: the cursor goes from an airport to its frequency and on to the
 // next airport. ENT on a frequency makes it the COM standby [guide p. 107]; on an
 // airport it shows its information, and again returns, on the next one [guide pp. 171-172].
+// FMS knob in the Alerts Window: scrolls the messages [guide p. 73]
+function alertsTurn(d){S.pfd.alertIdx=clamp((S.pfd.alertIdx||0)+d,0,Math.max(S.alerts.length-3,0));}
 function nrstTurn(d){ const P=S.pfd,L=nearestApt().slice(0,25); if(P.nrstInfo)return;
  for(;d;d-=Math.sign(d)){ const i=clamp(P.nrstIdx||0,0,L.length-1);
   if(d>0){if(!P.nrstFreq&&L[i]?.freq)P.nrstFreq=true;else if(i<L.length-1){P.nrstIdx=i+1;P.nrstFreq=false;}}
@@ -1020,7 +1023,10 @@ function onSoftkey(unit,i){
   if(S.pfdSoft===3||S.pfdSoft===4||lb==="XPDR")S.xpdrSoftAt=S.time;
   if(["CDI","IDENT","TMR/REF","NRST","ALERTS","ADVISORY"].includes(lb))
    S.pfdFlash={lb,until:S.time+0.4}; // momentary black-on-grey [guide]
-  if(lb==="ALERTS"||lb==="ADVISORY"){pfdToggle("ALERTS");return;} // pos12 every page, stays
+  if(lb==="ALERTS"||lb==="ADVISORY"){
+   if(S.pfdPanel!=="ALERTS"){pfdShow("ALERTS");S.pfd.alertIdx=0;}
+   else if(!S.alertsNew)pfdShow(null); // open with a new message: the press acknowledges it [guide p. 73]
+   S.alertsNew=false;return;} // pos12 every page, stays
   else if(lb==="DME"&&S.pfdSoft===2)S.pfd.dme=!S.pfd.dme; // information window [guide p. 61]
   else if(lb==="DME"){S.pfd.dmeWin=S.pfd.dmeWin||{open:false,src:"NAV1",held:null};
    if(S.pfd.dmeWin.open){const dw=S.pfd.dmeWin;

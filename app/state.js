@@ -81,13 +81,11 @@ const SETUP_FIELDS=[
  {box:"DISPLAY UNITS",label:"DIS, SPD",key:"disSpd",opts:["NM/KT","KM/KPH"]},{box:"DISPLAY UNITS",label:"ALT, VS",key:"altVs",opts:["FT/FPM","M/M MIN"]},
  {box:"DISPLAY UNITS",label:"TEMP",key:"temp",opts:["°C","°F"]},{box:"DISPLAY UNITS",label:"FUEL",key:"fuelU",opts:["GAL","L"]},
  {box:"DISPLAY UNITS",label:"WEIGHT",key:"weight",opts:["LB","KG"]},{box:"DISPLAY UNITS",label:"POSITION",key:"posFmt",opts:["LAT/LON","MGRS"]},
- // AIRSPACE ALERTS full guide row set [U exact order]
+ // [guide p. 29, Fig 5-49]
  {box:"AIRSPACE ALERTS",label:"ALTITUDE BUFFER",key:"altBuf",opts:["200FT","500FT","1000FT"]},
- {box:"AIRSPACE ALERTS",label:"CLASS B",key:"clsB",opts:["ON","OFF"]},{box:"AIRSPACE ALERTS",label:"CLASS C",key:"clsC",opts:["ON","OFF"]},
- {box:"AIRSPACE ALERTS",label:"CLASS D",key:"clsD",opts:["ON","OFF"]},{box:"AIRSPACE ALERTS",label:"MOA",key:"moa",opts:["ON","OFF"]},
- {box:"AIRSPACE ALERTS",label:"RESTRICTED",key:"restr",opts:["ON","OFF"]},{box:"AIRSPACE ALERTS",label:"PROHIBITED",key:"prohib",opts:["ON","OFF"]},
- {box:"AIRSPACE ALERTS",label:"WARNING",key:"warn",opts:["ON","OFF"]},{box:"AIRSPACE ALERTS",label:"ALERT",key:"alertAs",opts:["ON","OFF"]},
- {box:"AIRSPACE ALERTS",label:"TRAINING",key:"train",opts:["ON","OFF"]},
+ {box:"AIRSPACE ALERTS",label:"CLASS B/TMA",key:"clsB",opts:["ON","OFF"]},{box:"AIRSPACE ALERTS",label:"CLASS C/TCA",key:"clsC",opts:["ON","OFF"]},
+ {box:"AIRSPACE ALERTS",label:"CLASS D",key:"clsD",opts:["ON","OFF"]},{box:"AIRSPACE ALERTS",label:"RESTRICTED",key:"restr",opts:["ON","OFF"]},
+ {box:"AIRSPACE ALERTS",label:"MOA (MILITARY)",key:"moa",opts:["ON","OFF"]},{box:"AIRSPACE ALERTS",label:"OTHER/ADIZ",key:"other",opts:["ON","OFF"]},
  {box:"ARRIVAL / AUDIO",label:"ARRIVAL ALERT",key:"arvAlert",opts:["ON","OFF"]},{box:"ARRIVAL / AUDIO",label:"ALERT DISTANCE",key:"arvDist",opts:["1.0NM","2.0NM","5.0NM","10.0NM"]},{box:"ARRIVAL / AUDIO",label:"VOICE",key:"voice",opts:["FEMALE","MALE"]},
  {box:"MFD DATA BAR FIELDS",label:"FIELD 1",key:"db1",opts:DATABAR_OPTS},{box:"MFD DATA BAR FIELDS",label:"FIELD 2",key:"db2",opts:DATABAR_OPTS},
  {box:"MFD DATA BAR FIELDS",label:"FIELD 3",key:"db3",opts:DATABAR_OPTS},{box:"MFD DATA BAR FIELDS",label:"FIELD 4",key:"db4",opts:DATABAR_OPTS},
@@ -98,7 +96,7 @@ const SETUP_FIELDS=[
  {box:"PAGE NAVIGATION",label:"CHANGE ON 1ST CLICK",key:"pageNav",opts:["OFF","ON"]},
  {box:"PAGE NAVIGATION",label:"TIMEOUT SECONDS",key:"pageNavTimeout",opts:["2","3","4","5","6","7","8","9","10"]},
  {box:"BARO TRANSITION ALERT",label:"BARO TRANSITION",key:"baroTrans",opts:["ON","OFF"]}]; // [guide p.37-38]
-const SETUP_DEFAULTS={date:"20-DEC-26",time:"19:06UTC",timeFmt:"UTC",timeOff:"-05:00",navAngle:"MAGNETIC",magVar:"AUTO",disSpd:"NM/KT",altVs:"FT/FPM",temp:"°C",fuelU:"GAL",weight:"LB",posFmt:"LAT/LON",altBuf:"200FT",clsB:"ON",clsC:"ON",clsD:"ON",moa:"ON",restr:"ON",prohib:"ON",warn:"ON",alertAs:"ON",train:"ON",fdFmt:"SINGLE CUE",arvAlert:"ON",arvDist:"1.0NM",voice:"FEMALE",db1:"GS",db2:"DTK",db3:"TRK",db4:"ETE",cdiSel:"AUTO",comSpace:"25.0 kHz",rwySurf:"HARD/SOFT",minLen:"0FT",pageNav:"OFF",pageNavTimeout:"5",baroTrans:"ON"};
+const SETUP_DEFAULTS={date:"20-DEC-26",time:"19:06UTC",timeFmt:"UTC",timeOff:"-05:00",navAngle:"MAGNETIC",magVar:"AUTO",disSpd:"NM/KT",altVs:"FT/FPM",temp:"°C",fuelU:"GAL",weight:"LB",posFmt:"LAT/LON",altBuf:"200FT",clsB:"OFF",clsC:"OFF",clsD:"OFF",moa:"OFF",restr:"OFF",other:"OFF",fdFmt:"SINGLE CUE",arvAlert:"ON",arvDist:"1.0NM",voice:"FEMALE",db1:"GS",db2:"DTK",db3:"TRK",db4:"ETE",cdiSel:"AUTO",comSpace:"25.0 kHz",rwySurf:"HARD/SOFT",minLen:"0FT",pageNav:"OFF",pageNavTimeout:"5",baroTrans:"ON"};
 const S={
  lat:40.895,lon:-74.30,hdg:360,trk:360,alt:2500,altTrue:2500,ias:105,tas:108,gs:108,vs:0,pitch:2,roll:0,slip:0, // S.alt = INDICATED alt (baro-driven, drawn by PFD/MFD); altTrue = pressure/geometric alt integrated by the flight model
  magvar:-13, // variation, east positive: New York's
@@ -178,8 +176,11 @@ function setFail(name,on){
  refreshFailAlerts(); return S.fail[name];}
 function refreshFailAlerts(){
  const fa=failAlerts().map(a=>a.msg);
- S.alerts=[...fa,...(S.alerts||[]).filter(m=>!Object.values(FAIL_DEFS).some(d=>[].concat(d[1]).includes(m)))];
- S.alertMsg=S.alerts[0]||"";}
+ setAlerts([...fa,...(S.alerts||[]).filter(m=>!Object.values(FAIL_DEFS).some(d=>[].concat(d[1]).includes(m)))]);}
+function setAlerts(msgs){ // the softkey flashes for a new message until it is pressed [guide p. 73]
+ if(msgs.some(m=>!S.alerts.includes(m)))S.alertsNew=true;
+ if(!msgs.length)S.alertsNew=false;
+ S.alerts=msgs;S.alertMsg=msgs[0]||"";}
 // Baro/indicated altitude: ~1000 ft per inHg. S.alt is indicated (what the
 // tape, ALT bug capture and scoreboard use); altTrue only integrates VS and
 // feeds density/GS geometry. Direct S.baro/S.alt assignment is re-synced in
@@ -1806,21 +1807,32 @@ function turnRange(pfd,d){ // the map's range, or the rings of a Traffic Map
   autoZoomManualOverride("PFD");} // joystick override [guide Auto Zoom]
  else{S.mfd.rangeIdx=clamp(S.mfd.rangeIdx+d,0,RANGE_STEPS.length-1);S.mfd.range=RANGE_STEPS[S.mfd.rangeIdx];
   autoZoomManualOverride("MFD");} }
+// Airspace messages [guide Table 5-6]. Ahead: entered within 10 minutes on this
+// track. The altitude buffer widens the airspace up and down.
+const ARSPC_MSG=["INSIDE ARSPC - Inside airspace.","ARSPC AHEAD - Airspace ahead - less than 10 minutes.",
+ "ARSPC NEAR - Airspace near and ahead.","ARSPC NEAR - Airspace near - less than 2 nm."];
+const ARSPC_KEY={B:"clsB",C:"clsC",D:"clsD",M:"moa",R:"restr"};
+function airspaceMessages(){
+ const out=new Set(),buf=parseInt(S.setup.altBuf)||200,far=S.gs/6,path=[];
+ for(let d=0.5;d<=far;d+=0.5)path.push(destPt(S,S.trk,d));
+ if(typeof MAP_DATA!=="undefined")for(const a of MAP_DATA.airspace){
+  if(S.setup[ARSPC_KEY[a.cls]||"other"]!=="ON")continue;
+  for(const ar of a.areas){const lo=ar.f??0,hi=ar.c??99999;
+   if(S.alt<lo-buf||S.alt>hi+buf)continue;
+   if(ringContains(ar.r,S.lat,S.lon)){out.add(S.alt>=lo&&S.alt<=hi?0:3);continue;}
+   const near=ringDistNm(ar.r,S.lat,S.lon)<2,ahead=path.some(p=>ringContains(ar.r,p.lat,p.lon));
+   if(near)out.add(ahead?2:3);else if(ahead)out.add(1);}}
+ return[...out].sort().map(i=>ARSPC_MSG[i]); }
 let _alertT=0;
 function checkAlerts(ddis){_alertT+=1/40;if(_alertT<1)return;_alertT=0;
- const buf=parseInt(S.setup.altBuf)||200,msgs=[],seen=new Set();
- const key={B:"clsB",C:"clsC",D:"clsD",M:"moa",R:"restr",P:"prohib",W:"warn",A:"alertAs"};
- for(const a of airspaceNear(S.lat,S.lon,S.alt,buf)){
-  if(S.setup[key[a.cls]]!=="ON")continue;
-  const tag=a.cls+" "+a.id; if(seen.has(tag))continue; seen.add(tag);
-  msgs.push("AIRSPACE "+tag+(a.inside?" INSIDE":" "+a.dist.toFixed(1)+"NM"));}
+ const msgs=airspaceMessages();
  if(S.ptkFail&&S.time-S.ptkFail.at<60)msgs.push(S.ptkFail.msg);
  if(S.setup.arvAlert==="ON"&&ddis<(parseFloat(S.setup.arvDist)||1)&&!S.arrivalAnnounced){
   S.arrivalAnnounced=true;msgs.push("ARRIVAL "+(activeDest()?.id||""));}
  if(ddis>2)S.arrivalAnnounced=false;
  // "TOD within 1 minute" is a Navigation Status Box annunciation, not
  // an alerts-window message [guide 5.1, 7.3]; see drawNavStatus.
- S.alerts=[...failAlerts().map(a=>a.msg),...msgs];S.alertMsg=S.alerts[0]||"";}
+ setAlerts([...failAlerts().map(a=>a.msg),...msgs]);}
 function profileSave(name){name=name||S.profile.active;
  S.profile.slots[name]=JSON.parse(JSON.stringify(S.setup));
  S.profile.used=Object.values(S.profile.slots).filter(Boolean).length||1;
