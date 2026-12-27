@@ -83,6 +83,7 @@ const AIRCRAFT={
    fuelLDial:{kind:"dial",label:"L FUEL QTY\nGAL",value:"fuelL",digital:false,scale:[0,25],ticks:[0,5,10,15,20,25],bands:[[0,3,"yellow"],[3,16,"green"],[19,25,"green"]],deadZone:[16,19]},
    fuelRDial:{kind:"dial",label:"R FUEL QTY\nGAL",value:"fuelR",digital:false,scale:[0,25],ticks:[0,5,10,15,20,25],bands:[[0,3,"yellow"],[3,16,"green"],[19,25,"green"]],deadZone:[16,19]}},
   eisFull:true, // ENGINE softkey opens the full-page EIS-ENGINE display
+  svt:true, // SVS option [Cockpit Ref p.51]: SYN VIS softkeys, DA40 only in this trainer
   eis:{ // DA40 guide 190-00592-02 sec.3: single VOLTS/AMPS, no EGT bar
    ENGINE:[["man",67],["rpm",180],["ff",273],["cht",321],["oilT",369],["oilP",417],["ampsBar",465],["voltsBar",513],["fuel",575]],
    LEAN:[["man",67],["rpm",180],["ffRow",243],["egtGraph",271,376],["egtRow",407],["peakRow",430],["chtGraph",457,546],["chtRow",576]],

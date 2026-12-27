@@ -843,7 +843,7 @@ function clrPress(hold,isPFD){
   else if(S.pfdPanel)S.pfdPanel=null;
   else if(S.pfd.setup){if(S.pfd.setup.pick)S.pfd.setup.pick=null;else S.pfd.setup=null;}
   else if(pfdWindow()==="DME"){if(S.pfd.dmeWin.pick)S.pfd.dmeWin.pick=null;else S.pfd.dmeWin.open=false;}
-  else if(S.pfdSoft){if(S.pfdSoft===4)S.xpdr.entry=null;S.pfdSoft=S.pfdSoft===4?3:[5,6,7,8].includes(S.pfdSoft)?2:0;}
+  else if(S.pfdSoft){if(S.pfdSoft===4)S.xpdr.entry=null;S.pfdSoft=S.pfdSoft===4?3:[5,6,7,8,9].includes(S.pfdSoft)?2:0;}
   return; }
  S.fmsUnit="MFD"; if(hold){for(const k of ["wpe","awy","fmsAsk","holdEdit","fplWin"])S[k]=null;S.mfd.catEdit=false;S.dtoWin=null;S.mfd.menu=null;setMfdPage("NAVMAP");return;} // hold -> NAV MAP
  const p=S.mfd.page; if(fmsWinKey("MFD","CLR"))return;
@@ -1031,7 +1031,7 @@ function onSoftkey(unit,i){
   else if(lb==="PFD")S.pfdSoft=2;
   else if(lb==="XPDR")S.pfdSoft=3;
   else if(lb==="BACK"){if(S.pfdSoft===4)S.xpdr.entry=null;
-   S.pfdSoft=S.pfdSoft===4?3:[5,6,7,8].includes(S.pfdSoft)?2:0; if(S.pfdSoft===0)S.pfdPanel=null;}
+   S.pfdSoft=S.pfdSoft===4?3:[5,6,7,8,9].includes(S.pfdSoft)?2:0; if(S.pfdSoft===0)S.pfdPanel=null;}
   else if(lb==="OFF"&&S.pfdSoft===1){S.pfd.inset=false;S.pfdSoft=0;}
   else if(lb.startsWith("DCLTR")&&S.pfdSoft===1){S.declutterLevel=(S.declutterLevel+1)%4;} // 3 levels
   else if(/^TR(AF)?FI?C/.test(lb)&&S.pfdSoft===1) // cycles off -> TRFC-1 -> TRFC-2 -> off [guide]
@@ -1065,6 +1065,10 @@ function onSoftkey(unit,i){
    S.pfd.altUnit=S.pfd.meters?"METERS":(S.pfd.baroUnit||"IN");}
   else if(lb==="IN"||lb==="HPA"){S.pfd.baroUnit=lb;if(!S.pfd.meters)S.pfd.altUnit=lb;}
   else if(lb==="HSI FRMT")S.pfdSoft=8;
+  else if(lb==="SYN VIS")S.pfdSoft=9;
+  else if(lb==="SYN TERR")S.pfd.svt.terr=!S.pfd.svt.terr;
+  else if(lb==="HRZN HDG")S.pfd.svt.hrzn=!S.pfd.svt.hrzn;
+  else if(lb==="APTSIGNS")S.pfd.svt.signs=!S.pfd.svt.signs;
   else if(lb==="360 HSI")S.pfd.hsiFormat="360";
   else if(lb==="ARC HSI")S.pfd.hsiFormat="ARC";
   else if(lb==="BRG1"||lb==="BRG2"){const j=lb==="BRG1"?0:1, // NAV -> GPS -> ADF -> OFF [guide]

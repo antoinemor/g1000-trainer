@@ -29,6 +29,98 @@ function hdgFail(){return failOn("ahrs")||failOn("magnetometer");}
 function trkAvail(){return !(failOn("gps1")&&failOn("gps2"))&&S.gs>0;}
 // A tick or a pitch line: solid, 2 px [guide Fig 2-3, 2-4].
 function tick(c,x1,x2,y){rect(c,x1,y-1,x2-x1,2,C.w);}
+//==SVT==
+// Synthetic Vision, SVT-lite [DA40 Cockpit Ref p.51; Pilot's Guide
+// 190-00592 sec.8.1]: flat ground plane (no DEM in this trainer - the
+// real SVS drapes a 9 arc-second terrain database), 1 arc-minute
+// true-north lat/lon gridlines on the ground, zero pitch line, horizon
+// heading marks, green flight path marker, runway highlighting and
+// airport signs. DA40 only (aircraft.js svt flag); PATHWAYS not built.
+function svtOn(){return !!(acft().svt&&S.pfd.svt&&S.pfd.svt.terr&&!failOn("ahrs"));}
+// Camera basis in ENU (nm): forward/right/up from heading, pitch, roll.
+// Focal length 389.24 px = the pitch ladder's, so SVT and ladder agree.
+function svtBasis(){const h=S.hdg*Math.PI/180,p=S.pitch*Math.PI/180,r=S.roll*Math.PI/180;
+ const f0=[Math.sin(h),Math.cos(h),0],r0=[Math.cos(h),-Math.sin(h),0];
+ const f=[f0[0]*Math.cos(p),f0[1]*Math.cos(p),Math.sin(p)];
+ const u1=[-f0[0]*Math.sin(p),-f0[1]*Math.sin(p),Math.cos(p)];
+ const rt=[r0[0]*Math.cos(r)-u1[0]*Math.sin(r),r0[1]*Math.cos(r)-u1[1]*Math.sin(r),-u1[2]*Math.sin(r)];
+ const up=[r0[0]*Math.sin(r)+u1[0]*Math.cos(r),r0[1]*Math.sin(r)+u1[1]*Math.cos(r),u1[2]*Math.cos(r)];
+ return{f,rt,up};}
+const dot3=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+// Project an ENU point (nm, relative aircraft, z up) -> [x,y] field px,
+// or null behind the camera.
+function svtProject(pt,B){B=B||svtBasis();const z=dot3(pt,B.f);if(z<0.02)return null;
+ return[460+389.24*dot3(pt,B.rt)/z,228-389.24*dot3(pt,B.up)/z];}
+// Ground-plane point at lat/lon: z = -(height above flat ground plane).
+function svtGroundPt(lat,lon,aglFt){const k=Math.cos(S.lat*Math.PI/180);
+ return[(lon-S.lon)*60*k,(lat-S.lat)*60,-Math.max(aglFt,30)/6076];}
+function svtAgl(){const d=activeDest(),g=(d&&d.kind==="APT"&&d.elev)||200;
+ return Math.max(S.altTrue-g,30);}
+function drawSvt(c){
+ const B=svtBasis(),agl=svtAgl(),R=16; // grid extent nm
+ // Ground: flat plane below the horizon line (drawn over brown ground).
+ c.save();c.beginPath();c.rect(0,0,1024,686);c.clip();
+ c.translate(460,228);c.rotate(-S.roll*Math.PI/180);
+ c.translate(0,389.24*Math.tan(S.pitch*Math.PI/180));
+ const gg=c.createLinearGradient(0,0,0,420);
+ gg.addColorStop(0,"#3E5A2A");gg.addColorStop(1,"#22331A"); // topo greens [U]
+ c.fillStyle=gg;c.fillRect(-900,0,1800,900);
+ c.restore();
+ // Gridlines: lat every 1' (=1 nm), lon every 1' true-north oriented.
+ c.save();c.beginPath();c.rect(0,0,1024,686);c.clip();
+ c.strokeStyle="rgba(255,255,255,0.35)";c.lineWidth=1;
+ const lat0=Math.ceil((S.lat-R/60)*60)/60,lon0=Math.ceil((S.lon-R/40)*60)/60;
+ const seg=(a,b)=>{const p=svtProject(a,B),q=svtProject(b,B);
+  if(p&&q){c.beginPath();c.moveTo(p[0],p[1]);c.lineTo(q[0],q[1]);c.stroke();}};
+ for(let la=lat0;la<S.lat+R/60;la+=1/60)
+  for(let lo=S.lon-R/40;lo<S.lon+R/40;lo+=2/60)
+   seg(svtGroundPt(la,lo,agl),svtGroundPt(la,lo+2/60,agl));
+ for(let lo=lon0;lo<S.lon+R/40;lo+=1/60)
+  for(let la=S.lat-R/60;la<S.lat+R/60;la+=2/60)
+   seg(svtGroundPt(la,lo,agl),svtGroundPt(la+2/60,lo,agl));
+ // Runway highlight: destination/approach airport, longest runway [NASR].
+ const d=activeDest();
+ if(d&&d.kind==="APT"&&d.rwy){const m=/(\d{2})[LCR]?\/\d{2}[LCR]?\s+(\d+)FT/.exec(d.rwy);
+  if(m){const hd=+m[1]*10*Math.PI/180,len=+m[2]/6076,wid=100/6076;
+   const ctr=svtGroundPt(d.lat,d.lon,S.altTrue-(d.elev||0));
+   const ax=[Math.sin(hd),Math.cos(hd)],px=[Math.cos(hd),-Math.sin(hd)];
+   const corner=(a,b)=>[ctr[0]+ax[0]*a+px[0]*b,ctr[1]+ax[1]*a+px[1]*b,ctr[2]];
+   const pts=[corner(-len/2,-wid/2),corner(len/2,-wid/2),corner(len/2,wid/2),corner(-len/2,wid/2)]
+    .map(p=>svtProject(p,B));
+   if(pts.every(Boolean)){poly(c,pts,"rgba(200,200,200,0.85)",C.w,2);
+    const mid=svtProject(ctr,B);
+    if(mid)txt(c,d.id+" "+m[1],mid[0],mid[1]-14,17,C.w,"c",true);}}}
+ // Airport signs: nearest airports ahead, signpost + ident.
+ if(S.pfd.svt.signs&&typeof WPTS!=="undefined"){
+  const near=WPTS.filter(w=>w.kind==="APT")
+   .map(w=>({w,dis:distNm({lat:S.lat,lon:S.lon},w)}))
+   .filter(o=>o.dis>0.5&&o.dis<12).sort((a,b)=>a.dis-b.dis).slice(0,5);
+  for(const{w}of near){const base=svtProject(svtGroundPt(w.lat,w.lon,S.altTrue-(w.elev||0)),B);
+   if(!base||base[0]<0||base[0]>1024||base[1]<0||base[1]>686)continue;
+   LN(c,base[0],base[1],base[0],base[1]-26,C.w,2);
+   const tw=txtW(c,w.id,14)+8;rect(c,base[0]-tw/2,base[1]-46,tw,20,"#00573F",C.w);
+   txt(c,w.id,base[0],base[1]-36,14,C.w,"c");}}
+ c.restore();
+ // Zero pitch line: white, full width, always with SVS [guide 8.1].
+ c.save();c.translate(460,228);c.rotate(-S.roll*Math.PI/180);
+ c.translate(0,389.24*Math.tan(S.pitch*Math.PI/180));tick(c,-900,900,0);c.restore();
+ // Horizon heading marks just above the zero pitch line [HRZN HDG].
+ if(S.pfd.svt.hrzn)for(let a=0;a<360;a+=10){
+  const rel=((a-S.hdg+540)%360)-180;if(Math.abs(rel)>55)continue;
+  const dir=[Math.sin(a*Math.PI/180),Math.cos(a*Math.PI/180),0];
+  const z=dot3(dir,B.f);if(z<0.2)continue;
+  const x=460+389.24*dot3(dir,B.rt)/z,y=228-389.24*dot3(dir,B.up)/z;
+  LN(c,x,y,x,y-12,C.w,2);
+  if(a%30===0)txt(c,String(a===0?36:a/10).padStart(2,"0"),x,y-22,14,C.w,"c");}
+ // Flight path marker: green circle + fins, velocity vector [guide 8.1].
+ if(S.gs>20){const gam=Math.atan2(S.vs,S.gs*101.27),tr=S.trk*Math.PI/180;
+  const dir=[Math.sin(tr)*Math.cos(gam),Math.cos(tr)*Math.cos(gam),Math.sin(gam)];
+  const z=dot3(dir,B.f);
+  if(z>0.2){const x=460+389.24*dot3(dir,B.rt)/z,y=228-389.24*dot3(dir,B.up)/z;
+   c.strokeStyle=C.grn;c.lineWidth=3;c.beginPath();c.arc(x,y,11,0,7);c.stroke();
+   LN(c,x-11,y,x-26,y,C.grn,3);LN(c,x+11,y,x+26,y,C.grn,3);LN(c,x,y-11,x,y-24,C.grn,3);}}
+}
+if(typeof globalThis!=="undefined"){globalThis.svtProject=svtProject;globalThis.svtOn=svtOn;}
 //==TOPBAR==
 /* Navigation status box [guide p. 138-139, Fig 2-2, 5-1]: the active leg or
    the Direct-To, then distance and bearing to the next waypoint. */
@@ -165,6 +257,7 @@ function drawAttitude(c){
  c.fillStyle=g;c.fillRect(-900,-157,1800,157);
  rect(c,-900,0,1800,900,C.gnd);
  c.restore();
+ if(svtOn())drawSvt(c);
  // Pitch ladder [E]: y=-389.24*tan(d), half=52.3*factor/cos(d), gradient
  // strips, labels at x+-68/cos(d); scissor clip 260x260 at (330,78) FIELD
  // coords (screen-fixed, does not pitch/roll with the ladder).
@@ -692,10 +785,12 @@ const PFD_SOFT=[ // oracle-verified Dec 20 2026
 ["","SNGL CUE","X POINTR","","","","","","","","BACK","ADVISORY"],
 ["","","OPTN 1","OPTN 2","OPTN 3","","OFF","","","","BACK","ADVISORY"],
 ["","","","","","METERS","","IN","HPA","","BACK","ADVISORY"],
-["","","","","","360 HSI","ARC HSI","","","","BACK","ADVISORY"]];
+["","","","","","360 HSI","ARC HSI","","","","BACK","ADVISORY"],
+["SYN TERR","PATHWAY","HRZN HDG","APTSIGNS","","","","","","","BACK","ADVISORY"]]; // 9 SYN VIS [Cockpit Ref p.51]
 function pfdSoftLabels(){ let labs=[...(PFD_SOFT[S.pfdSoft]||PFD_SOFT[0])];
  if(S.pfdSoft===0&&(obsLabel()==="SUSP"||(S.hold&&S.hold.active)))labs=labs.map(l=>l==="OBS"?"SUSP":l);
  if(S.alerts&&S.alerts.length)labs[11]="ALERTS"; // ADVISORY->ALERTS [oracle]
+ if(S.pfdSoft===2&&acft().svt)labs[7]="SYN VIS";
  if(S.pfdSoft===1&&S.pfd.insetLayers.TRAFFIC)labs[3]="TRFC-"+S.pfd.insetLayers.TRAFFIC; // [guide Fig 1-16]
  if(S.pfdSoft===1)labs[1]=S.declutterLevel===0?"DCLTR":"DCLTR-"+S.declutterLevel;
  return labs; }
@@ -718,6 +813,10 @@ function softState(unit,lb){
   if(lb==="OFF"&&S.pfdSoft===6)return S.pfd.windMode===0?"sel":"";
   if(lb==="METERS")return (S.pfd.meters??S.pfd.altUnit==="METERS")?"sel":"";
   if(lb==="IN"||lb==="HPA")return (S.pfd.baroUnit??(S.pfd.altUnit==="HPA"?"HPA":"IN"))===lb?"sel":"";
+  if(lb==="SYN TERR")return S.pfd.svt.terr?"sel":"";
+  if(lb==="HRZN HDG")return S.pfd.svt.hrzn?"sel":"";
+  if(lb==="APTSIGNS")return S.pfd.svt.signs?"sel":"";
+  if(lb==="PATHWAY")return "dim"; // not built in SVT-lite
   if(lb==="360 HSI")return S.pfd.hsiFormat==="360"?"sel":"";
   if(lb==="ARC HSI")return S.pfd.hsiFormat==="ARC"?"sel":"";
   if(lb==="ALERTS"||lb==="ADVISORY")return ""; // momentary highlight via pfdFlash [guide]
