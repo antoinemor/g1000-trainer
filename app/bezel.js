@@ -353,7 +353,7 @@ function rightKey(lab,isPFD){
   if(lab==="MENU"){ // PFD Page Menu window [guide Fig 1-20/2-5], not softkey page
    if(S.dtoWin&&S.dtoWin.unit==="PFD")S.dtoWin=null; // MENU cancels DTO [guide]
    else if(S.pfdMenu)S.pfdMenu=null;
-   else if(S.pfd.fplWindow){const items=["Activate Leg","Direct-To","Hold At Waypoint","Hold At Present Position"];
+   else if(S.pfd.fplWindow){const items=["Activate Leg","Direct-To","Hold At Wpt","Hold At Present Position"];
     if(aprLoaded())items.push("Remove Approach"); else items.push("Invert Flight Plan");
     S.pfdMenu={items,idx:0};} // FPL window page menu [guide options subset]
    else S.pfdMenu={items:S.pfdPanel==="TMR"?["All References On","All References Off","Restore Defaults"]:["No Options"],idx:0}; }
@@ -364,7 +364,7 @@ function rightKey(lab,isPFD){
     else if(S.pfdMenu){const it=S.pfdMenu.items[S.pfdMenu.idx];S.pfdMenu=null;
      if(it==="Activate Leg"){if(S.fplCursor>0)S.pfd.actConfirm=true;}
      else if(it==="Direct-To"){openDtoWindow(true,S.fpl[S.fplCursor]);}
-     else if(it==="Hold At Waypoint"||it==="Hold At Present Position"){
+     else if(it==="Hold At Wpt"||it==="Hold At Present Position"){
       S.holdEdit={fix:it==="Hold At Present Position"?"HOLD":S.fpl[S.fplCursor],
        field:0,course:Math.round(dtkLeg())||360,dir:"INBOUND",mode:"TIME",
        len:1,turn:"RIGHT",efc:""}; setMfdPage("FPL"); }
@@ -451,9 +451,9 @@ function openPageMenu(){ if(S.mfd.menu){S.mfd.menu=null;return;}
    "Store Flight Plan","Invert Flight Plan","Delete Flight Plan",
    "Load Airway","Collapse Airways","Remove Departure","Remove Arrival",
    "Remove Approach","Closest Point of FPL","Parallel Track",
-   "Load Waypoint","VNV Profile","Cancel VNV","Direct-To VNV",
-   "ATK Offset","Load Approach","Load Arrival","Load Departure",
-   "Hold At Waypoint","Hold At Present Position"];
+   "Load Waypoint","Select VNV Profile Window","Cancel VNV","VNV Direct-To",
+   "Create ATK Offset Waypoint","Load Approach","Load Arrival","Load Departure",
+   "Hold At Wpt","Hold At Present Position"];
   disabled=["SAR","Closest Point of FPL","Parallel Track"];
   const awFix=S.fpl[S.fplCursor];
   if(!(typeof FAA_AIRWAYS!=="undefined"&&FAA_AIRWAYS.some(a=>a.f.includes(awFix))))
@@ -462,8 +462,8 @@ function openPageMenu(){ if(S.mfd.menu){S.mfd.menu=null;return;}
   if(aprLoaded())disabled.push("Invert Flight Plan"); else disabled.push("Remove Approach");
   if(!S.proc.loaded.DEP)disabled.push("Remove Departure");
   if(!S.proc.loaded.ARR)disabled.push("Remove Arrival");
-  if(!S.vnv.active&&!S.vnv.edit)disabled.push("Cancel VNV","Direct-To VNV");
-}
+  if(!S.vnv.active&&!S.vnv.edit)disabled.push("Cancel VNV","VNV Direct-To");
+  if(!S.hold)disabled.push("Remove Hold");}
  else if(p==="FPLCAT"){items=["Activate Flight Plan","Store Flight Plan",
    "Invert Flight Plan","Delete Flight Plan","Copy Flight Plan",
    "Edit Flight Plan","New Flight Plan","Show Chart"];} // catalog menu 8 [audit]
@@ -493,11 +493,11 @@ function menuChoose(){ const m=S.mfd.menu; if(!m)return; const it=m.items[m.idx]
  else if(it==="Remove Departure"){S.proc.loaded.DEP=null;}
  else if(it==="Remove Arrival"){S.proc.loaded.ARR=null;}
  else if(it==="Remove Approach")procRemoveApproach();
- else if(it==="VNV Profile"){S.vnv.edit=true;S.vnv.active=true;if(!S.vnv.wpt)S.vnv.wpt=activeDest()?.id;}
+ else if(it==="Select VNV Profile Window"){S.vnv.edit=true;S.vnv.active=true;if(!S.vnv.wpt)S.vnv.wpt=activeDest()?.id;}
  else if(it==="Cancel VNV")vnvCancel();
- else if(it==="Direct-To VNV"){if(S.vnv.wpt)openDtoWindow(false,S.vnv.wpt);}
- else if(it==="ATK Offset")S.mfd.atkEdit=!S.mfd.atkEdit;
- else if(it==="Hold At Waypoint"||it==="Hold At Present Position"){
+ else if(it==="VNV Direct-To"){if(S.vnv.wpt)openDtoWindow(false,S.vnv.wpt);}
+ else if(it==="Create ATK Offset Waypoint")S.mfd.atkEdit=!S.mfd.atkEdit;
+ else if(it==="Hold At Wpt"||it==="Hold At Present Position"){
   const fix=it==="Hold At Present Position"?"HOLD":(S.fpl[S.fplCursor]||activeDest()?.id);
   S.holdEdit={fix,field:0,course:Math.round(dtkLeg())||360,dir:"INBOUND",
    mode:"TIME",len:1,turn:"RIGHT",efc:""}; }

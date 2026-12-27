@@ -1416,7 +1416,7 @@ function drawOverlays(c){
   gbox(c,19,47,257,224,"HOLDING PATTERN");
   const rows=[["COURSE",String(h.course).padStart(3,"0")+"\u00b0"],["DIRECTION",h.dir],
    ["LEG MODE",h.mode],["LEG LENGTH",h.mode==="TIME"?h.len.toFixed(2)+" MIN":h.len.toFixed(1)+" NM"],
-   ["TURN",h.turn],["EFC TIME",h.efc||"----"],["LOAD?","ENT"]];
+   ["TURN",h.turn],["EFC TIME",h.efc||"----"],[h.fix==="HOLD"?"ACTIVATE?":"LOAD?","ENT"]] // present-position ACTIVATE? [guide];
   rows.forEach((r,i)=>{const y=77+i*30;
    if(i===h.field)rect(c,23,y-20,249,26,C.cyn);
    txt(c,r[0],26,y-8,14,i===h.field?C.blk:C.w);
