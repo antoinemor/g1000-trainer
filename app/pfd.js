@@ -891,9 +891,9 @@ function drawDirectTo(c,q){const D=S.dtoWin,w=q||wpt(D.id),act=D.stage==="activa
  const y=pfdWin(c,"DIRECT TO"),me={lat:S.lat,lon:S.lon},b=w?brgTo(me,w):0,brg=w?ang3(dispAngle(b)):"___°";
  winVal(c,w?w.id:"_____",7,y+33,{...f("edit"),w:60});if(w){drawMapSymbol(c,w,WIN.x+88,y+33,.85);
  winVal(c,(w.name||"").toUpperCase().slice(0,28),7,y+62);}winRule(c,y+76); // facility; the data has no city [U]
- winLab(c,"ALT",7,y+90);winVal(c,D.alt!=null?U.alt(D.alt)+(D.ref==="AGL"?" AGL":""):"_____FT",43,y+90,{on:act?false:["alt","ref"].includes(D.stage)});winLab(c,"OFFSET",173,y+90);winVal(c,(D.ofs>0?"+":"")+(D.ofs||"+0")+"NM",287,y+90,{align:"r",...f("ofs")});winRule(c,y+105);
+ winLab(c,"ALT",7,y+90);winVal(c,D.alt!=null?U.alt(D.alt):"_____FT",43,y+90,{...f("alt"),num:"dalt"});winLab(c,"OFFSET",173,y+90);winVal(c,(D.ofs||"+0")+"NM",287,y+90,{align:"r",...f("ofs"),num:"dofs"});winRule(c,y+105);
  winLab(c,"BRG",7,y+120);winVal(c,brg,43,y+120);winLab(c,"DIS",173,y+120);winVal(c,w?U.dis(distNm(me,w)):"____NM",217,y+120);
- winLab(c,"CRS",7,y+149);winVal(c,D.crs!=null?ang3(dispAngle(D.crs)):brg,43,y+149,f("crs"));
+ winLab(c,"CRS",7,y+149);winVal(c,D.crs!=null?ang3(dispAngle(D.crs)):brg,43,y+149,{...f("crs"),num:"dcrs"});
  winButton(c,"ACTIVATE?",4,y+185,110,act);}
 
 function drawDmeTuning(c){const y=pfdWin(c,"DME TUNING"),dw=S.pfd.dmeWin;

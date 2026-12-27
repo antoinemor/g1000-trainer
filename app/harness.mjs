@@ -2056,14 +2056,19 @@ console.log("ALL PASS (NRST/TMR)");
  go("SAX","CMK","IGN","KPOU");put("CMK",10,"SAX",6000);S.mfd.legAlt={1:5000,2:3000};S.fplCursor=2;S.fplAlt=true;soft("VNV \u2192");A2(S.fmsAsk.text==="Activate vertical Direct-to to: 3000FT at IGN?","VNV direct-to");key("ENT");v=api.vnvCalc();A2(v.wpt==="IGN"&&Math.abs(v.distToTod)<.05,"down from here to IGN, "+v.fpa.toFixed(2)+" degrees");
  S.mfd.legAlt[2]=2000;A2(api.vnvCalc().alt===2000,"it follows the altitude in the plan");S.fplActive=2;put("KPOU",8,"IGN",2000);api.vnvStep();A2(!S.vnv.set&&!api.vnvCalc(),"IGN is behind: done");
  // Direct-to with an altitude 3 NM before
- go("SAX","CMK");put("CMK",20,"SAX",6000);api.openDtoWindow(false,"CMK");Object.assign(S.dtoWin,{alt:4000,ofs:-3,stage:"activate"});key("ENT");v=api.vnvCalc();A2(v.wpt==="CMK"&&S.vnv.offset===3&&Math.abs(v.distToTod-(17-2000/265.3))<.05,"4000 FT 3 NM before CMK: "+v.distToTod.toFixed(1));
+ go("SAX","CMK");put("CMK",20,"SAX",6000);api.openDtoWindow(false,"CMK");Object.assign(S.dtoWin,{alt:4000,ofs:-3,stage:"activate"});key("ENT");v=api.vnvCalc();A2(v.wpt==="CMK-3NM"&&S.mfd.legAlt[S.fpl.indexOf("CMK-3NM")]===4000&&Math.abs(v.distToTod-(17-2000/265.3))<.05,"4000 FT 3 NM before CMK: "+v.distToTod.toFixed(1));
  for(const p of ["FPL","NAVMAP"]){S.mfd.page=p;const cb=rafCb;rafCb=null;cb(S.time*1000+16);}
  go("KCDW","DOWDY","KTEB");Object.assign(S,{alt:5500,altTrue:5500,windSpd:8});S.mfd.page="NAVMAP";S.mfd.cursorOn=false;S.fplAlt=false;console.log("ALL PASS (vertical navigation)");
  }
  // --- Direct-to, offsets, plans [guide p. 188-226] ---
- {const key=k=>api.rightKey(k),big=(d,n=1)=>{for(;n--;)api.fmsTurn(d,true);},
+ {const key=k=>api.rightKey(k),big=(d,n=1)=>{for(;n--;)api.fmsTurn(d,true);},small=(d,n=1)=>{for(;n--;)api.fmsTurn(d,false);},
   go=(...ids)=>{api.clearPlan();S.dtoWin=null;S.directTo=null;S.obs=false;S.proc.susp=false;S.cdiSource="GPS";S.fpl=ids;S.fplActive=0;S.mfd.page="FPL";S.mfd.cursorOn=true;S.mfd.fplPtr=false;S.mfdSoft=0;S.windSpd=0;S.fplHead=null;},
   put=(id,nm,to,alt,gs=120)=>{const w=api.wpt(id),b=api.brgTo(api.wpt(to),w);Object.assign(S,api.destPt(w,b+180,nm),{alt,altTrue:alt,gs,trk:b,hdg:b});};
+ // Direct-to with an altitude and an offset
+ go("SAX","CMK","IGN","KPOU");put("IGN",30,"CMK",7000);S.mfd.legAlt={1:6000,3:2000};api.openDtoWindow(false,"IGN",2);S.dtoWin.stage="alt";small(1);A2(S.num&&S.num.ch.join("")==="07000FT","altitude, digit by digit");big(1);small(-1,3);key("ENT");
+ A2(S.dtoWin.alt===4000&&S.dtoWin.stage==="ofs","then the offset: "+S.dtoWin.stage);small(1);A2(!!S.num,"digits again");big(1);small(1,5);key("ENT");A2(S.dtoWin.ofs===-5&&S.dtoWin.stage==="activate","5 NM before, then ACTIVATE? "+S.dtoWin.ofs);key("ENT");
+ A2(S.fpl.join()==="SAX,CMK,IGN-5NM,IGN,KPOU"&&S.directTo==="IGN-5NM","a waypoint 5 NM before IGN: "+S.fpl.join());A2(S.mfd.legAlt[1]==null&&S.mfd.legAlt[2]===4000&&S.mfd.legAlt[4]===2000,"altitudes before it go, those after it stay "+JSON.stringify(S.mfd.legAlt));
+ api.openDtoWindow(false,"IGN",3);key("MENU");A2(S.mfd.menu.items.join()==="Cancel Direct-To NAV,Clear Vertical Constraints","the menu");S.mfd.menu.idx=1;key("ENT");A2(!S.vnv.set,"no vertical constraint");S.dtoWin=null;
  // Only identifiers that start with what is typed
  A2(!api.dtoMatches("ORD").some(w=>/KORD/.test(w.id)),"KORD needs its K");
  // Along track offsets
@@ -2476,10 +2481,8 @@ console.log("ALL PASS (NRST/TMR)");
  resetDto();api.openDtoWindow(false,"KTEB");
  A(S.dtoWin.stage==="edit"&&S.dtoWin.id==="KTEB","DTO window opens on IDENT field");
  fieldTo("crs");const brg0=Math.round(api.brgTo(kcdw,api.wpt("KTEB")));
- for(let i=0;i<30;i++)api.dtoTurn(1,false);
- A(S.dtoWin.crs===((brg0+29)%360)+1,
-  "COURSE field editable with small FMS knob");
- api.dtoEnt();A(S.dtoWin.stage==="activate","ENT from COURSE highlights ACTIVATE?");
+ api.fmsTurn(1,false);const crs1=((brg0+29)%360)+1;[...String(crs1).padStart(3,"0")].forEach(ch=>api.numType(ch));api.entPress();
+ A(S.dtoWin.crs===crs1&&S.dtoWin.stage==="activate","COURSE entered digit by digit, then ACTIVATE?");
  api.dtoEnt();
  A(S.directTo==="KTEB"&&S.dtoCourse!=null&&Math.abs(api.dtkLeg()-S.dtoCourse)<0.01,
   "manual-course DTO: DTK is selected course");
@@ -2492,30 +2495,28 @@ console.log("ALL PASS (NRST/TMR)");
  resetDto();S.mfd.legAlt={1:3000,2:2500};
  api.openDtoWindow(false,"KTEB");
  A(S.dtoWin.alt===2500,"DTO VNV field defaults to designated constraint");
- fieldTo("alt");for(let i=0;i<10;i++)api.dtoTurn(-1,false);
- A(S.dtoWin.alt===1500,"VNV altitude editable in DTO window");
- api.dtoEnt();A(S.dtoWin.stage==="ref","ENT from VNV offers MSL/AGL");
- api.dtoEnt();A(S.dtoWin.stage==="ofs","ENT from MSL/AGL moves to offset");
- api.dtoTurn(-1,false);
- A(S.dtoWin.ofs===-1,"along-track offset editable");
- api.dtoEnt();A(S.dtoWin.stage==="activate","ENT from offset highlights ACTIVATE?");
- api.dtoEnt();
- A(S.vnv.active&&S.vnv.wpt==="KTEB"&&S.vnv.alt===1500&&S.vnv.offset===1,
-  "DTO VNV constraint designated and guidance enabled");
- A(S.mfd.legAlt[1]==null&&S.mfd.legAlt[2]===2500,
+ fieldTo("alt");api.fmsTurn(1,false);api.fmsTurn(1,true);api.fmsTurn(-1,false);api.entPress();
+ A(S.num&&S.num.ch.join("")==="1500FT MSL","ENT from the altitude offers MSL/AGL at an airport");
+ api.entPress();A(S.dtoWin.alt===1500&&S.dtoWin.stage==="ofs","ENT from MSL/AGL moves to offset");
+ api.fmsTurn(1,false);api.fmsTurn(1,true);api.fmsTurn(1,false);api.entPress();
+ A(S.dtoWin.ofs===-1&&S.dtoWin.stage==="activate","along-track offset, then ACTIVATE?");
+ api.entPress();
+ A(S.vnv.active&&S.fpl.join()==="KCDW,DOWDY,KTEB-1NM,KTEB"&&S.directTo==="KTEB-1NM"&&S.vnv.wpt===S.directTo&&S.vnv.alt===1500,
+  "DTO VNV constraint designated and guidance enabled "+S.fpl);
+ A(S.mfd.legAlt[1]==null&&S.mfd.legAlt[2]===1500&&S.mfd.legAlt[3]===2500,
   "VNV altitudes before DTO destination removed, following retained");
  // AGL reference adds field elevation
  resetDto();api.openDtoWindow(false,"KTEB");fieldTo("alt");
- S.dtoWin.alt=1000;api.dtoEnt();api.dtoTurn(1,false);
- A(S.dtoWin.ref==="AGL","MSL/AGL selectable for airport");
- api.dtoEnt();api.dtoEnt();api.dtoEnt();
- A(S.vnv.alt===1000+api.wpt("KTEB").elev,"AGL constraint stored as MSL target");
+ api.fmsTurn(1,false);S.num.ch=[..."01000FT"];api.entPress();api.fmsTurn(1,false);
+ A(S.num.ch[1]==="AGL","MSL/AGL selectable for airport");
+ api.entPress();api.entPress();api.entPress();
+ A(S.vnv.wpt==="KTEB"&&S.vnv.alt===Math.round((1000+api.wpt("KTEB").elev)/100)*100,"AGL constraint stored as MSL target "+S.vnv.alt);
  // Clear Vertical Constraints + Cancel resume closest leg
  api.openDtoWindow(false,"KTEB");api.rightKey("MENU");
  A(S.mfd.menu.items.includes("Clear Vertical Constraints"),
   "DTO Page Menu offers Clear Vertical Constraints");
  S.mfd.menu.idx=1;api.entPress();
- A(S.dtoWin.alt===null&&!S.vnv.set&&!S.vnv.active,"Clear Vertical Constraints removes constraint");
+ A(S.dtoWin.alt===null&&!S.vnv.set&&!api.vnvCalc(),"Clear Vertical Constraints removes constraint");
  S.lat=api.wpt("KTEB").lat;S.lon=api.wpt("KTEB").lon; // beside last leg
  api.rightKey("MENU");api.entPress();
  A(!S.directTo&&S.fplActive===1,"Cancel Direct-To NAV resumes closest FPL leg");

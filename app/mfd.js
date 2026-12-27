@@ -1334,10 +1334,10 @@ function drawDtoWindow(c,q){ const w=q||wpt(S.dtoWin.id)||{id:"_____",name:"",no
  const field=(s,x,y,on,align)=>{const tw=txtW(c,s,17),x0=align==="r"?x-tw:x;if(on)rect(c,x0-3,y-18,tw+6,20,C.cyn);txt(c,s,x0,y-8,17,on?C.blk:C.cyn);};
  // The fields of guide Fig 5-51, top to bottom
  gbox(c,19,47,256,100,"IDENT, FACILITY, CITY");field(w.id,26,77,D.stage==="edit");if(!w.none)drawMapSymbol(c,w,250,69,.85);val(c,(w.name||"").toUpperCase().slice(0,22),26,108);
- gbox(c,19,172,256,44,"VNV");field(D.alt!=null?U.alt(D.alt):"_____FT",26,204,D.stage==="alt");if(w.kind==="APT")field(D.ref,110,204,D.stage==="ref");field((D.ofs>0?"+":"")+(D.ofs||"+0")+"NM",268,204,D.stage==="ofs","r");
+ gbox(c,19,172,256,44,"VNV");if(!numDraw(c,"dalt",26,196))field(D.alt!=null?U.alt(D.alt):"_____FT",26,204,D.stage==="alt");if(!numDraw(c,"dofs",268,196,"r"))field((D.ofs||"+0")+"NM",268,204,D.stage==="ofs","r");
  gbox(c,19,241,256,232,"MAP");if(!w.none)procMapPreview(c,24,253,246,214,[w,w],w);
  gbox(c,19,498,256,44,"LOCATION");if(!w.none){lab(c,"BRG",26,530);val(c,ang3(dispAngle(brg)),62,530);lab(c,"DIS",160,530);val(c,U.dis(dis),268,530,"r");}
- gbox(c,19,567,256,40,"COURSE");field(w.none?"___°":ang3(dispAngle(D.crs??brg)),26,597,D.stage==="crs");
+ gbox(c,19,567,256,40,"COURSE");if(!numDraw(c,"dcrs",26,589))field(w.none?"___°":ang3(dispAngle(D.crs??brg)),26,597,D.stage==="crs");
  const btn=(s,x,on)=>{const tw=txtW(c,s,17);if(on)rect(c,x-tw/2-3,632,tw+6,20,C.cyn);txt(c,s,x,642,17,on?C.blk:C.w,"c");};
  btn("ACTIVATE?",80,D.stage==="activate");
  c.restore();}
