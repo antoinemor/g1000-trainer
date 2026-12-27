@@ -81,10 +81,12 @@ function drawTopBar(c,unit,title){
   const idn=WPTS.find(w=>w.kind==="VOR"&&Math.abs(w.freq-S.nav[i].a)<0.005);
   if(idn)txt(c,idn.id,220,ly,14,acol);}
  rect(c,42,tuneNav==="NAV1"?4:28,76,24,null,C.cyn);transferArrow(c,128,tuneNav==="NAV1"?16:40);
+ for(let i=0;i<2;i++)if(failOn("gia"+(i+1))||failOn("nav"+(i+1)))redX(c,40,i?28:4,180,24);
  for(let i=0;i<2;i++){const y=i?39:15,ly=i?42:18;
   txt(c,f(S.com[i].a,3),853,y,20,C.w,"r");
   txt(c,f(S.com[i].s,3),977,y,20,C.w,"r");txt(c,"COM"+(i+1),1019,ly,14,C.w,"r");}
  rect(c,889,tuneCom==="COM1"?4:28,90,24,null,C.cyn);transferArrow(c,868,tuneCom==="COM1"?16:40);
+ for(let i=0;i<2;i++)if(failOn("gia"+(i+1))||failOn("com"+(i+1)))redX(c,800,i?28:4,180,24);
  const d=activeDest(),dis=d?distNm({lat:S.lat,lon:S.lon},d):0,brg=d?brgTo({lat:S.lat,lon:S.lon},d):0;
  if(unit==="MFD"){
   // MFD data bar: labels x268+123i [E], values magenta, title centred.
@@ -123,6 +125,13 @@ function drawTopBar(c,unit,title){
     poly(c,[[x,41-9*d],[x+5.5,41-3.5*d],[x+1.5,41-3.5*d],[x+1.5,41+9*d],[x-1.5,41+9*d],[x-1.5,41-3.5*d],[x-5.5,41-3.5*d]],C.grn);}}
   if(a.pitchArmed)txt(c,a.pitchArmed,640,41,20,C.w);
   if(a.pitchArmed2)txt(c,a.pitchArmed2,703,41,20,C.w);
+  // AFCS failure: PTCH/ROLL red boxed; both = AFCS [App A]
+  {const f=[failOn("afcsPitch")&&"PTCH",failOn("afcsRoll")&&"ROLL"].filter(Boolean);
+   if(f.length===2)f.splice(0,2,"AFCS");
+   f.forEach((m,i)=>{const w=txtW(c,m,17)+10,x=640+i*70;
+    rect(c,x-w/2,30,w,22,C.blk,C.red);txt(c,m,x,41,17,C.red,"c");});}
+  if(S.afcs.pft)txt(c,"PFT",270,41,17,C.yel,"c");
+  if(S.afcs.maxspd)txt(c,"MAXSPD",640,41,17,C.yel,"c");
  }
  LN(c,263.5,0,263.5,56,C.w,1);LN(c,760.5,0,760.5,56,C.w,1);
  LN(c,264,28.5,760,28.5,C.w,1);LN(c,0,55.5,1024,55.5,C.w,1);
@@ -531,7 +540,8 @@ function drawHSI(c){
  c.restore();
  // In-rose labels
  const labBox=(x,y,tx,col2,size)=>{const w=txtW(c,tx,size||17)+10;rect(c,x-w/2,y-10,w,20,"#404040");txt(c,tx,x,y,size||17,col2,"c");};
- labBox(423,cy-37,cdiLabel(),col); if(S.phase)labBox(497,cy-37,S.phase,C.mag); // phase GPS-only
+ labBox(423,cy-37,cdiLabel(),col); if(S.phase)labBox(497,cy-37,S.phase,C.mag);
+ if(cdiLabel()==="GPS"&&!navSignal("GPS"))labBox(460,cy+62,"LOI",C.yel); // loss of integrity [App A] // phase GPS-only
  // Lower right of the aircraft, under the phase [guide p57, p67-68].
  const mode=S.proc.susp?"SUSP":S.obs?"OBS":"";if(mode)labBox(497,cy+37,mode,C.mag);
  // Only once the CDI is past full scale, two dots [guide Fig 2-19].
@@ -815,6 +825,7 @@ function drawPFD(c){
  rect(c,720,662,176,24,C.blk);txt(c,"XPDR",723,674,17,C.w);
  // CODE entry shown in the XPDR box itself [guide]
  txt(c,S.xpdr.entry!=null?(S.xpdr.entry+"____").slice(0,4):String(S.xpdr.code).padStart(4,"0")+" "+(failOn("adc")?"A":S.xpdr.mode)+(S.xpdr.ident>0?" IDENT":S.xpdr.reply>0&&S.xpdr.mode!=="STBY"?" R":""),800,674,17,S.xpdr.mode==="STBY"?C.w:C.grn); // white in standby [guide Fig 4-32]
+ if(failOn("xpdr"))redX(c,720,662,176,24);
  rect(c,901,662,123,24,C.blk,C.w);
  txt(c,clockStrings().time,904,674,14,C.w);
  // Alert window: right field x876-1024, bottom anchor y410, grows up [E audit-pfd]

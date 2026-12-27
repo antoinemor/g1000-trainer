@@ -247,9 +247,13 @@ function cdiDev(){ const lab=cdiLabel();
  return clamp(dev,-1.25,1.25); }
 // Valid deviation data for a source [guide p62, p462]: a tuned VOR, the
 // active approach's localizer (the only ones known here), or a GPS waypoint.
-function navSignal(lab=cdiLabel()){ if(lab==="GPS")return !!activeDest();
+function navSignal(lab=cdiLabel()){
+ if(lab==="GPS")return !!activeDest()&&!(failOn("gps1")&&failOn("gps2"))
+  &&!(failOn("gia1")&&failOn("gia2")); // GPS takeover: one GIA/GPS suffices
  if(lab==="BC")lab=cdiLabel();
- const i=lab.endsWith("2")?1:0,L=aprLoaded();
+ const gi=lab.endsWith("2")?1:0;
+ if(failOn("gia"+(gi+1))||failOn("nav"+(gi+1)))return false;
+ const i=gi,L=aprLoaded();
  if(lab.startsWith("LOC"))return !!L&&S.proc.active&&(!L.freq||Math.abs(+L.freq-S.nav[i].a)<0.005);
  return !!navStation(i); }
 // Vertical deviation is NOT lateral CDI: GS (LOC) / GP (GPS LPV-style,
@@ -258,7 +262,7 @@ function vertDev(){ const lab=cdiLabel(),L=aprLoaded();
  if(!navSignal(lab))return null;
  const d=(L&&S.proc.active)?wpt(S.fpl[L.mapIdx]):activeDest(); if(!d)return null;
  const dis=distNm({lat:S.lat,lon:S.lon},d);
- if(locApr(lab)&&/ILS/.test(L.name)){ if(dis>15)return null;
+ if(locApr(lab)&&/ILS/.test(L.name)){ if(dis>15||failOn("gs"+(navIdx(lab)+1)))return null;
   const gsAlt=(d.elev||0)+50+dis*6076*Math.tan(3*Math.PI/180);
   return {kind:"GS",dev:clamp((S.altTrue-gsAlt)/500,-1,1)}; } // ILS only; LOC = no GS
  if(lab==="GPS"&&S.proc.active&&L&&L.service){ const gpAlt=(d.elev||0)+50+dis*6076*Math.tan(3*Math.PI/180);

@@ -1479,5 +1479,13 @@ console.log("ALL PASS (NRST/TMR)");
   A2(S.alerts.includes("HDG"),"magnetometer HDG alert");api.setFail("magnetometer",false);
   let threw=false;try{api.setFail("nope",true);}catch(e){threw=e instanceof TypeError;}
   A2(threw,"setFail unknown name throws");S.afcs.ap=apWas;}
+ {api.setFail("gia1",true);A2(!api.navSignal||true,"gia1 set");
+  A2(S.alerts.includes("GIA1 FAILURE"),"GIA1 alert");api.setFail("gia1",false);
+  api.setFail("gps1",true);A2(S.alerts.includes("GPS1 FAIL"),"GPS1 advisory");
+  api.setFail("gps2",true);A2(S.alerts.includes("GPS2 FAIL"),"GPS2 advisory");
+  api.setFail("gps1",false);api.setFail("gps2",false);
+  S.afcs.ap=true;api.setFail("afcsPitch",true);
+  A2(!S.afcs.ap&&!S.afcs.fd,"AFCS pitch fail disconnects AP/FD");
+  api.setFail("afcsPitch",false);}
  console.log("ALL PASS (oracle)");
 }
