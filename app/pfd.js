@@ -305,7 +305,6 @@ function drawTapes(c){
    rollDigits(c,d.thousands,25,754,cyT,30,718,209,36,39);
    rollDigits(c,d.hundreds,25,771,cyT,30,754,209,17,39);
    rollDigits(c,d.feet,20,802,cyT,28,771,199,33,58);}
-  bugTex(c,710.5,clamp(yv(S.altBug),59,397),30,15,-90);
   if(S.refs.minsMode==="BARO"){const my=clamp(yv(S.refs.mins),59,397),above=S.alt-S.refs.mins,
    col=above<=0?C.yel:above<=100?C.w:"#7EC8FF"; // light blue >100, white <=100, yellow at/below [guide]
    LN(c,703,my,720,my,col,3);txt(c,"M",712,my-12,10,col,"c");
