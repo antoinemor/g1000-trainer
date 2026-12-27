@@ -516,6 +516,8 @@ function fplAddAirway(route,from,to,at){
 function holdInbound(h){return h.dir==="OUTBOUND"?wrap360(h.course+180):h.course;}
 function loadHold(fix,opts){
  const w=wpt(fix); if(!w)return false;
+ const hi=S.fpl.indexOf(fix); // HOLD waypoint inserted after fix [guide]
+ if(hi>=0&&S.fpl[hi+1]!=="HOLD")S.fpl.splice(hi+1,0,"HOLD");
  S.hold={fix,course:opts.course??Math.round(dtkLeg()),dir:opts.dir||"INBOUND",
   mode:opts.mode||"TIME",len:opts.len??1,turn:opts.turn||"RIGHT",
   efc:opts.efc||"",published:!!opts.published,active:false};
