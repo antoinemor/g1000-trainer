@@ -473,6 +473,19 @@ S.nav[0].a=115.7;A(api.cdiLabel()==="VOR1","VOR1 annunciation on VOR freq");
 S.cdiSource="GPS";S.obs=false;S.pfdSoft=0;api.onSoftkey("PFD",4);A(S.obs===true,"OBS suspend GPS-only");api.onSoftkey("PFD",4);A(S.obs===false,"OBS off");
 S.afcs.rollCoupled="HDG";api.afcsPress("HDG");A(S.afcs.rollCoupled==="ROL","HDG toggle to ROL (no WINGS)");
 api.afcsPress("NAV");A(S.afcs.rollArmed==="GPS"&&S.afcs.rollCoupled==="ROL","NAV arms, coupled kept");
+{const g0=globalThis.__glyphChars||0,cb=rafCb;rafCb=null;if(cb)cb(6000);
+ A((globalThis.__glyphChars||0)>g0,"scoreboard renders with roll mode armed (ann TDZ regression)");}
+// APR press on an active RNAV approach arms GP (+GPS roll if not coupled)
+// and the scoreboard still renders [guide sec.7 APR arming]
+{api.procLoad("KMMU",0);api.procVectorToFinal();S.cdiSource="GPS";
+ S.afcs.fd=true;S.afcs.rollCoupled="HDG";S.afcs.rollArmed="";S.afcs.pitchArmed2="";S.afcs.apr=false;
+ api.afcsPress("APR");
+ A(S.afcs.apr===true&&S.afcs.pitchArmed2==="GP"&&S.afcs.rollArmed==="GPS"&&S.afcs.rollCoupled==="HDG",
+   "APR arms GP+GPS, HDG stays coupled "+JSON.stringify([S.afcs.rollArmed,S.afcs.pitchArmed2]));
+ api.afcsPress("APR");A(!S.afcs.pitchArmed2&&!S.afcs.rollArmed&&!S.afcs.apr,"second APR press disarms [guide p465]");
+ api.afcsPress("APR"); // re-arm for the render check
+ const g0=globalThis.__glyphChars||0,cb=rafCb;rafCb=null;if(cb)cb(7000);
+ A((globalThis.__glyphChars||0)>g0,"scoreboard renders after APR press (not blank)");}
 S.afcs.rollArmed="";S.afcs.pitchCoupled="VS";S.afcs.vsRef=1400;api.afcsPress("UP");A(S.afcs.vsRef===1500,"NOSE UP VS clamp step");api.afcsPress("UP");A(S.afcs.vsRef===1500,"NOSE UP VS clamped +1500 max");
 S.afcs.pitchCoupled="FLC";S.iasBug=110;api.afcsPress("DN");A(S.iasBug===111,"NOSE DN FLC ref speed increases");api.afcsPress("UP");A(S.iasBug===110,"NOSE UP FLC ref speed decreases");
 S.pfdSoft=0;api.onSoftkey("PFD",11);A(S.pfdPanel==="ALERTS"&&S.pfdSoft===0,"ALERTS pos12 stays on page");api.onSoftkey("PFD",11);
