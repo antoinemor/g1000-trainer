@@ -596,7 +596,7 @@ const PFD_SOFT=[ // oracle-verified Dec 20 2026
 ["","","","","","METERS","","IN","HPA","","BACK","ADVISORY"],
 ["","","","","","360 HSI","ARC HSI","","","","BACK","ADVISORY"]];
 function pfdSoftLabels(){ let labs=[...(PFD_SOFT[S.pfdSoft]||PFD_SOFT[0])];
- if(S.pfdSoft===0&&S.proc.susp)labs=labs.map(l=>l==="OBS"?"SUSP":l);
+ if(S.pfdSoft===0&&(S.proc.susp||(S.hold&&S.hold.active)))labs=labs.map(l=>l==="OBS"?"SUSP":l);
  if(S.alerts&&S.alerts.length)labs[11]="ALERTS"; // ADVISORY->ALERTS [oracle]
  if(S.pfdSoft===1&&S.pfd.insetLayers.TRAFFIC)labs[3]="TRFC-"+S.pfd.insetLayers.TRAFFIC; // [guide Fig 1-16]
  if(S.pfdSoft===1)labs[1]=S.declutterLevel===0?"DCLTR":"DCLTR-"+S.declutterLevel;
