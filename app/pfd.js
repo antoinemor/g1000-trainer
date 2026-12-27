@@ -810,6 +810,19 @@ function drawPageMenu(c,x,y,items,on){const h=9+31*items.length;
  rect(c,x+19,y+43,257,h,C.blk,C.w);rect(c,x+36,y+35,74,17,C.blk,C.w);rect(c,x+36,y+34,74,3,"#404040");
  txt(c,"OPTIONS",x+73,y+43.5,14,C.w,"c");
  items.forEach((s,i)=>winVal(c,s,x-WIN.x+26,y+70+31*i,{on:i===on,w:240}));}
+// Transponder Data Box [guide Fig 4-32 to 4-38]: code, mode (IDNT for 18 s), R at each
+// reply. A code being entered: black digits on green, in a frame.
+function drawXpdrBox(c){const X=S.xpdr,mode=failOn("adc")?"A":X.mode,col=X.mode==="STBY"?C.w:C.grn,y=674;
+ rect(c,720,661,171,25,C.blk,C.w);txt(c,"XPDR",724,y,14,C.w);
+ if(X.entry!=null){rect(c,772,664,44,19,null,C.grn);
+  const w=txtW(c,X.entry,17);if(w)rect(c,772,664,w+3,19,C.grn);txt(c,X.entry,774,y,17,C.blk);}
+ else txt(c,String(X.code).padStart(4,"0"),774,y,17,col);
+ txt(c,X.ident>0?"IDNT":mode,830,y,17,X.ident>0?C.grn:col);
+ if(X.reply>0&&X.mode!=="STBY")txt(c,"R",885,y,14,C.w,"r");
+ if(failOn("xpdr"))redX(c,720,661,171,25);}
+// System Time Box [guide Fig 4-32]
+function drawTimeBox(c){const k=clockStrings();
+ rect(c,890,661,134,25,C.blk,C.w);txt(c,k.zone,895,674,14,C.w);txt(c,k.hms,1021,674,17,C.w,"r");}
 function drawPFD(c){
  if(failOn("pfdDisplay")&&!S._reversion){c.clearRect(0,0,1024,768);
   rect(c,0,0,1024,768,C.blk);txt(c,"PFD FAILURE",512,368,25,C.yel,"c");
@@ -828,12 +841,7 @@ function drawPFD(c){
  rect(c,0,662,87,24,C.blk,C.w);
  if(failOn("adc")||failOn("oat")){txt(c,"OAT",43.5,674,14,C.yel,"c");redX(c,0,662,87,24);}
  else txt(c,"OAT "+U.temp(S.oat),3,674,14,C.w);
- rect(c,720,662,176,24,C.blk);txt(c,"XPDR",723,674,17,C.w);
- // CODE entry shown in the XPDR box itself [guide]
- txt(c,S.xpdr.entry!=null?(S.xpdr.entry+"____").slice(0,4):String(S.xpdr.code).padStart(4,"0")+" "+(failOn("adc")?"A":S.xpdr.mode)+(S.xpdr.ident>0?" IDENT":S.xpdr.reply>0&&S.xpdr.mode!=="STBY"?" R":""),800,674,17,S.xpdr.mode==="STBY"?C.w:C.grn); // white in standby [guide Fig 4-32]
- if(failOn("xpdr"))redX(c,720,662,176,24);
- rect(c,901,662,123,24,C.blk,C.w);
- txt(c,clockStrings().time,904,674,14,C.w);
+ drawXpdrBox(c);drawTimeBox(c);
  // Alert window: right field x876-1024, bottom anchor y410, grows up [E audit-pfd]
  if(S.pfdPanel==="ALERTS"||S.alerts.length){
   const rows=(S.alerts.length?S.alerts:["NO ALERTS"]).slice(0,14);
