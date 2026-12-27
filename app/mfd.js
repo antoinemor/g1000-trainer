@@ -581,6 +581,50 @@ function drawOwnshipMap(c,x,y,deg){
  c.save();c.translate(x,y);c.rotate(deg*Math.PI/180);c.scale(1.15,1.15);
  poly(c,[[0,-15],[3,-4],[15,5],[15,9],[3,5],[3,12],[6,15],[6,17],[0,15],[-6,17],[-6,15],[-3,12],[-3,5],[-15,9],[-15,5],[-3,-4]],"#E8E8E8",C.blk,1);
  c.restore();}
+/* ---- Traffic [guide p. 410-420, Table 6-28]: TA yellow, PA solid white,
+   other traffic hollow. An arrowhead with a line along the track when it
+   sends one (ADS-B), else a circle or a diamond. Hundreds of feet above or
+   below, and an arrow past 500 fpm. ---- */
+function drawTarget(c,x,y,t,rot,onMap,half){
+ const ta=t.kind==="TA",col=ta?C.yel:C.w,s=(t.dh<0?"-":"+")+String(Math.min(99,Math.round(Math.abs(t.dh)/100))).padStart(2,"0");
+ if(t.adsb!==false&&half==null){const tip=(q,k)=>[[0,-15+k],[10-k*0.8,11-k*0.5],[0,5-k*0.3],[-10+k*0.8,11-k*0.5]].map(([u,v])=>[u*q,v*q]);
+  c.save();c.translate(x,y);c.rotate((t.trk-rot)*Math.PI/180);LN(c,0,-10,0,-62,col,2);
+  if(onMap)poly(c,tip(1.2,0),C.blk);poly(c,tip(1,0),col);if(t.kind==="OTHER")poly(c,tip(1,4.5),C.blk);c.restore();}
+ else if(ta){c.beginPath();c.arc(x,y,12,0,7);c.fillStyle=col;c.fill();if(onMap){c.strokeStyle=C.blk;c.lineWidth=1.5;c.stroke();}
+  if(half!=null){c.beginPath();c.arc(x,y,12.5,half-Math.PI/2,half+Math.PI/2);c.fillStyle=C.blk;c.fill();}} // off scale: the outer half is cut
+ else{const d=r=>[[x,y-r],[x+r,y],[x,y+r],[x-r,y]];
+  if(onMap)poly(c,d(15),C.blk);poly(c,d(12),col);if(t.kind!=="PA")poly(c,d(8),C.blk);}
+ const ly=t.dh<0?y+22:y-22,w=txtW(c,s,17);
+ rect(c,x-w/2-1,ly-8,w+2,16,C.blk);txt(c,s,x,ly,17,col,"c");
+ if(Math.abs(t.vs)>500){const u=t.vs>0?-1:1,ax=x+20;
+  if(onMap)rect(c,ax-3,y-8,6,16,C.blk);
+  LN(c,ax,y-7*u,ax,y+6*u,col,2);LN(c,ax-4,y+3*u,ax,y+7*u,col,2);LN(c,ax+4,y+3*u,ax,y+7*u,col,2);} }
+function drawTraffic(c,cx,cy,scale,rot,clip){ // on a map
+ const[x,y,w,h]=clip;let off=false;
+ for(const t of trafficTargets().reverse()){const[px,py]=proj(t,cx,cy,scale,rot);
+  if(px>x-12&&px<x+w+12&&py>y-12&&py<y+h+12)drawTarget(c,px,py,t,rot,true);else if(t.kind==="TA")off=true;}
+ if(off){mapBox(c,x+1,y+h-25,116,24);txt(c,"TA OFF SCALE",x+58,y+h-12,14,C.yel,"c");} }
+function drawTrafficIcon(c,x,y){mapBox(c,x,y,32,27); // traffic is on; crossed out in standby [guide Table 6-26]
+ c.beginPath();c.arc(x+13,y+13,7,0,7);c.fillStyle=C.yel;c.fill();LN(c,x+25,y+8,x+25,y+18,C.yel,1);poly(c,[[x+22,y+11],[x+25,y+7],[x+28,y+11]],C.yel);
+ if(S.mfd.trafficMode!=="OPERATE"){LN(c,x+5,y+5,x+27,y+22,C.w,2);LN(c,x+27,y+5,x+5,y+22,C.w,2);} }
+function drawTrafficMap(c,x,y,w,h,r,ringIdx){ // heading up, r px to the outer ring [guide Fig 6-158, 6-165]
+ const rings=TRAFFIC_RINGS[ringIdx],far=rings[rings.length-1],cx=x+w/2,cy=y+h-r-(w>400?0:3);
+ c.save();c.beginPath();c.rect(x,y,w,h);c.clip();rect(c,x,y,w,h,"#282C2C");
+ for(const nm of rings){const q=r*nm/far;
+  c.strokeStyle="#A0A0A0";c.lineWidth=1;c.setLineDash([4,3]);c.beginPath();c.arc(cx,cy,q,0,7);c.stroke();c.setLineDash([]);
+  for(let i=0;i<12;i++){const a=i*Math.PI/6,s=i%3?4:7;rect(c,cx+Math.sin(a)*q-s/2,cy-Math.cos(a)*q-s/2,s,s,C.w);}
+  const s=nm+"NM",bw=txtW(c,s,14)+6,bx=cx+q*0.707-bw/2,by=cy-q*0.707-9;mapBox(c,bx,by,bw,18);txt(c,s,bx+bw/2,by+9,14,C.w,"c");}
+ drawOwnshipMap(c,cx,cy,0);
+ for(const t of trafficTargets().reverse()){const b=(brgTo(S,t)-S.hdg-90)*Math.PI/180,q=Math.min(t.nm/far,1)*r;
+  if(t.nm<=far||t.kind==="TA")drawTarget(c,cx+Math.cos(b)*q,cy+Math.sin(b)*q,t,S.hdg,false,t.nm>far?b:null);}
+ const mode={OPERATE:"OPERATING"}[S.mfd.trafficMode]||S.mfd.trafficMode,m=S.mfd.trafficAlt||"UNREST";
+ const bw=w>400?138:112,bh=w>400?30:19;
+ [mode,m==="UNREST"?"UNRESTRICTED":m].forEach((s,i)=>{mapBox(c,x+1,y+1+i*bh,bw,bh);txt(c,s,x+1+bw/2,y+1+(i+.5)*bh,w>400?14:12,C.cyn,"c");});
+ mapBox(c,x+w-88,y+1,87,25);txt(c,"HDG UP",x+w-44,y+14,14,C.w,"c");
+ if(S.mfd.trafficMode!=="OPERATE")txt(c,mode,cx,cy+34,17,C.w,"c");
+ const ny=y+2*bh+(w>400?36:22);c.save();c.translate(x+22,ny);c.rotate(-S.hdg*Math.PI/180);poly(c,[[0,-16],[12,14],[0,7],[-12,14]],"#A0A0A0",C.w,1);c.restore();
+ txt(c,"N",x+22,ny+1,12,C.blk,"c");
+ c.restore();}
 function drawNavMap(c){
  const mx=151,my=56,mw=873,mh=686,cx=mx+mw/2;
  const cy=S.mfd.orient==="N-UP"?my+mh/2:my+mh*2/3; // ownship anchor by orientation
@@ -637,7 +681,7 @@ function drawNavMap(c){
   if(near){rect(c,px+28,py-14,170,28,C.blk,C.w);
    txt(c,near.id+" "+U.dis(near.dist),px+34,py,14,C.cyn);}} // cursor info box
  // synthetic layer overlays (values labelled synthetic in PROGRESS)
- if(S.mfd.layers.TRAFFIC){c.strokeStyle=C.cyn;c.beginPath();c.arc(cx+120,cy-90,10,0,7);c.stroke();txt(c,"TFC +02",cx+120,cy-112,12,C.cyn,"c");}
+ if(S.mfd.layers.TRAFFIC){drawTraffic(c,cx,cy,scale,rot,[mx,my,mw,mh]);drawTrafficIcon(c,mx+mw-34,my+mh-52);}
  if(S.mfd.layers.STRMSCP)for(let i=0;i<4;i++){c.strokeStyle=C.yel;c.beginPath();c.arc(cx,cy,60+i*35,Math.PI*1.05,Math.PI*1.55);c.stroke();}
  {const prods=[];if(S.mfd.layers.NEXRAD)prods.push("NEXRAD");
   if(S.mfd.layers["XM LTNG"])prods.push("LTNG");
@@ -1198,9 +1242,10 @@ function drawAux(c,page){const d=activeDest(),dis=d?distNm({lat:S.lat,lon:S.lon}
    ["M BUS",e.volts.toFixed(1)+"V"],["E BUS",e.essVolts.toFixed(1)+"V"],["VACUUM",e.vac.toFixed(1)+" IN HG"],["CO",e.co+" PPM"]]],
   ["LRU STATUS (SYNTHETIC)",449,24,397,[["GPS1","OK"],["AHRS1","OK"],["ADC1","OK"],["XPDR"+S.xpdrSel,S.xpdr.mode]]]]);
  else if(page==="WX"){drawNavMap(c);} // Weather Data Link page [guide ch.6]
- else if(page==="TRAFFIC"||page==="STRMSCP"||page==="TERRAIN"){
+ else if(page==="TRAFFIC")drawTrafficMap(c,151,56,873,686,343,S.mfd.rings??1);
+ else if(page==="STRMSCP"||page==="TERRAIN"){
   drawNavMap(c);c.save();c.translate(151,56);
-  const label={TRAFFIC:"TRAFFIC "+S.mfd.trafficMode+" (SYNTHETIC)",STRMSCP:"STORMSCOPE "+S.mfd.strmMode+" (SYNTHETIC)",
+  const label={STRMSCP:"STORMSCOPE "+S.mfd.strmMode+" (SYNTHETIC)",
    TERRAIN:"TERRAIN (SYNTHETIC)"}[page];
   rect(c,10,10,340,30,C.blk,C.w);txt(c,label,18,25,14,C.cyn);c.restore();}
 }

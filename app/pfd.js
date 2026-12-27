@@ -584,6 +584,7 @@ const PFD_SOFT=[ // oracle-verified Dec 20 2026
 function pfdSoftLabels(){ let labs=[...(PFD_SOFT[S.pfdSoft]||PFD_SOFT[0])];
  if(S.pfdSoft===0&&S.proc.susp)labs=labs.map(l=>l==="OBS"?"SUSP":l);
  if(S.alerts&&S.alerts.length)labs[11]="ALERTS"; // ADVISORY->ALERTS [oracle]
+ if(S.pfdSoft===1&&S.pfd.insetLayers.TRAFFIC)labs[3]="TRFC-"+S.pfd.insetLayers.TRAFFIC; // [guide Fig 1-16]
  if(S.pfdSoft===1)labs[1]=S.declutterLevel===0?"DCLTR":"DCLTR-"+S.declutterLevel;
  return labs; }
 if(typeof globalThis!=="undefined")globalThis.PFD_SOFT=PFD_SOFT;
@@ -594,6 +595,7 @@ function softState(unit,lb){
   if(lb==="OBS")return (cdiLabel()!=="GPS"||!activeDest())?"dim":S.obs?"sel":"";
   if(lb==="INSET")return S.pfd.inset?"sel":"";
   if(S.pfdFlash&&S.pfdFlash.lb===lb&&S.time<S.pfdFlash.until)return "sel"; // momentary CDI/IDENT/TMR/REF/NRST/ALERTS [guide]
+  if(lb.startsWith("TRFC-"))return "sel";
   if(lb==="DME")return S.pfd.dmeWin&&S.pfd.dmeWin.open?"sel":"";
   if(lb==="BRG1"||lb==="BRG2")return S.brgSrc[lb==="BRG1"?0:1]!=="OFF"?"sel":"";
   if(["TRAFFIC","TOPO","TERRAIN","STRMSCP","NEXRAD","XM LTNG"].includes(lb))return S.pfd.insetLayers[lb]?"sel":"";
@@ -736,6 +738,8 @@ function drawPFD(c){
  drawAttitude(c);
  drawTapes(c);
  drawHSI(c);
+ if(S.trafficTa&&(S.time-S.trafficTaAt>5||Math.floor(S.time*2)%2===0)){ // flashes for 5 s [guide p. 413, Fig 6-159]
+  rect(c,248,34,76,22,C.yel);txt(c,"TRAFFIC",286,45,17,C.blk,"c");}
  if(S.pfd.inset)drawInsetMap(c,11,435,220,220);
  // Discrete bottom boxes field y662 h24 — no full-width strip
  rect(c,0,662,87,24,C.blk,C.w);txt(c,"OAT "+U.temp(S.oat),3,674,14,C.w);
@@ -778,6 +782,7 @@ function mapBox(c,x,y,w,h){rect(c,x,y,w,h,"#808080");rect(c,x+1,y+1,w-2,h-2,C.w)
 // PFD Inset Map [guide Fig 2-34, 5-1]: square, over the OAT. The symbols and
 // the orientation are the Navigation Map's [guide p. 141].
 function drawInsetMap(c,x,y,w,h){
+ if(S.pfd.insetLayers.TRAFFIC===2){drawTrafficMap(c,x,y,w,h,88,S.pfd.rings??1);insetFrame(c,x,y,w,h);return;}
  const idx=S.pfd.insetRangeIdx,rangeNm=RANGE_STEPS[idx]||10,sc=h/rangeNm,rot=rotForOrient();
  const cx=x+w/2,cy=y+h*(S.mfd.orient==="N-UP"?1/2:2/3),L=S.pfd.insetLayers;
  const itemNm=RANGE_STEPS[Math.min(idx+2,RANGE_STEPS.length-1)],clip=[x,y,w,h];
@@ -790,18 +795,20 @@ function drawInsetMap(c,x,y,w,h){
  drawMapSymbols(c,cx,cy,sc,clip,[[x+w-89,y,x+w,y+27],[rx-2,ry-2,x+w,y+h]],itemNm);
  drawOwnshipMap(c,ox,oy,S.hdg+S.magvar-rot);
  // synthetic layer overlays, labelled as such in PROGRESS
- if(L.TRAFFIC){c.strokeStyle=C.cyn;c.beginPath();c.arc(x+w*0.7,y+h*0.35,7,0,7);c.stroke();txt(c,"TRFC-"+(L.TRAFFIC===2?2:1),x+w*0.7,y+h*0.35,8,C.cyn,"c");}
  if(L.STRMSCP)for(let i=0;i<3;i++){c.strokeStyle=C.yel;c.beginPath();c.arc(cx,cy,18+i*14,Math.PI*1.1,Math.PI*1.5);c.stroke();}
  if(L.NEXRAD)drawWxOverlay(c,cx,cy,sc,rot,clip,["NEXRAD"]); // Table 6-2 inset
  if(L["XM LTNG"])drawWxOverlay(c,cx,cy,sc,rot,clip,["LTNG"]);
+ if(L.TRAFFIC)drawTraffic(c,cx,cy,sc,rot,clip);
  mapPan=null;
+ if(L.TRAFFIC)drawTrafficIcon(c,x+w-33,ry-28);
  if(L.NEXRAD)txt(c,wxAgeLabel("NEXRAD"),x+w-5,y+37,12,wxAgeMin("NEXRAD")>15?C.yel:C.w,"r");
  mapBox(c,x+w-88,y+1,87,25);
  txt(c,{"N-UP":"NORTH UP","TRK-UP":"TRK UP","DTK-UP":"DTK UP","HDG-UP":"HDG UP"}[S.mfd.orient],x+w-44,y+14,14,C.w,"c");
  mapBox(c,rx,ry,rw,27);
  txt(c,unit,x+w-7,ry+17,14,C.cyn,"r");txt(c,num,x+w-8-txtW(c,unit,14),ry+14,20,C.cyn,"r");
- c.restore();rect(c,x-1,y-1,w+2,h+2,null,C.w);rect(c,x-2,y-2,w+4,h+4,null,C.w);
+ c.restore();insetFrame(c,x,y,w,h);
 }
+function insetFrame(c,x,y,w,h){rect(c,x-1,y-1,w+2,h+2,null,C.w);rect(c,x-2,y-2,w+4,h+4,null,C.w);}
 // Shared map symbol (sys_resource strips redrawn, spec/map-symbols):
 // airport disc 19px blue #3080FF towered / purple #A03080 non-towered
 // [guide: towered blue, non-towered purple],

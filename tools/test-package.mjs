@@ -127,6 +127,30 @@ A(typeof globalThis.S === "undefined" && typeof globalThis.drawPFD === "undefine
   typeof globalThis.KNOBS === "undefined" && typeof globalThis.PFD_SOFT === "undefined",
   "no globals leaked");
 
+// Traffic [guide p. 411-419, Table 6-29].
+{
+  const drawn = [];
+  const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => { drawn.push([k, t.fillStyle, ...args]); }) });
+  const t = createG1000(), S = t.state, run = s => { for (let i = 0; i < s * 10; i++) t.step(0.1); };
+  const label = () => t.softkeyLabels("PFD")[3];
+  t.softkey("PFD", 1);
+  A(label() === "TRAFFIC", "traffic off");
+  t.softkey("PFD", 3); A(label() === "TRFC-1", "TRFC-1: on the inset map");
+  t.softkey("PFD", 3); A(label() === "TRFC-2", "TRFC-2: the Traffic Map in the inset");
+  t.softkey("PFD", 3); A(label() === "TRAFFIC", "and off again");
+  const meet = (nm, up) => { S.pfd.inset = false; S.pfd.insetLayers.TRAFFIC = false; S.trafficTa = 0;
+    t.setState({ lat: 41, lon: -74, hdg: 360, trk: 360, gs: 110, alt: 3000, vs: 0 });
+    S.traffic = [{ lat: 41 + nm / 60, lon: -74, alt: S.altTrue + up, trk: 180, gs: 110, vs: 0 }]; run(1.2); return S.trafficTa; };
+  A(meet(3, 0) === 0, "49 seconds away: no advisory");
+  A(meet(1, 900) === 0, "18 seconds away but 900 ft above: no advisory");
+  A(!S.pfd.inset, "the inset stays off");
+  A(meet(1, 300) === 1, "18 seconds away and 300 ft above: traffic advisory");
+  A(S.pfd.inset && S.pfd.insetLayers.TRAFFIC === 1, "the inset comes up with the traffic");
+  const flag = () => { drawn.length = 0; t.drawPFD(ctx); return drawn.some(([k, col, x, y, w]) => k === "fillRect" && col === "#FFFF00" && x === 248 && y === 34 && w === 76); };
+  run(6); A(flag(), "TRAFFIC beside the airspeed");
+  S.mfd.trafficMode = "STANDBY"; run(1.2); A(S.trafficTa === 0 && !flag(), "nothing in standby");
+}
+
 // PFD Inset Map: square, its range the distance from top to bottom [guide p. 142, Fig 2-34].
 {
   const drawn = [];

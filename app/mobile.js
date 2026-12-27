@@ -179,17 +179,14 @@
   const up=e=>{ const wasTwo=pts.size===2; pts.delete(e.pointerId);
    if(pts.size<2)pinch0=0;
    if(wasTwo&&moved<10&&Date.now()-downAt<350){ // two-finger tap = range out
-    if(isPFD)S.pfd.insetRangeIdx=clamp(S.pfd.insetRangeIdx+1,0,RANGE_STEPS.length-1);
-    else if(!S.mfd.chart){S.mfd.rangeIdx=clamp(S.mfd.rangeIdx+1,0,RANGE_STEPS.length-1);
-     S.mfd.range=RANGE_STEPS[S.mfd.rangeIdx];} return; }
+    if(isPFD||!S.mfd.chart)turnRange(isPFD,1); return; }
    if(pts.size===0&&moved<10&&Date.now()-downAt<350){
     const now=Date.now();
     if(now-lastTap<350){ lastTap=0; // double-tap: range in / chart fit toggle
-     if(isPFD)S.pfd.insetRangeIdx=clamp(S.pfd.insetRangeIdx-1,0,RANGE_STEPS.length-1);
+     if(isPFD)turnRange(true,-1);
      else if(S.mfd.chart){const m=mfdSoftInit();
       m.chartZoom=m.chartZoom>1.4?1:2; m.chartPanX=0;m.chartPanY=0;}
-     else {S.mfd.rangeIdx=clamp(S.mfd.rangeIdx-1,0,RANGE_STEPS.length-1);
-      S.mfd.range=RANGE_STEPS[S.mfd.rangeIdx];} }
+     else turnRange(false,-1); }
     else lastTap=now; } };
   cv.addEventListener("pointerup",up);
   cv.addEventListener("pointercancel",e=>{pts.delete(e.pointerId);pinch0=0;});

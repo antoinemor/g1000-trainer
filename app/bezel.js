@@ -237,11 +237,11 @@ function buildUnit(unit,isPFD){
  // extra rotation arrows on top of it.
  makeKnob(unit,1338,516,66,"RANGE — push toggles PAN cursor; pan wheel=X, Shift+wheel=Y, I/J/K/L also pan",
   (d,outer,shift)=>{ if(isPFD){ if(S.pfd.insetPan){ if(shift)S.pfd.insetPanY+=d*10; else S.pfd.insetPanX+=d*10; }
-   else S.pfd.insetRangeIdx=clamp(S.pfd.insetRangeIdx+d,0,RANGE_STEPS.length-1);} // PFD RANGE = inset range; push PAN cursor pans inset
+   else turnRange(true,d);} // PFD RANGE = inset range; push PAN cursor pans inset
    else if(S.mfd.chart){const m=mfdSoftInit();
     m.chartZoom=clamp(m.chartZoom*(d>0?1.25:0.8),0.6,4);}
    else if(S.mfd.cursorOn&&(S.mfd.page==="NAVMAP"||S.mfd.page==="WX")){ if(shift)S.mfd.panY+=d*14; else S.mfd.panX+=d*14; }
-   else { S.mfd.rangeIdx=clamp(S.mfd.rangeIdx+d,0,RANGE_STEPS.length-1); S.mfd.range=RANGE_STEPS[S.mfd.rangeIdx]; } },
+   else turnRange(false,d); },
   ()=>{ if(isPFD){S.pfd.insetPan=!S.pfd.insetPan; // PUSH PAN on PFD inset [guide]
     if(!S.pfd.insetPan){S.pfd.insetPanX=0;S.pfd.insetPanY=0;} return;}
    if(S.mfd.page!=="NAVMAP"&&S.mfd.page!=="WX")return;
@@ -270,7 +270,7 @@ function buildUnit(unit,isPFD){
     if(outer)S.refs.field=clamp(S.refs.field+d,0,5); // 0 timer,1 GLIDE,2 VR,3 VX,4 VY,5 MINIMUMS
     else if(S.refs.field>0){const f=["vglide","vr","vx","vy","mins"][S.refs.field-1];
      S.refs[f]=clamp(S.refs[f]+d*(f==="mins"?50:1),0,f==="mins"?16000:250);} }
-   else S.pfd.insetRangeIdx=clamp(S.pfd.insetRangeIdx+d,0,RANGE_STEPS.length-1); } else fmsTurn(d,outer); },
+   else turnRange(true,d); } else fmsTurn(d,outer); },
   ()=>{ if(isPFD){ if(S.pfdPanel==="TMR")S.refs.cursor=true;
     else if(pfdWindow()==="DME")S.pfd.dmeWin.pick=null;
     else if(S.pfd.fplWindow)S.pfd.fplCursorOn=!S.pfd.fplCursorOn; } // push toggles flashing cursor [guide]
@@ -642,7 +642,7 @@ function onSoftkey(unit,i){
    S.pfdSoft=S.pfdSoft===4?3:[5,6,7,8].includes(S.pfdSoft)?2:0; if(S.pfdSoft===0)S.pfdPanel=null;}
   else if(lb==="OFF"&&S.pfdSoft===1){S.pfd.inset=false;S.pfdSoft=0;}
   else if(lb.startsWith("DCLTR")&&S.pfdSoft===1){S.declutterLevel=(S.declutterLevel+1)%4;} // 3 levels
-  else if(lb==="TRAFFIC"&&S.pfdSoft===1) // cycles off -> TRFC-1 -> TRFC-2 -> off [guide]
+  else if(/^TR(AF)?FI?C/.test(lb)&&S.pfdSoft===1) // cycles off -> TRFC-1 -> TRFC-2 -> off [guide]
    S.pfd.insetLayers.TRAFFIC=S.pfd.insetLayers.TRAFFIC===2?false:S.pfd.insetLayers.TRAFFIC?2:1;
   else if(["TOPO","TERRAIN","STRMSCP","NEXRAD","XM LTNG"].includes(lb)&&S.pfdSoft===1)
    S.pfd.insetLayers[lb]=!S.pfd.insetLayers[lb];
