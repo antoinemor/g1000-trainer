@@ -111,6 +111,7 @@ const S={
  setup:{date:"20-DEC-26",time:"19:06UTC",timeFmt:"UTC",timeOff:"-05:00",navAngle:"MAGNETIC",magVar:"AUTO",disSpd:"NM/KT",altVs:"FT/FPM",temp:"°C",fuelU:"GAL",weight:"LB",posFmt:"LAT/LON",altBuf:"200FT",clsB:"ON",clsC:"ON",clsD:"ON",moa:"ON",restr:"ON",prohib:"ON",warn:"ON",alertAs:"ON",train:"ON",fdFmt:"SINGLE CUE",arvAlert:"ON",voice:"ON",db1:"GS",db2:"DTK",db3:"TRK",db4:"ETE",cdiSel:"0.30NM",cdiSys:"AUTO",comSpace:"25.0 kHz",rwySurf:"HARD",minLen:"0FT"},
  vnv:{wpt:null,alt:1500,offset:0,fpa:3,edit:false,field:0,active:false},
  profile:{active:"DEFAULT",used:1,slots:{DEFAULT:null}},
+ altAlert:{bug:null,phase:"",at:-9}, // Selected Altitude: "", NEAR, HELD or LEFT
  alerts:[],arrivalAnnounced:false,timer:{running:false,elapsed:0},refs:{...AIRCRAFT["182T"].speeds,mins:500,field:0,on:{vglide:true,vr:true,vx:true,vy:true},minsMode:"BARO"},pfdPanel:null,pfdMenu:null,alertMsg:"",
  demoMode:"TRK FPL+V",demoOverlayUntil:0,demoHdg:360,demoAlt:3000,seqSuspended:false,dtoFrom:null,dtoIndex:null, // demo setup [E enum MANUAL/TRK FPL/TRK FPL+V gains §6; default MANUAL here so HDG bug steers no-input, trainer param default is TRK FPL+V - flagged]
  vol:{nav:[5,5],com:[5,5]},navId:[false,false],comSq:[false,false], // audio state only, no numeric display on GDU [scale U]
@@ -286,6 +287,15 @@ function noseAdjust(d){ const a=S.afcs;
 // Armed to active by itself: the new mode flashes for 10 s [guide p443]
 function autoRoll(m){ const a=S.afcs; a.rollCoupled=a.rollAuto=m; a.rollAutoAt=S.time; }
 function autoPitch(m){ const a=S.afcs; a.pitchCoupled=a.pitchAuto=m; a.pitchAutoAt=S.time; }
+// Altitude alerting [guide p. 76, Fig 2-36]: NEAR within 1000 ft of the
+// Selected Altitude, HELD within 200, LEFT once outside 200 again. Each
+// flashes for 5 s as it is passed. A new Selected Altitude starts over: its
+// color is right at once, without flashing [U]. No tone: the trainer is silent.
+function altitudeAlert(){ const al=S.altAlert,off=Math.abs(S.altBug-S.alt);
+ const now=off<=200?"HELD":off<=1000?"NEAR":"";
+ if(al.bug!==S.altBug){al.bug=S.altBug;al.phase=now;al.at=-9;return;}
+ const next=now==="HELD"?"HELD":["HELD","LEFT"].includes(al.phase)?"LEFT":now;
+ if(next!==al.phase){al.phase=next;al.at=next?S.time:-9;} }
 function afcsCapture(){ const a=S.afcs;
  if(a.rollCoupled!==a.rollAuto||S.time-a.rollAutoAt>=10)a.rollAuto="";
  if(a.pitchCoupled!==a.pitchAuto||S.time-a.pitchAutoAt>=10)a.pitchAuto="";
@@ -453,7 +463,7 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
    if(onLoc&&!S.proc.onLoc&&S.cdiSource==="GPS")cdiToLoc();
    S.proc.onLoc=onLoc;
    gpsCrs();}
-  afcsCapture();
+  afcsCapture();altitudeAlert();
   {const burn=S.engine.ff*h/3600; S.engine.fuelUsed+=burn; S.engine.galRem=Math.max(0,(S.engine.galRem??60)-burn); const side=S.engine.fuelL>=S.engine.fuelR?"fuelL":"fuelR"; S.engine[side]=Math.max(0,S.engine[side]-burn);} // fuel burn synthetic
   if(S.xpdr.reply>0)S.xpdr.reply-=h;
   stepTraffic(h);checkTraffic(h);

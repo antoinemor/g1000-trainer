@@ -664,6 +664,14 @@ console.log("ALL PASS");
   A(until("ALT")&&Math.abs(3500-S.alt)<=50&&!S.afcs.pitchArmed&&S.afcs.pitchAuto==="ALT","ALTS -> ALT at 50 ft, flashing alt="+Math.round(S.alt));
   const t=S.time; step(200); A(S.afcs.pitchAuto==="ALT"&&S.time-t<10,"still flashing"); step(240); A(!S.afcs.pitchAuto&&S.time-t>10,"steady after 10 s");}
  api.afcsPress("ALT");
+ // Altitude alerting: 1000 ft, 200 ft, then leaving the 200 ft band [guide p. 76, Fig 2-36]
+ {resetSim(); const al=S.altAlert,at=alt=>{S.alt=alt;step(1);return al.phase;};
+  api.setAltBug(4000); A(at(2500)==="","alerting: nothing 1500 ft away");
+  A(at(3010)==="NEAR"&&S.time-al.at<1,"alerting: within 1000 ft, flashing");
+  A(at(3810)==="HELD"&&S.time-al.at<1,"alerting: within 200 ft, flashing");
+  A(at(4210)==="LEFT"&&S.time-al.at<1,"alerting: left the 200 ft band, flashing");
+  A(at(4190)==="HELD","alerting: back within 200 ft");
+  api.setAltBug(5000); A(at(4190)==="NEAR"&&S.time-al.at>5,"alerting: a new altitude starts over");}
  {const p0=S.pitch,b0=S.altBug; api.afcsPress("UP"); A(S.pitch===p0+0.5&&S.altBug===b0,"NOSE UP in PIT moves pitch, not the bug");}
  S.throttle=0.62;
  // FLC sign: IAS above bug pitches up (slow down), below pitches down
