@@ -69,7 +69,7 @@ A([5,6,7,10].map(k=>api.legAltAt(k)).join()==="2400,2000,1000,2200",
  "approach restrictions in FPL ALT "+[5,6,7,10].map(k=>api.legAltAt(k)));
 A(api.pubAlt(5).how==="+"&&api.pubAlt(7).how==="+","restriction descriptors");
 A(api.legAltAt(4)==null&&api.legAltAt(8)==null,"no restriction invented at APART/MAP");
-A(api.vnvConstraint()&&api.vnvConstraint().id==="DOWDY"&&api.vnvConstraint().alt===2400,
+A(api.vnvAlt(5)===2400&&api.vnvAlt(8)==null,
  "VNV constraint designated from published restriction");
 A(api.altTarget(["B",5000,3000])===3000&&api.altTarget(["-",4000])===4000&&api.altTarget(["",2000])===2000,
  "between targets lower bound, others alt1");
@@ -234,8 +234,7 @@ S.fpl=["KCDW","DOWDY","KTEB"];S.fplActive=0;S.directTo=null;S.alt=5500;S.gs=120;
 S.vnv.wpt="KTEB";S.vnv.alt=1500;S.vnv.set=true;S.vnv.fpa=3;S.vnv.offset=0;S.obs=false;S.proc.susp=false;
 const vc=api.vnvCalc();A(vc&&vc.todDist>10&&vc.todDist<15,"VNV TOD dist "+vc.todDist.toFixed(1)+"NM");
 A(vc.vsTgt<-600&&vc.vsTgt>-680&&Math.abs(vc.vsReq+4000/(vc.dis/120*60))<1,"VNV VS TGT "+vc.vsTgt+", VS REQ from here "+vc.vsReq);
-S.vnv.field=1;api.vnvAdjust(1);A(S.vnv.alt===1600,"VNV alt edit +100");
-api.vnvCycleField(1);api.vnvAdjust(1);A(S.vnv.offset===0.5,"VNV offset edit");
+S.vnv.wpt=null;S.vnv.alt=null;S.vnv.fpa=2.5;
 S.setup.disSpd="KM/KPH";A(api.U.dis(10)==="18.5KM"&&api.U.spd(100)==="185KPH","units KM/KPH "+api.U.dis(10));
 S.setup.disSpd="NM/KT";S.setup.temp="°F";A(api.U.temp(12)==="54°F","units temp F");
 S.setup.fuelU="L";A(api.U.fuel(10)==="38L","units fuel L");S.setup.fuelU="GAL";
@@ -1603,7 +1602,7 @@ console.log("ALL PASS (NRST/TMR)");
  // LD APR from a nearest airport is about that airport
  S.mfd.page="NRSTAPT";S.mfdSoft=0;const k=api.nearestApt().findIndex((a,i)=>i&&api.procList(a.id,"APR").length);S.wptCursor=k;key("LD APR");A(S.procAirport===api.nearestApt()[k].id&&S.proc.kind==="APR","LD APR for "+S.procAirport);
  // Altitudes entered in the plan give the vertical guidance, along the plan
- go("KCDW","SAX","CMK");S.alt=S.altTrue=6000;S.vnv.set=false;S.vnv.active=true;A(api.vnvCalc()===null,"no altitude: no vertical guidance");S.fplCursor=2;S.fplAlt=true;S.fplAltEdit=3000;api.entPress();
+ go("KCDW","SAX","CMK");S.alt=S.altTrue=6000;S.vnv.set=false;S.vnv.active=true;A(api.vnvCalc()===null,"no altitude: no vertical guidance");S.fplCursor=2;S.fplAlt=true;S.mfd.legAlt[2]=3000;S.vnv.seen=["CMK:3000"];
  {const x=api.vnvCalc();A(x.wpt==="CMK"&&x.alt===3000&&x.dis>api.distNm(S,api.wpt("CMK"))-.01&&x.vsReq<0,"3000 FT at CMK, "+x.dis.toFixed(1)+" NM along the plan");S.obs=true;A(api.vnvCalc()===null,"none in OBS mode [guide p. 230]");S.obs=false;}
  // Vertical path to the altitude entered for a waypoint, leveled off there; guidance stays on for the next one
  go("SAX","CMK","KPOU");{const f=(s,u)=>{for(let i=0;i<s*20;i++){api.stepSim(1/20);if(u&&u())return true;}return false;},c=api.brgTo(api.wpt("SAX"),api.wpt("CMK")),a=S.afcs;
@@ -2022,6 +2021,24 @@ console.log("ALL PASS (NRST/TMR)");
  api.clearPlan();S.fpl=["KTEB","KHPN"];load("KHPN",p=>p.cifp==="I16","VECTORS",true);Object.assign(S.afcs,{rollCoupled:"HDG",rollArmed:"",pitchArmed2:"",apr:false});
  api.afcsPress("NAV");A2(S.afcs.rollArmed,"NAV armed");api.afcsPress("APR");A2(S.afcs.rollArmed==="LOC1"&&S.afcs.pitchArmed2==="GS","APR arms the approach: "+S.afcs.rollArmed+" "+S.afcs.pitchArmed2);
  api.afcsPress("APR");A2(!S.afcs.rollArmed&&!S.afcs.pitchArmed2,"APR again takes it off");S.afcs.rollCoupled="ROL";}
+ // --- Vertical navigation [guide p. 230-235, 271-280] ---
+ {const key=k=>api.rightKey(k),big=(d,n=1)=>{for(;n--;)api.fmsTurn(d,true);},small=(d,n=1)=>{for(;n--;)api.fmsTurn(d,false);},soft=l=>api.onSoftkey("MFD",api.mfdSoftLabels().indexOf(l)),
+  go=(...ids)=>{api.clearPlan();S.directTo=null;S.obs=false;S.proc.susp=false;S.cdiSource="GPS";S.fpl=ids;S.fplActive=0;S.mfd.page="FPL";S.mfd.cursorOn=true;S.mfdSoft=0;S.windSpd=0;},
+  put=(id,nm,to,alt,gs=120)=>{const w=api.wpt(id),b=api.brgTo(api.wpt(to),w);Object.assign(S,api.destPt(w,b+180,nm),{alt,altTrue:alt,gs,trk:b,hdg:b});};
+ go("SAX","CMK","KPOU");put("CMK",20,"SAX",6000);S.mfd.legAlt={1:3000};let v=api.vnvCalc();
+ A2(v.wpt==="CMK"&&v.fpa===2.5&&Math.abs(v.distToTod-(20-3000/265.3))<.05,"-2.5 degrees unless changed: down in "+v.distToTod.toFixed(1)+" NM");A2(!v.on,"no VS REQ nor V DEV that far out");
+ S.mfd.legAlt={1:8000,2:3000};S.fpl.splice(2,0,"IGN");A2(api.vnvCalc().wpt==="IGN","a climb can't be used");
+ // The profile box: VS TGT, then FPA; the large knob comes in past the last row
+ go("SAX","CMK","KPOU");put("CMK",20,"SAX",6000);S.mfd.legAlt={1:3000};S.fplCursor=1;soft("VNV PROF");A2(S.vnv.edit&&S.vnv.field===0&&S.mfd.cursorOn,"VNV PROF: on VS TGT");key("ENT");A2(!S.fmsAsk,"ENT there activates no leg");big(1);A2(S.vnv.field===1,"the large knob: FPA");
+ small(1);A2(S.num.ch.join("")==="-2.5\u00b0","the small knob enters it");small(1);big(1);small(1,5);key("ENT");A2(api.vnvCalc().fpa===3,"-3.0: "+api.vnvCalc().fpa);big(-1);small(1);S.num.ch=[..."-0600FPM"];key("ENT");A2(Math.abs(api.vnvCalc().vsTgt+600)<3,"600 FPM down: "+api.vnvCalc().vsTgt+" at "+api.vnvCalc().fpa.toFixed(2));big(-1);A2(!S.vnv.edit,"back to the rows");big(1,20);A2(S.vnv.edit,"past the last row");S.vnv.edit=false;
+ // VNV direct-to, then on to the next one down the angle set
+ go("SAX","CMK","IGN","KPOU");put("CMK",10,"SAX",6000);S.mfd.legAlt={1:5000,2:3000};S.fplCursor=2;S.fplAlt=true;soft("VNV \u2192");A2(S.fmsAsk.text==="Activate vertical Direct-to to: 3000FT at IGN?","VNV direct-to");key("ENT");v=api.vnvCalc();A2(v.wpt==="IGN"&&Math.abs(v.distToTod)<.05,"down from here to IGN, "+v.fpa.toFixed(2)+" degrees");
+ S.mfd.legAlt[2]=2000;A2(api.vnvCalc().alt===2000,"it follows the altitude in the plan");S.fplActive=2;put("KPOU",8,"IGN",2000);api.vnvStep();A2(!S.vnv.set&&!api.vnvCalc(),"IGN is behind: done");
+ // Direct-to with an altitude 3 NM before
+ go("SAX","CMK");put("CMK",20,"SAX",6000);api.openDtoWindow(false,"CMK");Object.assign(S.dtoWin,{alt:4000,ofs:-3,stage:"activate"});key("ENT");v=api.vnvCalc();A2(v.wpt==="CMK"&&S.vnv.offset===3&&Math.abs(v.distToTod-(17-2000/265.3))<.05,"4000 FT 3 NM before CMK: "+v.distToTod.toFixed(1));
+ for(const p of ["FPL","NAVMAP"]){S.mfd.page=p;const cb=rafCb;rafCb=null;cb(S.time*1000+16);}
+ go("KCDW","DOWDY","KTEB");Object.assign(S,{alt:5500,altTrue:5500,windSpd:8});S.mfd.page="NAVMAP";S.mfd.cursorOn=false;S.fplAlt=false;console.log("ALL PASS (vertical navigation)");
+ }
  S.mfd.page="NAVMAP";
  // Failure modes core [App A]
  {const apWas=S.afcs.ap;S.afcs.ap=true;api.setFail("ahrs",true);
@@ -2347,6 +2364,10 @@ console.log("ALL PASS (NRST/TMR)");
  S.alt=1540;S.altTrue=1540;step(2);
  A3(S.afcs.pitchCoupled==="ALT"&&S.afcs.pitchArmed!=="VPTH"&&!S.afcs.pitchArmedV&&!api.vnvCalc(),
   "ALTV -> ALT at 50 ft, armed VNV cancelled at last constraint");
+ // Its altitude changed during the capture: pitch hold, VPTH armed again
+ resetVnv();api.vnvEnable();S.vnv.ack=true;api.setAltBug(1400);S.demoAlt=5500;S.afcs.pitchArmed="VPTH";step(5);
+ Object.assign(S,{alt:1600,altTrue:1600,vs:-600,pitch:-3});S.vnv.prevVdev=null;step(2);S.vnv.alt=1300;step(1);
+ A3(S.afcs.pitchCoupled==="PIT"&&S.afcs.pitchArmed==="VPTH","altitude changed during ALTV: PIT, VPTH armed, coupled="+S.afcs.pitchCoupled);
  // ALTS capture out of VPTH when selected altitude comes first
  resetVnv();api.vnvEnable();api.setAltBug(3000);S.demoAlt=3000;
  Object.assign(S,{alt:3100,altTrue:3100,vs:-600,pitch:-3});

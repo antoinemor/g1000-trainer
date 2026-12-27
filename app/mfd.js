@@ -236,7 +236,6 @@ function mfdSoftState(lb){ const p=S.mfd.page,m=mfdSoftInit();
  if(lb==="WIDE"||lb==="NARROW")return m.fplView===lb?"sel":"";
  if(lb==="LEG-LEG"||lb==="CUM")return m.fplCols===lb?"sel":"";
  if(lb==="VNV PROF")return S.vnv.edit?"sel":""; // opens profile window, never dim
- if(lb==="ENBL VNV")return vnvConstraint()?"":"dim"; // needs a designated constraint [guide 5.7]
  if(lb==="VNV \u2192")return vnvConstraint()?"":"dim"; // VNV direct-to needs one too
  if(lb==="LD WPT")return S.mfd.cursorOn?"":"dim";
  if(lb==="ACT LEG")return S.mfd.cursorOn&&S.fplHead==null&&S.fplCursor>0&&S.fplCursor<S.fpl.length?"":"dim";
@@ -1190,12 +1189,12 @@ function drawFPL(c){ if(S.awy&&S.awy.unit==="MFD")return drawAirwayPage(c);
   txt(c,"WIND*",cxWnd,97,14,C.w,"r");} // oracle WIDE cols; WIND* Guy extension, legacy absent
  LN(c,bx,106,bx+bw,106,C.w,1);
  {const rows=fplRows(),vis=11,to=legTo(); // scroll window keeps cursor/active visible
-  const cur=S.mfd.cursorOn?fplAt():Math.max(0,rows.findIndex(r=>r.idx===to)),off=clamp(cur-vis+3,0,Math.max(rows.length-vis,0)),at=ri=>120+30*ri;
+  const cur=S.mfd.cursorOn?fplAt():Math.max(0,rows.findIndex(r=>r.idx===to)),off=clamp(cur-vis+3,0,Math.max(rows.length-vis,0)),path=S.vnv.active?vnvPath():[],at=ri=>120+30*ri;
   c.save();c.beginPath();c.rect(bx,107,bw,338);c.clip();
   // One field of a row: cyan, or black on cyan under the cursor
   const cell=(s,x,y,o)=>{o=o||{};const pix=o.pix||17,tw=txtW(c,s,pix),x0=o.align==="r"?x-tw:o.align==="c"?x-tw/2:x;
    if(o.on)rect(c,x0-3,y-10,Math.max(o.w||0,tw+6),20,C.cyn);txt(c,s,x0,y,pix,o.on?C.blk:o.col||C.cyn);return tw;};
-  const row=(r,ri)=>{const y=at(ri),on=S.mfd.cursorOn&&off+ri===cur;
+  const row=(r,ri)=>{const y=at(ri),on=S.mfd.cursorOn&&!S.vnv.edit&&off+ri===cur;
    if(r.type==="header"){{let x=bx+30;titleParts(r.label).forEach((s,k)=>{x+=cell(s,x,y+(k===1?1.5:0),{on,col:C.w,pix:k===1?14:17})+(k?4:0);});}return;}
    if(r.type==="hold"){cell("HOLD",bx+48,y,{on});cell(ang3(dispAngle(r.course)),cxD,y,{align:"c"});cell(r.mode==="DIST"?U.dis(r.len):holdTime(r.len),cxDis,y,{align:"c"});return;}
    const x=bx+38+9*(r.ind||0);
@@ -1224,20 +1223,17 @@ function drawFPL(c){ if(S.awy&&S.awy.unit==="MFD")return drawAirwayPage(c);
   c.restore();
   if(rows.length>vis){const h=320,t=Math.max(20,h*vis/rows.length);rect(c,bx+bw-7,114,4,h,"#606060");rect(c,bx+bw-7,114+(h-t)*off/Math.max(rows.length-vis,1),4,t,"#C0C0C0");}}
  if(wide)txt(c,"*WIND extension - live winds aloft, not legacy G1000",bx+14,440,12,"#C0C0C0");
- gbox(c,bx,471,bw,134,"CURRENT VNV PROFILE"+(S.vnv.edit?" - EDIT":""));
- const vc=S.vnv.active?vnvCalc():null,vf=S.vnv.edit?S.vnv.field:-1;
- const hl=(f,x,y,w)=>{if(vf===f)rect(c,x,y-20,w,26,"rgba(0,255,255,0.18)");};
- lab(c,"ACTIVE VNV WPT",bx+7,501);hl(0,bx+193,501,bw-200);
- val(c,vc?vc.wpt:S.vnv.wpt&&S.vnv.active?S.vnv.wpt:"_____",bx+bw-160,501,"r");
- txt(c,"at",bx+bw-148,493,17,C.cyn);hl(1,bx+bw-130,501,130);val(c,vc?U.alt(vc.alt):"_____FT",bx+bw-7,501,"r");
- lab(c,"VS TGT",bx+7,531);val(c,vc?U.vs(vc.vsTgt):"_____",bx+193,531,"r");
- lab(c,"FPA",bx+210,531);hl(3,bx+bw-107,531,107);val(c,vc?"-"+S.vnv.fpa.toFixed(1)+"°":"____°",bx+bw-7,531,"r");
- // Disabled/cancelled VNV: V DEV, VS REQ, TIME TO TOD dashed [guide 5.7]
- lab(c,"VS REQ",bx+7,561);val(c,S.vnv.active&&vc?U.vs(vc.vsReq):"_____",bx+193,561,"r");
- lab(c,"TIME TO TOD",bx+210,561);
- val(c,S.vnv.active&&vc?(vc.timeToTod<=0?"TOD":Math.floor(vc.timeToTod*60)+":"+String(Math.round((vc.timeToTod*3600)%60)).padStart(2,"0")):"--:--",bx+bw-7,561,"r");
- lab(c,"V DEV",bx+7,591);val(c,S.vnv.active&&vc&&vc.timeToTod*60<=1?U.alt(vc.vdev):"_____",bx+193,591,"r"); // from a minute before the top of descent, with the VDI [guide p. 232, I]
- lab(c,"OFFSET",bx+210,591);hl(2,bx+bw-107,591,107);val(c,U.dis(S.vnv.offset),bx+bw-7,591,"r");
+ // [guide Fig 5-92, 5-136]: dashes until there is an altitude to go down to
+ gbox(c,bx,471,bw,110,"CURRENT VNV PROFILE");
+ {const v=S.vnv,vc=v.active?vnvCalc():null,on=vc&&vc.on&&!vc.far,mm=h=>{const s=Math.round(h*3600),p=n=>String(n).padStart(2,"0");return s>=3600?Math.floor(s/3600)+":"+p(Math.floor(s%3600/60)):p(Math.floor(s/60))+":"+p(s%60);};
+  const y1=502,y2=531,y3=560,put=(s,x,y,o)=>{const m=/^(.*?)(FPM|FT|NM)$/.exec(s),a=m?m[1]:s,u=m?m[2]:"",wa=txtW(c,a,17);if(o)rect(c,x-3,y-10,wa+txtW(c,u,14)+6,20,C.cyn);txt(c,a,x,y,17,o?C.blk:C.cyn);if(u)txt(c,u,x+wa+1,y+1.5,14,o?C.blk:C.cyn);return x+wa+txtW(c,u,14);};
+  const lab=(s,x,y)=>txt(c,s,x,y,17,C.w),x2=bx+150,x3=bx+292;
+  lab("ACT VNV WPT",bx+10,y1);let x=put(vc?altShown(vc.alt):"_____FT",bx+130,y1);txt(c,"at",x+9,y1+1.5,14,C.w);x=put(vc?vc.wpt:"__________",x+32,y1);if(vc&&v.wpt===vc.wpt&&v.offset)put("-"+v.offset+"NM",x+5,y1);
+  lab("VS TGT",bx+10,y2);if(!numDraw(c,"vs",bx+82,y2))put(vc?U.vs(vc.vsTgt):"_____FPM",bx+82,y2,v.edit&&v.field===0);
+  lab("FPA",x2+40,y2);if(!numDraw(c,"fpa",x2+80,y2))put(vc?"-"+vc.fpa.toFixed(1)+"°":"____°",x2+80,y2,v.edit&&v.field===1);
+  lab("VS REQ",bx+10,y3);put(on?U.vs(vc.vsReq):"_____FPM",bx+82,y3);
+  lab("V DEV",x2+22,y3);put(on?U.alt(vc.vdev):"_____FT",x2+80,y3);
+  const down=vc&&vc.on&&vc.down;lab(down?"BOD":"TOD",x3+18,y3);put(vc&&vc.altDiff>50?mm(down?vc.timeToBod:Math.max(0,vc.timeToTod)):"__:__",x3+60,y3);}
  c.restore();
 }
 // Flight Plan Catalog and Stored Flight Plan pages [guide Fig 5-67, 5-77]

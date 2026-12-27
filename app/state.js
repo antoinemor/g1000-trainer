@@ -120,7 +120,7 @@ const S={
   legAlt:{},wptTab:"APT",chkCat:0,chkItem:0,chkDone:{},trip:{odo:0,tripOdo:0,tripTime:0,maxGs:0},util:{timer:0,flightCrit:"PWR-ON",depCrit:"PWR-ON",depTime:null},xm:{ch:1,vol:5,cat:"MUSIC"},
   trafficMode:"OPERATE",strmMode:"CELL",wxMode:"METAR"},
  setup:{...SETUP_DEFAULTS},
- vnv:{wpt:null,alt:1500,offset:0,fpa:3,edit:false,field:0,active:true,set:false,done:null,ack:false,immediate:false,nonPathAt:0,nonPathDev:0,prevVdev:null}, // active = VNV guidance enabled (ENBL VNV); on until canceled [guide p. 231]; set = altitude constraint designated by hand; done = the last one leveled off at
+ vnv:{wpt:null,alt:null,offset:0,fpa:2.5,now:null,at:null,down:null,seen:[],edit:false,field:0,active:true,set:false,plan:false,on:null,done:null,ack:false,immediate:false,nonPathAt:0,nonPathDev:0,prevVdev:null}, // active = VNV guidance enabled (ENBL VNV); on until canceled [guide p. 231]; set = waypoint chosen by hand, plan = at the altitude it has in the plan; on = being descended to; done = the last one leveled off at
  profile:{active:"DEFAULT",used:1,slots:{DEFAULT:null}},
  altAlert:{bug:null,phase:"",at:-9},alerts:[],arrivalAnnounced:false,timer:{running:false,elapsed:0,mode:"UP",preset:0},refs:{...AIRCRAFT["182T"].speeds,mins:500,field:0,on:{vglide:true,vr:true,vx:true,vy:true},minsMode:"OFF",minsTemp:null},backlight:Object.fromEntries(["PFD DSPL","PFD KEY","MFD DSPL","MFD KEY"].map(k=>[k,{mode:"AUTO",pct:100}])),pfdPanel:null,pfdMenu:null,alertMsg:"",
  demoMode:"TRK FPL+V",demoOverlayUntil:0,demoHdg:360,demoAlt:3000,seqSuspended:false,dtoFrom:null,dtoIndex:null,dtoCourse:null, // demo setup [E enum MANUAL/TRK FPL/TRK FPL+V gains §6; default MANUAL here so HDG bug steers no-input, trainer param default is TRK FPL+V - flagged]
@@ -574,7 +574,7 @@ function afcsCapture(){ const a=S.afcs;
    // is now under 200 ft (or VNV pressed twice for immediate) [guide].
    const reOk=S.vnv.immediate||!S.vnv.nonPathAt||
     (S.time-S.vnv.nonPathAt>=10&&S.vnv.nonPathDev>250&&Math.abs(vc.vdev)<200);
-   if(ackOk&&reOk){S.vnv.on=vnvConstraint();autoPitch("VPTH");a.pitchArmed="";
+   if(ackOk&&reOk&&vc.altDiff>0){S.vnv.on={...vnvTarget(),own:S.vnv.set&&!S.vnv.plan};autoPitch("VPTH");a.pitchArmed="";
     S.vnv.nonPathAt=0;S.vnv.immediate=false;} }
   if(a.pitchCoupled==="VPTH"&&vc){
    if(a.pitchArmedV==="ALTS"&&S.vs<0&&S.alt>S.altBug&&S.alt-S.altBug<=nearV){
@@ -748,7 +748,7 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
   {const burn=S.engine.ff*h/3600; S.engine.fuelUsed+=burn; S.engine.galRem=Math.max(0,(S.engine.galRem??60)-burn); const side=S.engine.fuelL>=S.engine.fuelR?"fuelL":"fuelR"; S.engine[side]=Math.max(0,S.engine[side]-burn);} // fuel burn synthetic
   if(S.xpdr.reply>0)S.xpdr.reply-=h;
   stepTraffic(h);checkTraffic(h);
-  checkAlerts(ddis); // VNV capture/reversion lives in afcsCapture [guide 7.3]
+  vnvStep(); checkAlerts(ddis); // VNV capture/reversion lives in afcsCapture [guide 7.3]
  }
 }
 // Minimums alerting [guide p. 76-77]: armed from 150 ft above; the box within
@@ -820,7 +820,7 @@ function fplAdd(id,at=fplEnd()){ if(!wpt(id))return false; const L=aprLoaded(); 
 // Nothing left of the old plan: navigation stops [guide p. 214]
 function clearPlan(){ const L=aprLoaded(); if(L)aprWpts(L.apt,L.p,false);
  Object.assign(S,{fpl:[],fplActive:0,fplCursor:0,directTo:null,dtoFrom:null,dtoIndex:null,obsLeg:null,obs:false,hold:null,airways:[],seqSuspended:false}); S.mfd.legAlt={};
- S.fplHead=null; S.proc.loaded={APR:null,ARR:null,DEP:null}; Object.assign(S.proc,{active:false,susp:false,vtf:false,missedActive:false,notGps:false}); vnvCancel(); Object.assign(S.vnv,{active:true,wpt:null,offset:0}); } // on until canceled [guide p. 230]
+ S.fplHead=null; S.proc.loaded={APR:null,ARR:null,DEP:null}; Object.assign(S.proc,{active:false,susp:false,vtf:false,missedActive:false,notGps:false}); vnvCancel(); Object.assign(S.vnv,{active:true,wpt:null,alt:null,offset:0,set:false,plan:false,at:null,seen:[]}); } // on until canceled [guide p. 230]
 // Airways from FAA CIFP ER records (data-faa.js FAA_AIRWAYS, fix-id
 // sequences). Expand route between two fixes for FPL entry.
 function airwayFixes(route,from,to){
@@ -909,7 +909,7 @@ function dtoActivate(id,idx,opts={}){ const w=wpt(id); if(!w)return false; leave
   S.dtoFrom=destPt(w,S.dtoCourse+180,Math.max(distNm({lat:S.lat,lon:S.lon},w),10));}
  else{S.dtoCourse=null;S.dtoFrom={lat:S.lat,lon:S.lon};}
  if(opts.vnvAlt!=null){S.vnv.wpt=id;S.vnv.alt=opts.vnvAlt;S.vnv.offset=opts.offset||0;
-  S.vnv.set=true;S.vnv.active=true;S.vnv.ack=false;
+  Object.assign(S.vnv,{set:true,plan:false,active:true,ack:false,now:null,done:null});
   if(S.dtoIndex!=null)for(const k in S.mfd.legAlt)if(+k<S.dtoIndex)delete S.mfd.legAlt[k];}
  S.obsLeg=null; S.seqSuspended=false; S.proc.vtf=false; S.proc.susp=false; S.obs=false; setCdi("GPS"); recall(id);
  const L=aprLoaded(); if(L&&idx>=L.start){S.proc.active=true;S.proc.missedActive=idx>L.mapIdx;if(idx<=reversalIdx())L.reversed=false;}
@@ -1113,10 +1113,11 @@ function fplRows(){ const L=aprLoaded(),{DEP,ARR}=S.proc.loaded,rows=[],title=(k
 const fplAt=()=>{const r=fplRows();return Math.max(0,r.findIndex(x=>S.fplHead!=null?x.key===S.fplHead:x.idx===S.fplCursor));};
 // Large knob: the next row; on the MFD each waypoint's altitude comes after its name [I]
 function fplTurn(d,alt){ const rows=fplRows(); let i=fplAt(); S.fplAltEdit=null;
+ if(S.vnv.edit){ S.vnv.field+=Math.sign(d); if(S.vnv.field<0)S.vnv.edit=false; S.vnv.field=clamp(S.vnv.field,0,1); return; } // past the last row: the VNV profile box [guide p. 232]
  for(let n=Math.abs(d);n--;){
   if(alt&&rows[i].type==="wpt"&&S.fplAlt===(d<0)){S.fplAlt=!S.fplAlt;continue;}
   let k=i;do k+=Math.sign(d);while(rows[k]&&!rows[k].sel);
-  if(!rows[k])break; i=k; S.fplAlt=!!alt&&d<0&&rows[i].type==="wpt"; }
+  if(!rows[k]){if(alt&&d>0){S.vnv.edit=true;S.vnv.field=0;}break;} i=k; S.fplAlt=!!alt&&d<0&&rows[i].type==="wpt"; }
  const r=rows[i]; S.fplHead=r.idx==null?r.key:null; if(r.idx!=null)S.fplCursor=r.idx; }
 // DTK and DIS as listed: dashes behind the airplane, what is left on the active
 // leg, the whole of a collapsed airway [guide p. 225, Fig 5-85]
@@ -1454,20 +1455,35 @@ const U={
  fuel:g=>S.setup.fuelU==="L"?(g*3.785).toFixed(0)+"L":g.toFixed(0)+"GAL",
  press:inhg=>S.setup.pressure==="HPA"?Math.round(inhg*33.8639)+"HPA":inhg.toFixed(2)+"IN",
 };
-// The altitude designated at a waypoint: the one entered, else the one published
-// on the approach before its FAF
+// --- Vertical navigation [guide p. 230-235, 271-280] ---
+const vertGuided=L=>["LPV","L/VNAV","LNAV+V"].includes(L.service)||/^ILS/.test((L.p||{}).name||L.name||"");
+// The altitude designated for guidance at a waypoint: the one entered, else the one published
+// on the approach before its FAF; the FAF's only by hand, without vertical guidance [guide p. 233]
 function vnvAlt(i){ const L=aprLoaded(),set=S.mfd.legAlt[i]; if(set!=null)return set;
- return L&&i>=L.start&&(i<fafIdx()||i===fafIdx()&&!["LPV","L/VNAV","LNAV+V"].includes(L.service)&&!L.freq)?legAltAt(i):null; }
-// The altitude constraint that gives the descent: the edited CURRENT VNV
-// PROFILE, or the first one ahead in the flight plan [guide 5.7].
-// While descending to one, that one until leveled off, though the turn at its
-// waypoint has begun [I].
-function vnvConstraint(){ const v=S.vnv,to=Math.max(legTo(),0),on=v.on;
- if(on&&on.idx>=0&&on.idx<to&&on.id===v.wpt&&on.alt===v.alt&&S.fpl[on.idx]===on.id&&["VPTH","ALTV"].includes(S.afcs.pitchCoupled))return{...on,behind:true};
- if(v.set&&wpt(v.wpt))return{id:v.wpt,alt:v.alt,offset:v.offset,idx:S.fpl.indexOf(v.wpt,to)};
- for(let i=Math.max(to,1);i<S.fpl.length;i++){const alt=vnvAlt(i);
-  if(alt!=null&&wpt(S.fpl[i])&&v.done!==S.fpl[i]+alt)return{id:S.fpl[i],alt,offset:0,idx:i};}
- return null; }
+ return L&&i>=L.start&&i<fafIdx()?legAltAt(i)??null:null; }
+const steep=(drop,nm)=>Math.atan2(drop,Math.max(nm,0.01)*6076)*180/Math.PI;
+const vnvFpa=()=>S.vnv.now??S.vnv.fpa,vnvKey=r=>r.id+":"+r.set;
+// The waypoints ahead: how far along the plan, the altitude designated, and whether
+// it can be used [guide p. 234]
+function vnvPath(){ const to=legTo(),own={lat:S.lat,lon:S.lon},d=activeDest(),L=aprLoaded(),v=S.vnv,out=[];
+ if(!d||S.hold&&S.hold.active)return out;
+ let dis=distNm(own,d); const last=L?fafIdx()-(vertGuided(L)?1:0):Infinity;
+ if(to<0)out.push({i:-1,id:d.id,dis});
+ else for(let i=to,p;i<S.fpl.length&&(!L||i<=L.mapIdx);i++){const w=wpt(S.fpl[i]);if(!w||w.kind==="ALT")break;if(p)dis+=distNm(p,w);out.push({i,id:w.id,dis});p=w;}
+ const at=v.set?out.findIndex(r=>r.id===v.wpt):0,tan=Math.tan(vnvFpa()*Math.PI/180)*6076; let a0=S.alt,d0=0;
+ out.forEach((r,k)=>{ const own=v.set&&k===at; r.at=r.dis-(own?v.offset:0); r.set=own&&!v.plan?v.alt:r.i<0?null:vnvAlt(r.i);
+  if(r.set==null||at<0||k<at||v.done===r.id+r.set)return; // done: leveled off there
+  const drop=a0-r.set,run=r.at-d0,first=!d0,deg=steep(drop,run),far=deg>6||S.gs>5&&drop/(Math.max(run,.01)/S.gs*60)>6000,seen=own||v.seen.includes(vnvKey(r));
+  // No climb, nothing past where it can be used, no top of descent behind the airplane unless it was flying to it
+  r.ok=r.i<=last&&run>0&&drop>=(first?-250:0)&&(first?seen||!far&&drop<=run*tan+50:!far); r.far=r.ok&&far; if(!r.ok)return;
+  a0=r.set;d0=r.at; });
+ return out; }
+// The one that gives the descent: chosen, or the next that can be used. While descending to
+// one, that one until leveled off, though the turn at its waypoint has begun [I]
+function vnvTarget(P=vnvPath()){ const on=S.vnv.on;
+ if(on&&on.i>=0&&on.i<legTo()&&S.fpl[on.i]===on.id&&["VPTH","ALTV"].includes(S.afcs.pitchCoupled)&&on.set<S.alt+250)return{...on,behind:true};
+ return P.find(r=>r.ok)||null; }
+function vnvConstraint(){ const v=S.vnv,t=vnvTarget(); return t&&{id:t.id,alt:t.set,offset:v.set&&v.wpt===t.id?v.offset:0,idx:t.i}; }
 // VNV flight control availability [guide 7.3]: GPS source, enabled VNV
 // profile with a constraint, sequencing not suspended (VNV is inhibited
 // while suspended), no parallel track (ATK offset). Crosstrack/track
@@ -1475,18 +1491,18 @@ function vnvConstraint(){ const v=S.vnv,to=Math.max(legTo(),0),on=v.on;
 function vnvArmable(){return !!(S.vnv.active&&vnvConstraint()&&cdiLabel()==="GPS"
  &&navSignal("GPS")&&!S.obs&&!S.seqSuspended&&!S.proc.susp&&!S.mfd.atkOfst);}
 function vnvEnable(){ // ENBL VNV softkey / Enable VNV menu [guide 5.7]
- S.vnv.done=null; const c=vnvConstraint(); if(!c)return false;
- Object.assign(S.vnv,{wpt:c.id,alt:c.alt,offset:c.offset,active:true,ack:false});return true; }
-function vnvCalc(){ const v=S.vnv,t=!obsLabel()&&vnvConstraint(); if(!t)return null; // none in OBS mode or suspended [guide p. 230]
- if(!v.set)Object.assign(v,{wpt:t.id,alt:t.alt,offset:0}); // on to the next one
- const w=wpt(t.id),own={lat:S.lat,lon:S.lon},to=legTo(),tan=Math.tan(v.fpa*Math.PI/180)*6076;
- let dis=distNm(own,w); if(t.idx>to&&to>=0){dis=distNm(own,activeDest());for(let k=to+1;k<=t.idx;k++)dis+=distNm(wpt(S.fpl[k-1]),wpt(S.fpl[k]));} // along the plan
- const altDiff=S.alt-v.alt,todDist=altDiff>0?altDiff/tan:0; if(t.behind)dis=todDist+v.offset; // on down at the same angle
- const left=dis-v.offset,distToTod=left-todDist;
- return{wpt:t.id,alt:v.alt,dis,altDiff,todDist,distToTod,timeToTod:S.gs>5?distToTod/S.gs:0,
-  vsReq:S.gs>5?-Math.round(altDiff/(Math.max(left,0.01)/S.gs*60)):0, // from here to the waypoint
-  vsTgt:-Math.round(S.gs*101.27*Math.tan(v.fpa*Math.PI/180)),
-  vdev:Math.round(S.alt-v.alt-Math.max(0,left)*tan),fpa:v.fpa};}
+ Object.assign(S.vnv,{done:null,active:true,ack:false}); vnvCalc(); return true; }
+function vnvCalc(){ if(obsLabel())return null; const v=S.vnv,t=vnvTarget(); if(!t)return null; // none in OBS mode or suspended [guide p. 230]
+ const alt=t.set,fpa=vnvFpa(),tan=Math.tan(fpa*Math.PI/180)*6076;
+ if(v.set)v.alt=alt; else Object.assign(v,{wpt:t.id,alt,offset:0}); // on to the next one
+ if(t.behind)t.at=Math.max(S.alt-alt,0)/tan; // on down at the same angle
+ const left=Math.max(t.at,0.01);
+ const altDiff=S.alt-alt,todDist=altDiff>0?altDiff/tan:0,distToTod=t.at-todDist,h=x=>S.gs>5?x/S.gs:0;
+ const lost=altDiff<-250||S.cdiSource==="GPS"&&(Math.abs(xtkNm())>cdiFullScale()||Math.abs(angDiff(dtkLeg(),S.trk))>90); // [guide Table 2-2; which limits is U]
+ return{wpt:t.id,i:t.i,alt,dis:t.dis,altDiff,todDist,distToTod,timeToTod:h(distToTod),timeToBod:h(left),
+  vsReq:S.gs>5?-Math.round(altDiff/(left/S.gs*60)):0, // from here to the waypoint
+  vsTgt:-Math.round(S.gs*101.27*Math.tan(fpa*Math.PI/180)),vdev:Math.round(S.alt-alt-Math.max(0,t.at)*tan),fpa,
+  far:!!t.far,behind:!!t.behind,down:distToTod<=0||S.vnv.down===t.id,on:S.gs>5&&!lost&&altDiff>0&&distToTod/S.gs<=1/60}; } // on: from a minute before the top of descent [guide p. 72]
 // PFD VNV indications (target altitude, VDI, RVSI) appear with the
 // "TOD within 1 minute" message and are removed per Table 2-2:
 // cancelled, >1 min before TOD, >250 ft below the target. VDI/RVSI
@@ -1500,25 +1516,28 @@ function vnvIndications(){const vc=vnvCalc(),none={show:false,vdi:false,rvsi:fal
  if(!todSoon&&!onPath)return none;
  const run=Math.max(vc.dis-S.vnv.offset,0.01);
  const reqFpa=Math.atan2(Math.max(S.alt-S.vnv.alt,0),run*6076)*180/Math.PI;
- const reachable=reqFpa<=6&&vc.vsReq>=-6000;
+ const reachable=vc.behind||reqFpa<=6&&vc.vsReq>=-6000;
  return{show:true,vdi:reachable,rvsi:reachable&&S.afcs.pitchCoupled!=="ALTV",
   target:true,todSoon,vc}; }
-function vnvCycleField(d){S.vnv.field=(S.vnv.field+d+4)%4;return S.vnv.field;}
-function vnvAdjust(d){const v=S.vnv;
- if(v.field===0){const ids=S.fpl.length?S.fpl:WPTS.map(w=>w.id);
-  let i=ids.indexOf(v.wpt);i=(i+d+ids.length)%ids.length;v.wpt=ids[i];v.set=true;}
- else if(v.field===1){v.alt=clamp(v.alt+d*100,0,20000);v.set=true;
-  // Changing the target during ALTV capture reverts to PIT with VPTH
-  // and the appropriate capture re-armed [guide 7.3 ALTV].
-  if(S.afcs.pitchCoupled==="ALTV"){S.afcs.pitchCoupled="PIT";S.afcs.pitRef=S.pitch;
-   if(v.active)S.afcs.pitchArmed="VPTH";v.ack=false;}}
- else if(v.field===2)v.offset=clamp(+(v.offset+d*0.5).toFixed(1),0,10);
- else v.fpa=clamp(+(v.fpa+d*0.5).toFixed(1),1,6);
- return v;}
+// Once a waypoint is behind, the next one gives the guidance, down the angle set for all;
+// steeper when the way from there needs it
+function vnvStep(){ const v=S.vnv,P=vnvPath();
+ const a=S.afcs,on=v.on;
+ // The altitude changed while leveling off there: to pitch hold, the descent armed again [guide 7.3]
+ if(on&&a.pitchCoupled==="ALTV"){const at=on.own?v.alt:vnvAlt(on.i); if(at!=null&&at!==a.altRef){Object.assign(a,{pitchCoupled:"PIT",pitRef:S.pitch,pitchArmed:v.active?"VPTH":""});v.ack=false;}}
+ if(v.set&&!["VPTH","ALTV"].includes(a.pitchCoupled)){const r=P.find(r=>r.id===v.wpt);if(!r||r.at<=0.05||r.set==null)Object.assign(v,{set:false,plan:false,offset:0});}
+ const t=vnvTarget(P),key=t&&t.id; if(key!==v.at){if(v.at!=null)v.now=null;if(t&&v.at!=null&&v.seen.includes(vnvKey(t))&&t.at>0.5){const deg=steep(S.alt-t.set,t.at);if(deg>v.fpa)v.now=Math.min(deg,6);}v.at=key;}
+ v.seen=P.filter(r=>r.ok).map(vnvKey);
+ const c=t&&vnvCalc(); v.down=c&&c.on&&(c.down||v.down===t.id)?t.id:null; } // the top of descent is behind, though the airplane sinks a little below the path
+// The two values of the profile box [guide p. 232]; they last until its waypoint is behind [I]
+function vnvAdjust(){ const v=S.vnv,c=v.active&&vnvCalc(); if(!c)return false; const fpa=x=>{v.now=clamp(Math.abs(x),0.1,6);};
+ return v.field?numOpen("MFD","fpa",".0.0.","-"+c.fpa.toFixed(1)+"°",fpa):
+  S.gs>5&&numOpen("MFD","vs",".0000...",signed(c.vsTgt,4)+"FPM",x=>fpa(Math.atan(Math.abs(x)/(S.gs*101.27))*180/Math.PI)); }
+const altShown=v=>v>=18000?"FL"+Math.round(v/100):U.alt(v);
 // CNCL VNV: guidance disabled until manually re-enabled; V DEV, VS REQ
 // and TIME TO TOD go invalid (dashed), VDI/RVSI are removed [guide 5.7].
 function vnvCancel(){S.vnv.active=false;S.vnv.edit=false;S.vnv.ack=false;
- S.vnv.immediate=false;S.vnv.nonPathAt=0;S.vnv.done=null;
+ S.vnv.immediate=false;S.vnv.nonPathAt=0;S.vnv.done=S.vnv.on=S.vnv.now=null;
  if(S.afcs.pitchArmed==="VPTH")S.afcs.pitchArmed="";
  S.afcs.pitchArmedV="";
  if(["VPTH","ALTV"].includes(S.afcs.pitchCoupled)){S.afcs.pitchCoupled="PIT";S.afcs.pitRef=S.pitch;}
@@ -1527,11 +1546,11 @@ function vnvCancel(){S.vnv.active=false;S.vnv.edit=false;S.vnv.ack=false;
 // waypoint's designated constraint while the flight plan is still
 // flown laterally; confirmation window first [guide 5.7]. A waypoint
 // without a designated constraint selects the first one that has one.
-function vnvDirectTo(){ const i=S.fplCursor,at=vnvAlt(i);
- let c=at!=null&&i>=Math.max(legTo(),1)?{id:S.fpl[i],alt:at,offset:0}:vnvConstraint(); if(!c)return false;
+function vnvDirectTo(){ const v=S.vnv,i=S.fplCursor,at=vnvAlt(i),here=at!=null&&i>=Math.max(legTo(),1);
+ const c=here?{id:S.fpl[i],alt:at,offset:0}:vnvConstraint(); if(!c)return false;
  return fmsConfirm("Activate vertical Direct-to to: "+c.alt+"FT at "+c.id+"?",()=>{ // down from here, spread along the plan [guide p. 231]
-  Object.assign(S.vnv,{wpt:c.id,alt:c.alt,offset:c.offset,set:true,active:true,done:null,ack:false});
-  const v=vnvCalc(); if(v&&v.altDiff>0)S.vnv.fpa=clamp(Math.atan2(v.altDiff,Math.max(v.dis-c.offset,.01)*6076)*180/Math.PI,.1,6); }); }
+  Object.assign(v,{wpt:c.id,alt:c.alt,offset:c.offset,plan:here||!v.set||!!v.plan,set:true,active:true,done:null,ack:false,now:null});
+  const t=vnvCalc(); if(t&&t.altDiff>0)v.now=clamp(steep(t.altDiff,t.dis-c.offset),.1,6); v.at=c.id; }); }
 // After ALTV capture: arm VPTH for the next designated constraint in
 // the plan, or, at the last VNV waypoint, hold altitude and cancel
 // armed VNV modes [guide 7.3].
