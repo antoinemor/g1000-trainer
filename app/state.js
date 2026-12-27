@@ -208,10 +208,13 @@ function legRole(k){ const L=aprLoaded(); if(!L||k<L.start)return ""; // [guide 
 // "+" at or above, "-" at or below, "@" at, or between two [ARINC 424 5.29]
 function pubAlt(k){ const L=aprLoaded(),id=S.fpl[k],is=r=>r?{v:altTarget(r),how:"+HJVC".includes(r[0]||"@")?"+":"-Y".includes(r[0]||"@")?"-":"@"}:null;
  if(L&&k>=L.start){ if(!L.p)return null; const up=k>L.mapIdx&&(wpt(id)||{}).alt;
-  return is(up?["+",up]:k>L.mapIdx?(L.p.missedAlt||{})[id]:(L.p.alt||{})[id]||((L.p.transAlt||{})[L.trans]||{})[id]); }
+  const a=is(up?["+",up]:k>L.mapIdx?(L.p.missedAlt||{})[id]:(L.p.alt||{})[id]||((L.p.transAlt||{})[L.trans]||{})[id]);
+  return a&&compOn()?{...a,v:Math.round(tempAlt(a.v,(wpt(L.apt)||{}).elev||0,S.comp.temp)),comp:true}:a; }
  for(const kind of ["DEP","ARR"]){const R=S.proc.loaded[kind],p=R&&k>=R.start-1&&k<R.start+R.len&&((PROCDB[R.apt]||{})[kind]||[]).find(p=>p.cifp===R.cifp),r=p&&(p.alt||{})[id];if(r&&id!==R.apt)return is(r);}
  return null; }
 const pubAltAt=k=>(pubAlt(k)||{}).v;
+// Temperature compensation of the loaded approach [guide p. 246-247]
+const compOn=()=>{const L=aprLoaded(),c=S.comp;return!!(c&&L&&L.p&&c.apt===L.apt&&c.cifp===L.p.cifp);};
 // The altitude of a flight plan waypoint: the one set there, else the published one
 // (false: not to be used for guidance, only shown)
 const legAltAt=k=>{const set=S.mfd.legAlt[k]; return typeof set==="number"?set:pubAltAt(k);};
@@ -859,7 +862,7 @@ function fplAdd(id,at=fplEnd()){ if(!wpt(id))return false; const L=aprLoaded(); 
 // Nothing left of the old plan: navigation stops [guide p. 214]
 function clearPlan(){ const L=aprLoaded(); if(L)aprWpts(L.apt,L.p,false);
  Object.assign(S,{fpl:[],fplActive:0,fplCursor:0,directTo:null,dtoFrom:null,dtoIndex:null,obsLeg:null,obs:false,hold:null,holds:[],airways:[],seqSuspended:false}); S.mfd.legAlt={}; dropAtk();
- S.fplHead=null; S.fplName=""; S.ptk=null; S.proc.loaded={APR:null,ARR:null,DEP:null}; Object.assign(S.proc,{active:false,susp:false,vtf:false,missedActive:false}); vnvCancel(); Object.assign(S.vnv,{active:true,wpt:null,alt:null,offset:0,set:false,plan:false,at:null,seen:[]}); } // on until canceled [guide p. 230]
+ S.fplHead=null; S.fplName=""; S.ptk=S.comp=null; S.proc.loaded={APR:null,ARR:null,DEP:null}; Object.assign(S.proc,{active:false,susp:false,vtf:false,missedActive:false}); vnvCancel(); Object.assign(S.vnv,{active:true,wpt:null,alt:null,offset:0,set:false,plan:false,at:null,seen:[]}); } // on until canceled [guide p. 230]
 // Airways from FAA CIFP ER records (data-faa.js FAA_AIRWAYS, fix-id
 // sequences). Expand route between two fixes for FPL entry.
 function airwayFixes(route,from,to){
@@ -1081,7 +1084,7 @@ function procChooseOption(){ const o=PROC_OPTIONS[S.proc.option];
 // GPS on the CDI = NAV1 active, the old frequency to standby (or the two
 // swapped); NAV1 or NAV2 on the CDI = standby of that radio.
 // A published altitude at a temperature: ICAO Doc 8168's correction, both ways, as in guide Fig 5-100 and 2-41
-function tempAlt(alt,elev,temp){ const t0=temp+.00198*elev,h=alt-elev; return alt+h*(15-t0)/(273+t0-.00099*alt); }
+function tempAlt(alt,elev,temp){ const h=alt-elev; return alt+h*(15-temp-.00198*elev)/(273+temp-.00099*h); } // gives the five altitudes of guide Fig 5-102 to the foot
 const MINS=["OFF","BARO","TEMP COMP"],minsApt=()=>aprLoaded()?aprLoaded().apt:S.procAirport;
 const minsLast=()=>MINS.indexOf(S.refs.minsMode); // the fields after it: the altitude, and the temperature
 const minsAlt=apt=>S.refs.minsMode==="TEMP COMP"&&S.refs.minsTemp!=null?Math.round(tempAlt(S.refs.mins,(wpt(apt||minsApt())||{}).elev||0,S.refs.minsTemp)):S.refs.mins;
@@ -1684,7 +1687,7 @@ function altClear(i){ const set=S.mfd.legAlt[i],p=pubAltAt(i),used=vnvAlt(i),dro
 // reference, blue for guidance and small as published, dim when it can't be used
 function vnvShown(i,P=S.vnv.active?vnvPath():[]){ const to=legTo(); if(to>=0&&i<to||i<1&&to!==0)return null;
  const r=P.find(x=>x.i===i)||{},used=r.set??vnvAlt(i),p=pubAltAt(i);
- if(used!=null)return{v:used,small:used===p,used:true,dim:S.vnv.active&&!r.ok&&(!S.vnv.set||P.findIndex(x=>x.i===i)>P.findIndex(x=>x.id===S.vnv.wpt))};
+ if(used!=null)return{v:used,small:used===p,used:true,comp:used===p&&!!(pubAlt(i)||{}).comp,dim:S.vnv.active&&!r.ok&&(!S.vnv.set||P.findIndex(x=>x.i===i)>P.findIndex(x=>x.id===S.vnv.wpt))};
  if(r.calc!=null&&(S.mfd.legAlt[i]===false||p==null))return{v:Math.round(r.calc/100)*100,calc:true};
  return p!=null?{v:p,small:true,...pubAlt(i)}:null; } // a reference has its bars [guide Fig 5-102]
 // CNCL VNV: guidance disabled until manually re-enabled; V DEV, VS REQ

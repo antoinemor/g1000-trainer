@@ -1178,9 +1178,9 @@ function gbox(c,x,y,w,h,title){rect(c,x,y,w,h,C.blk,C.w);
 // y-7.5 (cap15) — measured ink rows proto vs app (+8px app error before).
 function lab(c,s,x,y){txt(c,s,x,y-6,14,C.w);}
 function val(c,s,x,y,align){txt(c,s,x,y-8,17,C.cyn,align);}
-// A published altitude, small: a line above "at or below", below "at or above", both "at" [guide Fig 5-102]
+// A published altitude, small: a line above "at or below", below "at or above", both "at"; slanted when compensated [guide Fig 5-102]
 function altRef(c,a,x,y,col){ const s=altShown(a.v),m=/^(.*?)(FT|M)?$/.exec(s),w1=txtW(c,m[1],14),w=w1+(m[2]?txtW(c,m[2],12)+1:0),x0=x-w;
- txt(c,m[1],x0,y,14,col); if(m[2])txt(c,m[2],x0+w1+1,y+1,12,col);
+ if(a.comp)slant(c,m[1],x0,y,14,col);else txt(c,m[1],x0,y,14,col); if(m[2])txt(c,m[2],x0+w1+1,y+1,12,col);
  if(a.how&&a.how!=="+")rect(c,x0-2,y-10,w+4,1.2,col); if(a.how&&a.how!=="-")rect(c,x0-2,y+9,w+4,1.2,col); }
 function drawFPL(c){ if(S.awy&&S.awy.unit==="MFD")return drawAirwayPage(c);
  // VIEW stateful: WIDE = full-width table (wide view stream f9de0 approx),
@@ -1311,14 +1311,18 @@ function drawWptEntry(c){ const e=S.wpe,q=wpeMatch();
  c.restore();}
 const dm=(v,p,n,w)=>{const m=Math.round(Math.abs(v)*6000);return (v<0?n:p)+String(Math.floor(m/6000)).padStart(w,"0")+"°"+(m%6000/100).toFixed(2).padStart(5,"0")+"'";};
 const holdSide=h=>["NORTH","NORTHEAST","EAST","SOUTHEAST","SOUTH","SOUTHWEST","WEST","NORTHWEST"][Math.round(wrap360(holdInbound(h)+180)/45)%8];
-// Parallel Track window [guide Fig 5-80 to 5-83]; Closest Point of FPL has no picture [U]
-function drawFplWin(c){ const w=S.fplWin,ptk=w.kind==="PTK",h=ptk?300:266; c.save();c.translate(151+577,56);raised(c,0,0,296,h);
+// Parallel Track and Temperature Compensation windows [guide Fig 5-80 to 5-83, 5-100, 5-101]; Closest Point of FPL has no picture [U]
+function drawFplWin(c){ const w=S.fplWin,ptk=w.kind==="PTK",h=ptk?300:266,L=aprLoaded(); c.save();c.translate(151+577,56);raised(c,0,0,296,h);
  const mid=(s,y,pix=17,col=C.w)=>txt(c,s,148,y,pix,col,"c"),val=(f,s,x,y,col=C.cyn)=>{const m=/^(.*?\d)(NM|KM|FT|M)$/.exec(s)||[s,s],a=txtW(c,m[1],17),t=a+(m[2]?txtW(c,m[2],14):0),on=w.field===f;if(on)rect(c,x-t-2,y-10,t+4,20,C.cyn);txt(c,m[1],x-t,y,17,on?C.blk:col);if(m[2])txt(c,m[2],x-t+a,y+1.5,14,on?C.blk:col);return t;};
  const act=(s,y,on,off)=>{rect(c,24,y-16,248,32,C.blk,"#A0A0A0");LN(c,24,y-16,272,y-16,C.w,2);const tw=txtW(c,s,17);if(on)rect(c,148-tw/2-3,y-10,tw+6,20,off?"#008080":C.cyn);txt(c,s,148,y,17,on?C.blk:off?"#008080":C.cyn,"c");};
  if(ptk){ const on=ptkOn(),why=on?"":ptkWhy(ptkNm(w)),dim="#008080",y=68,s=w.right?"RIGHT":"LEFT";mid("PARALLEL TRACK",20);gbox(c,20,44,256,106,"OFFSET");
   txt(c,"DIRECTION",26,y,17,C.w);const t=val(0,s,256,y,on?dim:C.cyn),tri=(px,d,lit)=>poly(c,[[px,y-5],[px+7*d,y],[px,y+5]],lit?C.grn:"#505050");tri(256-t-7,-1,w.right);tri(262,1,!w.right&&!on);
   txt(c,"DISTANCE",26,98,17,C.w);val(1,U.dis(w.nm).replace(/\.0/,""),260,98,on?dim:C.cyn);act(on?"CANCEL PARALLEL TRACK?":"ACTIVATE PARALLEL TRACK?",128,w.field===2,!!why);
   gbox(c,20,174,256,76,"STATUS");if(on)mid("Parallel Track Active",198);else if(why){mid("Parallel Track Unavailable",198);mid(why,220);} }
+ else if(w.kind==="COMP"&&L&&L.p){ const alt=altTarget(L.p.alt[L.faf]);mid("TEMPERATURE COMPENSATION",20);gbox(c,20,44,256,166,"TEMPERATURE");txt(c,"TEMP AT "+L.apt,26,68,17,C.w);val(0,w.temp+"\u00b0C",266,68);
+  txt(c,L.faf,26,99,17,C.cyn);txt(c,"faf",33+txtW(c,L.faf,17),100.5,14,C.w);val(-1,U.alt(alt),266,99);txt(c,"COMPENSATED ALT",26,130,17,C.w);
+  {const s=U.alt(Math.round(tempAlt(alt,(wpt(L.apt)||{}).elev||0,w.temp)/10)*10),m=/^(.*?)(FT|M)$/.exec(s),u=txtW(c,m[2],14);txt(c,m[2],266-u,131.5,14,C.cyn);slant(c,m[1],266-u-txtW(c,m[1],17),130,17,C.cyn);}
+  act(compOn()?"CANCEL COMPENSATION?":"ACTIVATE COMPENSATION?",174,w.field===1); }
  else if(w.kind==="CPF"){ mid("CLOSEST POINT OF FPL",20);gbox(c,20,44,256,44,"REFERENCE WAYPOINT");const s=w.id||"______";if(!w.to)rect(c,24,58,txtW(c,s,17)+4,20,C.cyn);txt(c,s,26,68,17,w.to?C.cyn:C.blk);
   gbox(c,20,112,256,98,"CLOSEST POINT");const p=w.to;txt(c,p?p.id:"______",26,136,17,C.cyn);txt(c,"BRG",26,164,17,C.w);txt(c,p?ang3(dispAngle(p.brg)):"___\u00b0",80,164,17,C.cyn);txt(c,"DIS",150,164,17,C.w);txt(c,p?U.dis(p.dis):"____NM",266,164,17,C.cyn,"r"); }
  mid('Press "CLR" to cancel',h-28);c.restore(); }

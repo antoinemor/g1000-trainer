@@ -487,14 +487,17 @@ function fmsWinTurn(unit,d,outer){ const w=fmsWin(unit); if(!w)return false;
  else if(w==="FPLWIN")fplWinTurn(d,outer);
  else holdTurn(d,outer);
  return true; }
-// Parallel track, closest point of the plan [guide p. 219-221, 226]
-function fplWinOpen(kind,unit){ S.fplWin={kind,unit,field:kind==="PTK"&&ptkOn()?2:0,...kind==="PTK"?{right:ptkOn()?S.ptk.nm>0:false,nm:ptkOn()?Math.abs(S.ptk.nm):1}:{}}; }
+// Parallel track, temperature compensation, closest point of the plan [guide p. 219-221, 226, 246-247]
+function fplWinOpen(kind,unit){ const L=aprLoaded(); S.fplWin={kind,unit,field:kind==="PTK"&&ptkOn()?2:0,...kind==="PTK"?{right:ptkOn()?S.ptk.nm>0:false,nm:ptkOn()?Math.abs(S.ptk.nm):1}:kind==="COMP"?{temp:compOn()?S.comp.temp:compTemp(L.apt)}:{}}; }
+const compTemp=apt=>{const m=WX.metars[apt],t=m&&/ (M?\d\d)\/(M?\d\d)? /.exec((m.raw||"")+" ");return t?+t[1].replace("M","-"):15;}; // starts at the airport's own, if there is a report [I]
 const ptkNm=w=>w.right?w.nm:-w.nm;
 function fplWinTurn(d,outer){ const w=S.fplWin; d=Math.sign(d);
  if(w.kind==="PTK"){ if(ptkOn())return; if(outer)w.field=clamp(w.field+d,0,2); else if(w.field===0)w.right=!w.right; else if(w.field===1)w.nm=clamp(w.nm+d,1,50); } // 1 to 50 [guide p. 219]
+ else if(w.kind==="COMP"){ if(outer)w.field=clamp(w.field+d,0,1); else if(!w.field)w.temp=clamp(w.temp+d,-60,60); }
  else if(!outer)wpeOpen(w.unit,d,"CPF"); }
-function fplWinEnt(){ const w=S.fplWin;
+function fplWinEnt(){ const w=S.fplWin,L=aprLoaded();
  if(w.kind==="PTK"){ if(w.field<2){w.field++;return;} if(ptkOn())S.ptk=null; else{if(ptkWhy(ptkNm(w)))return;S.ptk={nm:ptkNm(w),key:ptkKey()};} S.ptkFail=null; gpsCrs(); S.fplWin=null; }
+ else if(w.kind==="COMP"){ if(!w.field){w.field=1;return;} S.comp=compOn()?null:{apt:L.apt,cifp:L.p.cifp,temp:w.temp}; S.fplWin=null; }
  else if(w.to)S.fplWin=null; }
 // Hold At window [guide p. 226-227]: the course defaults to the leg into the waypoint
 const HOLD_FIELDS=["course","dir","mode","len","turn","efc","act"];
@@ -538,10 +541,10 @@ function dtoMenuDo(it){ const w=S.dtoWin; if(it==="Cancel Direct-To NAV"){S.dtoW
 function fplMenu(unit){ const r=fplRows()[fplAt()]||{},{DEP,ARR}=S.proc.loaded,on=unit==="PFD"||S.mfd.cursorOn;
  const items=["Activate Leg",...unit==="MFD"?["Activate Flight Plan","SAR","Show Chart"]:[],
   "Store Flight Plan","Invert Flight Plan","Delete Flight Plan",
-  "Load Airway",S.airways.some(a=>a.collapsed)?"Expand Airways":"Collapse Airways","Remove Departure","Remove Arrival","Remove Approach","Closest Point Of FPL","Parallel Track",
+  "Load Airway",S.airways.some(a=>a.collapsed)?"Expand Airways":"Collapse Airways","Remove Departure","Remove Arrival","Remove Approach","Temperature Compensation","Closest Point Of FPL","Parallel Track", // [guide Fig 5-100]
   ...unit==="MFD"?["Load Waypoint","Select VNV Profile Window",S.vnv.active?"Cancel VNV":"Enable VNV","VNV Direct-To"]:[],"Create ATK Offset Waypoint",
   "Load Approach","Load Arrival","Load Departure","Hold At Wpt","Hold At Present Position"];
- const disabled=["SAR",...[[S.fpl.length<2,"Closest Point Of FPL"],[S.fpl.length<2,"Parallel Track"],[!ptrOn(),"Load Waypoint"],[!on||!(r.idx>=0)||r.type!=="wpt"||!(atkRoom(r.idx,true)||atkRoom(r.idx,false)),"Create ATK Offset Waypoint"],
+ const L=aprLoaded(),disabled=["SAR",...[[!L||!L.p||!(L.p.alt||{})[L.faf],"Temperature Compensation"],[S.fpl.length<2,"Closest Point Of FPL"],[S.fpl.length<2,"Parallel Track"],[!ptrOn(),"Load Waypoint"],[!on||!(r.idx>=0)||r.type!=="wpt"||!(atkRoom(r.idx,true)||atkRoom(r.idx,false)),"Create ATK Offset Waypoint"],
   [!on||!(r.idx>0)||r.type!=="wpt","Activate Leg"],[S.fpl.length<2,"Invert Flight Plan"],[!on||!airwayEntry(),"Load Airway"],[!S.airways.length,"Collapse Airways"],
   [!DEP,"Remove Departure"],[!ARR,"Remove Arrival"],[!aprLoaded(),"Remove Approach"],[!vnvConstraint(),"VNV Direct-To"],
   [!on||r.type!=="wpt","Hold At Wpt"]].filter(x=>x[0]).map(x=>x[1])];
@@ -568,6 +571,7 @@ function fplDo(it,unit){ const r=fplRows()[fplAt()]||{},ask=(k,what)=>{const R=S
  else if(it==="Create ATK Offset Waypoint")atkOpen(unit,r.idx);
  else if(it==="Collapse Airways")S.airways.forEach(a=>{a.collapsed=true;});
  else if(it==="Expand Airways")S.airways.forEach(a=>{a.collapsed=false;});
+ else if(it==="Temperature Compensation")fplWinOpen("COMP",unit);
  else if(it==="Closest Point Of FPL")fplWinOpen("CPF",unit);
  else if(it==="Parallel Track")fplWinOpen("PTK",unit);
  else if(it==="Remove Departure")ask("DEP");
@@ -718,6 +722,7 @@ function openPageMenu(){ if(S.mfd.mapSetup){mapSetupClose();S.mfd.cursorOn=false
  else if(p==="NRSTAPT"){items=["Select Airport Window","Select Runway Window","Select Frequency Window","Select Approach Window","Load Approach","Direct-To","Show Chart"]; // [guide p. 244]
   if(!nrstAprs().length)disabled=["Select Approach Window","Load Approach"];}
  else if(p.startsWith("WPT")||p.startsWith("NRST"))items=["Direct-To","Show Chart","Load Approach"];
+ else if(p==="PROC"&&S.proc.view==="load"&&S.proc.kind==="APR"&&S.proc.into==null&&procSel())items=["Load & Activate Approach"]; // [guide p. 245]
  else if(p==="SETUP")items=["Restore Defaults","Save Profile","Load Profile","Next Profile"];
  else if(p==="TRIP")items=["Auto Mode","Manual Mode","Flight Plan Mode","Waypoints Mode",
   "Set WPT to Present Position"]; // [guide p.252]
@@ -779,6 +784,7 @@ function menuChoose(){ const m=S.mfd.menu; if(!m)return; const it=m.items[m.idx]
   if(it==="Load Airway")awyOpen("MFD",S.mfd.catCursor);else if(it[0]==="L")catProc(kind);else{const r=planView(catPlan()).rows.findIndex(r=>r.type==="header"&&r.kind===kind);S.mfd.catRow=r;catClear();}}
  else if(S.mfd.page==="FPLCAT"&&/port F/.test(it))catDo(it[0]==="I"?"IMPORT":"EXPORT");
  else if(S.mfd.page==="FPLCAT")catDo({A:"ACTIVE",I:"INVERT",E:"EDIT",C:it[1]==="r"?"NEW":"COPY",D:it==="Delete All"?"ALL":"DELETE"}[it[0]]);
+ else if(it==="Load & Activate Approach"){S.mfd.menu=null;Object.assign(S.proc,{stage:4,shut:true});S.procCursor=1;rightKey("ENT");}
  else if(it==="Direct-To")openDtoWindow();
  else if(it==="Load Approach"){const r=wptRows(S.mfd.page),t=r[S.wptCursor%Math.max(r.length,1)];loadAprAt(t&&t.id);}
  else if(it==="Restore Defaults"){S.setup={...SETUP_DEFAULTS};S.pfd.fdFormat="SNGL";}

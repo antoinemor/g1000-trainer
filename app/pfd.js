@@ -860,11 +860,15 @@ function drawPfdWptEntry(c){const e=S.wpe,q=wpeMatch(),own={lat:S.lat,lon:S.lon}
  if(!q)return;drawMapSymbol(c,q,WIN.x+88,y+33,.85);winVal(c,(q.name||"").toUpperCase().slice(0,28),7,y+62);winRule(c,y+76);
  winLab(c,"BRG",7,y+100);winVal(c,ang3(dispAngle(brgTo(own,q))),43,y+100);winLab(c,"DIS",173,y+100);winVal(c,U.dis(distNm(own,q)),217,y+100);
  txt(c,'Press "ENT" to accept',WIN.x+WIN.w/2,y+196,14,C.w,"c");}
-function drawPfdFplWin(c){const w=S.fplWin,v=(f,s,x,yy,o)=>winVal(c,s,x,yy,{on:w.field===f,...o});
+function drawPfdFplWin(c){const w=S.fplWin,L=aprLoaded(),v=(f,s,x,yy,o)=>winVal(c,s,x,yy,{on:w.field===f,...o});
  if(w.kind==="PTK"){const y=pfdWin(c,"PARALLEL TRACK"),on=ptkOn(),why=on?"":ptkWhy(ptkNm(w)),col=on?"#008080":C.cyn;
   winLab(c,"DIRECTION",7,y+33);v(0,w.right?"RIGHT":"LEFT",292,y+33,{align:"r",col});winLab(c,"DISTANCE",7,y+59);v(1,U.dis(w.nm).replace(/\.0/,""),292,y+59,{align:"r",col});winRule(c,y+73);
   winLab(c,"STATUS",7,y+92);if(on||why){txt(c,on?"Parallel Track Active":"Parallel Track Unavailable",WIN.x+WIN.w/2,y+116,17,C.w,"c");if(why)txt(c,why,WIN.x+WIN.w/2,y+138,17,C.w,"c");}
   return winButton(c,on?"CANCEL PARALLEL TRACK?":"ACTIVATE PARALLEL TRACK?",18,y+180,264,w.field===2);}
+ if(w.kind==="COMP"&&L&&L.p){const y=pfdWin(c,"TEMPERATURE COMPENSATION"),alt=altTarget(L.p.alt[L.faf]),s=U.alt(Math.round(tempAlt(alt,(wpt(L.apt)||{}).elev||0,w.temp)/10)*10),m=/^(.*?)(FT|M)$/.exec(s),u=txtW(c,m[2],14);
+  winLab(c,"TEMP AT "+L.apt,7,y+33);v(0,w.temp+"\u00b0C",292,y+33,{align:"r"});winVal(c,L.faf,7,y+66);winLab(c,"faf",14+txtW(c,L.faf,17),y+66);winVal(c,U.alt(alt),292,y+66,{align:"r"});
+  winLab(c,"COMPENSATED ALT",7,y+99);txt(c,m[2],WIN.x+292-u,y+100.5,14,C.cyn);slant(c,m[1],WIN.x+292-u-txtW(c,m[1],17),y+99,17,C.cyn);
+  return winButton(c,compOn()?"CANCEL COMPENSATION?":"ACTIVATE COMPENSATION?",18,y+180,264,w.field===1);}
  const y=pfdWin(c,"CLOSEST POINT OF FPL"),p=w.to;winLab(c,"REFERENCE WAYPOINT",7,y+33);winVal(c,w.id||"______",292,y+33,{align:"r",on:!p});winRule(c,y+50);
  winVal(c,p?p.id:"______",7,y+72);winLab(c,"BRG",7,y+102);winVal(c,p?ang3(dispAngle(p.brg)):"___\u00b0",50,y+102);winLab(c,"DIS",160,y+102);winVal(c,p?U.dis(p.dis):"____NM",292,y+102,{align:"r"});}
 function drawPfdHold(c){const h=S.holdEdit,y=pfdWin(c,"HOLD AT"),v=(f,s,x,yy,o)=>winVal(c,s,x,yy,{on:h.field===f,...o});

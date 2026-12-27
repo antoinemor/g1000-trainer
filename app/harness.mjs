@@ -1957,7 +1957,7 @@ console.log("ALL PASS (NRST/TMR)");
  S.mfd.page="NAVMAP";api.openPageMenu();
  A2(S.mfd.menu.items.join("|")==="Map Setup|Declutter|Measure Bearing/Distance|Clear Stormscope\u00ae Lightning|Show Chart","oracle MAP PAGE MENU");
  S.mfd.page="FPL";api.openPageMenu(); // toggles closed first
- api.openPageMenu();A2(S.mfd.menu.items.length===24,"FPL menu 24 items "+S.mfd.menu.items.length);
+ api.openPageMenu();A2(S.mfd.menu.items.length===25,"FPL menu 25 items "+S.mfd.menu.items.length);
  S.mfd.menu=null;S.mfd.page="FPLCAT";api.openPageMenu();
  A2(S.mfd.menu.items.length===10,"catalog menu 10");S.mfd.menu=null;
  S.mfd.page="TRAFFIC";S.mfdSoft=0;S.mfd.eis=null;
@@ -2147,10 +2147,16 @@ console.log("ALL PASS (NRST/TMR)");
  go("KTEB","CMK","IGN","HUO");A2(on(2),"on");{const p=api.planPt(1),b=api.planPt(2);S.fplActive=1;api.ptkStep();A2(api.ptkOn()&&api.activeDest().id==="IGN-p","the next leg is offset as well");A2(api.distNm(api.planPt(2),b)<.01,"to the same point");}
  // Closest point
  go("KTEB","SAX","CMK","KHPN");api.fplDo("Closest Point Of FPL","MFD");draw();small(1);for(const c of "HUO")api.wpeType(c);key("ENT");{const t=S.fplWin.to,w=api.wpt("HUO");A2(t&&api.wpt(t.id).kind==="USER"&&t.id.startsWith("HUO"),"a user waypoint named after it");A2(Math.abs(api.angDiff(api.brgTo(t,w),api.brgTo(api.wpt("SAX"),api.wpt("CMK"))+270))<1.5,"square to the leg it is on "+api.brgTo(t,w));draw();key("ENT");A2(!S.fplWin,"closed");}
+ // The five altitudes of the guide's figure, 25 degrees at KCOS
+ A2([9000,8600,7800,6368,10000].map(a=>Math.round(api.tempAlt(a,6187,25))).join()==="8788,8418,7679,6355,9712"||[9000,8600,7800,6368,10000].map(a=>Math.round(api.tempAlt(a,6187,25))).join()==="8788,8418,7679,6354,9712","as in the guide: "+[9000,8600,7800,6368,10000].map(a=>Math.round(api.tempAlt(a,6187,25))));
+ {const p=api.procList("KHPN","APR").find(p=>p.cifp==="I16");go("KTEB","KHPN");A2(api.fplMenu("MFD").disabled.includes("Temperature Compensation"),"needs an approach");api.procApply("APR","KHPN",p,"IGN",false);S.fmsAsk=null;const L=S.proc.loaded.APR,k=S.fpl.indexOf(p.faf),was=api.pubAlt(k).v;
+  api.fplDo("Temperature Compensation","MFD");S.fplWin.temp=-15;draw();key("ENT");draw();key("ENT");A2(api.compOn()&&api.pubAlt(k).v>was+100&&api.pubAlt(k).comp,"higher when cold: "+was+" "+api.pubAlt(k).v);draw();api.fplDo("Temperature Compensation","MFD");key("ENT");key("ENT");A2(!api.compOn()&&api.pubAlt(k).v===was,"canceled");}
  // Published altitudes: transitions, arrivals, and how they are crossed
  {let n=0,at=0,below=0;for(const[apt,e]of Object.entries(api.PROCDB))for(const p of e.ARR||[]){if(!p.alt||n>25)continue;const t=(p.trans||[])[0];go("KCDW",apt);if(!api.procApply("ARR",apt,p,t,false))continue;n++;
    S.fpl.forEach((id,i)=>{const q=api.pubAlt(i);if(q){A2(q.v===api.altTarget(p.alt[id]),"the arrival's altitude");at+=q.how==="@";below+=q.how==="-";}});draw();}A2(n>5&&at+below>3,"arrivals have altitudes "+[n,at,below]);}
  {const[apt,p]=Object.entries(api.PROCDB).flatMap(([a,e])=>(e.APR||[]).map(p=>[a,p])).find(([a,p])=>p.transAlt&&/^R/.test(p.cifp)&&!/^H/.test(p.cifp)),t=Object.keys(p.transAlt)[0],id=Object.keys(p.transAlt[t])[0];go("KCDW",apt);api.procApply("APR",apt,p,t,false);S.fmsAsk=null;A2((api.pubAlt(S.fpl.lastIndexOf(id,S.fpl.indexOf(p.faf)))||{}).v===api.altTarget(p.transAlt[t][id]),"a transition's fix has its altitude: "+apt+" "+p.cifp+" "+t+" "+id);draw();}
+ // Load & Activate from the page menu
+ go("KCDW","KTEB");S.mfd.page="PROC";S.proc.view="window";api.procOpen();api.procKind("APR");S.proc.stage=2;key("MENU");A2(S.mfd.menu.items[0]==="Load & Activate Approach","its menu");key("ENT");if(S.fmsAsk)key("ENT");A2(!!S.proc.loaded.APR&&S.proc.active,"loaded and active");
  // Turns
  {const a=api.wpt("KTEB"),w=api.wpt("SAX"),b=api.wpt("CMK");S.gs=120;const t=api.turnArc(a,w,b);A2(Math.abs(api.distNm(t.pts[0],w)-t.lead)<.05&&Math.abs(api.distNm(t.pts.at(-1),w)-t.lead)<.05,"it begins and ends the same distance away");A2(api.turnArc(a,w,api.destPt(w,api.brgTo(a,w),10))===null,"none straight ahead");}
  api.clearPlan();S.fplWin=null;S.fmsAsk=null;S.mfd.menu=null;S.proc.view="window";S.mfd.cursorOn=false;S.mfd.page="NAVMAP";S.gs=108;}
