@@ -849,6 +849,8 @@ console.log("ALL PASS");
 A(typeof FAA_META!=="undefined"&&FAA_META.cycle==="2026-11-26","FAA cycle "+FAA_META.cycle);
 A(FAA_META.counts.approaches>250&&FAA_META.counts.points>1500,"FAA counts "+JSON.stringify(FAA_META.counts));
 A(api.procList("KCDW","APR").map(p=>p.name).join("|")==="LOC RWY 22|RNAV (GPS) RWY 04|RNAV (GPS) RWY 10|RNAV (GPS) RWY 22","KCDW real approaches");
+{const f=(apt,re)=>api.procList(apt,"APR").filter(p=>re.test(p.name)).map(p=>p.freq).join();
+ A(f("KTEB",/^ILS.*RWY 0?6/)==="111.75,111.75"&&f("KLGA",/^ILS.*RWY 04/)==="110.50"&&f("KJFK",/^ILS.*RWY 04R/)==="109.50","ILS frequencies of runways 1 to 9");}
 A(api.procList("KCDW","APR")[0].freq==="109.35"&&api.procList("KCDW","APR")[0].missed.join()==="SBJ","KCDW LOC freq/missed SBJ");
 A(api.procList("KTEB","APR").some(p=>p.name==="ILS OR LOC RWY 19"),"KTEB ILS OR LOC RWY 19");
 A(api.procList("KHPN","APR").some(p=>p.name==="ILS OR LOC RWY 16"),"KHPN ILS OR LOC RWY 16");
