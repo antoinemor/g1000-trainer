@@ -500,6 +500,13 @@ A(true, "render with charts registered");
   x.setFlightPlan(["KCDW", "KTEB"]); x.setState({ cdiSource: "GPS", lat: 41.2, lon: -75, obs: true });
   let [obs, xtk] = boxes(); A(obs && xtk && Math.abs(obs[2] + obs[4] / 2 - 497) < 1 && xtk[3] >= obs[3] + obs[5], "OBS shows with the CDI past full scale");
   x.state.obs = false; [obs, xtk] = boxes(); A(obs[1] === "#202020" && !xtk, "OBS off: XTK alone");
+  x.state.nav[0].a = 110.3; d = draw({ brgSrc: ["NAV1", "GPS"] });
+  A(d.windows === 2 && d.pointers === 1, "NAV1 on an ILS frequency: no pointer");
+  draw({ brgSrc: ["OFF", "GPS"] });
+  const dme = () => { drawn.length = 0; x.drawPFD(ctx); return drawn.some(([k, , px, py]) => k === "moveTo" && px === 236 && py === 534); };
+  A(!dme(), "no DME window until it is asked for");
+  x.softkey("PFD", 3); x.softkey("PFD", 3); A(dme() && !x.state.pfd.dmeWin?.open, "PFD, DME: the information window");
+  x.softkey("PFD", 3); A(!dme(), "and off again"); x.softkey("PFD", 10);
 }
 
 

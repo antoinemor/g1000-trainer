@@ -485,7 +485,7 @@ function drawArcHSI(c){
 }
 if(typeof globalThis!=="undefined"){globalThis.arcPt=arcPt;globalThis.arcCdi=arcCdi;}
 function drawHSI(c){
- if(S.pfd.hsiFormat==="ARC"){drawArcHSI(c);if(S.pfd.windMode>0)drawWindBox(c);return drawDmeBoxes(c);}
+ if(S.pfd.hsiFormat==="ARC"){drawArcHSI(c);if(S.pfd.windMode>0)drawWindBox(c);if(S.pfd.dme)drawDmeWindow(c);return;}
  const cx=460,cy=531,r=146.427,dest=activeDest();
  const col=S.cdiSource==="GPS"?C.mag:C.grn;
  const hf=hdgFail(),trackMode=hf&&!failOn("ahrs")&&trkAvail();
@@ -573,36 +573,44 @@ function drawHSI(c){
  hdgCrsBoxes(c,273,558,371);
  if(S.pfd.windMode>0)drawWindBox(c); // WIND OPTN1/2/3, OFF hides [guide]
  // BRG plates id0 adf_tag raster: CONCAVE inner curve clearing HSI disc
- // (arc centre ~(461,520.9) r169.7), mirrored; legend arrow top strip cyan.
+ // (arc centre ~(461,520.9) r169.7), mirrored.
  const brgTag=(side)=>{const x=side<0?235.8:515.6;
   hsiQuad(c,IM.adfTag,x,619.1,168.6,62.1,99.84,65.28,156.16,62.72,side<0,false);
-  const tim=tinted("adfTag","#00FFFF");
-  if(side<0)hsiQuad(c,tim,304.1,661.6,44.5,18.6,211.2,5.63,44.8,21.38,true,false);
-  else hsiQuad(c,tim,571.4,661.6,44.5,18.6,0,5.63,44.8,21.38,true,false);};
+  brgLegend(c,side);};
  // Window shown with its pointer; NO DATA without a station or waypoint, NAV
  // keeps its frequency [guide p61; row of NO DATA not pictured, U]
  [0,1].forEach(i=>{const src=S.brgSrc[i],t=brgTarget(src); if(src==="OFF")return; brgTag(i?1:-1);
   const x=i?681.1:238.9,al=i?"r":undefined;
-  if(!t){const ils=src.startsWith("NAV")&&isLocFreq(S.nav[+src[3]-1].a);
-   txt(c,ils?"ILS":"NO DATA",x,630.6,17,C.w,al);txt(c,src,x,670.3,17,C.w,al);
-   if(src.startsWith("NAV")&&!ils)txt(c,S.nav[+src[3]-1].a.toFixed(2),x,650.1,17,C.cyn,al);return;} // ILS: pointer removed, ILS replaces freq [guide]
-  txt(c,distNm({lat:S.lat,lon:S.lon},t).toFixed(1),x,630.6,17,C.w,al);
+  if(src==="ADF"&&t){txt(c,t.freq.toFixed(1),x,650.1,17,C.cyn,al);txt(c,src,x,670.3,17,C.w,al);return;} // frequency only [guide Fig 2-18]
+  if(src.startsWith("NAV")&&isLocFreq(S.nav[+src[3]-1].a)){txt(c,"ILS",x,650.1,17,C.cyn,al);txt(c,src,x,670.3,17,C.w,al);return;} // [guide Fig 2-2]
+  if(!t){txt(c,"NO DATA",x,630.6,17,C.w,al);txt(c,src,x,670.3,17,C.w,al);
+   if(src.startsWith("NAV"))txt(c,S.nav[+src[3]-1].a.toFixed(2),x,650.1,17,C.cyn,al);return;}
+  {const v=distNm({lat:S.lat,lon:S.lon},t).toFixed(1),n=Math.ceil(txtW(c,"NM",12));txt(c,v,i?x-n-1:x,630.6,17,C.w,al);txt(c,"NM",i?x:x+Math.ceil(txtW(c,v,17))+1,633,12,C.w,al);}
   txt(c,t.id,x,650.1,17,C.cyn,al);txt(c,src,x,670.3,17,C.w,al);});
- drawDmeBoxes(c);
+ if(S.pfd.dme)drawDmeWindow(c);
 }
-function drawDmeBoxes(c){
- // ADF/DME readout + DME1/DME2 distance boxes [guide]. Two pix14 rows in
- // h44 box: txt() y is cap-centre, so centres at box+11/+33 (quarter /
- // three-quarter) — +16/+38 put value ink on the bottom border (Guy
- // screenshot Dec 20). Same audit: wind/TAS/BRG/XPDR/TMR centres already
- // symmetric in their boxes, no change.
- if(S.adfDme){const t=S.adfDme==="ADF"?wpt("GW"):navStation(0);
-  rect(c,8,356,110,44,C.blk,C.w);txt(c,S.adfDme,14,367,14,C.w);
-  txt(c,t?t.id+" "+distNm({lat:S.lat,lon:S.lon},t).toFixed(1):"---",14,389,14,C.cyn);}
- [0,1].forEach(i=>{if(!S.dmeShow[i])return;const t=navStation(i);
-  rect(c,860,470+i*50,120,44,C.blk,C.w);txt(c,"DME"+(i+1),866,481+i*50,14,C.w);
-  txt(c,t?distNm({lat:S.lat,lon:S.lon},t).toFixed(1)+"NM":"---",866,503+i*50,14,C.cyn);});
-}
+/* The pointer beside its source [guide Fig 2-1]: the line runs on past an open
+   head. BRG2's body is two lines, closed and rounded at the tail. */
+function brgLegend(c,side){
+ const y=671,line=(pts,w)=>{c.lineWidth=w;c.beginPath();pts.forEach(([x,v],i)=>i?c.lineTo(x,v):c.moveTo(x,v));c.stroke();};
+ c.save();c.strokeStyle=C.cyn;c.lineCap="butt";c.lineJoin="round";
+ if(side<0){line([[304,y],[345,y]],2);line([[316.7,y-7.7],[309,y],[316.7,y+7.7]],1.5);}
+ else{line([[574,y],[581,y]],2);line([[611,y],[616,y]],2);
+  line([[607.5,y-3.5],[582,y-3.5],[581,y-2.5],[581,y+2.5],[582,y+3.5],[607.5,y+3.5]],1.7);
+  line([[603.3,y-7.7],[611,y],[603.3,y+7.7]],1.5);}
+ c.restore();}
+/* DME Information Window [guide p. 61, Fig 2-18]: above the BRG1 window, or a
+   box beside the Arc HSI (not pictured: its place is U). Mode, frequency and
+   distance, dashes without a station. */
+function drawDmeWindow(c){
+ const dw=S.pfd.dmeWin||{src:"NAV1"},hold=dw.src==="HOLD",f=hold?dw.held??S.nav[0].a:S.nav[dw.src==="NAV2"?1:0].a;
+ const t=WPTS.find(w=>w.kind==="VOR"&&Math.abs(w.freq-f)<0.005),nm=t?distNm({lat:S.lat,lon:S.lon},t):null;
+ const d=nm==null?"-.--":nm.toFixed(nm<100?1:0),arc=S.pfd.hsiFormat==="ARC",[x,y,p,dy]=arc?[613,494,14,16]:[236,534,17,19.5];
+ if(arc)rect(c,x,y,62,68,C.blk,C.w);
+ else{c.beginPath();c.moveTo(x,y);c.lineTo(291.5,y);c.arc(461,521,170,Math.atan2(13,-169.5),Math.atan2(92.5,-142.6),true);c.lineTo(x,613.5);c.closePath();
+  c.fillStyle=C.blk;c.fill();c.strokeStyle=C.w;c.lineWidth=1.5;c.stroke();}
+ [["DME",C.w],[dw.src,C.cyn],[f.toFixed(2),C.cyn],[d,C.w]].forEach(([s,col],i)=>txt(c,s,x+3,Math.round(y+dy*(i+.55)),p,col));
+ txt(c,"NM",x+4+Math.ceil(txtW(c,d,p)),Math.round(y+dy*3.55)+(arc?1:2),12,C.w);}
 
 // Wind components vs heading [guide OPTN 1]: rel = wind FROM direction
 // relative to nose; head>0 headwind (H), head<0 tailwind (T); cross>0
