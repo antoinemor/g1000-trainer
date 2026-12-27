@@ -45,6 +45,18 @@ def latlon(s):
     lon = int(g[6]) + int(g[7])/60 + (int(g[8]) + int(g[9])/100)/3600
     return (lat if g[0] == "N" else -lat, -lon if g[5] == "W" else lon)
 
+def final_navaid(rows):
+    """The navaid the final approach is flown on: that of the leg to the missed approach
+    point, or of the last leg before it with one [ARINC 424 5.23]."""
+    at = next((i for i, x in enumerate(rows) if x[42] == "M"), len(rows) - 1)
+    return next((x[50:54].strip() for x in reversed(rows[:at + 1]) if x[50:54].strip()), None)
+
+def approach_freq(pid, nav, ils, navaids):
+    """Its primary frequency: the localizer's, or its VOR's; an NDB's is for the ADF."""
+    if pid[0] not in "VDSTNQ": return ils
+    n = navaids.get(nav)
+    return f"{n['freq']:.2f}" if n and n["kind"] == "VOR" and pid[0] in "VDST" else None
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--cycle", default="2026-11-26")
     ap.add_argument("--cache", default="/tmp/faa"); a = ap.parse_args()
@@ -210,6 +222,7 @@ def main():
                         if f and (not missed or missed[-1] != f): missed.append(f)
                     elif f and (not seq or seq[-1] != f): seq.append(f)
                 by_pid[pid]["final"], by_pid[pid]["missed"] = seq, missed
+                by_pid[pid]["nav"] = final_navaid(legs)
         for pid, p in sorted(by_pid.items()):
             if not p["final"]: continue
             m = re.match(r"[A-Z](\d\d)([A-Z]?)", pid); rwy = (m.group(1).lstrip("0") + m.group(2)) if m else ""
@@ -219,7 +232,7 @@ def main():
             # store full transition sequence in transLegs for fidelity
             entry["APR"].append({"name": apr_name(apt, pid), "legs": legs,
                 "trans": trans + ["VECTORS"], "transLegs": p["trans"], "rwy": rwy,
-                "freq": ils_freq.get((apt, rwy)), "missed": p["missed"], "cifp": pid})
+                "freq": approach_freq(pid, p.get("nav"), ils_freq.get((apt, rwy)), nav_all), "missed": p["missed"], "cifp": pid})
             referenced.update(legs); referenced.update(p["missed"])
             for v in p["trans"].values(): referenced.update(v)
         # SID/STAR: route types: 1/4 transition, 2/3/5/6 common/runway
