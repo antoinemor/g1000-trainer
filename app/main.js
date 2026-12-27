@@ -92,8 +92,10 @@ window.addEventListener("keydown",e=>{
  if(!simStarted){ startSim(); return; } // first key starts; swallowed, no accidental input
  if(S.pfdSoft===4&&/^[0-7]$/.test(e.key)){onSoftkey("PFD",parseInt(e.key));return;}
  // FMS text entry: FPL edit buffer + DTO search (letters/digits), Enter=ENT, Escape/Backspace handling
+ const procAptField=()=>S.proc.view==="load"&&S.proc.stage===0?S.pfd.procWindow?"PFD":S.mfd.page==="PROC"&&!S.pfd.fplWindow?"MFD":"":"";
  const onPfd=!!(S.dtoWin&&S.dtoWin.unit==="PFD"||S.pfd.fplWindow||S.pfd.procWindow||fmsWin("PFD"));
- if(/^[a-zA-Z0-9]$/.test(e.key)&&(S.wpe||S.dtoWin||S.pfd.fplWindow||S.mfd.page==="FPL"||S.mfd.page==="FPLCAT"&&S.mfd.catEdit)){
+ if(/^[a-zA-Z0-9]$/.test(e.key)&&(S.wpe||S.dtoWin||S.pfd.fplWindow||S.mfd.page==="FPL"||S.mfd.page==="FPLCAT"&&S.mfd.catEdit||procAptField())){
+  if(!S.wpe&&!S.dtoWin&&procAptField())wpeOpen(procAptField(),1,"PROC");
   if(!S.wpe){const pfd=S.dtoWin?S.dtoWin.unit==="PFD":S.pfd.fplWindow; if(!S.dtoWin&&S.fplHead!=null)return; wpeOpen(pfd?"PFD":"MFD",1,S.dtoWin?"DTO":!pfd&&S.mfd.page==="FPLCAT"?"CAT":"FPL");}
   wpeType(e.key.toUpperCase()); return; }
  if(e.key==="Enter"){ if(onPfd)rightKey("ENT",true); else entPress(); return; }

@@ -1138,7 +1138,8 @@ function awyEnt(){ const w=S.awy; if(w.field<2){w.field++;return true;}
 // first: the FPL, NRST, RECENT, USER and AIRWAY lists.
 const WPE_CHARS="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 function wpeTabs(){ const a=S.airways.find(a=>{const t=legTo();return t>=a.start&&t<a.start+a.len;});
- return[["FPL",[...new Set(S.fpl)].filter(id=>(wpt(id)||{}).kind!=="ALT")],["NRST",nearestApt().slice(0,15).map(a=>a.id)],["RECENT",S.recent],["USER",WPTS.filter(w=>w.kind==="USER").map(w=>w.id)],...a?[["AIRWAY",S.fpl.slice(a.start,a.start+a.len)]]:[]]; }
+ const l=[["FPL",[...new Set(S.fpl)].filter(id=>(wpt(id)||{}).kind!=="ALT")],["NRST",nearestApt().slice(0,15).map(a=>a.id)],["RECENT",S.recent],["USER",WPTS.filter(w=>w.kind==="USER").map(w=>w.id)],...a?[["AIRWAY",S.fpl.slice(a.start,a.start+a.len)]]:[]];
+ return S.wpe&&S.wpe.use==="PROC"?l.map(([t,ids])=>[t,ids.filter(id=>PROCDB[id])]).filter(([t])=>t!=="USER"&&t!=="AIRWAY"):l; }
 function wpeOpen(unit,d,use){ S.wpe={unit,use,text:"",pos:0,tab:d<0?0:null,row:0}; }
 function wpeTurn(d,outer){ const e=S.wpe;
  if(e.tab!=null){ const tabs=wpeTabs(); if(outer)e.row=clamp(e.row+d,0,Math.max(tabs[e.tab][1].length-1,0)); else{e.tab=clamp(e.tab+d,0,tabs.length-1);e.row=0;} return; }
@@ -1148,8 +1149,10 @@ function wpeType(ch){ const e=S.wpe; if(e.tab!=null)Object.assign(e,{tab:null,te
 function wpeBack(){ const e=S.wpe; e.text=e.text.slice(0,-1); e.pos=e.text.length; if(!e.text)S.wpe=null; }
 // The waypoint entered so far: its own, else the nearest that begins that way
 function wpeMatch(){ const e=S.wpe; if(!e)return null; if(e.tab!=null)return wpt((wpeTabs()[e.tab]||[0,[]])[1][e.row])||null;
+ if(e.use==="PROC"&&e.text){const own={lat:S.lat,lon:S.lon};return WPTS.filter(w=>w.kind==="APT"&&w.id.startsWith(e.text)).sort((a,b)=>(b.id===e.text)-(a.id===e.text)||distNm(own,a)-distNm(own,b))[0]||null;}
  return e.text?wpt(e.text)||dtoMatches(e.text)[0]||null:null; }
-function wpeEnt(){ const w=wpeMatch(),u=S.wpe.use; if(!w)return false; S.wpe=null;
+function wpeEnt(){ const w=wpeMatch(),u=S.wpe.use; if(!w||u==="PROC"&&!PROCDB[w.id])return false; S.wpe=null;
+ if(u==="PROC"){Object.assign(S.proc,{idx:0,trans:0,rwy:0});S.procAirport=w.id;recall(w.id);if(procList(w.id,S.proc.kind).length)S.proc.stage=1;return true;}
  if(u==="DTO"){const same=S.dtoWin.id===w.id;Object.assign(S.dtoWin,{id:w.id,stage:"activate",hold:false,...same?{}:{idx:null,crs:null}});return true;}
  if(u==="CAT"){recall(w.id);catSplice(S.mfd.catRow,0,w.id);S.mfd.catRow++;return true;}
  if(u==="DTO"){const same=S.dtoWin.id===w.id;Object.assign(S.dtoWin,{id:w.id,stage:"activate",...same?{}:{idx:null,crs:null}});return true;}
@@ -1178,6 +1181,9 @@ function procTurn(d){ const P=S.proc;
   P.trans=clamp(P.trans+d,0,Math.max(n-1,0)); }
  else if(P.stage===3&&P.kind==="APR"){ P.mins=clamp((P.mins==null?500:P.mins)+d*50,0,5000); }
  else if(P.stage===4){ S.procCursor=clamp(S.procCursor+d,0,P.kind==="APR"?1:0); } }
+// The next or the last field that has something to choose
+function procNextField(d){ const P=S.proc,p=procSel(),skip=i=>procField(P.kind,i)==="trans"&&p&&!(p.trans||[]).length||i===3&&!procField(P.kind,3);
+ let i=P.stage+Math.sign(d); while(i>0&&i<4&&skip(i))i+=Math.sign(d); if(i>=0&&i<=4&&(i===0||procList(S.procAirport,P.kind).length))P.stage=i; }
 function procEnt(){ const P=S.proc;
  if(P.view==="window")return procChooseOption();
  if(P.stage===0&&!procList(S.procAirport,P.kind).length)return "stage"; // none here
