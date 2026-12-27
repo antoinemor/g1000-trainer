@@ -219,7 +219,13 @@ function buildUnit(unit,isPFD){
  makeKnob(unit,1332,86,59,"COM VOL — push toggles squelch",
   d=>{const i=(S.tuneCom||"COM1")==="COM2"?1:0; S.vol.com[i]=clamp(S.vol.com[i]+d,0,10);},
   ()=>{const i=(S.tuneCom||"COM1")==="COM2"?1:0; S.comSq[i]=!S.comSq[i];});
- makeKey(unit,1271,136,"⇄",()=>swapFreq(S.tuneCom||"COM1"),47,27,"swap");
+ {const ck=makeKey(unit,1271,136,"⇄",()=>swapFreq(S.tuneCom||"COM1"),47,27,"swap");
+  if(ck.addEventListener){let t=null,held=false; // hold ~2s = EMERG 121.500 [guide]
+   ck.addEventListener("pointerdown",()=>{held=false;
+    t=setTimeout(()=>{held=true;const i=(S.tuneCom||"COM1")==="COM2"?1:0;
+     S.com[i].a=121.5;},2000);});
+   ck.addEventListener("pointerup",()=>{if(t)clearTimeout(t);});
+   ck.onclick=()=>{if(!held)swapFreq(S.tuneCom||"COM1");};}}
  // Left knob is HDG on BOTH units (identical GDU bezels, guide Fig 1-3;
  // CRS is the right CRS/BARO inner disc). Guy Dec 20: MFD was mislabelled CRS.
  makeKnob(unit,102,366,86,"HDG — click pushes HDG SYNC",d=>{S.hdgBug=wrap360(S.hdgBug+d);},()=>{S.hdgBug=Math.round(S.hdg);});
