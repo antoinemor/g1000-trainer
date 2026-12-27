@@ -268,13 +268,20 @@ A(true, "softkey/key/afcs/step do not throw");
   const calls = []; let bad = 0;
   const ctx = new Proxy(ctx2d(), { get: (t, k) => typeof t[k] !== "function" || k === "measureText" || k.startsWith("create") ? t[k]
     : (...args) => { calls.push([k, ...args]); if (args.some(v => typeof v === "number" && !Number.isFinite(v))) bad++; } });
-  // The bar's pointer hangs over its line, 13 below y 200: its tip is there.
-  const tip = () => { calls.length = 0; g.drawMFD(ctx); return calls.filter(([k, , y]) => k === "moveTo" && y === 213).map(([, x]) => x); };
+  // The bar's pointer stands on its line, y 200.
+  const tip = () => { calls.length = 0; g.drawMFD(ctx); return calls.filter(([k, , y]) => k === "moveTo" && y === 199).map(([, x]) => x); };
   const without = tip();
   A(bad === 0, "a gauge without its reading draws no pointer to nowhere");
   g.state.engine.tit = 1400;
   const pointer = tip().filter(x => !without.includes(x));
   A(pointer.join() === "74", "the new gauge points at its reading, x=" + pointer);
+  // Four cylinders: the pointer is on the hottest [guide], and a tank that
+  // holds more than its scale shows reads where the color ends.
+  g.state.engine.tit = [1100, 1600, 1200, 1300];
+  A(tip().filter(x => !without.includes(x)).join() === "105", "with a reading for each cylinder, it points at the hottest");
+  turbo.eis = { ENGINE: [["fuel", 300]] }; g.setAircraft(turbo); g.state.engine.fuelL = g.state.engine.fuelR = 43;
+  calls.length = 0; g.drawMFD(ctx);
+  A(calls.filter(([k, x, y]) => k === "moveTo" && y === 300.5 && x === 121).length === 2, "a full tank reads 35 on a 182T");
 }
 
 // Core entry: no bundled data, host waypoints still work.
