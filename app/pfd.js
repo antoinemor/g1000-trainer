@@ -451,10 +451,11 @@ function drawArcHSI(c){
  if(!hf)poly(c,at(S.hdgBug-ref,[[-0.077,0.907],[-0.077,1.007],[-0.045,1.007],[0,0.937],[0.045,1.007],[0.077,1.007],[0.077,0.907]]),C.cyn);
  poly(c,at(0,[[0,0.94],[0.072,1.1],[-0.072,1.1]]),C.w);
  // Current heading, on the same slope: wide, low digits
- poly(c,[[417.5,538],[503.5,538],[505.5,565],[415.5,565]],C.blk,"#808080",1);
+ if(trackMode)poly(c,[[417.5,506],[503.5,506],[505.5,565],[415.5,565]],C.blk,"#808080",1);
+ else poly(c,[[417.5,538],[503.5,538],[505.5,565],[415.5,565]],C.blk,"#808080",1);
  {const hd=String(Math.round(wrap360(trackMode?S.trk:S.hdg))||360).padStart(3,"0");
-  if(trackMode){txt(c,"TRK "+hd+"°",460,551,20,C.mag,"c"); // HSI Track Mode
-   txt(c,"HDG",460,524,17,C.yel,"c");redX(c,438,512,44,24);} // [guide Fig 2-39]
+  if(trackMode){txt(c,"HDG",460,517,14,C.yel,"c");redX(c,440,508,40,18); // [guide Fig 2-39]
+   txt(c,"TRK",460,536,12,C.mag,"c");txt(c,hd+"°",460,554,18,C.mag,"c");} // HSI Track Mode, fits box
   else if(hf){txt(c,"HDG",460,551,20,C.yel,"c");redX(c,417.5,538,86,27);}
   else{[...hd].forEach((ch,i)=>{c.save();c.translate(436.5+i*21.5,551);arcGlyph(c,ch,25,45,26);c.restore();});
   c.save();c.translate(496,546);arcGlyph(c,"°",14,40,28);c.restore();}}
@@ -543,10 +544,10 @@ function drawHSI(c){
   rect(c,407,y,99,22,"#202020");txt(c,"XTK",429,y+11,14,C.mag,"c");txt(c,Math.abs(xtkNm()).toFixed(2),475,y+9,17,C.mag,"c");}
  // Heading tag id15 raster + white outline (club)
  hsiQuad(c,IM.hdgTag,423.39,343.57,73.22,43.93,0,0,64,32,false,true);
- rect(c,424.5,344.9,71,33,null,C.w);
+ if(trackMode)rect(c,424.5,312,71,66,C.blk,C.w);else rect(c,424.5,344.9,71,33,null,C.w);
  {const hd=String(Math.round(wrap360(trackMode?S.trk:S.hdg))||360).padStart(3,"0");
-  if(trackMode){txt(c,"TRK",cx,352,14,C.mag,"c");txt(c,hd+"°",cx,370,20,C.mag,"c");
-   txt(c,"HDG",cx,330,17,C.yel,"c");redX(c,cx-22,318,44,24);} // Track Mode [guide]
+  if(trackMode){txt(c,"HDG",cx,322,14,C.yel,"c");redX(c,cx-20,314,40,16);
+   txt(c,"TRK",cx,341,12,C.mag,"c");txt(c,hd+"°",cx,360,20,C.mag,"c");} // Track Mode [guide Fig 2-39], fits box
   else if(hf){txt(c,"HDG",cx,361.1,20,C.yel,"c");redX(c,424.5,344.9,71,33);}
   else txt(c,hd,cx,361.1,25,C.w,"c");
   // degree from a smaller font (pix25 atlas has no degree glyph; prototype
