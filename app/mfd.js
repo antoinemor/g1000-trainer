@@ -256,12 +256,25 @@ const MFD_TITLES={NAVMAP:"MAP - NAVIGATION MAP",TRAFFIC:"MAP - TRAFFIC MAP",STRM
 // What the engine pages read. LEAN: per-cyl offsets synthetic state.
 function eisReadings(){ const e=S.engine,n=acft().cylinders;
  const cyls=(base,step)=>[...Array(n)].map((_,i)=>base+(i-(n-1)/2)*step+((i*37)%5-2)*step*0.4);
- const egts=cyls(e.egt,22),leanPeak=e.assist?e.leanPeak:null;
- const galRem=e.galRem??e.fuelL+e.fuelR,hrs=e.ff>0.1?galRem/e.ff:null;
- return{...e,egts,chts:cyls(e.cht,9),leanPeak,belowPeak:leanPeak==null?null:egts[e.cyl]-leanPeak,
+ // Invalid sensor: readout removed, pointer gone, red X [guide sec.3:
+ // "red X across the gauge and the readout is removed"]. Null readings
+ // draw no pointer and "___"; per-cylinder probes fail individually.
+ const dead=k=>failOn("gea")||failOn(k);
+ const per=(vals,k)=>vals.map((v,i)=>dead(k)||failOn(k+(i+1))?null:v);
+ const egts=per(cyls(e.egt,22),"egt"),chts=per(cyls(e.cht,9),"cht");
+ const leanPeak=e.assist&&egts[e.cyl]!=null?e.leanPeak:null;
+ const galRem=dead("fuelL")||dead("fuelR")?null:(e.galRem??e.fuelL+e.fuelR);
+ const hrs=!dead("ff")&&e.ff>0.1&&galRem!=null?galRem/e.ff:null;
+ const r={...e,egts,chts,leanPeak,belowPeak:leanPeak==null||egts[e.cyl]==null?null:egts[e.cyl]-leanPeak,
   galRem,alt:S.alt,fuelUnit:S.setup.fuelU==="L"?"L":"GAL",
   endur:hrs==null?"___":Math.floor(hrs)+":"+String(Math.floor(hrs%1*60)).padStart(2,"0"),
-  rangeNm:hrs==null?null:Math.round(hrs*(S.gs||0))}; }
+  rangeNm:hrs==null?null:Math.round(hrs*(S.gs||0))};
+ for(const k of["rpm","man","ff","oilP","oilT","vac","fuelL","fuelR"])if(dead(k))r[k]=null;
+ if(dead("volts"))r.volts=r.essVolts=null;
+ if(dead("amps"))r.amps=r.sbyAmps=null;
+ if(failOn("gea"))r.engHrs=r.fuelUsed=null;
+ if(dead("ff"))r.fuelUsed=null;
+ return r; }
 function drawEIS(c){
  c.save();c.translate(0,56);
  rect(c,0,0,151,686,"#202020");rect(c,0,0,151,3,C.blk);
@@ -271,7 +284,7 @@ function drawEIS(c){
   // Sensor invalid: red X across the gauge; GEA = all [App A]
   const vname={chts:"cht",egts:"egt"}[g.value]||g.value;
   const vals=g.values||(vname?[vname]:[]);
-  const bad=failOn("gea")&&g.kind!=="title"||vals.some(v=>failOn(v));
+  const bad=g.kind!=="title"&&(failOn("gea")||vals.some(v=>failOn(v)));
   if(bad){const y=at[0],h=g.kind==="arc"?120:g.kind==="columns"?at[1]-at[0]:
     g.kind==="tank"?64:g.kind==="bar"?52:28;
    redX(c,4,(g.kind==="arc"?y-58:g.kind==="bar"||g.kind==="tank"?y-34:y-14),143,h);}}

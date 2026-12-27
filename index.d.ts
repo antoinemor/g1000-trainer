@@ -90,6 +90,8 @@ export type FailureName = "ahrs" | "magnetometer" | "adc" | "oat" |
   "gia1" | "gia2" | "com1" | "com2" | "nav1" | "nav2" | "gs1" | "gs2" |
   "gps1" | "gps2" | "xpdr" | "gea" | "oilP" | "oilT" | "cht" | "egt" |
   "ff" | "rpm" | "man" | "fuelL" | "fuelR" | "vac" | "volts" | "amps" |
+  "cht1" | "cht2" | "cht3" | "cht4" | "cht5" | "cht6" |
+  "egt1" | "egt2" | "egt3" | "egt4" | "egt5" | "egt6" |
   "afcsPitch" | "afcsRoll" | "pfdDisplay" | "mfdDisplay";
 
 /** An airplane that comes with the trainer. */

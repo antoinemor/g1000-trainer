@@ -1492,5 +1492,14 @@ console.log("ALL PASS (NRST/TMR)");
   A2(S.alerts.includes("GEA FAILURE"),id+" GEA alert");
   api.setFail("gea",false);api.setFail("oilP",false);}
  api.setAircraft("182T");
+ {api.setFail("oilP",true);A2(api.eisReadings().oilP===null,"failed sensor readout removed (null, no pointer)");
+  api.setFail("oilP",false);api.setFail("cht6",true);api.setFail("egt1",true);
+  const r=api.eisReadings();
+  A2(r.chts[5]===null&&r.chts[0]!=null&&r.egts[0]===null&&r.egts[1]!=null,"per-cylinder cht6/egt1 fail individually");
+  A2(S.alerts.includes("CHT6 FAILURE")&&S.alerts.includes("EGT1 FAILURE"),"per-cylinder alerts");
+  api.setFail("cht6",false);api.setFail("egt1",false);
+  api.setFail("gea",true);const g=api.eisReadings();
+  A2(g.rpm===null&&g.chts.every(v=>v===null)&&g.volts===null,"GEA removes all engine readouts");
+  api.setFail("gea",false);}
  console.log("ALL PASS (oracle)");
 }

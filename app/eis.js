@@ -48,7 +48,8 @@ const EIS_KINDS={
  // cylinder: the hottest one, its number in the pointer.
  bar(c,g,r,y){
   let v=r[g.value],cyl=null;
-  if(Array.isArray(v)){cyl=v.indexOf(Math.max(...v));v=v[cyl];}
+  if(Array.isArray(v)){const ok=v.map((x,i)=>[x,i]).filter(([x])=>eisHas(x));
+   if(ok.length){[v,cyl]=ok.reduce((a,b)=>b[0]>a[0]?b:a);}else v=null;} // hottest valid cylinder
   eisBands(c,g,y-8,7);
   LN(c,EIS_X,y-.5,EIS_X+EIS_W,y-.5,C.w,1);
   for(const x of[EIS_X,EIS_X+EIS_W])LN(c,x+.5,y-14,x+.5,y,C.w,1);
@@ -79,8 +80,11 @@ const EIS_KINDS={
  columns(c,g,r,top,bottom){
   const vals=r[g.value],pitch=EIS_W/vals.length,bw=Math.round(pitch*.8),at=v=>Math.round((bottom-top)*clamp(eisAt(g,v),0,1));
   const x=i=>Math.round(EIS_X+(i+1)*pitch)-bw;
-  vals.forEach((v,i)=>{ const sel=i===r.cyl,h=at(v),mid=x(i)+bw/2;
-   for(let d=0;d<h;d+=7)rect(c,x(i),bottom-Math.min(d+6,h),bw,Math.min(6,h-d),v>=g.warn?C.red:C.w);
+  vals.forEach((v,i)=>{ const sel=i===r.cyl,mid=x(i)+bw/2;
+   if(!eisHas(v)){ // failed probe: bar removed, red X on that cylinder
+    LN(c,x(i),top,x(i)+bw,bottom,C.red,2);LN(c,x(i)+bw,top,x(i),bottom,C.red,2);}
+   else{const h=at(v);
+   for(let d=0;d<h;d+=7)rect(c,x(i),bottom-Math.min(d+6,h),bw,Math.min(6,h-d),v>=g.warn?C.red:C.w);}
    if(sel)rect(c,Math.round(mid)-6,bottom+3,12,13,C.cyn);
    eisTxt(c,String(i+1),mid+.5,bottom+9,12,sel?C.blk:C.w,"c");});
   if(g.limit!=null)rect(c,EIS_X,bottom-at(g.limit)-1,EIS_W,1,C.red);
@@ -92,7 +96,7 @@ const EIS_KINDS={
   eisTxt(c,g.label,EIS_X,y,14,C.w);eisTxt(c,eisNum(g,n)+(g.unit||""),141,y,17,C.w,"r");},
  // Two readings around their unit, under a heading. The line turns yellow
  // when the first is under g.caution.
- numbers(c,g,r,y){ const[a,b]=g.values.map(k=>r[k]),low=a<g.caution,col=low?C.blk:C.w;
+ numbers(c,g,r,y){ const[a,b]=g.values.map(k=>r[k]),low=eisHas(a)&&a<g.caution,col=low?C.blk:C.w;
   g.heading.forEach((t,i)=>eisTxt(c,t,[22,73,125][i],y-23,14,C.w,"c"));
   if(low)rect(c,0,y-13,151,26,C.yel);
   eisTxt(c,eisNum(g,a),24,y,17,col,"c");eisTxt(c,g.label,74,y,14,col,"c");eisTxt(c,eisNum(g,b),124,y,17,col,"c");},
