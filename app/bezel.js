@@ -55,16 +55,27 @@ function knobArrows(host,x,y,d,dual){ // white rotation arrows baked around knob
 // trailing click. Wheel: deltas accumulate, 100px = 1 detent, so one
 // mouse notch (deltaY 100, or 3 lines) = one detent and trackpad
 // micro-deltas no longer step per event (Guy Dec 20: way too sensitive).
+// Two knobs are told apart by touch [guide Fig 1-3]: HDG has three finger
+// notches in its face, and the CRS one is a triangle inside the BARO ring.
+// The shape turns with the knob, so it needs no pointer.
+const KNOB_FACE={
+ notches:[90,210,330].map(a=>`<circle cx="${(50*Math.cos(a*Math.PI/180)).toFixed(1)}" cy="${(50*Math.sin(a*Math.PI/180)).toFixed(1)}" r="21"/>`).join(""),
+ triangle:'<path d="M0,-31 L26.8,15.5 L-26.8,15.5 Z"/>'};
 function makeKnob(unit,x,y,d,label,fn,pushFn,dual,opts){ const host=document.getElementById(unit); const k=el("div","knob");k.style.cssText=`left:${x-d/2}px;top:${y-d/2}px;width:${d}px;height:${d}px`;k.innerHTML="<span class=\"inner\"></span><span class=\"ptr\"></span>";
  k.title=label+(dual?" — wheel/drag outer ring vs inner disc by radius, Shift flips ring, click centre pushes, click ring steps +1, right-click steps −1":" — wheel/drag rotates, click pushes, right-click steps −1");
  if(d>=24&&!(opts&&opts.arrows===false))knobArrows(host,x,y,d,dual);
  const innerEl=k.children&&k.children[0],ptr=k.children&&k.children[1];
  if(dual&&innerEl&&innerEl.style){ const p=dual/d*100,o=(100-p)/2;
   innerEl.style.cssText=`left:${o}%;top:${o}%;width:${p}%;height:${p}%`; }
+ const shape=opts&&opts.shape;let face=null;
+ if(shape&&innerEl){ k.className+=" "+shape;
+  innerEl.innerHTML=`<svg viewBox="-50 -50 100 100">${KNOB_FACE[shape]}</svg>`;
+  face=innerEl.firstElementChild; }
  const ang={outer:0,inner:0};
  const turn=(dir,ring,sh)=>{ if(drag)drag.turned=(drag.turned||0)+1;
   ang[ring]=(ang[ring]+dir*(ring==="outer"?7.5:15))%360;
-  if(ptr&&ptr.style){ // pointer tick sits in the ring that turned
+  if(face&&ring==="inner")face.style.transform=`rotate(${ang.inner}deg)`;
+  else if(ptr&&ptr.style){ // pointer tick sits in the ring that turned
    if(dual&&ring==="outer"){ptr.style.top="1%";ptr.style.height="13%";ptr.style.transformOrigin="50% 377%";}
    else if(dual){ptr.style.top="17%";ptr.style.height="20%";ptr.style.transformOrigin="50% 165%";}
    ptr.style.transform=`rotate(${ang[ring]}deg)`; }
@@ -196,8 +207,8 @@ function makeKnob(unit,x,y,d,label,fn,pushFn,dual,opts){ const host=document.get
 function makeKey(unit,x,y,label,fn,w=66,h=35,cls){ const host=document.getElementById(unit); const b=el("button","key"+(cls?" "+cls:""),label);
  if(label==="D\u2192"){ // Direct-To key: arrow shaft crosses THROUGH the D
   b.innerHTML='<svg width="38" height="18" viewBox="0 0 38 18" aria-label="Direct-To">'+
-   '<text x="15" y="14.5" font-size="15" font-weight="600" fill="#f0f0f0" text-anchor="middle" font-family="Verdana,sans-serif">D</text>'+
-   '<path d="M1 9 H31 M25 3.5 L32 9 L25 14.5" fill="none" stroke="#f0f0f0" stroke-width="2.2"/></svg>';
+   '<path d="M12 2.8V15.2H15.5A6.2 6.2 0 0 0 15.5 2.8Z" fill="none" stroke="#f0f0f0" stroke-width="2"/>'+
+   '<path d="M5.5 9H26" stroke="#f0f0f0" stroke-width="1.1"/><path d="M25 4.4L33.5 9L25 13.6Z" fill="#f0f0f0"/></svg>';
   b.style.lineHeight="0"; }
  b.style.cssText=`left:${x}px;top:${y}px;width:${w}px;height:${h}px`;b.onclick=fn;host.appendChild(b);return b; }
 function buildUnit(unit,isPFD){
@@ -205,7 +216,7 @@ function buildUnit(unit,isPFD){
  const cv=el("canvas"); cv.width=1024;cv.height=768; cv.id=unit+"cv"; host.appendChild(cv);
  // Label boxes stay inside the 121px columns (104px control field):
  // centred labels 104 wide, so right-column boxes end at x1265 not 1273.
- const lbl=(t,x,y)=>{const s=el("div","lbl",t);s.style.cssText=`left:${x-80}px;top:${y}px;width:160px`;host.appendChild(s);};
+ const lbl=(t,x,y)=>{const s=el("div","lbl",t);s.style.cssText=`left:${x-80}px;top:${y}px;width:160px`;host.appendChild(s);return s;};
  // left column centres x55, right x1213 (frame coords, inventory §3)
  makeKnob(unit,102,86,59,"NAV VOL — push toggles NAV ID audio",
   d=>{const i=(S.tuneNav||"NAV1")==="NAV2"?1:0; S.vol.nav[i]=clamp(S.vol.nav[i]+d,0,10);},
@@ -221,7 +232,7 @@ function buildUnit(unit,isPFD){
  makeKey(unit,1271,136,"⇄",()=>swapFreq(S.tuneCom||"COM1"),47,27,"swap");
  // Left knob is HDG on BOTH units (identical GDU bezels, guide Fig 1-3;
  // CRS is the right CRS/BARO inner disc). Guy Dec 20: MFD was mislabelled CRS.
- makeKnob(unit,102,366,86,"HDG — click pushes HDG SYNC",d=>{S.hdgBug=wrap360(S.hdgBug+d);},()=>{S.hdgBug=Math.round(S.hdg);});
+ makeKnob(unit,102,366,86,"HDG — click pushes HDG SYNC",d=>{S.hdgBug=wrap360(S.hdgBug+d);},()=>{S.hdgBug=Math.round(S.hdg);},0,{shape:"notches"});
  // ALT knob (55,678) is in the shared frame artwork on both units
  makeKnob(unit,102,848,86,"ALT",d=>setAltBug(S.altBug+d*100),()=>{});
  // AFCS grid 158: cols centres 34/78 -> x19/63, rows centres 449+34k
@@ -232,7 +243,7 @@ function buildUnit(unit,isPFD){
  makeKnob(unit,1338,366,78,"CRS/BARO — outer ring BARO, inner disc CRS, double-click centre BARO STD",
   (d,outer)=>{ if(outer)setBaro(S.baro+d*0.01); else turnCrs(d); },
   ()=>centerCrs(),53,
-  {dblFn:()=>setBaro(29.92)});
+  {dblFn:()=>setBaro(29.92),shape:"triangle"});
  // RANGE/PAN: pan-arrow ring (r≈32) is the artwork around this knob, so no
  // extra rotation arrows on top of it.
  makeKnob(unit,1338,516,66,"RANGE — push toggles PAN cursor; pan wheel=X, Shift+wheel=Y, I/J/K/L also pan",
@@ -297,7 +308,8 @@ function buildUnit(unit,isPFD){
  lab2("EMERG",1248,168,11);
  lab2("PUSH",1398,78,12);lab2("VOL",1398,93,12);lab2("SQ",1398,108,12);
  lbl("COM",1370,138);sub("PUSH",1338,256);lbl("1-2",1338,270);
- lbl("CRS \u25b3 BARO",1338,292);sub("PUSH CRS",1338,412);sub("CTR",1338,426);
+ const cb=lbl("",1338,292); // CRS is the triangle, BARO the ring around it
+ cb.innerHTML='CRS<svg class="ring" viewBox="0 0 30 20"><path d="M0 10H9.5M25 10H30M8.2 5A8.4 8.4 0 1 1 8.2 15M15 5L19.8 13.2H10.2Z"/></svg>BARO';sub("PUSH CRS",1338,412);sub("CTR",1338,426);
  lbl("RANGE",1338,444);sub("PUSH",1338,580);lbl("PAN",1338,593);
  lab2("DFLT",1252,768,12);lab2("NAV",1252,783,12);
  lbl("FMS",1370,768);sub("PUSH",1338,894);sub("CRSR",1338,908);
