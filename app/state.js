@@ -615,6 +615,11 @@ function gpsSteerRoll(){ const d=activeDest(); if(!d)return 0;
  return steerTo(dtkLeg(),xtkNm()); }
 // The turn at the next waypoint, flown at some 15 degrees of bank [guide p. 629]:
 // its course, and how far (NM) and how long (s) until it begins.
+// The turn at w from a to b, by the airplane's speed: where it begins and its points [guide Table 5-7]
+function turnArc(a,w,b){ const inb=brgTo(w,a)+180,t=angDiff(brgTo(w,b),inb),k=Math.tan(Math.min(Math.abs(t),120)/2*Math.PI/180); if(Math.abs(t)<3||Math.abs(t)>150)return null;
+ const v=Math.max(S.gs,60),lead=Math.min(v*v/(11.26*Math.tan(15*Math.PI/180))/6076*k,distNm(a,w)*.45,distNm(w,b)*.45),r=lead/Math.tan(Math.abs(t)/2*Math.PI/180),s=t>0?1:-1;
+ const mid=destPt(destPt(w,inb+180,lead),inb+90*s,r),n=2*Math.max(1,Math.ceil(Math.abs(t)/16)),pts=[]; for(let i=0;i<=n;i++)pts.push(destPt(mid,inb-90*s+t*i/n,r));
+ return{lead,pts}; }
 function turnAhead(){ const i=legTo(),a=activeDest(),b=i>=0&&wpt(S.fpl[i+1]),L=aprLoaded();
  if(!a||!b||S.obs||S.proc.susp||holdFor(i)||L&&i>=L.mapIdx&&(i===L.mapIdx||a.kind==="ALT")||distNm(a,b)<0.1)return null;
  const own={lat:S.lat,lon:S.lon},inb=dtkLeg(),crs=brgTo(a,b),turn=angDiff(crs,inb);

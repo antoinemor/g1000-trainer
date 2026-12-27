@@ -211,19 +211,19 @@ A(typeof globalThis.S === "undefined" && typeof globalThis.drawPFD === "undefine
   const m = createG1000(), S = m.state, cos = 54.6 / 60; // 54.6 NM a degree of longitude, as the map
   m.setFlightPlan([{ id: "SOUTH", lat: 40.95, lon: -74 }, { id: "NORTH", lat: 41.05, lon: -74 }, { id: "EAST", lat: 41.05, lon: -74 + 0.05 / cos }]);
   m.setState({ lat: 41, lon: -74, hdg: 90, trk: 90 });
-  const leg = col => { drawn.length = 0; m.drawPFD(ctx);
-    const i = drawn.findIndex(([k, stroke, , x, y], n) => k === "moveTo" && stroke === col && x < 235 && y > 430 && drawn[n + 1][0] === "lineTo" && drawn[n + 2][0] === "stroke" && x > 11);
+  const leg = (col, last) => { drawn.length = 0; m.drawPFD(ctx);
+    const i = drawn[last ? "findLastIndex" : "findIndex"](([k, stroke, , x, y], n) => k === "moveTo" && stroke === col && x < 235 && y > 430 && drawn[n + 1][0] === "lineTo" && drawn[n + 2][0] === "stroke" && x > 11);
     return i < 0 ? "none" : [...drawn[i].slice(3), ...drawn[i + 1].slice(3)].map(Math.round).join(); };
   const box = (x, y, w, h) => drawn.some(d => d[0] === "strokeRect" && d.slice(3).join() === [x + .5, y + .5, w - 1, h - 1].join());
-  A(leg("#FF00FF") === "121,611,121,479" , "10 NM is the height of the inset, the airplane in the middle: " + leg("#FF00FF"));
+  A(leg("#FF00FF") === "121,611,121,493", "10 NM is the height of the inset, the airplane in the middle: " + leg("#FF00FF"));
   A(box(10, 434, 222, 222), "the inset is square, above the OAT");
-  A(leg("#FFFFFF") === "121,479,187,479", "the leg after the active one is white: " + leg("#FFFFFF"));
+  A(leg("#FFFFFF", true) === "138,479,187,479", "the leg after the active one is white, from the turn on: " + leg("#FFFFFF", true));
   S.pfd.insetRangeIdx = 17; // 30 NM
-  A(leg("#FF00FF") === "121,567,121,523", "30 NM: a third of that");
+  A(leg("#FF00FF") === "121,567,121,528", "30 NM: a third of that");
   S.pfd.insetRangeIdx = 14; S.mfd.orient = "TRK-UP";
-  A(leg("#FF00FF") === "185,597,57,567", "turned as the Navigation Map is, 090 magnetic up [guide p. 141]: " + leg("#FF00FF"));
+  A(leg("#FF00FF") === "185,597,70,570", "turned as the Navigation Map is, 090 magnetic up [guide p. 141]: " + leg("#FF00FF"));
   S.mfd.panX = 50; S.pfd.insetPanY = 10;
-  A(leg("#FF00FF") === "185,607,57,577", "moved by its own joystick, not by the MFD's");
+  A(leg("#FF00FF") === "185,607,70,580", "moved by its own joystick, not by the MFD's");
   A(!drawn.some(([k, , , x, y, w]) => k === "strokeRect" && x === 86.5 && y === 662.5 && w === 86), "the declutter level is in the softkey only [guide p. 156]");
 }
 

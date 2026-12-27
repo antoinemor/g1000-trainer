@@ -2130,6 +2130,11 @@ console.log("ALL PASS (NRST/TMR)");
  A2(n("KTEB").join("|").startsWith("ILS Y 06|ILS Z 06|ILS 19|LOC Y 06|LOC Z 06|LOC 19|RNAV X 06GPS LP"),"by kind, runway and letter: "+n("KTEB").join("|"));
  for(const a of Object.keys(api.PROCDB)){const l=n(a);for(const s of l)A2(/^(ILS|LOC|LDA|SDF|RNAV|GPS|VOR|NDB) (([A-Z] )?\d\d[LRC]?|[A-Z])(GPS( (LPV|LP|L\/VNAV|LNAV|LNAV\+V))?)?$/.test(s),a+" "+s);A2(new Set(l).size===l.length,a+": each once "+l);}
  A2(!n("KJFK").some(s=>/027/.test(s)),"no helicopter approaches");}
+ // --- Parallel track, closest point, temperature compensation, published altitudes, turns [guide p. 194, 219-221, 226, 233, 245-247] ---
+ {
+ // Turns
+ {const a=api.wpt("KTEB"),w=api.wpt("SAX"),b=api.wpt("CMK");S.gs=120;const t=api.turnArc(a,w,b);A2(Math.abs(api.distNm(t.pts[0],w)-t.lead)<.05&&Math.abs(api.distNm(t.pts.at(-1),w)-t.lead)<.05,"it begins and ends the same distance away");A2(api.turnArc(a,w,api.destPt(w,api.brgTo(a,w),10))===null,"none straight ahead");}
+ api.clearPlan();S.fplWin=null;S.fmsAsk=null;S.mfd.menu=null;S.proc.view="window";S.mfd.cursorOn=false;S.mfd.page="NAVMAP";S.gs=108;}
  S.mfd.page="NAVMAP";
  // Failure modes core [App A]
  {const apWas=S.afcs.ap;S.afcs.ap=true;api.setFail("ahrs",true);
