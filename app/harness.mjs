@@ -955,8 +955,19 @@ console.log("ALL PASS (FAA data)");
  A(!mfd.includes("group + page dots"),"invented title dots removed");
  A(mfd.includes("Page group icons bottom right"),"page group icons bottom right Fig1-22");
  A(pfd.includes("drawPageMenu(c,728,0,"),"PFD PAGE MENU right panel x728");
- S.pfdMenu=null;api.rightKey("MENU",true);A(!!S.pfdMenu&&S.pfdMenu.items[0]==="No Options","PFD MENU opens Page Menu No Options");
- api.clrPress(false,true);A(!S.pfdMenu,"PFD CLR closes menu");}
+ S.pfdMenu=null;S.pfd.nrstWindow=true;api.rightKey("MENU",true);A(!!S.pfdMenu&&S.pfdMenu.items[0]==="No Options","PFD MENU over a window without a menu: No Options");
+ api.clrPress(false,true);A(!S.pfdMenu,"PFD CLR closes menu");S.pfd.nrstWindow=false;
+ api.rightKey("MENU",true);const w=()=>S.pfd.setup,L=S.backlight;
+ A(w()&&w().row===0&&w().col===1&&!S.pfdMenu,"MENU alone: PFD Setup Menu, on AUTO right of PFD DSPL [guide p. 44]");
+ const fms=globalThis.KNOBS.find(k=>k.unit==="pfdUnit"&&k.label.startsWith("FMS")),turn=(d,outer)=>{for(;d;d-=Math.sign(d))fms.turn(Math.sign(d),outer?"outer":"inner",false);};
+ turn(1,true);A(w().row===1&&w().col===0,"no intensity to set while AUTO");turn(-1,true);
+ turn(1,false);A(w().pick==="AUTO","small knob: the selection box");turn(1,false);api.rightKey("ENT",true);
+ A(L["PFD DSPL"].mode==="MANUAL"&&w().col===2,"MANUAL, then its intensity");turn(-4,false);A(L["PFD DSPL"].pct===80&&L["MFD DSPL"].pct===100,"intensity of the PFD alone");
+ turn(-2,true);turn(1,false);A(w().kind[0]==="KEY"&&L["PFD KEY"].mode==="AUTO","PFD KEY has its own setting [guide p. 45]");turn(-1,false);
+ {const cb=rafCb;rafCb=null;if(cb)cb(3000);}
+ turn(1,true);turn(1,false);turn(-1,false);api.rightKey("ENT",true);A(L["PFD DSPL"].mode==="AUTO"&&L["PFD DSPL"].pct===100,"back to AUTO");
+ api.rightKey("MENU",true);A(!w(),"MENU removes it");api.rightKey("MENU",true);api.clrPress(false,true);A(!w(),"CLR too");
+ api.rightKey("MENU",true);api.onSoftkey("PFD",10);A(!w()&&S.pfd.nrstWindow,"no other window with it");api.onSoftkey("PFD",10);}
 console.log("ALL PASS (popup geometry)");
 
 // --- Weather data link presentation + fixture (guide ch.6) ---
