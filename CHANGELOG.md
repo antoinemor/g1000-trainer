@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0 — 2026-12-27
+
+Audit leftovers: WPT/NRST pages with full frequency lists,
+AUX/checklist/FliteCharts, audio panel + GA/CWS/AP DISC,
+Map Setup + Auto Zoom, VNV/DTO/ident entry, obstacles +
+airport size classes, METAR flags, EIS clip fix, airspace
+labels above markers. Antoine Moreau PRs #62-#73.
+
 ## Unreleased
 
 Airport size classes per Pilot's Guide Table 5-2 (Large ≥8100 ft /
