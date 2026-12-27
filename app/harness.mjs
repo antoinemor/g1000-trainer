@@ -1545,6 +1545,14 @@ console.log("ALL PASS (NRST/TMR)");
  console.log("ALL PASS (coupling)");
 }
 
+// --- The flight plan pages, key by key [guide p. 189-229, 236-243, 259] ---
+{
+ const go=(...p)=>{api.clearPlan();S.fpl=p;S.obs=false;Object.assign(S,{lat:40.9,lon:-74.3});};
+ // The turn is announced from 10 s before it [guide Fig 5-122]
+ go("SAX","CMK","IGN");{const h=api.wpt("CMK"),c=api.brgTo(h,api.wpt("SAX"));Object.assign(S,api.destPt(h,c,1),{gs:120,trk:(c+180)%360});A(/^Turn (right|left) to \d{3}\u00b0 (in \d+ seconds|now)$/.test(api.turnPrompt()),"1 NM out: "+api.turnPrompt());Object.assign(S,api.destPt(h,c,4));A(api.turnPrompt()==="","4 NM out: none");}
+ go("KCDW","DOWDY","KTEB");S.mfd.page="NAVMAP";console.log("ALL PASS (flight plan pages)");
+}
+
 // --- Approach system end-to-end (guide: region/activate/VTF/SUSP/missed) ---
 {
  const flyTo=(id,secs)=>{ const w=api.wpt(id); S.lat=w.lat;S.lon=w.lon;

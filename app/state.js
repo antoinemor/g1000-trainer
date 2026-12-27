@@ -1055,6 +1055,10 @@ function fplRows(){ const L=aprLoaded(),rows=[];
   if(i===reversalIdx())rows.push({type:"hold",idx:null,label:"HOLD",course:L.reversal.course,mode:L.reversal.mode,len:L.reversal.len}); });
  if(L&&L.hold&&L.missed.length)rows.push({type:"hold",idx:null,label:"HOLD",course:L.hold.course,mode:L.hold.mode,len:L.hold.len});
  return rows; }
+// "Turn right to 262\u00b0 in 7 seconds" from 10 s before the turn, "Next DTK" for a small one [guide p. 263, 595]
+function turnPrompt(){ const h=holdFor(legTo()),t=!h&&S.cdiSource==="GPS"&&turnAhead(); if(!t||t.secs>10||S.hold&&S.hold.active)return "";
+ const crs=ang3(dispAngle(t.crs)),n=Math.max(0,Math.ceil(t.secs)),big=Math.abs(t.turn)>=10;
+ return (big?"Turn "+(t.turn>0?"right":"left")+" to "+crs:"Next DTK "+crs)+(n<1?" now":" in "+n+" seconds"); }
 // Loading-page stage machine: 0 airport,1 procedure,2 transition/runway,
 // 3 minimums (APR) / runway, 4 LOAD?/ACTIVATE choice (procCursor 0/1)
 function procStageCount(){ return 5; }

@@ -42,7 +42,9 @@ function drawNavStatus(c,d,dis,brg){
  LN(c,542.5,0,542.5,27,C.w,1);
  const L=aprLoaded(),i=S.fplActive,km=S.setup.disSpd==="KM/KPH";
  const hold=S.hold&&S.hold.active,vtf=S.proc.vtf&&L,from=!S.directTo&&!vtf&&!hold&&i+1<S.fpl.length?i:-1;
- if(d){const to=S.fpl.indexOf(d.id,from<0?0:from+1),parts=[];
+ const turn=turnPrompt();
+ if(turn){const tw=txtW(c,turn,17);rect(c,403-Math.min(136,tw/2+6),3,Math.min(272,tw+12),22,C.w);txt(c,turn,403,14.5,17,C.blk,"c");} // [guide Fig 5-122]
+ else if(d){const to=S.fpl.indexOf(d.id,from<0?0:from+1),parts=[];
   const name=(id,k)=>{parts.push([id,20]);if(legRole(k))parts.push([legRole(k),14]);};
   if(from>=0)name(S.fpl[from],from);
   parts.push([hold?"HOLD":vtf?"vtf":from>=0?"ARROW":"DTO",0]);name(d.id,to);
