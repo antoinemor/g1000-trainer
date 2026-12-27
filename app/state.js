@@ -258,7 +258,7 @@ function afcsPress(k){ const a=S.afcs;
  else if(k==="YD"){ a.yd=!a.yd; }
  else if(k==="HDG"){ a.rollCoupled=a.rollCoupled==="HDG"?"ROL":"HDG"; a.rollArmed=""; }
  else if(k==="NAV"){ if(["GPS","VOR1","VOR2","LOC1","LOC2","BC"].includes(a.rollCoupled)&&!a.rollArmed){a.rollCoupled="ROL";a.apr=false;}
-  else if(navSignal(cdiLabel())){a.rollArmed=a.rollArmed?"":cdiLabel();a.apr=false;} } // arm only valid source
+  else {a.rollArmed=a.rollArmed?"":cdiLabel();a.apr=false;} } // NAV may arm; capture needs signal
  else if(k==="APR"){ const lab=cdiLabel(),L=aprLoaded();
   if(a.pitchArmed2||a.rollArmed&&a.apr){a.rollArmed=a.pitchArmed2="";a.apr=false;
    if(["GS","GP"].includes(a.pitchCoupled))a.pitchCoupled="PIT";} // second press disarms [guide p. 465]
