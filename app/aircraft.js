@@ -47,7 +47,7 @@ const AIRCRAFT={
   speeds:{vr:59,vx:64,vy:66,vglide:73}, // lift-off/climb-out/glide at 1150kg; vx [U]
   asi:{red:[20,53],low:[53,58],white:[58,91],green:[58,129],yellow:[129,178]}, // AFMS 2.3
   cylinders:4,
-  fuel:{tabs:34,full:50}, // long-range 2x25.5 total, 0.5/side unusable (AFM 2.12)
+  fuel:{full:50}, // long-range usable; no tabs concept (AFM 2.12)
   gauges:{...EIS_COMMON,
    man:{kind:"arc",label:"MAN IN",value:"man",digits:1,scale:[10,35],bands:[[13,30,"green"]]},
    rpm:{kind:"arc",label:"RPM",value:"rpm",step:10,scale:[0,2700],bands:[[500,2400,"green"],[2400,2700,"yellow"]]},
@@ -130,7 +130,7 @@ function addAircraft(a){
  for(const k of["vr","vx","vy","vglide"])need(num(a.speeds?.[k]),"speeds."+k+" must be a number");
  for(const k of["red","white","green","yellow"])need(range(a.asi?.[k]),"asi."+k+" must be [from, to]");
  need(a.cylinders>0,"cylinders must be a number");
- need(num(a.fuel?.tabs)&&num(a.fuel?.full),"fuel.tabs and fuel.full must be numbers");
+ need(num(a.fuel?.full)&&(a.fuel.tabs===undefined||num(a.fuel.tabs)),"fuel.full must be a number, fuel.tabs if present");
  need(range(a.gauges?.fuel?.scale),"gauges.fuel.scale must be [min, max]");
  need(Array.isArray(a.eis?.ENGINE),"eis.ENGINE must list what the page shows");
  for(const page of Object.values(a.eis))for(const[name]of page){
