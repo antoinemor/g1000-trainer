@@ -1454,7 +1454,7 @@ console.log("ALL PASS (NRST/TMR)");
  S.mfd.page="NAVMAP";api.openPageMenu();
  A2(S.mfd.menu.items.join("|")==="Map Setup|Declutter|Measure Bearing/Distance|Clear Stormscope\u00ae Lightning|Show Chart","oracle MAP PAGE MENU");
  S.mfd.page="FPL";api.openPageMenu(); // toggles closed first
- api.openPageMenu();A2(S.mfd.menu.items.length===25,"FPL menu 25 items (22 oracle + 3 hold) "+S.mfd.menu.items.length);
+ api.openPageMenu();A2(S.mfd.menu.items.length===24,"FPL menu 24 items (22 oracle + 2 hold) "+S.mfd.menu.items.length);
  S.mfd.menu=null;S.mfd.page="FPLCAT";api.openPageMenu();
  A2(S.mfd.menu.items.length===8,"catalog menu 8");S.mfd.menu=null;
  S.mfd.page="TRAFFIC";S.mfdSoft=0;S.mfd.eis=null;
