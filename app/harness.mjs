@@ -670,7 +670,10 @@ console.log("ALL PASS");
   A(at(4210)==="LEFT"&&S.time-al.at<1,"alerting: left the 200 ft band, flashing");
   A(at(4190)==="HELD","alerting: back within 200 ft");
   api.setAltBug(5000); A(at(4190)==="NEAR"&&S.time-al.at>5,"alerting: a new altitude starts over");}
- {const p0=S.pitch,b0=S.altBug; api.afcsPress("UP"); A(S.pitch===p0+0.5&&S.altBug===b0,"NOSE UP in PIT moves pitch, not the bug");}
+ {S.afcs.pitRef=S.pitch;const p0=S.pitch,b0=S.altBug; api.afcsPress("UP"); A(S.afcs.pitRef===p0+0.5&&S.altBug===b0,"NOSE UP in PIT moves pitch reference, not the bug");}
+=======
+ {S.afcs.pitRef=S.pitch;const p0=S.pitch,b0=S.altBug; api.afcsPress("UP"); A(S.afcs.pitRef===p0+0.5&&S.altBug===b0,"NOSE UP in PIT moves pitch reference, not the bug");}
+>>>>>>> 5dec629 (test: PIT reference stored)
  S.throttle=0.62;
  // FLC sign: IAS above bug pitches up (slow down), below pitches down
  S.afcs.pitchCoupled="FLC"; S.iasBug=90; S.ias=120;
