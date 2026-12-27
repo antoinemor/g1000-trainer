@@ -32,7 +32,10 @@ const EIS_KINDS={
    for(let i=0;i<=n;i++){const p=at(f0+(f1-f0)*i/n,rad);i?c.lineTo(...p):c.moveTo(...p);}
    c.stroke();};
   ring(0,1,64.5,C.w,1);
-  for(const[lo,hi,col]of g.bands)ring(eisAt(g,lo),eisAt(g,hi),60,EIS_COLOR[col],5);
+  let bands=g.bands;
+  if(g.greenTopAlt){let top=2500;for(const[alt,t]of g.greenTopAlt)if((S.alt||0)>=alt)top=t;
+   bands=bands.map(([lo,hi,col])=>col==="green"?[lo,top,col]:lo>=2500&&lo<2700?[top,2700,col]:[lo,hi,col]);}
+  for(const[lo,hi,col]of bands)ring(eisAt(g,lo),eisAt(g,hi),60,EIS_COLOR[col],5);
   for(const f of[0,1])LN(c,...at(f,65),...at(f,53),C.w,1.5);
   if(eisHas(v)){const f=clamp(eisAt(g,v),0,1),[mx,my]=at(f,47),[tx,ty]=at(f,57);
    const ux=(tx-mx)/10,uy=(ty-my)/10; // along the needle

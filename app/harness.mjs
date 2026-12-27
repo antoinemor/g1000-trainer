@@ -95,7 +95,7 @@ A(api.dtoCancel()===true||S.directTo===null,"DTO cancel");
 A(api.procCycleAirport(1)!=="KCDW","PROC cycle airport "+S.procAirport);
 A(api.wptSearch("KTE").length>=1,"WPT search");
 A(api.wptRows("NRSTAPT").length>3,"NRST APT rows sorted");
-S.engine.fuelL=38;A(api.setAircraft("172S")===true&&S.engine.fuelL===30,"172S select fuel clamp 30");
+S.engine.fuelL=38;A(api.setAircraft("172S")===true&&S.engine.fuelL===24,"172S select fuel clamp 24 (sensor max)");
 api.afcsPress("YD");A(S.afcs.yd===true,"172S YD on");
 S.afcs.yd=false;A(api.setAircraft("182T")===true&&S.afcs.yd===false,"182T select does not auto YD");
 api.afcsPress("YD");A(S.afcs.yd===true,"YD manual toggle (GFC700 scope)");api.afcsPress("YD");

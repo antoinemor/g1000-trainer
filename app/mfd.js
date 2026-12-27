@@ -132,10 +132,12 @@ function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
  const L=o=>{const a=Array(12).fill("");for(const k in o)a[k-1]=o[k];return a;};
  if(m.eis){ // EIS level replaces page keys; CHKLIST12 retained
   if(S.mfdSoft===3){const{tabs,full}=acft().fuel;
+   if(tabs===undefined) // DA40 guide: DEC/INC FUEL +-1, RST FUEL to capacity
+    return L({1:"ENGINE",2:"LEAN",3:"SYSTEM",4:"DEC FUEL",5:"INC FUEL",7:"RST FUEL",11:"BACK",12:"CHKLIST"});
    return L({1:"ENGINE",2:"LEAN",3:"SYSTEM",4:"-10 GAL",5:"-1 GAL",6:"+1 GAL",
     7:"+10 GAL",8:tabs+" GAL",9:full+" GAL",11:"BACK",12:"CHKLIST"});}
   if(m.eis==="LEAN")return L({1:"ENGINE",2:"LEAN",3:"SYSTEM",5:"CYL SLCT",6:"ASSIST",11:"BACK",12:"CHKLIST"});
-  if(m.eis==="SYSTEM")return L({1:"ENGINE",2:"LEAN",3:"SYSTEM",7:"RST FUEL",8:"GAL REM",11:"BACK",12:"CHKLIST"});
+  if(m.eis==="SYSTEM")return acft().fuel.tabs===undefined?L({1:"ENGINE",2:"LEAN",3:"SYSTEM",4:"DEC FUEL",5:"INC FUEL",7:"RST FUEL",11:"BACK",12:"CHKLIST"}):L({1:"ENGINE",2:"LEAN",3:"SYSTEM",7:"RST FUEL",8:"GAL REM",11:"BACK",12:"CHKLIST"});
   return L({1:"ENGINE",2:"LEAN",3:"SYSTEM",11:"BACK",12:"CHKLIST"}); }
  if(m.chart){ // ChartView levels [tree24 + guide Fig 8-20]
   if(S.mfdSoft===21)return L({3:"ALL",4:"HEADER",5:"PLAN",6:"PROFILE",7:"MINIMUMS",
@@ -255,8 +257,11 @@ const MFD_TITLES={NAVMAP:"MAP - NAVIGATION MAP",TRAFFIC:"MAP - TRAFFIC MAP",STRM
 function eisReadings(){ const e=S.engine,n=acft().cylinders;
  const cyls=(base,step)=>[...Array(n)].map((_,i)=>base+(i-(n-1)/2)*step+((i*37)%5-2)*step*0.4);
  const egts=cyls(e.egt,22),leanPeak=e.assist?e.leanPeak:null;
+ const galRem=e.galRem??e.fuelL+e.fuelR,hrs=e.ff>0.1?galRem/e.ff:null;
  return{...e,egts,chts:cyls(e.cht,9),leanPeak,belowPeak:leanPeak==null?null:egts[e.cyl]-leanPeak,
-  galRem:e.galRem??e.fuelL+e.fuelR,fuelUnit:S.setup.fuelU==="L"?"L":"GAL"}; }
+  galRem,alt:S.alt,fuelUnit:S.setup.fuelU==="L"?"L":"GAL",
+  endur:hrs==null?"___":Math.floor(hrs)+":"+String(Math.floor(hrs%1*60)).padStart(2,"0"),
+  rangeNm:hrs==null?null:Math.round(hrs*(S.gs||0))}; }
 function drawEIS(c){
  c.save();c.translate(0,56);
  rect(c,0,0,151,686,"#202020");rect(c,0,0,151,3,C.blk);

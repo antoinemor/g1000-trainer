@@ -764,7 +764,10 @@ function onSoftkey(unit,i){
   // --- EIS level ---
   else if(lb==="CYL SLCT"){if(!S.engine.assist)S.engine.cyl=(S.engine.cyl+1)%acft().cylinders;}
   else if(lb==="ASSIST"){S.engine.assist=!S.engine.assist;if(S.engine.assist)S.engine.leanPeak=S.engine.egt;}
-  else if(lb==="RST FUEL"){S.engine.fuelUsed=0;S.engine.galRem=0;} // resets GAL USED+REM [guide]
+  else if(lb==="RST FUEL"){S.engine.fuelUsed=0; // Cessna: USED+REM zero; DA40: REM to capacity [guides]
+   S.engine.galRem=acft().fuel.tabs===undefined?acft().fuel.full:0;}
+  else if(lb==="DEC FUEL"||lb==="INC FUEL")
+   S.engine.galRem=clamp((S.engine.galRem??0)+(lb==="INC FUEL"?1:-1),0,acft().fuel.full);
   else if(lb==="GAL REM")S.mfdSoft=3;
   else if(/^[+-]?\d+ GAL$/.test(lb)){ const full=acft().fuel.full,v=parseInt(lb,10);
    S.engine.galRem=clamp(lb[0]==="+"||lb[0]==="-"?(S.engine.galRem??0)+v:v,0,full); }
