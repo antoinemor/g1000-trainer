@@ -317,6 +317,7 @@ function drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,opts){
  const panX=opts.panX??S.mfd.panX,panY=opts.panY??S.mfd.panY;
  rect(c,mx,my,mw,mh,topo||terrain?"#0B2440":"#000000"); // water / topo-off black [guide]
  if(typeof MAP_DATA==="undefined")return;
+ if(!topo&&!terrain)return; // TOPO off removes all cartographic data [guide]
  const G=MAP_DATA.geo,vb=viewBox(cx,cy,scale,mx,my,mw,mh,panX,panY);
  const vis=r=>{const b=ringBox(r);return b[2]>=vb[0]&&b[0]<=vb[2]&&b[3]>=vb[1]&&b[1]<=vb[3];};
  // land (TOPO/TERRAIN shading; black when topo removed [guide p.148])
