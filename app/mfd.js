@@ -428,8 +428,12 @@ function drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,opts){
     mapLabelObstacles.push([x-rw/2,y-6,x+rw/2,y+6]); } } }
 }
 function drawTerrain(c,mx,my,mw,mh,cx,cy,scale,rot){ // compat wrapper
+ // Terrain Proximity page always shows terrain shading [guide]; other
+ // maps only with the TERRAIN layer on. Shading itself is sea-level
+ // approximate: no DEM is bundled [U] (see drawBasemap).
  drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,
-  {rangeNm:mh/Math.max(scale,0.01),topo:S.mfd.layers.TOPO,terrain:S.mfd.layers.TERRAIN}); }
+  {rangeNm:mh/Math.max(scale,0.01),topo:S.mfd.layers.TOPO,
+   terrain:S.mfd.layers.TERRAIN||S.mfd.page==="TERRAIN"}); }
 const AIRSPACE_STYLE={ // Appendix F line symbols
  B:{col:"#3080FF",w:2,dash:[]},C:{col:"#C000C0",w:2,dash:[]},
  D:{col:"#3080FF",w:1.6,dash:[7,5]},M:{col:"#C000C0",w:1.6,dash:[],sua:true},
@@ -487,6 +491,49 @@ function drawAirspace(c,cx,cy,scale,rot,clip,rangeNm,panX,panY){
   placed.push([x,y]);
   mapLabelObstacles.push([x-26,y-14,x+26,y+14]); }
 }
+// Obstacles (app/data-obstacles.js, FAA DOF public domain, >=200 ft
+// AGL [guide App. B]): caret symbol, larger at >=1000 ft AGL, rays when
+// lighted [guide App. F Table F-1; px sizes redrawn [U]]. Colour by
+// obstacle top (MSL) vs aircraft altitude: red within 100 ft or above,
+// yellow 100-1000 ft below, gray more than 1000 ft below [App. F].
+// Display conditions [guide, Navigation Map Display Conditions]:
+// TERRAIN on + OBSTACLE map-setup feature off shows caution+warning
+// only; the Terrain Proximity Page always shows only caution+warning.
+// The OBSTACLE setup toggle (which adds gray/safe) is not modelled —
+// the map-setup panel is display-only — so gray obstacles never draw.
+// Range gates: Navigation Map 50, Inset 10, FPL 15 [guide Table 6-7
+// obstacle zoom ranges]; the Terrain page shares the nav-map range
+// here [U], so it uses the 50 gate. Declutter: No/-1 only [Table 5-3].
+function obstacleColor(amslFt){ const d=S.altTrue-amslFt;
+ return d<=100?"#FF2020":d<=1000?"#FFD020":"#A0A0A0"; }
+function obstacleVisible(rangeNm,itemNm){
+ if(typeof OBSTACLES==="undefined"||!OBSTACLES.length)return false;
+ if(S.declutterLevel>1)return false;
+ if(itemNm)return !!S.pfd.insetLayers.TERRAIN&&rangeNm<=10;
+ if(S.mfd.page==="TERRAIN")return rangeNm<=50;
+ if(S.mfd.page==="FPL")return !!S.mfd.layers.TERRAIN&&rangeNm<=15;
+ return !!S.mfd.layers.TERRAIN&&rangeNm<=50; }
+function drawObstacles(c,cx,cy,scale,rot,clip,rangeNm,itemNm){
+ if(!obstacleVisible(rangeNm,itemNm))return 0;
+ const[mx,my,mw,mh]=clip,pan=mapPan||S.mfd;
+ const vb=viewBox(cx,cy,scale,mx,my,mw,mh,pan.panX,pan.panY);
+ let n=0;
+ for(let i=0;i<OBSTACLES.length;i+=5){
+  const lat=OBSTACLES[i]/10000,lon=OBSTACLES[i+1]/10000;
+  if(lon<vb[0]||lon>vb[2]||lat<vb[1]||lat>vb[3])continue;
+  const agl=OBSTACLES[i+2],amsl=OBSTACLES[i+3],lit=OBSTACLES[i+4];
+  const col=obstacleColor(amsl);
+  if(col==="#A0A0A0")continue; // safe tier needs OBSTACLE feature [above]
+  const[x,y]=projLL(lon,lat,cx,cy,scale,rot,pan.panX,pan.panY);
+  if(x<mx-14||x>mx+mw+14||y<my-14||y>my+mh+14)continue;
+  const h=agl>=1000?13:9,w=h*0.65;
+  for(const[cc,lw]of[[C.blk,3.5],[col,2]]){
+   c.strokeStyle=cc;c.lineWidth=lw;c.beginPath();
+   c.moveTo(x-w,y+h/2);c.lineTo(x,y-h/2);c.lineTo(x+w,y+h/2);c.stroke();
+   if(lit)for(const dx of[-0.7,0,0.7]){c.beginPath();
+    c.moveTo(x+dx*4,y-h/2-1.5);c.lineTo(x+dx*6,y-h/2-4.5);c.stroke();}}
+  n++; }
+ return n; }
 // itemNm: the PFD inset, where an item goes above its default maximum range
 // [guide Fig 5-20], two range levels sooner than on the MFD [guide p. 155].
 const ITEM_NM={FIX:15,NDB:15,VOR:150,USER:150};
@@ -521,13 +568,13 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
  // readable (base WPTS keep declutterVisible() behaviour untouched):
  // Table 5-2 default ranges, full top-to-bottom range basis.
  const rangeNm=mh/Math.max(scale,0.01);
+ drawObstacles(c,cx,cy,scale,rot,[mx,my,mw,mh],rangeNm,itemNm);
  pts.forEach(p=>{if(!declutterVisible(p)&&!S.fpl.includes(p.id)&&p.id!==S.directTo)return;
-  if(itemNm){if(!S.fpl.includes(p.id)&&p.id!==S.directTo&&itemNm>(p.kind==="APT"?p.towered?150:50:ITEM_NM[p.kind]||15))return;}
-  else if(p.kind==="APT"&&!S.fpl.includes(p.id)&&p.id!==S.directTo){
-   if(!p.towered&&rangeNm>50)return; // Small APT 50 [Table 5-2]
-   if(p.towered&&rangeNm>150)return;} // Medium APT 150 (no size data for Large 250)
+  // Airport range gate by size class [Table 5-2]: Large 250 / Medium
+  // 150 / Small 50; FPL and direct-to airports always draw.
+  if(itemNm){if(!S.fpl.includes(p.id)&&p.id!==S.directTo&&itemNm>(p.kind==="APT"?aptRangeNm(p):ITEM_NM[p.kind]||15))return;}
+  else if(p.kind==="APT"&&!S.fpl.includes(p.id)&&p.id!==S.directTo&&rangeNm>aptRangeNm(p))return;
   if(p.extra&&!itemNm){
-   if(p.kind==="APT"&&!p.towered&&rangeNm>50)return;
    if((p.kind==="FIX"||p.kind==="NDB")&&rangeNm>15)return; // INT/NDB 15 [Table 5-2]
    if(p.kind==="VOR"&&rangeNm>150)return;} // VOR 150 [Table 5-2]
   const[x,y]=proj(p,cx,cy,scale,rot);
@@ -592,7 +639,8 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
    c.closePath();c.stroke();
    c.restore();}
   drawMapSymbol(c,p,x,y,1,rot);
-  syms.push({x,y,r:p.kind==="NDB"?11:p.svc?14:10,p});
+  syms.push({x,y,r:p.kind==="APT"?{LARGE:11.5,MEDIUM:9.5,SMALL:7.5}[aptSizeClass(p)]+(p.svc?4:0):
+   p.kind==="NDB"?11:10,p});
   labs.push({p,x,y});});
  // Labels decluttered around the map centre (ownship obstacle) and any
  // caller obstacles (compass-rose labels, range/heading boxes): alternate
@@ -602,7 +650,7 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
  const[ox,oy]=proj(S,cx,cy,scale,rot);
  placeMapLabels(c,labs,syms,
   [[ox-12,oy-16,ox+12,oy+16],...baseObstacles,...(extraObstacles||[])],
-  [mx,my,mx+mw,my+mh],14,{APT:12,VOR:10,NDB:13,FIX:13,USER:8}); // NDB 13: redrawn ellipse half-width 10.5 would touch label at 10
+  [mx,my,mx+mw,my+mh],14,{APT:13,VOR:10,NDB:13,FIX:13,USER:8}); // NDB 13: redrawn ellipse half-width 10.5 would touch label at 10; APT 13 clears the Large disc
 }
 function dataBarValue(k){const d=activeDest(),dis=d?distNm({lat:S.lat,lon:S.lon},d):0,
  brg=d?brgTo({lat:S.lat,lon:S.lon},d):0,ete=S.gs>5&&d?dis/S.gs:0;

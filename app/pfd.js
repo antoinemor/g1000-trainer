@@ -895,8 +895,10 @@ function drawInsetMap(c,x,y,w,h){
 }
 function insetFrame(c,x,y,w,h){rect(c,x-1,y-1,w+2,h+2,null,C.w);rect(c,x-2,y-2,w+4,h+4,null,C.w);}
 // Shared map symbol (sys_resource strips redrawn, spec/map-symbols):
-// airport disc 19px blue #3080FF towered / purple #A03080 non-towered
-// [guide: towered blue, non-towered purple],
+// airport disc blue #3080FF towered / purple #A03080 non-towered
+// [guide: towered blue, non-towered purple]; disc diameter by size
+// class [Table 5-2 classes; px sizes redrawn [U]]: Large 23, Medium
+// 19 (extracted), Small 15,
 // white runway, black outline; VOR cyan hexagon 15x13, VOR/DME in
 // square frame, VORTAC tabbed hexagon, DME frame+cross; NDB magenta
 // double-ellipse 21x11; FIX/intersection cyan filled triangle
@@ -905,19 +907,20 @@ function drawMapSymbol(c,p,x,y,scale,mapUp){
  const s=scale||1;c.save();c.translate(x,y);c.scale(s,s);
  if(p.kind==="APT"){
   const col=p.towered?"#3080FF":"#A03080";
+  const r={LARGE:11.5,MEDIUM:9.5,SMALL:7.5}[aptSizeClass(p)];
   // Serviced: protruding tick marks at screen top/bottom/left/right
   // [guide]. svc = fuel on field in NASR (proxy for serviced [U]).
   if(p.svc){c.strokeStyle=col;c.lineWidth=3;c.beginPath();
-   c.moveTo(0,-13.5);c.lineTo(0,-9);c.moveTo(0,9);c.lineTo(0,13.5);
-   c.moveTo(-13.5,0);c.lineTo(-9,0);c.moveTo(9,0);c.lineTo(13.5,0);c.stroke();}
-  c.beginPath();c.arc(0,0,9.5,0,7);
+   c.moveTo(0,-r-4);c.lineTo(0,-r+0.5);c.moveTo(0,r-0.5);c.lineTo(0,r+4);
+   c.moveTo(-r-4,0);c.lineTo(-r+0.5,0);c.moveTo(r-0.5,0);c.lineTo(r+4,0);c.stroke();}
+  c.beginPath();c.arc(0,0,r,0,7);
   c.fillStyle=col;c.fill();
   c.strokeStyle=C.blk;c.lineWidth=1.5;c.stroke();
   if(p.rstr){ // Restricted (private) [guide App F]: R centred, no runway
-   txt(c,"R",0,5,14,C.w,"c");}
+   txt(c,"R",0,r*0.53,r*1.47,C.w,"c");}
   else if(p.soft){ // soft-surface public [guide]: hollow circle centre
-   c.beginPath();c.arc(0,0,4,0,7);c.strokeStyle=C.w;c.lineWidth=2;c.stroke();}
-  else{c.save();c.beginPath();c.arc(0,0,9.5,0,7);c.clip();
+   c.beginPath();c.arc(0,0,r*0.42,0,7);c.strokeStyle=C.w;c.lineWidth=2;c.stroke();}
+  else{c.save();c.beginPath();c.arc(0,0,r,0,7);c.clip();
    // Runway bar aligned to longest-runway orientation [guide]. Data
    // rwy is longest runway; rwyTrue is its NASR true alignment where
    // known, else runway number magnetic + variation. Minus map-up heading
@@ -925,8 +928,8 @@ function drawMapSymbol(c,p,x,y,scale,mapUp){
    const rm=/^(\d{1,2})/.exec(p.rwy||"");
    const trueHdg=p.rwyTrue!=null?p.rwyTrue:rm?+rm[1]*10+S.magvar:null;
    c.rotate(trueHdg!=null?(trueHdg-(mapUp||0)-90)*Math.PI/180:-0.6);
-   rect(c,-6.5,-0.5,13,1,C.w);c.restore();} // 1px runway bar [extracted]
-  c.beginPath();c.arc(0,0,9.5,0,7);c.strokeStyle=C.blk;c.stroke();}
+   rect(c,-(r-3),-0.5,2*(r-3),1,C.w);c.restore();} // 1px runway bar [extracted]
+  c.beginPath();c.arc(0,0,r,0,7);c.strokeStyle=C.blk;c.stroke();}
  else if(p.kind==="VOR"){ // extracted idx158-161, cyan/black
   const hex=(rx,ry)=>{c.beginPath();
    for(let k=0;k<6;k++){const a=k*Math.PI/3,px=Math.cos(a)*rx,py=Math.sin(a)*ry;
@@ -967,7 +970,8 @@ function drawMapSymbol(c,p,x,y,scale,mapUp){
 function placeMapLabels(c,items,syms,obstacles,clip,size,offByKind){
  const dest=activeDest();
  const rank=p=>dest&&p.id===dest.id?0:S.fpl.includes(p.id)?1:
-  p.kind==="APT"?(p.towered?2:3):p.kind==="VOR"?4:p.kind==="NDB"?5:6;
+  p.kind==="APT"?{LARGE:2,MEDIUM:3,SMALL:4}[aptSizeClass(p)]:
+  p.kind==="VOR"?5:p.kind==="NDB"?6:7;
  const sorted=[...items].sort((a,b)=>rank(a.p)-rank(b.p)||
   Math.hypot(a.x-(clip[0]+clip[2])/2,a.y-(clip[1]+clip[3])/2)-
   Math.hypot(b.x-(clip[0]+clip[2])/2,b.y-(clip[1]+clip[3])/2));

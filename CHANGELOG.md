@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+Airport size classes per Pilot's Guide Table 5-2 (Large ≥8100 ft /
+250 NM, Medium ≥5000 ft or towered / 150 NM, Small <5000 ft
+non-towered / 50 NM): range gating on MFD map and PFD inset, disc
+size and label priority by class. Obstacles from the FAA Digital
+Obstacle File (public domain, DOF 2026-11-22, ≥200 ft AGL within
+100 NM of KCDW): App. F caret symbology, red/yellow caution-warning
+colouring with TERRAIN on and on the Terrain Proximity page, range
+and declutter gates. DEM terrain shading and SafeTaxi remain
+unmodelled [U] — see docs/obstacles-airports.md.
+
 ## 0.5.0 — 2026-12-27
 
 Failure modes: AHRS/magnetometer (HSI Track Mode)/ADC/OAT,
