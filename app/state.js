@@ -243,6 +243,8 @@ function fdCommands(){ let rollCmd=0,pitchCmd=S.pitch; const a=S.afcs;
 // without disturbing the coupled roll mode; capture is continuous in
 // stepSim (deviation + intercept criteria), not on keypress.
 function afcsPress(k){ const a=S.afcs;
+ if(["HDG","NAV","APR","BC","ALT","VS","FLC","VNV"].includes(k)&&!a.fd){a.fd=true;
+  if(!a.rollCoupled)a.rollCoupled="ROL"; if(!a.pitchCoupled)a.pitchCoupled="PIT";} // mode key activates FD [guide]
  if(["HDG","NAV","APR","BC","FD"].includes(k))a.rollAuto="";
  if(["ALT","VS","FLC","VNV","FD"].includes(k))a.pitchAuto="";
  if(["HDG","NAV","APR","BC","FD"].includes(k))a.rollLost=""; // a mode key stops the flashing [guide p443]
