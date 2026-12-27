@@ -777,6 +777,20 @@ function dtoMatches(q){ q=(q||"").toUpperCase(); if(!q)return WPTS.slice(0,8); c
 function legStats(i){ const a=wpt(S.fpl[i]),b=wpt(S.fpl[i+1]); if(!a||!b)return null; const dis=distNm(a,b),dtk=Math.round(brgTo(a,b)); let cum=0; for(let k=0;k<=i;k++){const x=wpt(S.fpl[k]),y=wpt(S.fpl[k+1]); if(x&&y)cum+=distNm(x,y);} return{dtk,dis,cum,ete:S.gs>5?dis/S.gs:0}; }
 function declutterVisible(w){ const L=S.declutterLevel; // guide Table 5-3: airports shown No/1/2, NAVAIDs No/1
  if(w.kind==="APT")return L<=2; return L<=1; }
+// Airport size class [guide 190-00498-08 Table 5-2]: Large = longest
+// runway >=8100 ft (default range 250), Medium = 5000-8099 ft or a
+// shorter runway with a tower frequency (150), Small = <5000 ft
+// non-towered (50). Longest-runway length is in the NASR-derived rwy
+// string ("04/22 4552FT"); host waypoints may carry rwyLen instead.
+// Unknown length falls back to towered=Medium / non-towered=Small [U].
+function aptRunwayFt(p){ if(p.rwyLen)return p.rwyLen;
+ const m=/(\d+)FT/.exec(p.rwy||""); return m?+m[1]:null; }
+function aptSizeClass(p){ const ft=aptRunwayFt(p);
+ if(ft!=null&&ft>=8100)return "LARGE";
+ if((ft!=null&&ft>=5000)||p.towered)return "MEDIUM";
+ return "SMALL"; }
+const APT_CLASS_RANGE={LARGE:250,MEDIUM:150,SMALL:50}; // Table 5-2 defaults
+function aptRangeNm(p){return APT_CLASS_RANGE[aptSizeClass(p)];}
 // --- Phase 3 MFD editing depth ---
 function fplMove(i,dir){ const j=i+dir; if(i<0||j<0||i>=S.fpl.length||j>=S.fpl.length)return false;
  [S.fpl[i],S.fpl[j]]=[S.fpl[j],S.fpl[i]]; S.fplCursor=j;

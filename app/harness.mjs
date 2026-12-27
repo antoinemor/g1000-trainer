@@ -21,7 +21,7 @@ const stripVariant=s=>{const drop=VARIANT==="public"?"full":"public";return s.re
 const OVERLAY=(process.argv.find(a=>a.startsWith("--overlay="))||"").split("=")[1];
 const readApp=f=> (VARIANT==="full"&&OVERLAY&&(f.startsWith("font-")||f.startsWith("textures-")))
   ? fs.readFileSync(OVERLAY+"/"+f,"utf8") : fs.readFileSync(new URL(f,import.meta.url),"utf8");
-eval([`font-${VARIANT}.js`,`textures-${VARIANT}.js`,"aircraft.js","state.js","data-faa.js","data-map.js","wx.js","charts-data.js","pfd.js","eis.js","mfd.js","bezel.js","main.js","mobile.js"].map(f=>stripVariant(readApp(f))).join("\n"));
+eval([`font-${VARIANT}.js`,`textures-${VARIANT}.js`,"aircraft.js","state.js","data-faa.js","data-map.js","data-obstacles.js","wx.js","charts-data.js","pfd.js","eis.js","mfd.js","bezel.js","main.js","mobile.js"].map(f=>stripVariant(readApp(f))).join("\n"));
 const G=global.window.__G1000||global.__G1000; // main.js sets window.__G1000 on global window object (same here)
 const api=global.__G1000||G; if(!api) throw new Error("no __G1000");
 const A=(cond,msg)=>{ if(!cond) throw new Error("ASSERT "+msg); console.log("ok -",msg); };
@@ -330,6 +330,60 @@ S.setup.clsD="ON";S.setup.clsB="ON";S.lat=40.895;S.lon=-74.30;S.alt=2500;
     set(t,k,v){t[k]=v;return true;}});
   api.drawMapSymbol(rec,{kind:"APT",towered:true,svc:1,rwy:"04/22 4552FT"},0,0,1,0);
   A(moves.length>=4,"serviced ticks drawn "+moves.length);}}
+// Airport size classes [guide Table 5-2]: Large >=8100 ft (250),
+// Medium >=5000 ft or towered (150), Small <5000 non-towered (50).
+{const cls=api.aptSizeClass,rg=api.aptRangeNm;
+ A(cls({rwy:"04L/22R 11000FT",towered:true})==="LARGE"&&rg({rwy:"x 11000FT"})===250,"KEWR-class Large 250");
+ A(cls({rwy:"x 8100FT"})==="LARGE"&&cls({rwy:"x 8099FT"})==="MEDIUM","8100 ft Large boundary");
+ A(cls({rwy:"x 5000FT"})==="MEDIUM"&&cls({rwy:"x 4999FT",towered:true})==="MEDIUM","5000/towered Medium");
+ A(cls({rwy:"04/22 4552FT",towered:true})==="MEDIUM","KCDW towered short runway is Medium");
+ A(cls({rwy:"x 4552FT",towered:false})==="SMALL"&&rg({rwy:"x 4552FT"})===50,"non-towered short runway Small 50");
+ A(cls({towered:true})==="MEDIUM"&&cls({})==="SMALL","unknown runway fallback towered/none");
+ const byId=id=>api.WPTS.find(w=>w.id===id);
+ A(cls(byId("KJFK"))==="LARGE"&&cls(byId("KTEB"))==="MEDIUM"&&cls(byId("KCDW"))==="MEDIUM",
+  "real classes KJFK Large, KTEB/KCDW Medium");
+ A(api.WPTS.some(w=>w.kind==="APT"&&cls(w)==="SMALL"),"Small airports in data");
+ // Symbol disc radius by class: Large > Medium > Small.
+ const radii={};
+ for(const[k,p]of[["LARGE",{kind:"APT",towered:true,rwy:"x 11000FT"}],
+   ["MEDIUM",{kind:"APT",towered:true,rwy:"x 6000FT"}],
+   ["SMALL",{kind:"APT",towered:false,rwy:"x 3000FT"}]]){
+  const arcs=[];const rec=new Proxy({canvas:null,measureText:()=>({width:10}),
+    createLinearGradient:()=>({addColorStop(){}})},
+    {get(t,kk){if(kk in t)return t[kk];return (...a)=>{if(kk==="arc")arcs.push(a[2]);};},
+     set(t,kk,v){t[kk]=v;return true;}});
+  api.drawMapSymbol(rec,p,0,0,1,0); radii[k]=Math.max(...arcs); }
+ A(radii.LARGE===11.5&&radii.MEDIUM===9.5&&radii.SMALL===7.5,
+  "disc radius by class "+JSON.stringify(radii));}
+// Obstacles (FAA DOF): data, colours, gates, drawn count.
+{A(api.OBSTACLE_META&&api.OBSTACLE_META.count>3000&&api.OBSTACLES.length===api.OBSTACLE_META.count*5,
+  "DOF obstacles loaded "+(api.OBSTACLE_META&&api.OBSTACLE_META.count));
+ A(api.OBSTACLE_META.minAglFt===200&&api.OBSTACLE_META.over1000Agl>0,"DOF >=200 AGL, some >=1000 AGL");
+ const alt0=S.altTrue; S.altTrue=2500;
+ A(api.obstacleColor(2400)==="#FF2020"&&api.obstacleColor(2600)==="#FF2020","obstacle red within/above 100 ft");
+ A(api.obstacleColor(2399)==="#FFD020"&&api.obstacleColor(1500)==="#FFD020","obstacle yellow 100-1000 below");
+ A(api.obstacleColor(1499)==="#A0A0A0","obstacle gray >1000 below");
+ const page0=S.mfd.page,decl0=S.declutterLevel,terr0=S.mfd.layers.TERRAIN;
+ S.declutterLevel=1;S.mfd.page="NAVMAP";S.mfd.layers.TERRAIN=false;
+ A(!api.obstacleVisible(20),"obstacles off with TERRAIN layer off");
+ S.mfd.layers.TERRAIN=true;
+ A(api.obstacleVisible(50)&&!api.obstacleVisible(80),"nav-map obstacle gate 50");
+ S.mfd.page="FPL";A(api.obstacleVisible(15)&&!api.obstacleVisible(20),"FPL obstacle gate 15");
+ S.mfd.page="TERRAIN";S.mfd.layers.TERRAIN=false;
+ A(api.obstacleVisible(20)&&!api.obstacleVisible(80),"terrain page obstacles without layer, gate 50");
+ S.declutterLevel=2;A(!api.obstacleVisible(20),"declutter-2 removes obstacles [Table 5-3]");
+ S.declutterLevel=1;S.pfd.insetLayers.TERRAIN=true;
+ A(api.obstacleVisible(10,20)&&!api.obstacleVisible(15,20),"inset obstacle gate 10");
+ S.pfd.insetLayers.TERRAIN=false;A(!api.obstacleVisible(10,20),"inset obstacles need TERRAIN layer");
+ // Drawn: low over Manhattan, caution+warning carets appear; high, none.
+ S.mfd.page="NAVMAP";S.mfd.layers.TERRAIN=true;S.lat=40.75;S.lon=-73.99;S.altTrue=1500;
+ const ctx=ctx2d();
+ const nLow=api.drawObstacles(ctx,587,399,686/8,0,[151,56,873,686],8);
+ A(nLow>20,"obstacles drawn low over Manhattan n="+nLow);
+ S.altTrue=12000;
+ A(api.drawObstacles(ctx,587,399,686/8,0,[151,56,873,686],8)===0,"no caution/warning obstacles at 12000");
+ S.altTrue=alt0;S.lat=40.895;S.lon=-74.30;S.mfd.page=page0;
+ S.declutterLevel=decl0;S.mfd.layers.TERRAIN=terr0;}
 console.log("ALL PASS");
 // --- PROC trainer layout/flow (window -> loading -> load/activate/VTF/missed) ---
 S.fpl=["KCDW","DOWDY","KTEB"];S.fplActive=0;S.directTo=null;
