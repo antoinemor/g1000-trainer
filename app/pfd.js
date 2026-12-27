@@ -783,14 +783,23 @@ function drawReferences(c){const y=pfdWin(c,"REFERENCES",195),R=S.refs,e=Math.ab
 function approachAt(id){const l=((PROCDB[id]||{}).APR||[]).map(p=>p.name);
  for(const[t,re]of[["ILS",/ILS/],["LOC",/LOC/],["GPS",/RNAV|RNP|GPS/],["VOR",/VOR/],["NDB",/NDB/]])if(l.some(n=>re.test(n)))return t;
  return "VFR";}
-function drawNearest(c){const y=pfdWin(c,"NEAREST AIRPORTS"),rows=nearestApt().slice(0,25);
+// City, use, time zone and region aren't in the data [U]
+function drawAirportInfo(c,a){const y=pfdWin(c,"AIRPORT INFORMATION"),dm=(v,p,n,w)=>{const m=Math.round(Math.abs(v)*6000);
+  return (v<0?n:p)+String(Math.floor(m/6000)).padStart(w,w>2?"0":" ")+"°"+(m%6000/100).toFixed(2).padStart(5,"0")+"'";};
+ rect(c,WIN.x+7,y+22,292,58,null,C.w);winVal(c,a.id,12,y+34);drawMapSymbol(c,a,WIN.x+88,y+34,.85);winVal(c,(a.name||"").toUpperCase().slice(0,28),12,y+64);
+ rect(c,WIN.x+7,y+83,292,58,null,C.w);if(a.elev!=null)winVal(c,Math.round(a.elev)+"FT",295,y+95,{align:"r"});
+ rect(c,WIN.x+7,y+144,292,58,null,C.w);winVal(c,dm(a.lat,"N ","S ",2),12,y+156);winVal(c,dm(a.lon,"E","W",3),12,y+177);
+ winVal(c,"BACK",292,y+188,{align:"r",on:true});}
+function drawNearest(c){const rows=nearestApt().slice(0,25),info=S.pfd.nrstInfo&&rows[clamp(S.pfd.nrstIdx||0,0,rows.length-1)];
+ if(info)return drawAirportInfo(c,info);
+ const y=pfdWin(c,"NEAREST AIRPORTS");
  if(!rows.length)return winVal(c,"NONE WITHIN 200NM",7,y+33);
  const idx=clamp(S.pfd.nrstIdx||0,0,rows.length-1),first=clamp(idx-1,0,Math.max(rows.length-3,0));
  rows.slice(first,first+3).forEach((a,i)=>{const yy=y+33+63*i;
-  winVal(c,a.id,7,yy,{on:first+i===idx});drawMapSymbol(c,a,WIN.x+70,yy,.85);
+  const cur=first+i===idx;winVal(c,a.id,7,yy,{on:cur&&!S.pfd.nrstFreq});drawMapSymbol(c,a,WIN.x+70,yy,.85);
   winVal(c,dispAngle(a.brg)+"°",126,yy,{align:"r"});winVal(c,U.dis(a.dist),209,yy,{align:"r"});
   winVal(c,approachAt(a.id),287,yy,{align:"r"});
-  winLab(c,a.towered?"TOWER":"CTAF",8,yy+24);winVal(c,a.freq?(+a.freq).toFixed(3):"_______",153,yy+24,{align:"r"});
+  winLab(c,a.towered?"TOWER":"CTAF",8,yy+24);winVal(c,a.freq?(+a.freq).toFixed(3):"_______",153,yy+24,{align:"r",on:cur&&!!S.pfd.nrstFreq});
   winLab(c,"RNWY",166,yy+24);winVal(c,((a.rwy||"").match(/(\d+)FT/)?.[1]||"____")+"FT",287,yy+24,{align:"r"});
   rect(c,WIN.x+8,yy+41,282,1,"#808080");});
  winScroll(c,y+26,y+206,first,3,rows.length);}
