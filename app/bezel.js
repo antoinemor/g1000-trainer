@@ -200,6 +200,14 @@ function makeKey(unit,x,y,label,fn,w=66,h=35,cls){ const host=document.getElemen
    '<path d="M1 9 H31 M25 3.5 L32 9 L25 14.5" fill="none" stroke="#f0f0f0" stroke-width="2.2"/></svg>';
   b.style.lineHeight="0"; }
  b.style.cssText=`left:${x}px;top:${y}px;width:${w}px;height:${h}px`;b.onclick=fn;host.appendChild(b);return b; }
+// A canvas of the display's 1024 by 768 is stretched on a high-density
+// screen, and everything on it is blurred. This gives it 1 to 3 times the
+// pixels, as many as it takes up on the screen; drawing stays in display px.
+function fitCanvas(ctx){ const cv=ctx.canvas;
+ const r=cv&&cv.getBoundingClientRect?cv.getBoundingClientRect():null;
+ if(!r||!r.width)return;
+ const k=clamp(Math.ceil(r.width*((typeof window!=="undefined"&&window.devicePixelRatio)||1)/1024-0.05),1,3);
+ if(cv.width!==1024*k){cv.width=1024*k;cv.height=768*k;} }
 function buildUnit(unit,isPFD){
  const host=document.getElementById(unit); host.className="unit";
  const cv=el("canvas"); cv.width=1024;cv.height=768; cv.id=unit+"cv"; host.appendChild(cv);

@@ -8,6 +8,8 @@ if(unitsHost&&unitsHost.addEventListener)
  for(const ev of ["selectstart","dragstart"])
   unitsHost.addEventListener(ev,e=>{ if(e&&e.preventDefault)e.preventDefault(); });
 ["pfdUnit","mfdUnit"].forEach(id=>{const s=document.createElement("section");s.id=id;unitsHost.appendChild(s);});
+function drawUnit(c,draw){ fitCanvas(c); const k=c.canvas&&c.canvas.width?c.canvas.width/1024:1;
+ c.save();c.scale(k,k);draw(c);c.restore(); }
 const pctx=buildUnit("pfdUnit",true), mctx=buildUnit("mfdUnit",false);
 const selAcft=document.getElementById("selAcft"); if(selAcft){
  for(const id in AIRCRAFT){const o=document.createElement("option");o.value=o.textContent=id;selAcft.appendChild(o);}
@@ -151,14 +153,14 @@ function frame(now){ rafRunning=false;
  // Idle-render reduction: cap redraws at ~30 fps while running; while
  // paused (state static) redraw only on interaction or 1 s clock tick.
  const due=S.paused?(renderDirty||now-lastDrawAt>=1000):(renderDirty||now-lastDrawAt>=33);
- if(due){ drawPFD(pctx); drawMFD(mctx); lastDrawAt=now; renderDirty=false;
+ if(due){ drawUnit(pctx,drawPFD); drawUnit(mctx,drawMFD); lastDrawAt=now; renderDirty=false;
   const st=statusText();
   if(st!==lastStatus){ lastStatus=st; document.getElementById("status").textContent=st; } }
  startFrame(); }
 function startFrame(){ if(rafRunning||instancePaused())return;
  rafRunning=true; requestAnimationFrame(frame); }
 // Static first frame only \u2014 no sim step, no rAF, no claim until start.
-gpsCrs(); drawPFD(pctx); drawMFD(mctx);
+gpsCrs(); drawUnit(pctx,drawPFD); drawUnit(mctx,drawMFD);
 document.getElementById("status").textContent=lastStatus=statusText();
 
 // --- Fullscreen snap (dogfood Dec 21) ---

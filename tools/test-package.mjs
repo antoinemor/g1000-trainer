@@ -232,6 +232,19 @@ A(true, "softkey/key/afcs/step do not throw");
   A(!/dim/.test(row("MFD", 1)), "MFD map layers off: white, " + row("MFD", 1));
 }
 
+// On a high-density screen a created canvas gets the pixels it takes up there,
+// up to 3 times the display's 1024 by 768. A host's own canvas is left alone.
+{
+  const cv = document.createElement("canvas"), make = document.createElement, g = createG1000();
+  Object.assign(cv, { width: 1024, height: 768, getBoundingClientRect: () => ({ width: 800 }) });
+  const ctx = ctx2d(); ctx.canvas = cv; cv.getContext = () => ctx;
+  document.createElement = t => t === "canvas" ? cv : make.call(document, t);
+  const size = dpr => { globalThis.window = { devicePixelRatio: dpr }; g.render(); return cv.width + "x" + cv.height; };
+  g.mountPFD(new El("div")); document.createElement = make;
+  A(size(1) === "1024x768" && size(2) === "2048x1536" && size(5) === "3072x2304", "the canvas follows the screen's density");
+  delete globalThis.window;
+}
+
 // Airplanes: the built-in ones, or your own.
 {
   const g = createG1000(), throws = fn => { try { fn(); return null; } catch (e) { return e instanceof TypeError ? e.message : "wrong error " + e; } };
@@ -325,7 +338,7 @@ A(true, "render with charts registered");
   const drawn = [];
   const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => { drawn.push([k, t.fillStyle, ...args]); }) });
   const x = createG1000();
-  const images = (sx, sy, sw, sh) => drawn.filter(([k, , , ...at]) => k === "drawImage" && [sx, sy, sw, sh].every((v, i) => at[i] === v)).length;
+  const images = (sx, sy, sw, sh) => drawn.filter(([k, , , ...at]) => k === "drawImage" && [sx, sy, sw, sh].every((v, i) => Math.abs(at[i] - v * 2) < 1e-6)).length;
   const draw = patch => { x.setState(patch); drawn.length = 0; x.drawPFD(ctx);
     return { bar: images(0, 153.6, 64, 204.8), windows: images(99.84, 65.28, 156.16, 62.72), pointers: images(0, 419.84, 64, 92.16),
       yellow: drawn.filter(([k, col, bx, by, w, h]) => k === "fillRect" && col === "#FFFF00" && h > 15 && w > 20 && by > 28 && by < 56).length }; };

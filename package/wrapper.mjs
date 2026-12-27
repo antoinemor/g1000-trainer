@@ -54,6 +54,7 @@ export function createG1000(options = {}) {
     const slot = which === "PFD" ? pkgPfd : pkgMfd;
     if (!slot || pkgDestroyed) return;
     const { canvas, ctx } = slot;
+    if (slot.created) fitCanvas(ctx);
     ctx.save();
     if (canvas.width !== DISPLAY_WIDTH || canvas.height !== DISPLAY_HEIGHT)
       ctx.scale(canvas.width / DISPLAY_WIDTH, canvas.height / DISPLAY_HEIGHT);
