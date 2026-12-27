@@ -127,7 +127,10 @@ function mfdSoftInit(){ const m=S.mfd; // lazy state (state.js untouched)
  m.chartApt??=null; m.chartIdx??=0; m.chartPdf??=null; m.chartZoom??=1;
  m.chartPanX??=0; m.chartPanY??=0; m.wxInfo??=null;
  if(!m.wxInit){m.wxInit=true;m.wxProd.NEXRAD=true;m.wxProd.METAR=true;} // guide Fig 6-2 default demo state
- m.trafficTis??=true; m.trafficMute??=false; m.chkEmerg??=false; return m; }
+ m.trafficTis??=true; m.trafficMute??=false; m.chkEmerg??=false;
+ m.wptView??="INFO"; m.wptInfo??=0; m.wptField??=0;
+ m.wptProc??={DP:0,STAR:0,APR:0}; m.wptTrans??={DP:0,STAR:0,APR:0};
+ m.nrstField??="APT"; m.nrstApr??=0; return m; }
 function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
  const L=o=>{const a=Array(12).fill("");for(const k in o)a[k-1]=o[k];return a;};
  if(m.eis){ // EIS level replaces page keys; CHKLIST12 retained
@@ -214,6 +217,11 @@ function mfdSoftState(lb){ const p=S.mfd.page,m=mfdSoftInit();
  if(lb==="LD WPT")return S.mfd.cursorOn?"":"dim";
  if(lb==="ACT LEG")return S.mfd.cursorOn&&S.fplCursor>0?"":"dim";
  if(lb==="NOTAM")return "dim";
+ if(p==="WPTAPT"&&!m.chart&&["INFO","DP","STAR","APR","WX"].includes(lb)){
+  if(lb===m.wptView)return "sel";
+  if(["DP","STAR","APR"].includes(lb)){const r=wptRows(p),t=r[clamp(S.wptCursor,0,Math.max(r.length-1,0))];
+   return t&&procList(t.id,{DP:"DEP",STAR:"ARR",APR:"APR"}[lb]).length?"":"dim";}
+  return "";}
  if((lb==="APR"||lb==="LD APR")&&p==="NRSTAPT"){const r=wptRows(p),t=r[S.wptCursor%Math.max(r.length,1)];return t&&procList(t.id,"APR").length?"":"dim";}
  if(["BELOW","NORMAL","ABOVE","UNREST"].includes(lb))return (m.trafficAlt||"UNREST")===lb?"sel":"";
  if(lb==="DONE")return S.mfd.cursorOn?"":"dim";
@@ -1227,10 +1235,143 @@ function drawPROC(c){
  }
  c.restore();
 }
+// --- WPT Airport Information Page [guide 190-00498-08 sec.5.3, p.167
+// Fig 5-33; DP/STAR/APR viewing pp.237-244; WX p.514 Fig 8-32].
+// Dataset fields only: id/name/lat/lon/freq/towered/elev/longest runway/
+// fuel-service/restricted/soft-surface flags. City, region, time zone,
+// runway width/lighting, extra runways/frequencies and directory data
+// are not in the dataset and are dashed, never invented [U].
+function fmtLatLon(w){const la=Math.abs(w.lat),lo=Math.abs(w.lon);
+ const dm=(v,d)=>String(Math.floor(v)).padStart(d,"0")+"°"+
+  ((v%1)*60).toFixed(2).padStart(5,"0")+"'";
+ return (w.lat<0?"S":"N")+dm(la,2)+"  "+(w.lon<0?"W":"E")+dm(lo,3);}
+function aptUsage(w){return (w.rstr?"Private":"Public")+" - "+
+ (w.towered?"Towered":"Non-towered");}
+function aptFreqRows(w){const rows=[];
+ if(w.freq)rows.push([w.towered?"Tower":"CTAF",String(w.freq)]);
+ const seen=new Set(rows.map(r=>r[1]));
+ for(const a of procList(w.id,"APR")){ // ILS/LOC/VOR approach freqs
+  if(a.freq&&!seen.has(String(a.freq))){seen.add(String(a.freq));
+   rows.push([a.name.replace(/ RWY .*$/,""),String(a.freq)]);}}
+ return rows.slice(0,5);}
+function wptProcSel(apt,view){const m=mfdSoftInit();
+ const kind={DP:"DEP",STAR:"ARR",APR:"APR"}[view];
+ const list=kind?procList(apt,kind):[];
+ const idx=list.length?clamp(m.wptProc[view]||0,0,list.length-1):0;
+ const p=list[idx]||null;
+ const trans=p&&p.trans?p.trans[clamp(m.wptTrans[view]||0,0,p.trans.length-1)]:null;
+ return {kind,list,idx,p,trans,legs:p?procLegs(p,trans,kind):[]};}
+function wrapLines(text,max){const out=[];let line="";
+ for(const word of String(text||"").split(/\s+/).filter(Boolean)){
+  if(line&&(line+" "+word).length>max){out.push(line);line=word;}
+  else line=line?line+" "+word:word;}
+ if(line)out.push(line);return out;}
+function fieldHi(c,field,x,y,w){const m=mfdSoftInit();
+ if(S.mfd.cursorOn&&m.wptField===field)
+  rect(c,x+4,y-20,w-8,26,"rgba(0,255,255,0.18)");}
+function drawWptApt(c,sel){
+ const m=mfdSoftInit(),view=m.wptView||"INFO";
+ const proc=["DP","STAR","APR"].includes(view)?wptProcSel(sel.id,view):null;
+ procMapPreview(c,0,0,588,686,proc&&proc.legs.length>1?proc.legs:[sel.id]);
+ const X=597,W=270;
+ if(view==="INFO"&&m.wptInfo===2){ // INFO-2 Airport Directory [p.168]
+  gbox(c,X,24,W,638,"AIRPORT DIRECTORY");
+  const rows=[[sel.id+"  "+sel.name.slice(0,18),null],
+   ["Usage",aptUsage(sel)],["City / region","----"],
+   ["Position",fmtLatLon(sel)],["Elevation",(sel.elev??"----")+" FT"],
+   ["Fuel available",sel.svc?"Yes":"----"],["Time zone","----"],
+   ["Tower hours","----"],["Pattern altitude","----"],
+   ["Services","----"],["Phones","----"],["Notes","----"]];
+  rows.forEach(([k,v],i)=>{const y=62+i*44;
+   if(v==null)val(c,k,X+7,y);else{lab(c,k,X+7,y);val(c,v,X+W-7,y+24,"r");}});
+  lab(c,"Directory data not in dataset",X+7,640);return;}
+ if(view==="INFO"){
+  gbox(c,X,24,W,210,m.wptInfo===1?"AIRPORT - INFO-1":"AIRPORT");
+  val(c,sel.id+"  "+sel.name.slice(0,20),X+7,56);
+  lab(c,aptUsage(sel),X+7,86);
+  lab(c,fmtLatLon(sel),X+7,116);
+  lab(c,"Elevation "+(sel.elev??"----")+" FT",X+7,146);
+  lab(c,"Fuel available: "+(sel.svc?"Yes":"----"),X+7,176);
+  lab(c,"Bearing "+dispAngle(brgTo({lat:S.lat,lon:S.lon},sel))+"°  "+
+   U.dis(distNm({lat:S.lat,lon:S.lon},sel)),X+7,206);
+  const mm=WX.metars[sel.id];
+  if(mm)txt(c,"METAR "+mm.cat+"  "+mm.vis+" SM",X+7,222,13,
+   WX_CAT_COL[mm.cat]||C.w);
+  const rw=(sel.rwy||"").match(/^(\S+)\s+(\d+)FT/);
+  gbox(c,X,250,W,m.wptInfo===1?220:170,"RUNWAYS");
+  if(rw){val(c,"Runway "+rw[1],X+7,284);
+   lab(c,"Length "+rw[2]+" FT",X+7,314);
+   lab(c,"Surface "+(sel.soft?"Soft":"Hard"),X+7,344);
+   lab(c,"Width ----  Lighting ----",X+7,374);
+   if(m.wptInfo===1){lab(c,"Longest runway shown;",X+7,414);
+    lab(c,"other runways ----",X+7,444);}}
+  else lab(c,"NO RUNWAY DATA",X+7,284);
+  const fy=m.wptInfo===1?486:436;
+  gbox(c,X,fy,W,662-fy,"FREQUENCIES");
+  const fr=aptFreqRows(sel);
+  if(fr.length)fr.forEach(([k,v],i)=>{const y=fy+34+i*30;
+   lab(c,k.slice(0,18),X+7,y);val(c,v,X+W-7,y,"r");});
+  else lab(c,"NO FREQUENCY DATA",X+7,fy+34);
+  return;}
+ if(view==="WX"){ // Weather Information [p.514]: wx freq + METAR/TAF
+  gbox(c,X,24,W,104,"AIRPORT");
+  val(c,sel.id+"  "+sel.name.slice(0,20),X+7,56);
+  lab(c,aptUsage(sel),X+7,86);lab(c,fmtLatLon(sel),X+7,112);
+  gbox(c,X,144,W,74,"WEATHER FREQUENCY");
+  lab(c,"Frequency ----",X+7,178);
+  lab(c,WX.metars[sel.id]?"METAR station "+sel.id:"No METAR station",
+   X+7,204);
+  gbox(c,X,234,W,210,"METAR");
+  const mm=WX.metars[sel.id];
+  if(mm){txt(c,mm.cat,X+W-7,266,17,WX_CAT_COL[mm.cat]||C.w,"r");
+   lab(c,"Wind "+(mm.wdir==null?"VRB":String(mm.wdir).padStart(3,"0"))+
+    "°/"+mm.wspd+" KT"+(mm.wgust?" G"+mm.wgust:""),X+7,266);
+   lab(c,"Visibility "+mm.vis+" SM",X+7,294);
+   lab(c,"Temp/dewpoint "+(mm.temp??"--")+"°C / "+(mm.dewp??"--")+"°C",
+    X+7,322);
+   lab(c,"Altimeter "+(mm.altim?mm.altim.toFixed(2)+" IN":"----"),X+7,350);
+   wrapLines(mm.raw,34).slice(0,2).forEach((l,i)=>
+    txt(c,l,X+7,384+i*22,12,"#C0C0C0"));}
+  else lab(c,"NO METAR AVAILABLE",X+7,268);
+  gbox(c,X,460,W,202,"TAF");
+  const taf=WX.tafs[sel.id];
+  if(taf)wrapLines(taf,34).slice(0,6).forEach((l,i)=>
+   txt(c,l,X+7,496+i*24,12,C.w));
+  else lab(c,"NO TAF AVAILABLE",X+7,494);
+  return;}
+ // DP / STAR / APR information: preview + procedure boxes [pp.237-244]
+ const title={DP:"DEPARTURE",STAR:"ARRIVAL",APR:"APPROACH"}[view];
+ gbox(c,X,24,W,88,"AIRPORT");fieldHi(c,0,X,56,W);
+ val(c,sel.id,X+7,56);lab(c,sel.name.slice(0,26),X+7,86);
+ gbox(c,X,128,W,88,title);fieldHi(c,1,X,160,W);
+ if(proc.p){val(c,proc.p.name.slice(0,24),X+7,160);
+  lab(c,(proc.idx+1)+" OF "+proc.list.length,X+7,190);}
+ else lab(c,"NO "+title+" DATA",X+7,160);
+ // Field order: DP runway then transition; STAR transition then
+ // runway; APR transition then minimums [guide viewing steps].
+ const boxes=view==="DP"?[["RUNWAY",proc.p?"RWY "+proc.p.rwy:"—"],
+    ["TRANSITION",proc.trans||"—"]]
+  :view==="STAR"?[["TRANSITION",proc.trans||"—"],
+    ["RUNWAY",proc.p?"RWY "+proc.p.rwy:"—"]]
+  :[["TRANSITION",proc.trans||"—"],
+    ["MINIMUMS",S.proc.mins==null?"BARO ____":"BARO "+S.proc.mins+"FT"]];
+ boxes.forEach(([t,v],i)=>{const y=232+i*88;
+  gbox(c,X,y,W,72,t);fieldHi(c,2+i,X,y+32,W);val(c,v,X+7,y+32);});
+ gbox(c,X,408,W,254,"SEQUENCE");fieldHi(c,4,X,440,W);
+ if(proc.legs.length)proc.legs.slice(0,6).forEach((id,i)=>{
+  const y=440+i*28,q=wpt(id);val(c,id,X+7,y);
+  if(q)lab(c,q.kind==="APT"?"Airport":q.kind,X+120,y);});
+ else lab(c,"NO SEQUENCE DATA",X+7,440);
+ if(view==="APR"&&proc.p&&proc.p.missed&&proc.p.missed.length)
+  lab(c,"Missed: "+proc.p.missed.join(" "),X+7,640);
+ if(view==="APR"&&proc.p&&proc.p.freq)
+  lab(c,"Primary frequency "+proc.p.freq,X+7,614);
+}
 // WPT/NRST template 2: map 588 + panel x597 w270, ML box titles [E geometry]
 function drawWPTNRST(c,page){
  c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");
- const rows=wptRows(page),sel=rows[S.wptCursor%Math.max(rows.length,1)];
+ const rows=wptRows(page),sel=rows[clamp(S.wptCursor,0,Math.max(rows.length-1,0))];
+ if(page==="WPTAPT"&&sel){drawWptApt(c,sel);c.restore();return;}
  if(page==="NRSTAPT"){ // stream 0xfc5e8 boxes [E]: NEAREST AIRPORTS
   // (597,24) INFORMATION (597,212) RUNWAYS (597,310) FREQUENCIES
   // (597,408) APPROACHES (597,536), panel w270; labels pix14 values pix17

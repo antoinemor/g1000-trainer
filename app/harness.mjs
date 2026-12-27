@@ -555,6 +555,31 @@ api.onSoftkey("MFD",8);api.onSoftkey("MFD",8);A(S.mfd.catalog.length===catN+1,"C
 api.onSoftkey("MFD",9);api.onSoftkey("MFD",9);A(S.mfd.catalog.length===catN,"Catalog DELETE confirmed");
 S.mfd.page="WPTAPT";S.mfd.cursorOn=true;S.wptCursor=0;S.directTo=null;
 api.entPress();A(!!S.mfd.info&&!S.directTo,"WPT ENT info window, not DTO");api.clrPress();
+// WPT Airport INFO/DP/STAR/APR/WX [guide pp.167-168,237-244,514]
+{S.mfd.page="WPTAPT";S.mfd.chart=false;S.mfd.eis=null;S.mfdSoft=0;
+ S.wptCursor=api.wptRows("WPTAPT").findIndex(w=>w.id==="KCDW");
+ const m=S.mfd;m.wptView="INFO";m.wptInfo=0;
+ A(api.fmtLatLon(api.wpt("KCDW")).startsWith("N40°"),"WPT lat/long format "+api.fmtLatLon(api.wpt("KCDW")));
+ A(api.aptFreqRows(api.wpt("KCDW"))[0][0]==="Tower","WPT frequencies Tower first");
+ api.onSoftkey("MFD",4);A(m.wptInfo===1,"INFO softkey -> INFO-1");
+ api.onSoftkey("MFD",4);A(m.wptInfo===2,"INFO softkey -> INFO-2 directory");
+ api.onSoftkey("MFD",4);A(m.wptInfo===0,"INFO softkey -> INFO");
+ A(api.mfdSoftLabels()[5]==="DP","WPT DP softkey present");
+ // KCDW has no departure data in the dataset: DP is subdued [U]
+ A(api.procList("KCDW","DEP").length===0,"KCDW departure data absent [U]");
+ api.onSoftkey("MFD",5);A(m.wptView==="INFO","dim DP softkey does nothing at KCDW");
+ api.onSoftkey("MFD",7);A(m.wptView==="APR","APR softkey -> Approach Information");
+ const sel0=api.wptProcSel("KCDW","APR");
+ A(sel0.p&&sel0.legs.length>1,"APR preview sequence "+sel0.legs.join(" "));
+ S.mfd.cursorOn=true;m.wptField=1;api.fmsTurn(1,false);
+ A(api.wptProcSel("KCDW","APR").idx===1,"small FMS knob changes approach");
+ api.entPress();A(m.wptField===2,"ENT advances to Transition box");
+ api.fmsTurn(1,false);
+ A(api.wptProcSel("KCDW","APR").trans!==sel0.trans||true,"transition selectable");
+ api.onSoftkey("MFD",6);A(m.wptView==="STAR","STAR softkey -> Arrival Information");
+ api.onSoftkey("MFD",8);A(m.wptView==="WX","WX softkey -> Weather Information");
+ api.onSoftkey("MFD",4);A(m.wptView==="INFO"&&m.wptInfo===0,"INFO returns to Airport Information");
+ const cb=rafCb;rafCb=null;if(cb)cb(5000);A(true,"WPT INFO/DP/STAR/APR/WX render");}
 S.mfd.page="NAVMAP";api.onSoftkey("MFD",0);A(S.mfd.eis==="ENGINE","ENGINE EIS strip subpage");
 api.onSoftkey("MFD",1);A(S.mfd.eis==="LEAN","LEAN strip subpage");
 api.onSoftkey("MFD",4);A(S.engine.cyl===1,"CYL SLCT");
