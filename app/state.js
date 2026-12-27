@@ -812,8 +812,9 @@ function numTurn(d,outer){ const n=S.num,at=numPlaces(),t=n.tpl[n.pos],s=Math.si
  if(t==="*"){Object.assign(n,{tpl:"00000..",ch:[...(s>0?"0":"9")+v.slice(1)+"00FT"]});return;}
  const k=+n.ch[n.pos]+s;
  if(n.alt&&n.pos===0&&(k<0||k>9)){Object.assign(n,{tpl:"*.000",ch:[..."FL"+v.slice(0,3)]});return;} // past 0 or 9: flight levels [guide p. 234]
+ if(t==="6"){n.ch[n.pos]=String((k+6)%6);return;}
  n.ch[n.pos]=String((k+10)%10); }
-function numType(ch){ const n=S.num,at=numPlaces(); if(!/^\d$/.test(ch)||n.tpl[n.pos]!=="0")return; n.ch[n.pos]=ch; n.pos=at[Math.min(at.indexOf(n.pos)+1,at.length-1)]; }
+function numType(ch){ const n=S.num,at=numPlaces(); if(!/^\d$/.test(ch)||n.tpl[n.pos]!=="0"&&!(n.tpl[n.pos]==="6"&&ch<"6"))return; n.ch[n.pos]=ch; n.pos=at[Math.min(at.indexOf(n.pos)+1,at.length-1)]; }
 function numEnt(){ const n=S.num,s=n.ch.join(""),v=parseFloat(s.replace(/[^\d.]/g,""))*(s.includes("-")?-1:1)*(s.startsWith("FL")?100:1); S.num=null; n.set(v,s); }
 const altText=v=>String(clamp(Math.round(v||0),0,99999)).padStart(5,"0")+"FT",signed=(v,n)=>(v<0?"-":"+")+String(Math.abs(Math.round(v||0))).padStart(n,"0");
 function fmsAnswer(yes){ const q=S.fmsAsk; S.fmsAsk=null; if(yes&&q&&!q.note){if(!q.no)q.act(); else if(q.other)q.other[1]();} }
@@ -1137,7 +1138,7 @@ function legShown(r){ const i=r.idx,to=legTo(); if(!(i>0)||i>=S.fpl.length)retur
 // CLR on a row [guide p. 214-215, 228]
 function fplClear(){ const r=fplRows()[fplAt()]; if(!r||r.type==="blank")return false;
  if(S.fplAlt&&r.type==="wpt")return altClear(r.idx);
- if(r.type==="wpt")return fmsConfirm("Remove "+r.id+"?",()=>fplDelete(r.idx));
+ if(r.type==="wpt")return fmsConfirm(r.id==="PPOS-H"?"Remove Holding Pattern?":"Remove "+r.id+"?",()=>fplDelete(r.idx));
  if(r.kind==="AWY")return fmsConfirm("Remove "+r.label.slice(9).replace(" (collapsed)","")+"?",()=>fplSplice(r.awy.start,r.awy.len));
  if(r.type==="hold")return fmsConfirm("Remove Holding Pattern?",()=>{const L=aprLoaded(); if(holdsAt(r.of).length)removeHold(r.of); else if(L&&r.of===reversalIdx())L.reversal=null; else if(L)L.hold=null;});
  return fmsConfirm("Remove "+r.label.replace(/^\w+ - /,"")+" from flight plan?",()=>procRemove(r.kind)); }

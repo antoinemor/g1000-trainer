@@ -862,10 +862,10 @@ function drawPfdWptEntry(c){const e=S.wpe,q=wpeMatch(),own={lat:S.lat,lon:S.lon}
  txt(c,'Press "ENT" to accept',WIN.x+WIN.w/2,y+196,14,C.w,"c");}
 function drawPfdHold(c){const h=S.holdEdit,y=pfdWin(c,"HOLD AT"),v=(f,s,x,yy,o)=>winVal(c,s,x,yy,{on:h.field===f,...o});
  winLab(c,"HOLD "+holdSide(h)+" OF",7,y+33);winVal(c,h.fix,292,y+33,{align:"r"});
- winLab(c,"COURSE",7,y+59);v(0,String(h.course).padStart(3,"0")+"°",82,y+59);v(1,h.dir,292,y+59,{align:"r"});winRule(c,y+73);
- winLab(c,"LEG",7,y+90);v(2,h.mode,82,y+90);v(3,h.mode==="TIME"?holdTime(h.len):U.dis(h.len),292,y+90,{align:"r"});
+ winLab(c,"COURSE",7,y+59);v(0,String(h.course).padStart(3,"0")+"°",82,y+59,{num:"hcrs"});v(1,h.dir,292,y+59,{align:"r"});winRule(c,y+73);
+ winLab(c,"LEG",7,y+90);v(2,h.mode,82,y+90);v(3,h.mode==="TIME"?holdTime(h.len):U.dis(h.len),292,y+90,{align:"r",num:"hlen"});
  winLab(c,"TURN",7,y+117);v(4,h.turn,82,y+117);winRule(c,y+131);
- winLab(c,"EXPECT FURTHER CLEARANCE",7,y+148);v(5,h.efc?h.efc.slice(0,2)+":"+h.efc.slice(2):"__:__",292,y+148,{align:"r"});
+ winLab(c,"EXPECT FURTHER CLEARANCE",7,y+148);v(5,(h.efc?h.efc.slice(0,2)+":"+h.efc.slice(2):"__:__")+"UTC",292,y+148,{align:"r",num:"hefc"});
  winButton(c,h.here?"ACTIVATE?":"LOAD?",189,y+180,113,h.field===6);}
 function drawPfdAirway(c){const w=S.awy,y=pfdWin(c,"SELECT AIRWAY"),row=(l,s,i,f)=>{winLab(c,l,7,y+36+32*i);winVal(c,s,118,y+36+32*i,{on:w.field===f});};
  row("ENTRY",w.entry,0,-1);row("AIRWAY",w.list[w.ai],1,0);row("EXIT",w.exits[w.ei],2,1);

@@ -493,13 +493,15 @@ function holdEnt(){ const h=S.holdEdit; if(h.field<6){h.field++;return;} S.holdE
  if(h.here)holdAtPresentPosition(h); else loadHold(h.fix,h,h.idx); }
 function holdTurn(d,outer){ const h=S.holdEdit;
  if(outer)h.field=clamp(h.field+d,h.here?2:0,6);
- else if(h.field===0)h.course=wrap360(h.course+d)||360;
+ else if(h.field===0)numOpen(h.unit||"MFD","hcrs","000.",String(h.course).padStart(3,"0")+"\u00b0",v=>{h.course=v%360||360;h.field=1;});
  else if(h.field===1)h.dir=h.dir==="INBOUND"?"OUTBOUND":"INBOUND";
  else if(h.field===2){h.mode=h.mode==="TIME"?"DIST":"TIME";h.len=h.mode==="TIME"?1:4;}
- else if(h.field===3)h.len=clamp(+(h.len+d*(h.mode==="TIME"?0.25:0.5)).toFixed(2),0.25,20);
+ else if(h.field===3){const t=h.mode==="TIME"; // minutes and seconds, or miles and tenths
+  if(t)numOpen(h.unit||"MFD","hlen","00.60",holdTime(h.len),(v,s)=>{const[m,x]=s.split(":").map(Number);h.len=clamp(m+x/60,.25,20);h.field=4;});
+  else numOpen(h.unit||"MFD","hlen","00.0..",h.len.toFixed(1).padStart(4,"0")+"NM",v=>{h.len=clamp(v,.5,99);h.field=4;});}
  else if(h.field===4)h.turn=h.turn==="RIGHT"?"LEFT":"RIGHT";
- else if(h.field===5){const m=(parseInt(h.efc||"0",10)+d*5+1440)%1440;
-  h.efc=String(Math.floor(m/60)).padStart(2,"0")+String(m%60).padStart(2,"0");} }
+ else if(h.field===5){const n=new Date(),e=h.efc||String(n.getUTCHours()).padStart(2,"0")+String(n.getUTCMinutes()).padStart(2,"0");
+  numOpen(h.unit||"MFD","hefc","00.60...",e.slice(0,2)+":"+e.slice(2)+"UTC",(v,s)=>{const[H,M]=s.slice(0,5).split(":").map(Number);h.efc=String(H%24).padStart(2,"0")+String(M).padStart(2,"0");h.field=6;});} }
 // Direct-to window: identifier, altitude, offset, course, ACTIVATE? [guide p. 189-192]
 const DTO_STAGES=["edit","alt","ofs","crs","activate"];
 function dtoTurn(d,outer=false){ const w=S.dtoWin;

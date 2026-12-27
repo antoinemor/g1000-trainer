@@ -1298,11 +1298,11 @@ function drawHoldAt(c){ // HOLD AT window [guide Fig 5-89, 5-90]
  // One of two: the small arrow points to the other [guide Fig 5-89]
  const pick=(f,s,first,x,y)=>{field(f,s,x,y,"r");const w=txtW(c,s,17),tri=(px,d,on)=>poly(c,[[px,y-5],[px+7*d,y],[px,y+5]],on?C.grn:"#606060");tri(x-w-6,-1,!first);tri(x+6,1,first);};
  gbox(c,19,47,256,72,"DIRECTION, COURSE");txt(c,"HOLD "+holdSide(h)+" OF",26,70,14,C.w);txt(c,h.fix,264,70,17,C.w,"r");
- txt(c,"COURSE",26,101,14,C.w);field(0,String(h.course).padStart(3,"0")+"\u00b0",96,101);pick(1,h.dir,h.dir==="INBOUND",256,101);
- gbox(c,19,143,256,40,"LEG TIME, DISTANCE");txt(c,"LEG",26,166,14,C.w);pick(2,h.mode,h.mode==="TIME",150,166);field(3,h.mode==="TIME"?holdTime(h.len).replace(/^0/,""):U.dis(h.len),264,166,"r");
+ txt(c,"COURSE",26,101,14,C.w);if(!numDraw(c,"hcrs",96,101))field(0,String(h.course).padStart(3,"0")+"\u00b0",96,101);pick(1,h.dir,h.dir==="INBOUND",256,101);
+ gbox(c,19,143,256,40,"LEG TIME, DISTANCE");txt(c,"LEG",26,166,14,C.w);pick(2,h.mode,h.mode==="TIME",150,166);if(!numDraw(c,"hlen",264,166,"r"))field(3,h.mode==="TIME"?holdTime(h.len).replace(/^0/,""):U.dis(h.len),264,166,"r");
  gbox(c,19,207,256,40,"TURNS");txt(c,"TURN DIRECTION",26,230,14,C.w);pick(4,h.turn,h.turn==="RIGHT",256,230);
  gbox(c,19,271,256,246,"MAP");if(fix){procMapPreview(c,24,283,246,228,[fix,fix],fix);c.save();c.beginPath();c.rect(24,283,246,228);c.clip();drawHoldTrack(c,h,147,397,228/15,rotForOrient());c.restore();}
- gbox(c,19,541,256,40,"EXPECT FURTHER CLEARANCE");txt(c,"EFC TIME",26,564,14,C.w);field(5,(h.efc?h.efc.slice(0,2)+":"+h.efc.slice(2):"__:__")+"UTC",264,564,"r");
+ gbox(c,19,541,256,40,"EXPECT FURTHER CLEARANCE");txt(c,"EFC TIME",26,564,14,C.w);if(!numDraw(c,"hefc",264,564,"r"))field(5,(h.efc?h.efc.slice(0,2)+":"+h.efc.slice(2):"__:__")+"UTC",264,564,"r");
  const s=h.here?"ACTIVATE?":"LOAD?",tw=txtW(c,s,17);rect(c,250-tw,604,tw+20,32,C.blk,"#808080");if(h.field===6)rect(c,258-tw,610,tw+4,20,C.cyn);txt(c,s,260-tw,620,17,h.field===6?C.blk:C.w);
  c.restore();}
 // The identifier as entered so far: the place being changed highlighted, the rest filled in by the unit

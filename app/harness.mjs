@@ -2091,6 +2091,18 @@ console.log("ALL PASS (NRST/TMR)");
  {const c=S.mfd.catalog;S.mfd.catalog=Array.from({length:99},()=>({...c[0]}));api.catDo("NEW");A2(S.mfd.catalog.length===99&&S.fmsAsk&&S.fmsAsk.note,"99 plans at most");S.fmsAsk=null;S.mfd.catalog=c;}
  api.clearPlan();S.mfd.legAlt={};S.vnv.wpt=null;S.mfd.cursorOn=false;S.dtoWin=null;S.fmsAsk=null;S.mfd.page="NAVMAP";S.mfd.menu=null;S.wpe=null;
  }
+ // --- Stored flight plans, windows and small maps [guide p. 189-229] ---
+ {const key=k=>api.rightKey(k),big=(d,n=1)=>{for(;n--;)api.fmsTurn(d,true);},small=(d,n=1)=>{for(;n--;)api.fmsTurn(d,false);},cat0=S.mfd.catalog,soft=l=>{const i=api.mfdSoftLabels().indexOf(l);A2(i>=0,l+" is a softkey");api.onSoftkey("MFD",i);},
+  go=(...ids)=>{api.clearPlan();S.dtoWin=null;S.directTo=null;S.obs=false;S.proc.susp=false;S.cdiSource="GPS";S.fpl=ids;S.fplActive=0;S.mfd.page="FPL";S.mfd.cursorOn=true;S.mfd.fplPtr=false;S.mfdSoft=0;S.windSpd=0;S.fplHead=null;S.fmsAsk=null;},
+  live=()=>JSON.stringify([S.fpl,S.fplActive,S.fplCursor,S.airways,S.mfd.legAlt,S.crs,S.crsKept,S.nav,S.com,S.vnv,S.refs,S.holds,S.fplName]),rows=()=>api.planView(S.mfd.catalog[S.mfd.catCursor]).rows;
+ S.mfd.catalog=[{legs:["KCDW","DOWDY","KTEB"]},{legs:["KCDW","GREKI","KHPN"]}];go("SAX","CMK","IGN");S.mfd.legAlt={1:5000};
+ // Hold At: digits [guide p. 226]
+ go("SAX","CMK","IGN");S.fplCursor=1;api.fplDo("Hold At Wpt","MFD");small(1);A2(S.num&&S.num.key==="hcrs","course");key("ENT");A2(S.holdEdit.field===1,"next field");S.holdEdit.field=3;small(1);A2(S.num.ch.join("")==="01:00","one minute");big(1,2);small(1,3);key("ENT");A2(S.holdEdit.len===1.5,"1:30 "+S.holdEdit.len);
+ S.holdEdit.field=5;small(1);for(const c of "1845")api.numType(c);key("ENT");A2(S.holdEdit.efc==="1845","EFC "+S.holdEdit.efc);S.holdEdit=null;
+ api.holdAtPresentPosition({course:90,mode:"TIME",len:1,turn:"RIGHT",dir:"INBOUND"});{const i=S.fpl.indexOf("PPOS-H");if(i>=0){S.fplCursor=i;S.fplHead=null;S.fplAlt=false;api.fplClear();A2(S.fmsAsk.text==="Remove Holding Pattern?",S.fmsAsk.text);key("ENT");}}
+ // All of it draws
+ for(const f of [()=>{S.wpe=null;S.dtoWin=null;S.mfd.page="FPL";S.fplCursor=1;api.fplDo("Hold At Wpt","MFD");}]){f();const cb=rafCb;rafCb=null;cb(S.time*1000+16);}
+ S.holdEdit=null;S.mfd.catalog=cat0;S.mfd.catCursor=0;api.clearPlan();S.mfd.cursorOn=false;S.fmsAsk=null;S.mfd.page="NAVMAP";S.mfd.fplCols="LEG-LEG";}
  S.mfd.page="NAVMAP";
  // Failure modes core [App A]
  {const apWas=S.afcs.ap;S.afcs.ap=true;api.setFail("ahrs",true);
