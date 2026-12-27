@@ -1078,8 +1078,8 @@ function drawMapSymbol(c,p,x,y,scale,mapUp){
 // Black 1px halo keeps labels legible over the FPL line / terrain.
 // Exact label placement is not in the guide/oracle extraction [U].
 function placeMapLabels(c,items,syms,obstacles,clip,size,offByKind){
- const dest=activeDest();
- const rank=p=>dest&&p.id===dest.id?0:S.fpl.includes(p.id)?1:
+ const dest=mapRoute?null:activeDest();
+ const rank=p=>dest&&p.id===dest.id?0:(mapRoute?mapRoute.pts.some(q=>q.id===p.id):S.fpl.includes(p.id))?1:
   p.kind==="APT"?{LARGE:2,MEDIUM:3,SMALL:4}[aptSizeClass(p)]:
   p.kind==="VOR"?5:p.kind==="NDB"?6:7;
  const sorted=[...items].sort((a,b)=>rank(a.p)-rank(b.p)||
@@ -1120,6 +1120,8 @@ function placeMapLabels(c,items,syms,obstacles,clip,size,offByKind){
   const{tx,ty,al,b}=fallback;
   // Halo: 4-way outline at map size (knocks out FPL line / rose ring
   // crossing the glyphs), single shadow at inset size (8px muddies).
+  // The plan's waypoints: black on a white box, the one flown to magenta in a frame [guide Fig 5-61, 5-87]
+  const rk=rank(it.p);if(rk<=1){rect(c,b[0]-3,b[1]-2,b[2]-b[0]+6,b[3]-b[1]+4,rk?C.w:C.blk,rk?C.blk:C.mag);txt(c,it.p.id,tx,ty,size,rk?C.blk:C.mag,al);placed.push([b[0]-3,b[1]-2,b[2]+3,b[3]+2]);drawn.push({id:it.p.id,box:b});continue;}
   if(sz>=12)for(const[hx,hy]of[[-1,0],[1,0],[0,-1],[0,1]])
    txt(c,it.p.id,tx+hx,ty+hy,sz,C.blk,al);
   else txt(c,it.p.id,tx+1,ty+1,sz,C.blk,al);

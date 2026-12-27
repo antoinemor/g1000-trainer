@@ -1987,7 +1987,7 @@ console.log("ALL PASS (NRST/TMR)");
  api.clearPlan();S.fpl=["KCDW","DOWDY","KTEB"];S.fplActive=0;S.procAirport="KCDW";
  Object.assign(S.proc,{kind:"APR",view:"load",idx:0,trans:2,stage:4,mins:null});S.procCursor=0;S.mfd.page="PROC";api.entPress();if(S.fmsAsk)api.entPress();api.procVectorToFinal();
  {const rec=[],cc=new Proxy({},{get:(t,k)=>k in t?t[k]:k==="measureText"?()=>({width:8}):()=>({addColorStop(){}}),set:(t,k,v)=>{t[k]=v;if(k==="strokeStyle")rec.push(String(v).toUpperCase());return true;}});
-  api.drawMapSymbols(cc,400,400,20,[0,0,800,800]);const m=rec.lastIndexOf("#FF00FF");
+  api.drawMapSymbols(cc,400,400,20,[0,0,800,800]);const m=rec.findLastIndex((x,i)=>x==="#FF00FF"&&rec[i+1]==="#00FFFF");
   A2(S.proc.vtf&&m>0&&rec[0]==="#FFFFFF"&&rec[m+1]==="#00FFFF","active leg last, then its arrow: "+rec.slice(0,m+3));}
  // --- Procedures [guide p. 236-248] ---
  {const load=(apt,find,trans,act)=>{S.procAirport=apt;Object.assign(S.proc,{kind:"APR",view:"load",idx:api.procList(apt,"APR").findIndex(find),stage:4,mf:0});S.proc.trans=api.transOf(api.procSel()).indexOf(trans);S.procCursor=act?1:0;S.mfd.page="PROC";api.entPress();if(S.fmsAsk)api.entPress();},

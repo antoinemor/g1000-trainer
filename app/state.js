@@ -796,6 +796,7 @@ function fplSplice(at,del,...ids){
  S.fplActive=clamp(S.fplActive,0,Math.max(S.fpl.length-2,0)); S.fplCursor=clamp(S.fplCursor,0,S.fpl.length); S.fplHead=null;
  for(const k of ["DEP","ARR"])if(S.proc.loaded[k]&&!S.proc.loaded[k].len)S.proc.loaded[k]=null;
  gpsCrs(); }
+let mapRoute=null; // on a small map, the plan or procedure to be looked at, in place of the active one
 function fmsNote(text){ S.fmsAsk={text,note:true,unit:S.fmsUnit}; return false; }
 // A window with two answers, "OK or CANCEL", the first one highlighted [guide p. 213-216]
 function fmsConfirm(text,act,ok="OK",other){ S.fmsAsk={text,act,ok,no:false,unit:S.fmsUnit,other}; return true; } // other: [its name, what it does], in place of CANCEL
