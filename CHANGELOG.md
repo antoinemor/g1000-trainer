@@ -12,6 +12,15 @@ colouring with TERRAIN on and on the Terrain Proximity page, range
 and declutter gates. DEM terrain shading and SafeTaxi remain
 unmodelled [U] — see docs/obstacles-airports.md.
 
+GMA 1347 audio panel in the centre stack (COM MIC/receiver
+selection with green active COM, speaker, marker, DME/ADF/NAV
+audio, clearance playback, intercom isolation and PILOT/PASS
+volume/squelch knob, red DISPLAY BACKUP manual reversionary;
+COM3/COM 1/2/TEL/AUX shown not used in Cessna Nav III, PA 182T
+only) plus GA go-around, CWS control wheel steering and AP DISC
+yoke/throttle switches, per Pilot's Guide 190-00498-08 sec.4/7.
+Package audio()/ga()/cws()/apDisc() API.
+
 ## 0.5.0 — 2026-12-27
 
 Failure modes: AHRS/magnetometer (HSI Track Mode)/ADC/OAT,

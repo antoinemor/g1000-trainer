@@ -355,6 +355,124 @@ function buildUnit(unit,isPFD){
  // no POWER button in photo: top corners are screws + VOL knobs
  return cv.getContext("2d");
 }
+
+// --- Centre stack: GMA 1347 audio panel (between the GDUs [guide
+// sec.1]) plus the yoke/throttle AFCS switches, which live off the
+// GDUs in the aircraft. Key grid is the panel's own: two columns,
+// COM MIC keys left of their COM receiver keys, red DISPLAY BACKUP
+// at the bottom. A lit white triangle above a key = selected.
+const AUDIO_ROWS=[
+ ["COM1 MIC","COM1"],["COM2 MIC","COM2"],["COM3 MIC","COM3"],
+ ["COM 1/2","TEL"],["PA","SPKR"],["MKR/MUTE","HI SENS"],
+ ["DME","NAV1"],["ADF","NAV2"],["AUX",null],["MAN SQ","PLAY"],
+ ["PILOT","COPLT"]];
+const AUDIO_TITLES={
+ "COM1 MIC":"COM1 MIC — transmit on COM1 (also selects COM1 receive audio)",
+ "COM2 MIC":"COM2 MIC — transmit on COM2 (also selects COM2 receive audio)",
+ "COM1":"COM1 — hear COM1 receiver audio",
+ "COM2":"COM2 — hear COM2 receiver audio",
+ "COM3 MIC":"COM3 MIC — not used in Cessna Nav III aircraft",
+ "COM3":"COM3 — not used in Cessna Nav III aircraft",
+ "COM 1/2":"COM 1/2 split COM — not used in Cessna Nav III aircraft",
+ "TEL":"TEL telephone — not used in Cessna Nav III aircraft",
+ "PA":"PA passenger address — 182T only; deselects the COM transmitter",
+ "SPKR":"SPKR — cabin speaker for COM/NAV receiver audio",
+ "MKR/MUTE":"MKR/MUTE — marker beacon audio on/off; stops clearance playback",
+ "HI SENS":"HI SENS — marker beacon receiver high sensitivity",
+ "DME":"DME — DME audio on/off",
+ "NAV1":"NAV1 — hear NAV1 receiver audio (ident)",
+ "ADF":"ADF — ADF receiver audio on/off",
+ "NAV2":"NAV2 — hear NAV2 receiver audio (ident)",
+ "AUX":"AUX — not used in Cessna Nav III aircraft",
+ "MAN SQ":"MAN SQ — manual intercom squelch (then push the PILOT/PASS knob for SQ)",
+ "PLAY":"PLAY — play back recorded COM audio; press again for the previous recording, MKR/MUTE stops",
+ "PILOT":"PILOT — pilot intercom isolation (with COPLT = CREW)",
+ "COPLT":"COPLT — copilot intercom isolation (with PILOT = CREW)"};
+function audioKeyLit(lab){ const a=S.audio;
+ return {"COM1 MIC":a.mic===1,"COM2 MIC":a.mic===2,
+  "COM1":a.comRx[0],"COM2":a.comRx[1],"PA":a.pa,"SPKR":a.spkr,
+  "MKR/MUTE":a.mkr,"HI SENS":a.hiSens,"DME":a.dme,"ADF":a.adf,
+  "NAV1":a.navRx[0],"NAV2":a.navRx[1],"MAN SQ":a.manSq,
+  "PLAY":a.playBlock>0,"PILOT":a.pilotIso,"COPLT":a.copltIso}[lab]||false; }
+let centreRefresh=null;
+function buildCentrePanel(unit){
+ const host=document.getElementById(unit); host.className="centre-unit";
+ const head=el("div","centre-head","Audio panel · GMA 1347"); host.appendChild(head);
+ const panel=el("div","audio-panel"); panel.id="audioPanel"; host.appendChild(panel);
+ // makeKnob looks its host up by id: the panel is in the document
+ // by the time the knob is made below.
+ const keys={};
+ for(const row of AUDIO_ROWS){
+  if(row[0]==="PILOT"){ const t=el("div","ics-crew","CREW"); panel.appendChild(t); }
+  const r=el("div","audio-row"); panel.appendChild(r);
+  for(const lab of row){
+   if(!lab){ const dot=el("div","audio-dot"); r.appendChild(dot); continue; }
+   const b=el("button","audio-key");
+   b.innerHTML='<span class="audio-tri">▲</span><span>'+lab.replace(" ","<br>")+"</span>";
+   b.title=AUDIO_TITLES[lab]||lab;
+   if(b.dataset)b.dataset.key=lab;
+   b.onclick=()=>{ audioPress(lab); if(centreRefresh)centreRefresh(); };
+   r.appendChild(b); keys[lab]=b; }
+  if(row[0]==="PILOT"){ const t=el("div","ics-label","ICS ISOLATION"); panel.appendChild(t); } }
+ const knobLab=el("div","audio-knob-labels");
+ knobLab.innerHTML="<span>PILOT</span><span class=\"volsq\"><b data-vs=\"VOL\">VOL</b> <b data-vs=\"SQ\">SQ</b></span><span>PASS</span>";
+ panel.appendChild(knobLab);
+ const spacer=el("div","audio-knob-space"); panel.appendChild(spacer);
+ makeKnob("audioPanel",116,586,76,
+  "PILOT/PASS intercom — inner disc PILOT, outer ring PASS, push switches VOL/SQ (MAN SQ first)",
+  (d,outer)=>{ audioKnob(d,outer); if(centreRefresh)centreRefresh(); },
+  ()=>{ audioKnobPush(); if(centreRefresh)centreRefresh(); },44);
+ const backup=el("button","display-backup","");
+ backup.title="DISPLAY BACKUP — manual reversionary mode (PFD + engine on both displays); press again to return to normal";
+ if(backup.dataset)backup.dataset.key="DISPLAY BACKUP";
+ backup.onclick=()=>{ audioPress("DISPLAY BACKUP"); if(centreRefresh)centreRefresh(); };
+ panel.appendChild(backup);
+ const backupLab=el("div","display-backup-label","DISPLAY BACKUP"); panel.appendChild(backupLab);
+ const status=el("div","audio-status"); host.appendChild(status);
+ const yokeHead=el("div","centre-head","Yoke & throttle switches"); host.appendChild(yokeHead);
+ const yoke=el("div","yoke-box"); host.appendChild(yoke);
+ const yokeBtn=(lab,sub,title,fn)=>{
+  const b=el("button","yoke-key");
+  b.innerHTML="<b>"+lab+"</b><span>"+sub+"</span>"; b.title=title;
+  if(b.dataset)b.dataset.key=lab;
+  if(fn)b.onclick=fn; yoke.appendChild(b); return b; };
+ const gaBtn=yokeBtn("GA","go-around · throttle switch",
+  "GA go-around switch (above the throttle) — flight director wings-level 7° pitch-up, autopilot disconnects, missed approach activates",
+  ()=>{ gaPress(); if(centreRefresh)centreRefresh(); });
+ const cwsBtn=yokeBtn("CWS","hold to hand-fly · yoke button",
+  "CWS control wheel steering (yoke) — hold to hand-fly with the autopilot engaged; release to re-engage at the new reference",
+  null);
+ if(cwsBtn.addEventListener){
+  const on=e=>{ if(e&&e.preventDefault)e.preventDefault();
+   cwsPress(true); if(centreRefresh)centreRefresh(); };
+  const off=()=>{ cwsPress(false); if(centreRefresh)centreRefresh(); };
+  cwsBtn.addEventListener("pointerdown",on);
+  cwsBtn.addEventListener("pointerup",off);
+  cwsBtn.addEventListener("pointerleave",off);
+  cwsBtn.addEventListener("pointercancel",off); }
+ const discBtn=yokeBtn("AP DISC","disconnect autopilot · red yoke switch",
+  "AP DISC autopilot disconnect (red yoke switch) — disconnects the autopilot; press again to silence the disconnect alert",
+  ()=>{ apDiscPress(); if(centreRefresh)centreRefresh(); });
+ centreRefresh=()=>{
+  for(const lab in keys){ const b=keys[lab];
+   const dim=AUDIO_UNUSED.includes(lab)||(lab==="PA"&&S.aircraft!=="182T");
+   b.className="audio-key"+(audioKeyLit(lab)?" lit":"")+(dim?" dim":""); }
+  backup.className="display-backup"+(S.displayBackup?" lit":"");
+  if(knobLab.querySelectorAll)knobLab.querySelectorAll("[data-vs]").forEach(e=>{
+   e.className=e.dataset&&e.dataset.vs===S.audio.knobMode?"on":""; });
+  const mode=audioIcsMode();
+  status.textContent="Intercom: "+({ALL:"ALL — everyone hears the radios and each other",
+   PILOT:"PILOT isolated — pilot hears the radios, cabin talks among themselves",
+   COPILOT:"COPLT isolated — pilot and passengers hear the radios and each other",
+   CREW:"CREW — pilot and copilot hear the radios, passengers isolated"}[mode])+
+   (S.audio.playBlock?" · Playback: "+(S.audio.playBlock===1?"last recording":"recording "+S.audio.playBlock+" back")+" (MKR/MUTE stops)":"")+
+   (S.displayBackup?" · DISPLAY BACKUP reversionary":"");
+  gaBtn.className="yoke-key"+(S.afcs.pitchCoupled==="GA"||S.afcs.rollCoupled==="GA"?" lit":"");
+  cwsBtn.className="yoke-key"+(S.afcs.cws?" lit":"");
+  discBtn.className="yoke-key disc"+(S.afcs.apDiscUntil&&S.time<S.afcs.apDiscUntil?" lit":""); };
+ centreRefresh();
+ return centreRefresh; }
+
 function rightKey(lab,isPFD){
  if(isPFD){ // cross-unit keys act on own unit [guide]
   if(lab==="MENU"){ // PFD Page Menu window [guide Fig 1-20/2-5], not softkey page

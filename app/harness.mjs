@@ -1510,9 +1510,10 @@ console.log("ALL PASS (NRST/TMR)");
  A(mh&&mh.pinchRangeSteps(1.25)===1&&mh.pinchRangeSteps(0.8)===-1&&mh.pinchRangeSteps(1)===0,
    "mobile pinch ratio -> range steps");
  A(mh.scrubDetents(25,10)===2&&mh.scrubDetents(-25,10)===-2,"mobile scrub px -> detents");
- // Fullscreen snap scale: both = 2910x946 fit, single = 1446x946 fit
- A(Math.abs(api.fsScale(2810,946,"both")-1)<1e-9,"fs both native fit");
- A(Math.abs(api.fsScale(1920,1080,"both")-1920/2810)<1e-9,"fs both wide-monitor width-bound");
+ // Fullscreen snap scale: both = PFD + centre audio stack + MFD fit,
+ // single = 1446x946 fit
+ A(Math.abs(api.fsScale(3092,946,"both")-1)<1e-9,"fs both native fit (with centre stack)");
+ A(Math.abs(api.fsScale(1920,1080,"both")-1920/3092)<1e-9,"fs both wide-monitor width-bound");
  A(Math.abs(api.fsScale(1920,1080,"pfd")-1080/946)<1e-9,"fs single height-bound");
  A(api.fsScale(800,600,"mfd")>api.fsScale(800,600,"both"),"fs single larger than both");
  // Bezel selection guard: CSS + selectstart/dragstart preventDefault
@@ -1688,4 +1689,144 @@ console.log("ALL PASS (NRST/TMR)");
   A2(g.rpm===null&&g.chts.every(v=>v===null)&&g.volts===null,"GEA removes all engine readouts");
   api.setFail("gea",false);}
  console.log("ALL PASS (oracle)");
+}
+
+// --- Batch 5: GMA 1347 audio panel + GA/CWS/AP DISC [guide sec.4/7] ---
+{const a=S.audio,af=S.afcs;
+ // Panel DOM in the centre unit, human titles, lit annunciators
+ const centre=byId.centreUnit;
+ const flat=[];(function walk(e){flat.push(e);(e.children||[]).forEach(walk);})(centre);
+ const keyBtn=lab=>flat.find(e=>e.title&&e.title.startsWith(lab+" "));
+ A(centre&&flat.some(e=>e.textContent==="Audio panel · GMA 1347"),"centre audio panel heading");
+ A(["COM1 MIC","COM2 MIC","COM1","COM2","PA","SPKR","MKR/MUTE","HI SENS",
+    "DME","NAV1","ADF","NAV2","MAN SQ","PLAY","PILOT","COPLT"]
+   .every(l=>keyBtn(l)),"audio panel keys present with human titles");
+ A(flat.some(e=>e.textContent==="Yoke & throttle switches")&&
+   ["GA","CWS","AP DISC"].every(l=>keyBtn(l)),"yoke/throttle switch box present");
+ // Default: COM1 MIC + COM1 receive lit
+ A(a.mic===1&&a.comRx[0]===true&&a.comRx[1]===false,"audio default COM1 MIC + COM1 receive");
+ keyBtn("COM1 MIC").onclick(); // refresh DOM classes
+ A(keyBtn("COM1 MIC").className.includes("lit")&&keyBtn("COM1").className.includes("lit"),
+   "lit annunciators follow MIC/receive selection");
+ // COM2 MIC selects transmitter + its receiver; COM1 receive toggles alone
+ A(api.audioPress("COM2 MIC")===true&&a.mic===2&&a.comRx[1]===true,"COM2 MIC selects COM2 + receive");
+ api.audioPress("COM1"); A(a.comRx[0]===false&&a.mic===2,"COM1 receive toggles without changing MIC");
+ api.audioPress("COM2"); A(a.comRx[1]===false&&a.mic===2,"MIC radio receive can be deselected");
+ api.audioPress("COM1 MIC"); A(a.mic===1&&a.comRx[0]===true,"COM1 MIC reselects + receive");
+ // Cessna-unused keys do nothing
+ for(const k of["COM3 MIC","COM3","COM 1/2","TEL","AUX"])
+  A(api.audioPress(k)===false,"unused in Cessna Nav III: "+k);
+ A(a.mic===1,"unused keys change nothing");
+ let threw=false;try{api.audioPress("NOPE");}catch(e){threw=e instanceof TypeError;}
+ A(threw,"audioPress unknown key throws");
+ // Receiver keys toggle
+ for(const[k,get]of[["SPKR",()=>a.spkr],["HI SENS",()=>a.hiSens],["DME",()=>a.dme],
+   ["ADF",()=>a.adf],["NAV1",()=>a.navRx[0]],["NAV2",()=>a.navRx[1]]]){
+  api.audioPress(k);A(get()===true,k+" on");api.audioPress(k);A(get()===false,k+" off");}
+ // PA: 182T only, deselects COM transmitter; MIC press clears PA
+ api.setAircraft("172S");A(api.audioPress("PA")===false&&a.mic===1,"PA inoperative on 172S");
+ api.setAircraft("182T");api.audioPress("PA");
+ A(a.pa===true&&a.mic===0,"PA on 182T deselects COM transmitter");
+ api.audioPress("COM2 MIC");A(a.pa===false&&a.mic===2,"COM MIC press clears PA");
+ api.audioPress("PA");api.audioPress("PA");
+ A(a.pa===false&&a.mic===1,"PA off restores a COM transmitter");
+ // PLAY steps back through recordings; MKR/MUTE stops playback first
+ api.audioPress("PLAY");A(a.playBlock===1,"PLAY last recording");
+ api.audioPress("PLAY");A(a.playBlock===2,"PLAY again = previous recording");
+ const mkrWas=a.mkr;api.audioPress("MKR/MUTE");
+ A(a.playBlock===0&&a.mkr===mkrWas,"MKR/MUTE stops playback, marker selection unchanged");
+ api.audioPress("MKR/MUTE");A(a.mkr===!mkrWas,"MKR/MUTE toggles marker audio");
+ api.audioPress("MKR/MUTE");A(a.mkr===mkrWas,"MKR/MUTE toggles marker audio off");
+ // MAN SQ gates the knob push VOL/SQ; inner PILOT / outer PASS
+ A(a.manSq===false&&api.audioKnobPush()===false&&a.knobMode==="VOL",
+   "knob push cannot reach SQ without MAN SQ");
+ const pv=a.icsVol.pilot,sv=a.icsSq.pilot;
+ api.audioKnob(1,false);A(a.icsVol.pilot===pv+1&&a.icsSq.pilot===sv,"inner knob = pilot volume");
+ api.audioPress("MAN SQ");A(api.audioKnobPush()===true&&a.knobMode==="SQ","MAN SQ + push = SQ");
+ api.audioKnob(1,false);A(a.icsSq.pilot===sv+1,"inner knob = pilot squelch in SQ");
+ const passV=a.icsVol.pass,passS=a.icsSq.pass;
+ api.audioKnob(-1,true);A(a.icsSq.pass===passS-1&&a.icsVol.pass===passV,"outer knob = passenger squelch");
+ api.audioPress("MAN SQ");A(a.knobMode==="VOL","MAN SQ off returns knob to VOL");
+ // Intercom isolation modes
+ A(api.audioIcsMode()==="ALL","intercom ALL");
+ api.audioPress("PILOT");A(api.audioIcsMode()==="PILOT","intercom PILOT isolated");
+ api.audioPress("COPLT");A(api.audioIcsMode()==="CREW","intercom CREW");
+ api.audioPress("PILOT");A(api.audioIcsMode()==="COPILOT","intercom COPLT isolated");
+ api.audioPress("COPLT");A(api.audioIcsMode()==="ALL","intercom back to ALL");
+ // DISPLAY BACKUP manual reversionary toggle
+ A(S.displayBackup===false,"display backup off");
+ api.audioPress("DISPLAY BACKUP");A(S.displayBackup===true,"DISPLAY BACKUP on");
+ api.audioPress("DISPLAY BACKUP");A(S.displayBackup===false,"DISPLAY BACKUP press again off");
+ // AP DISC: disconnect + flash, second press mutes, FD/modes stay
+ af.fd=true;af.ap=true;af.rollCoupled="HDG";af.pitchCoupled="ALT";af.apDiscUntil=0;
+ A(api.apDiscPress()===true&&af.ap===false&&af.apDiscUntil>S.time&&af.fd===true&&
+   af.rollCoupled==="HDG"&&af.pitchCoupled==="ALT","AP DISC disconnects, flash, FD/modes stay");
+ A(api.apDiscPress()===true&&af.apDiscUntil===0,"AP DISC again mutes disconnect alert");
+ A(api.apDiscPress()===false,"AP DISC with AP off and no alert does nothing");
+ // CWS: no-op with AP off; hold hand-flies, release sets new ALT ref
+ A(api.cwsPress(true)===false&&af.cws===false,"CWS does nothing with AP off");
+ af.ap=true;af.altRef=5000;S.alt=5123;S.pitch=3;S.roll=10;
+ A(api.cwsPress(true)===true&&af.cws===true,"CWS hold engages hand-fly");
+ A(api.fdCommands().pitchCmd===S.pitch,"CWS bars sync to hand-flown pitch");
+ A(api.cwsPress(false)===true&&af.cws===false&&af.altRef===5120,
+   "CWS release in ALT holds new altitude "+af.altRef);
+ // CWS release reference rules per mode
+ af.ap=true;af.pitchCoupled="VS";af.vsRef=0;S.vs=640;api.cwsPress(true);api.cwsPress(false);
+ A(af.vsRef===600,"CWS release in VS holds new VS "+af.vsRef);
+ af.pitchCoupled="FLC";S.ias=97.6;api.cwsPress(true);api.cwsPress(false);
+ A(S.iasBug===98,"CWS release in FLC holds new IAS "+S.iasBug);
+ af.pitchCoupled="PIT";S.pitch=4.5;api.cwsPress(true);api.cwsPress(false);
+ A(af.pitRef===4.5,"CWS release in PIT holds new pitch");
+ af.pitchCoupled="GS";S.pitch=9;const gsCmd=api.fdCommands().pitchCmd;api.cwsPress(true);
+ A(api.fdCommands().pitchCmd===gsCmd,"CWS in GS keeps the glideslope command");
+ api.cwsPress(false);A(af.pitchCoupled==="GS","CWS release returns to GS");
+ af.pitchCoupled="ALT";af.rollCoupled="HDG";S.hdgBug=90;api.cwsPress(true);api.cwsPress(false);
+ A(S.hdgBug===90&&af.rollCoupled==="HDG","CWS release returns to HDG reference");
+ // GA: AP disconnects + flash, GA/GA, wings level 7 deg, ALTS armed
+ af.ap=true;af.fd=true;af.rollCoupled="NAV";af.rollArmed="";af.pitchCoupled="GS";
+ af.pitchArmed2="";S.altBug=6000;S.alt=3000;S.proc.loaded.APR=null;
+ api.gaPress();
+ A(af.ap===false&&af.apDiscUntil>S.time&&af.fd===true,"GA disconnects AP with flash");
+ A(af.rollCoupled==="GA"&&af.pitchCoupled==="GA","GA annunciates in roll and pitch");
+ const gfd=api.fdCommands();
+ A(gfd.rollCmd===0&&gfd.pitchCmd===7,"GA commands wings level, 7 deg pitch-up");
+ A(af.pitchArmed==="ALTS","GA arms selected altitude capture");
+ // HDG replaces GA roll, GA pitch stays; AP can re-engage in GA
+ api.afcsPress("HDG");A(af.rollCoupled==="HDG"&&af.pitchCoupled==="GA","HDG after GA keeps GA pitch");
+ af.rollCoupled="GA";api.afcsPress("AP");
+ A(af.ap===true&&af.pitchCoupled==="GA","AP re-engages in GA");
+ // NOSE UP/DN in GA reverts to Pitch/Roll Hold
+ api.noseAdjust(1);
+ A(af.pitchCoupled==="PIT"&&af.rollCoupled==="ROL","NOSE in GA reverts to PIT/ROL");
+ // GA with AP already off: no disconnect flash
+ af.ap=false;af.apDiscUntil=0;api.gaPress();
+ A(af.apDiscUntil===0&&af.pitchCoupled==="GA","GA from AP off: no disconnect flash");
+ // CWS release in GA reverts to PIT/ROL
+ af.ap=true;S.pitch=6;api.cwsPress(true);api.cwsPress(false);
+ A(af.pitchCoupled==="PIT"&&af.rollCoupled==="ROL"&&af.pitRef===6,"CWS release in GA reverts PIT/ROL");
+ // GA activates the missed approach (GPS approach loaded)
+ S.fpl=["KMMU","SAX","KCDW"];S.fplActive=0;S.directTo=null;S.dtoIndex=null;
+ S.proc.loaded.APR=null;S.proc.active=false;S.cdiSource="GPS";
+ api.procLoad("KCDW",api.procList("KCDW","APR").findIndex(p=>/^RNAV/.test(p.name)));
+ af.ap=true;api.gaPress();
+ A(S.proc.missedActive===true&&api.activeDest().id==="JIRBO",
+   "GA activates missed approach, dest "+api.activeDest().id);
+ // GA on an ILS/LOC CDI switches CDI to GPS and activates missed
+ S.fpl=["KMMU","SAX","KCDW"];S.fplActive=0;S.proc.loaded.APR=null;
+ S.proc.active=false;S.proc.missedActive=false;
+ api.procLoad("KCDW",0); // LOC RWY 22, missed SBJ
+ S.cdiSource="LOC1";S.nav[0].a=109.35;af.ap=true;api.gaPress();
+ A(S.cdiSource==="GPS"&&S.proc.missedActive===true&&api.activeDest().id==="SBJ",
+   "GA on LOC: CDI to GPS, missed SBJ, cdi="+S.cdiSource);
+ // Keyboard: G = GA, X = AP DISC, hold C = CWS
+ af.ap=true;af.pitchCoupled="ALT";af.rollCoupled="HDG";S.proc.loaded.APR=null;
+ keydown("x");A(af.ap===false&&af.apDiscUntil>S.time,"key x = AP DISC");
+ keydown("g");A(af.pitchCoupled==="GA"&&af.rollCoupled==="GA","key g = GA");
+ af.ap=true;keydown("c");A(af.cws===true,"key c hold = CWS");
+ for(const f of (winListeners.keyup||[]))f({key:"c",preventDefault(){}});
+ A(af.cws===false,"key c release re-engages");
+ // Restore a neutral state for anything after this block
+ af.ap=false;af.cws=false;af.fd=true;af.rollCoupled="ROL";af.pitchCoupled="PIT";
+ af.apDiscUntil=0;S.proc.missedActive=false;S.displayBackup=false;
+ console.log("ALL PASS (audio panel + GA/CWS/AP DISC)");
 }

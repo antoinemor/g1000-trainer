@@ -149,6 +149,28 @@ its `width`/`height` before mounting, to a whole multiple of
   `key("MENU"|"CLR"|"ENT"|"D→"|"FPL"|"PROC", unit?)`,
   `knob("HDG"|"ALT"|"CRS"|"BARO"|"FMS"|"RANGE"|"NAV"|"COM", delta, {outer, unit, radio})`,
   `afcs("FD"|"AP"|"YD"|"HDG"|"NAV"|"APR"|"BC"|"ALT"|"VS"|"FLC"|"VNV"|"UP"|"DN")`.
+- `audio(key)` — GMA 1347 audio panel key by its panel label:
+  `"COM1 MIC"`, `"COM2 MIC"` (transmitter + its receiver audio; the
+  active COM frequency turns green), `COM1`/`COM2` (monitor a COM
+  receiver), `PA` (passenger address, 182T only; deselects the COM
+  transmitter), `SPKR`, `"MKR/MUTE"`, `"HI SENS"`, `DME`, `NAV1`,
+  `ADF`, `NAV2`, `"MAN SQ"`, `PLAY` (step back through recorded COM
+  audio; `"MKR/MUTE"` stops playback), `PILOT`/`COPLT` intercom
+  isolation (both = CREW), `"DISPLAY BACKUP"` (manual reversionary
+  mode, press again to return to normal). Returns false for the keys
+  fitted but not used in Cessna Nav III aircraft — `"COM3 MIC"`,
+  `COM3`, `"COM 1/2"`, `TEL`, `AUX` — and for `PA` on other
+  airplanes; throws on an unknown label.
+- `ga()` / `cws(held)` / `apDisc()` — the yoke/throttle AFCS
+  switches. GA selects flight-director go-around (wings level, 7°
+  pitch-up, ALTS armed), disconnects the autopilot, and activates
+  the missed approach when an approach is loaded (CDI switches
+  LOC→GPS). Hold CWS to hand-fly with the autopilot engaged (white
+  CWS replaces AP); release re-engages, holding the new reference in
+  PIT/ROL/ALT/VS/FLC and returning to the previous one in
+  HDG/NAV/APR/BC/VPTH/GS/GP. AP DISC disconnects the autopilot;
+  pressing it again during the 5-second yellow AP flash silences the
+  disconnect alert.
 - `fail(name, on=true)` / `setState({fail:{ahrs:true}})` — failure
   modes per Pilot's Guide App A: `ahrs, magnetometer, adc, oat, gia1,
   gia2, com1, com2, nav1, nav2, gs1, gs2, gps1, gps2, xpdr, gea, oilP,

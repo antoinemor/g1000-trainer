@@ -2033,7 +2033,7 @@ function drawMfdContent(c,page){
  else drawAux(c,page);
 }
 function drawMFD(c){
- if(failOn("pfdDisplay")){ // reversionary composite: PFD + EIS on MFD [App A]
+ if((failOn("pfdDisplay")||S.displayBackup)&&!failOn("mfdDisplay")){ // reversionary composite: PFD + EIS on MFD [App A; DISPLAY BACKUP manual reversionary]
   S._reversion=true;drawPFD(c);S._reversion=false;drawEIS(c);return;}
  if(failOn("mfdDisplay")){c.clearRect(0,0,1024,768);rect(c,0,0,1024,768,C.blk);
   txt(c,"MFD FAILURE",512,368,25,C.yel,"c");redX(c,312,184,400,400);return;}

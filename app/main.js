@@ -7,10 +7,10 @@ const unitsHost=document.getElementById("units");
 if(unitsHost&&unitsHost.addEventListener)
  for(const ev of ["selectstart","dragstart"])
   unitsHost.addEventListener(ev,e=>{ if(e&&e.preventDefault)e.preventDefault(); });
-["pfdUnit","mfdUnit"].forEach(id=>{const s=document.createElement("section");s.id=id;unitsHost.appendChild(s);});
+["pfdUnit","centreUnit","mfdUnit"].forEach(id=>{const s=document.createElement("section");s.id=id;unitsHost.appendChild(s);}); // audio panel between the GDUs [guide sec.1]
 function drawUnit(c,draw){ fitCanvas(c); const k=c.canvas&&c.canvas.width?c.canvas.width/1024:1;
  c.save();c.scale(k,k);draw(c);c.restore(); }
-const pctx=buildUnit("pfdUnit",true), mctx=buildUnit("mfdUnit",false);
+const pctx=buildUnit("pfdUnit",true); buildCentrePanel("centreUnit"); const mctx=buildUnit("mfdUnit",false);
 const selAcft=document.getElementById("selAcft"); if(selAcft){
  for(const id in AIRCRAFT){const o=document.createElement("option");o.value=o.textContent=id;selAcft.appendChild(o);}
  selAcft.value=startAircraft(typeof location!=="undefined"?location.search:"");
@@ -76,6 +76,9 @@ function renderHelp(){ helpEl.textContent=
  "Q / A       HDG bug -/+  (steers demo in MANUAL)\n"+
  "W / S       ALT bug +100 / -100\n"+
  "D           demo mode: MANUAL / TRK FPL / TRK FPL+V\n"+
+ "G           GA go-around switch (throttle)\n"+
+ "C (hold)    CWS: hand-fly, release re-engages\n"+
+ "X           AP DISC: disconnect autopilot\n"+
  "            now: "+S.demoMode+"\n"+
  "I J K L     pan map cursor (NAVMAP cursor on)\n"+
  "Enter/ENT   Esc/CLR   Del delete FPL leg\n"+
@@ -107,6 +110,9 @@ window.addEventListener("keydown",e=>{
  else if(k==="w")setAltBug(S.altBug+100);
  else if(k==="s")setAltBug(S.altBug-100);
  else if(k==="d"){ cycleDemoMode(); S.demoOverlayUntil=S.time+6; renderHelp(); }
+ else if(k==="g"){ gaPress(); if(centreRefresh)centreRefresh(); }
+ else if(k==="c"){ if(!e.repeat){ cwsPress(true); if(centreRefresh)centreRefresh(); } }
+ else if(k==="x"){ apDiscPress(); if(centreRefresh)centreRefresh(); }
  else if(k==="h"){ const show=helpEl.style.display==="none";
   helpEl.style.display=show?"block":"none"; if(show)renderHelp(); }
  else if(S.mfd.chart&&"ijkl".includes(k)){const m=mfdSoftInit();
@@ -116,7 +122,8 @@ window.addEventListener("keydown",e=>{
   if(k==="i")S.mfd.panY-=14; else if(k==="k")S.mfd.panY+=14;
   else if(k==="j")S.mfd.panX-=14; else S.mfd.panX+=14; }
 });
-window.addEventListener("keyup",e=>{ if(e.key.startsWith("Arrow")){arrowsDown.delete(e.key);syncArrows();} });
+window.addEventListener("keyup",e=>{ if(e.key.startsWith("Arrow")){arrowsDown.delete(e.key);syncArrows();}
+ if(e.key.toLowerCase()==="c"){ cwsPress(false); if(centreRefresh)centreRefresh(); } });
 
 // --- Click-to-start + single-instance + visibility guard ---
 // Old demo versions keep rendering in chat and burn CPU, so a fresh panel
@@ -192,7 +199,7 @@ function frame(now){ rafRunning=false;
  // Idle-render reduction: cap redraws at ~30 fps while running; while
  // paused (state static) redraw only on interaction or 1 s clock tick.
  const due=S.paused?(renderDirty||now-lastDrawAt>=1000):(renderDirty||now-lastDrawAt>=33);
- if(due){ drawUnit(pctx,drawPFD); drawUnit(mctx,drawMFD); lastDrawAt=now; renderDirty=false;
+ if(due){ drawUnit(pctx,drawPFD); drawUnit(mctx,drawMFD); if(centreRefresh)centreRefresh(); lastDrawAt=now; renderDirty=false;
   const st=statusText();
   if(st!==lastStatus){ lastStatus=st; document.getElementById("status").textContent=st; } }
  startFrame(); }
@@ -205,9 +212,9 @@ document.getElementById("status").textContent=lastStatus=statusText();
 // --- Fullscreen snap (dogfood Dec 21) ---
 // Stage goes fullscreen; units scale to fill screen, no scroll.
 // Modes: both (PFD+MFD adjacent, wide monitor), pfd, mfd single snap.
-const FS_UNIT_W=1446,FS_UNIT_H=946,FS_GAP=18;
+const FS_UNIT_W=1446,FS_UNIT_H=946,FS_GAP=18,FS_CENTRE_W=264; // audio/yoke centre stack
 const FS_TRIM=50; // dual: clip empty outer bezel margins, scale up
-function fsScale(vw,vh,mode){ const w=mode==="both"?FS_UNIT_W*2+FS_GAP-FS_TRIM*2:FS_UNIT_W;
+function fsScale(vw,vh,mode){ const w=mode==="both"?FS_UNIT_W*2+FS_CENTRE_W+FS_GAP*2-FS_TRIM*2:FS_UNIT_W;
  return Math.min(vw/w,vh/FS_UNIT_H); }
 let fsMode="both";
 function fsActive(){ return !!(document.fullscreenElement===stageHost||
@@ -215,20 +222,23 @@ function fsActive(){ return !!(document.fullscreenElement===stageHost||
 function fsLayout(){ if(!stageHost||!fsActive())return;
  const vw=window.innerWidth||FS_UNIT_W,vh=window.innerHeight||FS_UNIT_H;
  const sc=fsScale(vw,vh,fsMode);
- const w=(fsMode==="both"?FS_UNIT_W*2+FS_GAP-FS_TRIM*2:FS_UNIT_W)*sc,h=FS_UNIT_H*sc;
- const pfdU=document.getElementById("pfdUnit"),mfdU=document.getElementById("mfdUnit");
+ const w=(fsMode==="both"?FS_UNIT_W*2+FS_CENTRE_W+FS_GAP*2-FS_TRIM*2:FS_UNIT_W)*sc,h=FS_UNIT_H*sc;
+ const pfdU=document.getElementById("pfdUnit"),mfdU=document.getElementById("mfdUnit"),
+       centreU=document.getElementById("centreUnit");
  if(pfdU)pfdU.style.display=fsMode==="mfd"?"none":"block";
  if(mfdU)mfdU.style.display=fsMode==="pfd"?"none":"block";
- for(const u of[pfdU,mfdU])if(u)u.style.transform=""; // mobile transform off in FS
- unitsHost.style.width=(fsMode==="both"?FS_UNIT_W*2+FS_GAP:FS_UNIT_W)+"px";
+ if(centreU)centreU.style.display=fsMode==="both"?"flex":"none"; // centre stack only in both
+ for(const u of[pfdU,mfdU,centreU])if(u)u.style.transform=""; // mobile transform off in FS
+ unitsHost.style.width=(fsMode==="both"?FS_UNIT_W*2+FS_CENTRE_W+FS_GAP*2:FS_UNIT_W)+"px";
  unitsHost.style.height=FS_UNIT_H+"px";
  for(const u of[pfdU,mfdU])if(u)u.style.clipPath=fsMode==="both"?`inset(0 ${FS_TRIM}px 0 ${FS_TRIM}px)`:"";
  unitsHost.style.transform=`translate(${(vw-w)/2-(fsMode==="both"?FS_TRIM*sc:0)}px,${(vh-h)/2}px) scale(${sc})`;
  const bar=document.getElementById("fsBar");
  if(bar&&bar.querySelectorAll)bar.querySelectorAll("button[data-fs]").forEach(b=>
   b.classList.toggle("on",b.dataset.fs===fsMode)); }
-function fsRestore(){ const pfdU=document.getElementById("pfdUnit"),mfdU=document.getElementById("mfdUnit");
- for(const u of[pfdU,mfdU])if(u){u.style.display="";u.style.transform="";u.style.clipPath="";}
+function fsRestore(){ const pfdU=document.getElementById("pfdUnit"),mfdU=document.getElementById("mfdUnit"),
+       centreU=document.getElementById("centreUnit");
+ for(const u of[pfdU,mfdU,centreU])if(u){u.style.display="";u.style.transform="";u.style.clipPath="";}
  unitsHost.style.width="";unitsHost.style.height="";unitsHost.style.transform="";
  if(document.body&&document.body.classList)document.body.classList.remove("fs-active");
  if(window.dispatchEvent&&typeof Event!=="undefined")
@@ -255,4 +265,4 @@ if(document.addEventListener)document.addEventListener("fullscreenchange",()=>{
    document.body.classList.add("fs-active"); fsLayout(); }
  else fsRestore(); });
 if(window.addEventListener)window.addEventListener("resize",()=>{ if(fsActive())fsLayout(); });
-window.__G1000={setFail,eisReadings,FAIL_NAMES,navSignal,failAlerts,brgTo,destPt,distNm,AIRCRAFT,startAircraft,checklistText,placeMapLabels,mapWpts,drawMapSymbol,fsScale,fsEnter,fsExit,fsLayout,get fsMode(){return fsMode;},S,MAP_DATA:(typeof MAP_DATA!=="undefined"?MAP_DATA:null),airspaceNear,ringContains,airspaceVisible,aptSizeClass,aptRangeNm,aptRunwayFt,obstacleColor,obstacleVisible,drawObstacles,OBSTACLE_META:(typeof OBSTACLE_META!=="undefined"?OBSTACLE_META:null),OBSTACLES:(typeof OBSTACLES!=="undefined"?OBSTACLES:null),wpt,WPTS,PROCDB,SETUP_FIELDS,afcsPress,swapFreq,stepFreq,stepSim,cdiDev,activeDest,onSoftkey,fplAdd,fplDelete,activateLeg,dtoActivate,procLoad,setupCycle,nearest,dtoMatches,legStats,rightKey,entPress,clrPress,fmsTurn,RANGE_STEPS,drumOffset,altDrum,iasDrum,dtoCancel,procCycleAirport,procOpen,procEnt,procTurn,procChooseOption,procActivateApproach,procVectorToFinal,procMissed,procRemoveApproach,suspPress,fplRows,aprLoaded,finalCourse,procOptionDisabled,procList,procSel,wptSearch,nrstSelect,fplInsertTyped,setAircraft,vnvCalc,vnvAdjust,vnvCycleField,vnvCancel,U,dispAngle,nearestApt,profileSave,profileLoad,profileNext,clockStrings,cdiFullScale,dataBarValue,stepFreq,openDtoWindow,openPageMenu,menuChoose,wptRows,aptFreqRows,fmtLatLon,wptProcSel,nearestOfKind,airspaceRows,chkToggle,CHECKLIST,mfdSoftLabels,pfdSoftLabels,PFD_SOFT,PROC_OPTIONS,cdiLabel,cdiCycle,vertDev,dtkLeg,toFrom,noseAdjust,afcsCapture,setBaro,setAltBug,setDemoMode,cycleDemoMode,DEMO_MODES,fdCommands,xtkNm,sequenceCheck,demoCommands,baroOffset,WX,wxFetchLive,wxCsv,wxFrzContours,wxBlitzDecode:(typeof wxBlitzDecode!=="undefined"?wxBlitzDecode:undefined),wxParseSfc,wxParseGairmet,wxMarkLive,wxIsLive,wxSourceLabel,wxLiveProducts,windAloft,legWind,parseMetar,metarCat,wxAgeMin,wxExpired,chartOpen,chartList,tripCalc,tripInputs,lruRows,mfdSoftState,sunTimes,instanceHeard,instanceClaim,instancePaused,startSim,get simStarted(){return simStarted;},get instanceSuperseded(){return instSuperseded;}};
+window.__G1000={setFail,eisReadings,FAIL_NAMES,navSignal,failAlerts,brgTo,destPt,distNm,AIRCRAFT,startAircraft,checklistText,placeMapLabels,mapWpts,drawMapSymbol,fsScale,fsEnter,fsExit,fsLayout,get fsMode(){return fsMode;},S,MAP_DATA:(typeof MAP_DATA!=="undefined"?MAP_DATA:null),airspaceNear,ringContains,airspaceVisible,aptSizeClass,aptRangeNm,aptRunwayFt,obstacleColor,obstacleVisible,drawObstacles,OBSTACLE_META:(typeof OBSTACLE_META!=="undefined"?OBSTACLE_META:null),OBSTACLES:(typeof OBSTACLES!=="undefined"?OBSTACLES:null),wpt,WPTS,PROCDB,SETUP_FIELDS,afcsPress,swapFreq,stepFreq,stepSim,cdiDev,activeDest,onSoftkey,fplAdd,fplDelete,activateLeg,dtoActivate,procLoad,setupCycle,nearest,dtoMatches,legStats,rightKey,entPress,clrPress,fmsTurn,RANGE_STEPS,drumOffset,altDrum,iasDrum,dtoCancel,procCycleAirport,procOpen,procEnt,procTurn,procChooseOption,procActivateApproach,procVectorToFinal,procMissed,procRemoveApproach,suspPress,fplRows,aprLoaded,finalCourse,procOptionDisabled,procList,procSel,wptSearch,nrstSelect,fplInsertTyped,setAircraft,vnvCalc,vnvAdjust,vnvCycleField,vnvCancel,U,dispAngle,nearestApt,profileSave,profileLoad,profileNext,clockStrings,cdiFullScale,dataBarValue,stepFreq,openDtoWindow,openPageMenu,menuChoose,wptRows,aptFreqRows,fmtLatLon,wptProcSel,nearestOfKind,airspaceRows,chkToggle,CHECKLIST,mfdSoftLabels,pfdSoftLabels,PFD_SOFT,PROC_OPTIONS,cdiLabel,cdiCycle,vertDev,dtkLeg,toFrom,noseAdjust,afcsCapture,setBaro,setAltBug,setDemoMode,cycleDemoMode,DEMO_MODES,fdCommands,xtkNm,sequenceCheck,demoCommands,baroOffset,WX,wxFetchLive,wxCsv,wxFrzContours,wxBlitzDecode:(typeof wxBlitzDecode!=="undefined"?wxBlitzDecode:undefined),wxParseSfc,wxParseGairmet,wxMarkLive,wxIsLive,wxSourceLabel,wxLiveProducts,windAloft,legWind,parseMetar,metarCat,wxAgeMin,wxExpired,chartOpen,chartList,tripCalc,tripInputs,lruRows,mfdSoftState,sunTimes,audioPress,audioIcsMode,audioKnob,audioKnobPush,gaPress,cwsPress,apDiscPress,instanceHeard,instanceClaim,instancePaused,startSim,get simStarted(){return simStarted;},get instanceSuperseded(){return instSuperseded;}};
