@@ -650,9 +650,11 @@ function onSoftkey(unit,i){
    if(S.cdiSource!=="GPS")S.tuneNav=S.tune="NAV"+(navIdx(S.cdiSource)+1); } // tuning box follows [guide p63]
   else if(lb==="SUSP"){ suspPress(); } // resume sequencing into missed [guide]
   else if(lb==="OBS"){ if(cdiLabel()==="GPS"&&activeDest())S.obs=!S.obs; } // GPS + active leg only [guide]
+    else if(lb==="IDENT"&&S.xpdr.mode==="STBY"){} // inoperative in standby [guide p. 125]
     else if(lb==="IDENT"){S.xpdr.ident=18;S.xpdr.reply=2;S.xpdr.entry=null;S.pfdSoft=0;} // IDENT -> top [E next_page 0]
     else if(["STBY","ON","ALT","GND"].includes(lb))S.xpdr.mode=lb;
-  else if(lb==="VFR"){S.xpdr.code=1200;S.xpdr.entry=null;S.pfdSoft=0;} // VFR -> top [E next_page 0]
+  else if(lb==="VFR"){if(S.xpdr.code!==1200){S.xpdr.prev=S.xpdr.code;S.xpdr.code=1200;}else S.xpdr.code=S.xpdr.prev??1200; // again: the previous code [guide p. 128]
+   S.xpdr.entry=null;S.pfdSoft=0;} // VFR -> top [E next_page 0]
   else if(lb==="CODE"){S.xpdr.entry="";S.pfdSoft=4;}
   else if(/^[0-7]$/.test(lb)&&S.pfdSoft===4){ S.xpdr.entry=(S.xpdr.entry||"")+lb;
    if(S.xpdr.entry.length===4){S.xpdr.code=parseInt(S.xpdr.entry,10);S.xpdr.entry=null;S.pfdSoft=0;} } // oracle auto-return top
