@@ -437,7 +437,7 @@ A(S.directTo===null&&S.proc.vtf===true&&api.activeDest().id==="FAAIR"&&Math.abs(
 api.rightKey("PROC"); S.proc.option=2; const ml=S.fpl.length; api.entPress();
 A(S.proc.confirmMissed===true,"ACTIVATE MISSED confirmation window");
 api.entPress();
-A(S.fpl.length===ml+1&&S.fpl[S.fpl.length-1]==="HOLD"&&S.proc.missedActive===true&&api.activeDest().id==="SBJ",
+A(S.fpl.length===ml&&S.hold.fix===S.fpl[ml-1]&&S.proc.missedActive===true&&api.activeDest().id==="SBJ",
  "ACTIVATE MISSED sequences MAP->SBJ, no append: "+S.fpl.join(","));
 // departure + arrival selection
 api.rightKey("PROC"); S.proc.option=5; api.entPress();
@@ -1475,8 +1475,29 @@ console.log("ALL PASS (NRST/TMR)");
  plan("KMMU","KCDW");api.procLoad("KCDW",api.procList("KCDW","APR").findIndex(p=>p.cifp==="R22"));A(!S.proc.active,"loaded only");put("KMMU","KCDW",1);fly(60,()=>S.fplActive>0);A(S.proc.active&&to()===S.fpl[api.aprLoaded().start],"active by itself on the way to "+to());
  A(api.procList("KTEB","APR").every(p=>!/^H/.test(p.cifp)),"RNP AR approaches are not offered");
  {const lv=(a,c)=>api.procService(api.procList(a,"APR").find(p=>p.cifp===c));A([lv("KCDW","R04"),lv("KCDW","R22"),lv("KHPN","R16-Y"),lv("KCDW","L22")].join()==="LP,LPV,LPV,","service levels "+[lv("KCDW","R04"),lv("KCDW","R22"),lv("KHPN","R16-Y"),lv("KCDW","L22")]);}
+ // SUSP as the airplane crosses the MAP, not half a mile before
+ {const L=api.aprLoaded();S.proc.active=true;S.proc.missedActive=false;S.fplActive=L.mapIdx-1;const m=api.wpt("RW22");Object.assign(S,api.destPt(m,api.finalCourse()+180,.6),{alt:900,altTrue:900,demoAlt:900,altBug:900,hdg:223,trk:223});api.setDemoMode("TRK FPL");fly(60,()=>S.proc.susp);A(S.proc.susp&&api.distNm(S,m)<.06,"SUSP at the runway: "+api.distNm(S,m).toFixed(2)+" NM");
+  // missed: MAPR and 0.3 while straight ahead, TERM once turning; then the hold is flown and SUSP shows
+  api.suspPress();fly(.1);A(S.proc.missedActive&&to()==="YOVUN","above 459 FT already: "+to());
+  put("RW22","YOVUN",2);S.alt=S.altTrue=S.demoAlt=S.altBug=2000;fly(1);A(S.phase==="MAPR"&&api.cdiFullScale()===.3,"YOVUN is straight ahead: "+S.phase);
+  fly(200,()=>S.hold&&S.hold.active);A(S.hold&&S.hold.active&&api.holdInbound(S.hold)===42.5&&api.obsLabel()==="SUSP","holding at YOVUN");
+  const w=api.wpt("YOVUN");let far=0,laps=0,near=true;for(let i=0;i<40*900;i++){api.stepSim(1/40);const d=api.distNm(S,w);far=Math.max(far,d);if(d<.25&&!near){laps++;near=true;}if(d>2)near=false;}
+  A(laps>=2&&far>3.5&&far<7,"flown: "+laps+" times round in 15 min, never further than "+far.toFixed(1)+" NM");}
  // The missed approach of KFRG RNAV 01 turns: terminal scale from there on [guide p. 66]
  plan("KCDW","KFRG");api.procLoad("KFRG",api.procList("KFRG","APR").findIndex(p=>p.cifp==="R01"));api.procActivateApproach();Object.assign(S,api.destPt(api.wpt("RW01"),0,0),{alt:300,altTrue:300,trk:13,hdg:13});api.procMissed();S.demoMode="MANUAL";fly(.1);{const p=S.phase+to();S.alt=S.altTrue=900;fly(.1);A(p==="MAPR800FT"&&S.phase==="TERM"&&to()==="DPK",p+", then "+S.phase+to());}
+ // A hold at a waypoint: entered, flown, and SUSP goes on along the plan
+ plan("SAX","HUO","IGN");api.loadHold("HUO",{course:Math.round(api.legStats(0).dtk),dir:"INBOUND",mode:"TIME",len:1,turn:"RIGHT"});put("SAX","HUO",2);fly(150,()=>S.hold.active);A(S.hold.active&&leg()==="SAX>HUO","holding at HUO");
+ {let side=0;const w=api.wpt("HUO");for(let i=0;i<40*200;i++){api.stepSim(1/40);side=Math.max(side,-api.distNm(w,S)*Math.sin(api.angDiff(api.brgTo(w,S),S.hold.course)*Math.PI/-180));}A(side>.5&&side<2.5,"right turns: on the right side of the course, "+side.toFixed(1)+" NM");
+  A(S.hold.active,"goes on holding");api.suspPress();fly(400,()=>leg()==="HUO>IGN");A(leg()==="HUO>IGN"&&!S.hold,"SUSP pressed: over the fix, then on to IGN");}
+ {const e=turn=>[90,250,330].map(h=>api.holdEntry({course:90,dir:"INBOUND",turn},h)).join();A(e("RIGHT")==="DIRECT,TEARDROP,PARALLEL","entries, right turns: "+e("RIGHT"));A(api.holdEntry({course:90,dir:"INBOUND",turn:"LEFT"},290)==="TEARDROP"&&api.holdEntry({course:90,dir:"INBOUND",turn:"LEFT"},210)==="PARALLEL","and left turns");}
+ // In place of a procedure turn, once [KCDW RNAV 04 by SAX]
+ plan("KMMU","KCDW");{const P=api.procList("KCDW","APR"),i=P.findIndex(p=>p.cifp==="R04");api.procApply("APR","KCDW",P[i],"SAX",true);
+  A(api.fplRows().some((r,k,a)=>r.type==="hold"&&a[k-1].id==="YOVUN"),"HOLD under YOVUN in the plan");api.activateLeg(S.fpl.indexOf("YOVUN")-1);put("SAX","YOVUN",2);S.alt=S.altTrue=S.demoAlt=S.altBug=2700;fly(200,()=>S.hold&&S.hold.active);A(S.hold&&S.hold.active,"course reversal entered");
+  const t=fly(900,()=>to()==="ZOGUD");A(to()==="ZOGUD"&&t>120&&Math.abs(api.angDiff(S.trk,42.5))<30,"once round, then inbound to "+to()+" after "+t.toFixed(0)+" s");
+  api.procApply("APR","KCDW",P[i],"SBJ",true);A(!api.fplRows().some((r,k,a)=>r.type==="hold"&&a[k-1].id==="YOVUN"),"none from SBJ");}
+ // At present position: at once, and gone with its waypoint
+ plan("SAX","HUO");put("SAX","HUO",8);api.holdAtPresentPosition({mode:"TIME",len:1,turn:"LEFT"});A(S.hold.active&&to()==="PPOS-H"&&S.fpl.join()==="SAX,PPOS-H,HUO","PPOS-H "+S.fpl);{let far=0;fly(400,()=>{far=Math.max(far,api.distNm(S,api.wpt("PPOS-H")));});A(far<4.5&&S.hold.active,"held within "+far.toFixed(1));}
+ api.removeHold();A(S.fpl.join()==="SAX,HUO"&&!S.hold&&to()==="HUO","removed with its waypoint");
  // Phases: terminal near the departure, enroute beyond, a smaller CDI setting only [guide p. 64-66]
  plan("KCDW","SBJ","KPHL");put("KCDW","SBJ",5);fly(.1);const ph=[S.phase];put("KCDW","KPHL",37);S.fplActive=1;fly(.1);ph.push(S.phase);A(ph.join()==="TERM,ENR","phases "+ph);
  S.setup.cdiSel="1.00NM";A(api.cdiFullScale()===1,"1.0 enroute if set");S.setup.cdiSel="2.00NM";put("KCDW","SBJ",5);S.fplActive=0;fly(.1);A(api.cdiFullScale()===1,"2.0 doesn't widen the terminal scale");S.setup.cdiSel="AUTO";
