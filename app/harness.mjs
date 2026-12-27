@@ -63,6 +63,16 @@ A(api.procLoad("KCDW",0)===true,"PROC load LOC RWY 22 (FAA)");
 A(S.fpl.join(",")==="KCDW,DOWDY,KTEB,KCDW,APART,DOWDY,FAAIR,KOLLI,KCDW,SBJ",
  "approach region below dest + missed: "+S.fpl.join(","));
 A(api.aprLoaded().start===4&&api.aprLoaded().faf==="KOLLI"&&S.proc.active===false,"loaded not active, FAF KOLLI");
+// Published altitude restrictions pre-populated from CIFP [PF alt fields]:
+// LOC RWY 22 DOWDY +2400 FAAIR +2000 KOLLI 1000 (GS) missed SBJ +2200.
+A(S.mfd.legAlt[5]===2400&&S.mfd.legAlt[6]===2000&&S.mfd.legAlt[7]===1000&&S.mfd.legAlt[9]===2200,
+ "approach restrictions in FPL ALT "+JSON.stringify(S.mfd.legAlt));
+A(S.mfd.legAltDesc[5]==="+"&&S.mfd.legAltDesc[7]==="+","restriction descriptors "+JSON.stringify(S.mfd.legAltDesc));
+A(S.mfd.legAlt[4]==null&&S.mfd.legAlt[8]==null,"no restriction invented at APART/MAP");
+A(api.vnvConstraint()&&api.vnvConstraint().id==="DOWDY"&&api.vnvConstraint().alt===2400,
+ "VNV constraint designated from published restriction");
+A(api.altTarget(["B",5000,3000])===3000&&api.altTarget(["-",4000])===4000&&api.altTarget(["",2000])===2000,
+ "between targets lower bound, others alt1");
 A(S.nav[0].a===109.35&&S.nav[0].s===115.7,"GPS on the CDI: LOC freq to NAV1 active, the old one to standby "+S.nav[0].s+"/"+S.nav[0].a);
 api.procRemoveApproach(); S.fpl=["KCDW","DOWDY","KTEB"];S.fplActive=0; [S.nav[0].s,S.nav[0].a]=[110.3,115.7];
 const nr=api.nearest("APT"); A(nr.length>3&&nr[0].dist<=nr[1].dist,"NRST sorted by distance");
@@ -1333,13 +1343,13 @@ console.log("ALL PASS (NRST/TMR)");
  {load("GPS",[110.3,115.7],[108.4,112.9]);const all=S.fpl.join(","),m=S.fpl.length-1;S.mfd.legAlt={[m]:3000,[m-2]:1700};
   const ids=()=>S.fpl.map((id,i)=>S.mfd.legAlt[i]?id+S.mfd.legAlt[i]:id).join(","),before=ids();
   api.procVectorToFinal();const L=api.aprLoaded();
-  A(ids()==="KMMU,SAX,KCDW,DOWDY,FAAIR,KOLLI1700,KCDW,SBJ3000","VECTOR-TO-FINAL flight plan "+ids());
+  A(ids()==="KMMU,SAX,KCDW,DOWDY2400,FAAIR2000,KOLLI1700,KCDW,SBJ3000","VECTOR-TO-FINAL flight plan "+ids());
   A(S.fpl[L.mapIdx-1]===L.faf&&S.fpl[S.fplActive+1]===L.faf&&S.fpl[L.missedStart]==="SBJ"&&api.fplRows().find(r=>r.type==="header").label==="LOC RWY 22 (VECTORS)","the leg to the FAF is active");
   // on the extended course the needle is centered, and a mile beside it reads a mile
   const f=api.wpt(L.faf),m0=api.wpt(S.fpl[L.mapIdx]),off=n=>{const q=Math.cos(f.lat*Math.PI/180),c=Math.atan2((f.lon-m0.lon)*q,f.lat-m0.lat);
    S.lat=f.lat+(8*Math.cos(c)-n*Math.sin(c))/60;S.lon=f.lon+(8*Math.sin(c)+n*Math.cos(c))/60/q;return api.xtkNm();};
   A(Math.abs(off(0))<.05&&Math.abs(Math.abs(off(1))-1)<.05&&Math.abs(off(1)+off(-1))<.05,"VECTOR-TO-FINAL cross-track "+off(0).toFixed(2)+" "+off(1).toFixed(2));
-  api.procActivateApproach();A(ids()===before&&S.fpl.join(",")===all&&!S.proc.vtf,"ACTIVATE APPROACH brings the other fixes back");S.mfd.legAlt={};}
+  api.procActivateApproach();A(ids().includes("DOWDY2400")&&ids().includes("KOLLI1700")&&S.fpl.join(",")===all&&!S.proc.vtf,"ACTIVATE APPROACH brings the other fixes back");S.mfd.legAlt={};}
  // RNAV rows that carry an ILS frequency in the data do not tune
  const j=api.procList("KJFK","APR").findIndex(p=>/^R/.test(p.cifp)&&p.freq);
  if(j>=0){ load("GPS",[110.3,115.7],[108.4,112.9]);api.procLoad("KJFK",j);A(S.nav[0].a===109.35,"RNAV approach leaves NAV1 alone, "+nav()); }

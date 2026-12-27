@@ -1142,7 +1142,13 @@ function drawFPL(c){
      if(lw)val(c,String(lw.dir).padStart(3,"0")+"°/"+lw.kt+
        (lw.head>0?" H"+lw.head:lw.head<0?" T"+(-lw.head):""),cxWnd,y,"r");}}
    const la=S.mfd.legAlt[i];
-   val(c,la!=null?U.alt(la):"_____",cxAlt,y,wide?"c":"r");});
+   val(c,la!=null?U.alt(la):"_____",cxAlt,y,wide?"c":"r");
+   // Restriction depiction: underline = at-or-above, overline =
+   // at-or-below, both = between/at [chart convention].
+   const ld=la!=null&&(S.mfd.legAltDesc||{})[i];
+   if(ld!=null&&ld!==undefined){const tw=String(U.alt(la)).length*11,x0=wide?cxAlt-tw/2:cxAlt-tw;
+    if(ld==="+"||ld==="B"||ld==="")LN(c,x0,y+4,x0+tw,y+4,C.w,2);
+    if(ld==="-"||ld==="B"||ld==="")LN(c,x0,y-17,x0+tw,y-17,C.w,2);}});
   if(off>0)txt(c,"▲",bx+bw-14,120,12,C.w,"r");
   if(off+vis<rows.length)txt(c,"▼",bx+bw-14,129+30*vis-6,12,C.w,"r");}
  if(wide)txt(c,"*WIND extension - live winds aloft, not legacy G1000",bx+14,440,12,"#C0C0C0");

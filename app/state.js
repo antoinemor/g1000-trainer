@@ -110,7 +110,7 @@ const S={
   layers:{TRAFFIC:false,TOPO:true,TERRAIN:false,AIRWAYS:false,STRMSCP:false,NEXRAD:false,"XM LTNG":false,RADAR:false},
   autoZoom:false,eis:null,mapSetup:false,fplView:"NARROW",fplCols:"LEG-LEG",atkOfst:0,atkEdit:false,
   catalog:[{name:"KCDW-KTEB",legs:["KCDW","DOWDY","KTEB"]},{name:"KCDW-KHPN",legs:["KCDW","GREKI","KHPN"]}],catCursor:0,
-  legAlt:{},wptTab:"APT",chkCat:0,chkItem:0,chkDone:{},trip:{odo:0,tripOdo:0,tripTime:0,maxGs:0},util:{timer:0,flightCrit:"PWR-ON",depCrit:"PWR-ON",depTime:null},xm:{ch:1,vol:5,cat:"MUSIC"},
+  legAlt:{},legAltDesc:{},wptTab:"APT",chkCat:0,chkItem:0,chkDone:{},trip:{odo:0,tripOdo:0,tripTime:0,maxGs:0},util:{timer:0,flightCrit:"PWR-ON",depCrit:"PWR-ON",depTime:null},xm:{ch:1,vol:5,cat:"MUSIC"},
   trafficMode:"OPERATE",strmMode:"CELL",wxMode:"METAR"},
  setup:{...SETUP_DEFAULTS},
  vnv:{wpt:null,alt:1500,offset:0,fpa:3,edit:false,field:0,active:false,set:false,ack:false,immediate:false,nonPathAt:0,nonPathDev:0,prevVdev:null,confirm:null}, // active = VNV guidance enabled (ENBL VNV); set = altitude constraint designated [guide 5.7]
@@ -806,11 +806,17 @@ function procSel(){ return procList(S.procAirport,S.proc.kind)[S.proc.idx]||null
 function onFinal(legs){ let i=Math.max(legs.length-2,0); const f=wpt(legs[i]),m=wpt(legs[i+1]);
  while(f&&m&&i>0&&wpt(legs[i-1])&&Math.abs(angDiff(brgTo(wpt(legs[i-1]),f),brgTo(f,m)))<=15)i--;
  return legs.slice(i); }
+// Published altitude restriction [desc,alt1,alt2?] -> VNV target:
+// 'B' between targets the lower bound (alt2); all other descriptions
+// ('+' at-or-above, '-' at-or-below, blank at, 'V'/'G' GS-intercept)
+// target alt1.
+function altTarget(r){ return r?(r[0]==="B"&&r[2]!=null?r[2]:r[1]):null; }
 // Shows these legs of the loaded approach; their altitudes stay with their fixes.
-function setAprLegs(legs){ const L=aprLoaded(),alt=S.mfd.legAlt,d=legs.length-L.legs.length,next={}; if(!d)return;
- for(const k in alt){const i=+k; if(i>=L.start&&i<L.missedStart)L.alt[S.fpl[i]]=alt[k]; else next[i<L.start?i:i+d]=alt[k];}
+function setAprLegs(legs){ const L=aprLoaded(),alt=S.mfd.legAlt,desc=S.mfd.legAltDesc||{},d=legs.length-L.legs.length,next={},nextD={}; if(!d)return;
+ for(const k in alt){const i=+k; if(i>=L.start&&i<L.missedStart){L.alt[S.fpl[i]]=alt[k];if(desc[k])L.altDesc[S.fpl[i]]=desc[k];} else {next[i<L.start?i:i+d]=alt[k];if(desc[k])nextD[i<L.start?i:i+d]=desc[k];}}
  S.fpl.splice(L.start,L.legs.length,...legs);
- legs.forEach((id,i)=>{if(L.alt[id]!=null)next[L.start+i]=L.alt[id];}); S.mfd.legAlt=next;
+ legs.forEach((id,i)=>{if(L.alt[id]!=null){next[L.start+i]=L.alt[id];if(L.altDesc[id])nextD[L.start+i]=L.altDesc[id];}});
+ S.mfd.legAlt=next; S.mfd.legAltDesc=nextD;
  L.legs=legs; L.mapIdx+=d; L.missedStart+=d; S.fplCursor=clamp(S.fplCursor,0,S.fpl.length-1); }
 function procLegs(p,trans,kind){ if(!p)return[]; let legs=[...p.legs];
  if(trans==="VECTORS")return onFinal(legs);
@@ -827,6 +833,8 @@ function procService(p){ // GPS service level; club non-WAAS would be LNAV only 
 // Loading a new approach replaces the old region. LOAD does not navigate it;
 // ACTIVATE goes direct to the first approach fix (IAF/transition).
 function procRemoveApproach(){ const L=aprLoaded(); if(!L)return false;
+ for(const k in S.mfd.legAlt)if(+k>=L.start)delete S.mfd.legAlt[k];
+ for(const k in (S.mfd.legAltDesc||{}))if(+k>=L.start)delete S.mfd.legAltDesc[k];
  S.fpl.splice(L.start); S.proc.loaded.APR=null; S.proc.active=false;
  S.proc.susp=false; S.proc.vtf=false; S.proc.missedActive=false; S.proc.notGps=false;
  if(S.directTo&&S.dtoIndex!=null&&S.dtoIndex>=L.start){S.directTo=null;S.dtoFrom=null;S.dtoIndex=null;S.dtoCourse=null;}
@@ -847,7 +855,14 @@ function procApply(kind,apt,p,trans,activate){
  const missed=(p.missed||[]).filter(id=>wpt(id));
  const start=S.fpl.length;
  S.fpl.push(...legs,...missed);
- S.proc.loaded.APR={apt,name:p.name,trans:trans||null,legs,all:legs,alt:{},missed,rwy:p.rwy||null,
+ // Published altitude restrictions pre-populated [CIFP PF alt fields]:
+ // transition restrictions under final/missed ones (final wins a fix).
+ const restr={...(p.transAlt&&trans?p.transAlt[trans]:null),...(p.alt||{})};
+ const altMap={},altDesc={};
+ for(const id in restr){altMap[id]=altTarget(restr[id]);altDesc[id]=restr[id][0];}
+ [...legs,...missed].forEach((id,i)=>{if(altMap[id]!=null){S.mfd.legAlt[start+i]=altMap[id];
+  if(altDesc[id])S.mfd.legAltDesc[start+i]=altDesc[id];}});
+ S.proc.loaded.APR={apt,name:p.name,trans:trans||null,legs,all:legs,alt:altMap,altDesc,missed,rwy:p.rwy||null,
   freq:/^[HPR]/.test(p.cifp||"")?null:p.freq||null, // RNAV rows of a runway with an ILS carry its frequency
   start,mapIdx:start+legs.length-1,missedStart:start+legs.length,
   faf:legs[legs.length-2],service:procService(p),hold:p.hold||null};
