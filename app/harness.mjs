@@ -417,10 +417,10 @@ api.entPress(); A(S.proc.view==="load"&&S.proc.kind==="APR","SELECT APPROACH -> 
 A(S.procAirport==="KTEB","APR defaults destination airport "+S.procAirport);
 A(S.proc.stage===1&&api.procChoices().items.length>5,"the destination's approaches are listed at once [guide p. 268]");
 api.fmsTurn(1,true);A(S.proc.idx===1,"either knob moves in the list");api.clrPress();A(S.proc.view==="load"&&!api.procChoices(),"CLR closes the list, not the page");
-api.fmsTurn(1,false);A(api.procChoices()&&S.proc.idx===1,"the small knob opens it again");api.clrPress();api.fmsTurn(-1,true);A(S.proc.stage===0,"large knob: to the airport");
+api.fmsTurn(1,false);A(api.procChoices()&&S.proc.idx===1,"the small knob opens it again");api.clrPress();api.fmsTurn(-1,true);A(!!S.proc.chan,"large knob: the approach channel [guide p. 242]");api.fmsTurn(-1,true);A(S.proc.stage===0,"large knob: to the airport");
 api.fmsTurn(1,false);A(S.wpe&&S.wpe.use==="PROC","small knob on the airport: its identifier [guide p. 237]");S.wpe.text="";for(const c of "KC")api.wpeType(c);
 A(api.wpeMatch().id==="KCDW","the nearest airport that begins that way "+api.wpeMatch().id);api.entPress(); A(S.procAirport==="KCDW"&&S.proc.stage===1,"ENT -> approach list stage");
-api.clrPress();api.fmsTurn(-1,true);A(S.proc.stage===0,"large knob: back to the airport");api.fmsTurn(-1,false);A(api.wpeTabs()[S.wpe.tab][0]==="FPL"&&!api.wpeMatch(),"the flight plan's airports");api.fmsTurn(1,true);A(api.wpeMatch().id==="KCDW","the large knob goes into the list");api.entPress();
+api.clrPress();api.fmsTurn(-1,true);api.fmsTurn(-1,true);A(S.proc.stage===0,"large knob: back to the airport");api.fmsTurn(-1,false);A(api.wpeTabs()[S.wpe.tab][0]==="FPL"&&!api.wpeMatch(),"the flight plan's airports");api.fmsTurn(1,true);A(api.wpeMatch().id==="KCDW","the large knob goes into the list");api.entPress();
 api.fmsTurn(1,false); A(S.proc.idx===1,"FMS selects approach "+api.procSel().name);
 api.fmsTurn(-1,false); api.entPress(); A(S.proc.stage===2,"ENT -> transition stage");
 A(api.procTrans()==="VECTORS"&&api.procChoices().items.map(x=>x.join(" ").trim()).join()==="VECTORS,APART iaf,WELDD iaf,ZEZEE iaf","VECTORS first, then the IAFs [guide Fig 5-131]");
@@ -2160,9 +2160,14 @@ console.log("ALL PASS (NRST/TMR)");
  // Turns
  {const a=api.wpt("KTEB"),w=api.wpt("SAX"),b=api.wpt("CMK");S.gs=120;const t=api.turnArc(a,w,b);A2(Math.abs(api.distNm(t.pts[0],w)-t.lead)<.05&&Math.abs(api.distNm(t.pts.at(-1),w)-t.lead)<.05,"it begins and ends the same distance away");A2(api.turnArc(a,w,api.destPt(w,api.brgTo(a,w),10))===null,"none straight ahead");}
  api.clearPlan();S.fplWin=null;S.fmsAsk=null;S.mfd.menu=null;S.proc.view="window";S.mfd.cursorOn=false;S.mfd.page="NAVMAP";S.gs=108;}
- // --- Waypoints by facility name [guide p. 190] ---
+ // --- Facility names, approach channel [guide p. 190, 242] ---
  {const key=k=>api.rightKey(k),big=d=>api.fmsTurn(d,true),small=d=>api.fmsTurn(d,false),draw=()=>{const cb=rafCb;rafCb=null;cb(S.time*1000+16);};
  const base=()=>{api.clearPlan();S.dtoWin=null;S.wpe=null;S.fmsAsk=null;S.num=null;S.fplWin=null;S.mfd.menu=null;S.mfd.chart=false;S.fpl=["KCDW","KTEB"];S.fplActive=0;S.mfdSoft=0;};
+ // Approach channel
+ {const[ap,p]=Object.entries(api.PROCDB).flatMap(([a])=>api.procList(a,"APR").map(p=>[a,p])).find(([a,p])=>p.ch&&a!=="KTEB");api.setMfdPage("PROC");api.procOpen();api.procKind("APR");S.mfd.cursorOn=true;S.proc.stage=0;big(1);A2(!!S.proc.chan,"the channel, between the airport and the approach");
+  for(const c of String(p.ch[0])){const n=+c;for(let i=0;i<=n;i++)small(1);if(S.proc.chan.pos<4)big(1);}
+  A2(S.proc.chan.text===String(p.ch[0]),"entered with the knobs "+S.proc.chan.text+" "+p.ch[0]);draw();key("ENT");A2(!S.proc.chan&&S.procAirport===ap&&api.procSel().cifp===p.cifp&&S.proc.stage===2,"its airport and approach "+ap+" "+p.cifp);draw();
+  S.proc.stage=0;big(1);S.proc.chan.text="00001";key("ENT");A2(!!S.proc.chan,"no such channel: stays");key("CLR");A2(!S.proc.chan&&S.proc.stage===0,"CLR leaves it");big(1);big(1);A2(!S.proc.chan&&S.proc.stage===1,"and past it is the approach");}
  // Facility names
  {base();S.mfd.page="FPL";S.mfd.cursorOn=true;S.fplHead=null;S.fplCursor=1;small(1);A2(!!S.wpe,"waypoint window");S.wpe.text="";S.wpe.pos=0;big(1);A2(S.wpe.fac==="","the large knob goes to the facility");for(const c of "TETERB")api.wpeType(c);draw();A2(S.wpe.fac==="TETERB"&&api.wpeMatch().id==="KTEB","found by its name: "+(api.wpeMatch()||{}).id);
   api.wpeBack();A2(S.wpe.fac==="TETER","one letter back");key("CLR");A2(!S.wpe,"CLR closes it");

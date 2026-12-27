@@ -1070,7 +1070,14 @@ function procOptionDisabled(i){ const L=aprLoaded();
  if(i===1)return !L;
  if(i===2)return !L||!L.missed.length||!S.proc.active; // [guide Fig 5-144]
  return false; }
-function procOpen(){ S.proc.view="window"; S.proc.into=null;
+// Departure, Arrival and Approach Information Pages, from the Airport Information Page: to look at, not to load [guide p. 238, 240, 244]
+function procInfo(kind,apt){ procKind(kind); Object.assign(S.proc,{info:true,seq:0}); if(apt&&apt!==S.procAirport){S.procAirport=apt;Object.assign(S.proc,{idx:0,trans:0,rwy:0});} S.proc.stage=procList(S.procAirport,kind).length?1:0; }
+// The approach of a channel number: its airport and the approach at once [guide p. 242]
+function chanEnt(){ const t=S.proc.chan.text; for(const apt of Object.keys(PROCDB)){const i=procList(apt,"APR").findIndex(p=>p.ch&&String(p.ch[0])===t);if(i>=0){S.procAirport=apt;Object.assign(S.proc,{chan:null,idx:i,trans:0,stage:2,shut:false});return "stage";}} return false; }
+function chanTurn(d,outer){ const c=S.proc.chan; d=Math.sign(d);
+ if(!outer){const n=((+(c.text[c.pos]??(d>0?9:0))+d)%10+10)%10;c.text=c.text.slice(0,c.pos)+n;return;}
+ if(d<0&&!c.pos){S.proc.chan=null;S.proc.stage=0;} else if(d>0&&(c.pos===4||c.pos>=c.text.length)){S.proc.chan=null;S.proc.stage=1;S.proc.shut=false;} else c.pos+=d; }
+function procOpen(){ S.proc.view="window"; S.proc.into=S.proc.chan=null;
  // guide: with approach loaded, ACTIVATE APPROACH highlighted
  S.proc.option=aprLoaded()&&!S.proc.active?1:3; } // oracle default SELECT APPROACH
 function procChooseOption(){ const o=PROC_OPTIONS[S.proc.option];
@@ -1318,7 +1325,7 @@ function procChoices(){ const P=S.proc,p=procSel(),f=P.stage===1?"proc":procFiel
  return l.length?{items:l,at:f==="proc"?P.idx:f==="trans"?P.trans:P.rwy||0}:null; }
 const procRwy=()=>rwysOf(procSel())[S.proc.rwy||0]||"ALL",procTrans=()=>transOf(procSel())[S.proc.trans]??null;
 function procKind(kind){ const look=()=>{const L=aprLoaded(),{ARR}=S.proc.loaded;return{now:S.proc.loaded[kind],apt:kind==="DEP"?S.fpl[0]:L?L.apt:ARR?ARR.apt:S.fpl[S.fpl.length-1]};},{apt,now}=S.proc.into!=null?inPlan(S.mfd.catalog[S.proc.into],look):look();
- Object.assign(S.proc,{kind,view:"load",stage:0,idx:0,trans:0,rwy:0,mf:0,shut:false}); if(apt&&PROCDB[apt]){S.procAirport=apt;if(procList(apt,kind).length)S.proc.stage=1;} // its list at once [guide p. 268]
+ Object.assign(S.proc,{kind,chan:null,view:"load",stage:0,idx:0,trans:0,rwy:0,mf:0,shut:false}); if(apt&&PROCDB[apt]){S.procAirport=apt;if(procList(apt,kind).length)S.proc.stage=1;} // its list at once [guide p. 268]
  // What is loaded there is still chosen, its transition too, so going through the fields again doesn't turn it into VECTORS [I]
  const i=now&&now.apt===S.procAirport?procList(now.apt,kind).findIndex(p=>p.cifp===(now.p||now).cifp):-1;
  if(i>=0){ S.proc.idx=i; Object.assign(S.proc,{trans:Math.max(transOf(procSel()).indexOf(now.trans),0),rwy:Math.max(rwysOf(procSel()).indexOf(now.rwy),0)}); } }
@@ -1341,7 +1348,7 @@ function procNextField(d){ const P=S.proc,p=procSel(); d=Math.sign(d);
  if(P.kind==="APR"&&P.stage===3&&P.mf+d>=0&&P.mf+d<=minsLast()){P.mf+=d;return;}
  const skip=i=>procField(P.kind,i)==="trans"&&p&&!(p.trans||[]).length||i===3&&!procField(P.kind,3);
  let i=P.stage+Math.sign(d); while(i>0&&i<4&&skip(i))i+=Math.sign(d); if(i>=0&&i<=4&&(i===0||procList(S.procAirport,P.kind).length)){P.stage=i;P.mf=d>0?0:minsLast();S.procCursor=0;} }
-function procEnt(){ const P=S.proc;
+function procEnt(){ const P=S.proc; if(P.chan&&P.view==="load")return chanEnt();
  if(P.view==="window")return procChooseOption();
  if(P.stage===0&&!procList(S.procAirport,P.kind).length)return "stage"; // none here
  if(P.stage===3&&P.kind==="APR"&&P.mf<minsLast()){P.mf++;return "stage";}
