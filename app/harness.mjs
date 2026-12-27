@@ -68,6 +68,9 @@ api.procRemoveApproach(); S.fpl=["KCDW","DOWDY","KTEB"];S.fplActive=0; [S.nav[0]
 const nr=api.nearest("APT"); A(nr.length>3&&nr[0].dist<=nr[1].dist,"NRST sorted by distance");
 const dbIdx=api.SETUP_FIELDS.findIndex(f=>f.key==="db1"); const sc0=S.setup.db1; api.setupCycle(dbIdx,1); A(S.setup.db1!==sc0,"setup edit changes data-bar FIELD 1 ("+sc0+"->"+S.setup.db1+")");
 S.setup.cdiSel="AUTO"; const fs1=api.S; A(typeof api.dtoMatches==="function"&&api.dtoMatches("KTE").length>=1,"DTO search KTE");
+// Typed identifiers: from their first letter, the exact one first, then the nearest
+{const wrong=api.WPTS.filter(w=>(api.dtoMatches(w.id)[0]||{}).id!==w.id).map(w=>w.id); A(!wrong.length,"every identifier finds its own waypoint first: "+wrong.join(" "));}
+{const m=api.dtoMatches("KT").map(w=>Math.hypot(w.lat-S.lat,(w.lon-S.lon)*Math.cos(S.lat*Math.PI/180))); A(m.length>1&&m.every((d,i)=>!i||d>=m[i-1]),"nearest first");}
 S.mfd.rangeIdx=16; const r0=api.RANGE_STEPS[S.mfd.rangeIdx]; A(r0===20,"range step idx16=20NM");
 A(api.RANGE_STEPS[18]===50,"range step idx18=50NM (spec §2)");
 S.mfd.rangeIdx=0; A(api.RANGE_STEPS.length===29,"29-step range table");
