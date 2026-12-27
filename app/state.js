@@ -692,8 +692,9 @@ function wptSearch(q){ q=(q||"").toUpperCase(); if(!q)return WPTS.slice();
 function nrstSelect(i){ const kind=S.nrstTab==="FREQ"?"APT":S.nrstTab;
  const rows=nearest(kind); const t=rows[i]; if(!t)return false; return dtoActivate(t.id); }
 function fplInsertTyped(){ const id=(S.fplEdit||"").toUpperCase();
- if(!id||!wpt(id))return false; const ok=fplAdd(id,S.fplCursor+1);
- if(ok){S.fplEdit="";S.fplCursor++;} return ok; }
+ if(!id||!wpt(id))return false;
+ const ok=fplAdd(id,S.fplCursor); // in FRONT of highlighted waypoint [guide pp.200-201]
+ if(ok)S.fplEdit=""; return ok; }
 
 function setAircraft(id){ if(!Object.hasOwn(AIRCRAFT,id))return false; S.aircraft=id;
  const{fuel,gauges,speeds}=acft(),side=gauges.fuel.scale[1],e=S.engine;
