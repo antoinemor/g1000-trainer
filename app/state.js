@@ -122,8 +122,8 @@ const S={
 // effects (AP disconnect, alerts) stay in one place. Levels: WARNING
 // (red), CAUTION (yellow), MESSAGE (white) in the alerts window.
 const FAIL_DEFS={
- ahrs:["WARNING","AHRS FAILURE"],magnetometer:["CAUTION","HDG FAILURE"],
- adc:["WARNING","ADC FAILURE"],oat:["CAUTION","OAT FAILURE"],
+ ahrs:["WARNING",["ATTITUDE FAIL","HDG"]],magnetometer:["WARNING","HDG"],
+ adc:["WARNING",["AIRSPEED FAIL","ALTITUDE FAIL","VERT SPEED FAIL"]],oat:["CAUTION","OAT FAIL"],
  gia1:["WARNING","GIA1 FAILURE"],gia2:["WARNING","GIA2 FAILURE"],
  com1:["CAUTION","COM1 SERVICE"],com2:["CAUTION","COM2 SERVICE"],
  nav1:["CAUTION","NAV1 SERVICE"],nav2:["CAUTION","NAV2 SERVICE"],
@@ -140,19 +140,24 @@ const FAIL_DEFS={
  pfdDisplay:["WARNING","PFD FAILURE"],mfdDisplay:["WARNING","MFD FAILURE"]};
 const FAIL_NAMES=Object.keys(FAIL_DEFS);
 function failOn(n){return !!(S.fail&&S.fail[n]);}
-function failAlerts(){return FAIL_NAMES.filter(failOn)
- .map(n=>({level:FAIL_DEFS[n][0],msg:FAIL_DEFS[n][1],name:n}));}
+function failAlerts(){return FAIL_NAMES.filter(failOn).flatMap(n=>
+ [].concat(FAIL_DEFS[n][1]).map(msg=>({level:FAIL_DEFS[n][0],msg,name:n})));}
 function setFail(name,on){
  if(!FAIL_DEFS[name])throw new TypeError("setFail: unknown failure "+name+
   " ("+FAIL_NAMES.join(" ")+")");
  S.fail=S.fail||{}; S.fail[name]=!!on;
  if(on&&["ahrs","adc","afcsPitch","afcsRoll"].includes(name)&&S.afcs.ap){
   S.afcs.ap=false;S.afcs.apDiscUntil=S.time+5;} // AP disconnect [App A]
+ if(on&&name==="ahrs")S.afcs.fd=false; // no attitude reference for FD bars
+ if(on&&name==="adc"&&["ALT","VS","FLC"].includes(S.afcs.pitchCoupled))
+  S.afcs.pitchCoupled="PIT"; // air-data FD modes lost, attitude modes remain
+ if(on&&(name==="ahrs"||name==="magnetometer")&&S.afcs.latCoupled==="HDG")
+  S.afcs.latCoupled="ROL"; // heading mode has no heading to steer by
  if(on&&(name==="afcsPitch"||name==="afcsRoll"))S.afcs.fd=false;
  refreshFailAlerts(); return S.fail[name];}
 function refreshFailAlerts(){
  const fa=failAlerts().map(a=>a.msg);
- S.alerts=[...fa,...(S.alerts||[]).filter(m=>!Object.values(FAIL_DEFS).some(d=>d[1]===m))];
+ S.alerts=[...fa,...(S.alerts||[]).filter(m=>!Object.values(FAIL_DEFS).some(d=>[].concat(d[1]).includes(m)))];
  S.alertMsg=S.alerts[0]||"";}
 // Baro/indicated altitude: ~1000 ft per inHg. S.alt is indicated (what the
 // tape, ALT bug capture and scoreboard use); altTrue only integrates VS and

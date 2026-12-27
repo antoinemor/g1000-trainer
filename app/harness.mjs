@@ -1472,9 +1472,11 @@ console.log("ALL PASS (NRST/TMR)");
   [S.cdiSource,S.hdg,S.crs,S.obs]=k;}
  // Failure modes core [App A]
  {const apWas=S.afcs.ap;S.afcs.ap=true;api.setFail("ahrs",true);
-  A2(S.fail.ahrs&&!S.afcs.ap&&S.alerts.includes("AHRS FAILURE"),"AHRS fail disconnects AP + alert");
+  A2(S.fail.ahrs&&!S.afcs.ap&&S.alerts.includes("ATTITUDE FAIL")&&S.alerts.includes("HDG"),"AHRS fail disconnects AP + ATTITUDE FAIL/HDG alerts");
   api.setFail("ahrs",false);api.setFail("adc",true);
-  A2(S.alerts.includes("ADC FAILURE"),"ADC fail alert");api.setFail("adc",false);
+  A2(["AIRSPEED FAIL","ALTITUDE FAIL","VERT SPEED FAIL"].every(m=>S.alerts.includes(m)),"ADC fail alerts");
+  api.setFail("adc",false);api.setFail("magnetometer",true);
+  A2(S.alerts.includes("HDG"),"magnetometer HDG alert");api.setFail("magnetometer",false);
   let threw=false;try{api.setFail("nope",true);}catch(e){threw=e instanceof TypeError;}
   A2(threw,"setFail unknown name throws");S.afcs.ap=apWas;}
  console.log("ALL PASS (oracle)");
