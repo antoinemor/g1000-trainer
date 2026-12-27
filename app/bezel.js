@@ -351,9 +351,6 @@ function rightKey(lab,isPFD){
   else if(lab==="CLR")clrPress(false,true);
   else if(lab==="ENT"){ if(S.dtoWin&&S.dtoWin.unit==="PFD"){ // ENT -> ACTIVATE? highlighted, ENT again activates [guide Fig 5-50]
      if(S.dtoWin.stage==="edit")S.dtoWin.stage="activate";
-     else if(S.dtoWin.hold){const id=S.dtoWin.id;dtoActivate(id);S.dtoWin=null;S.dtoTyped="";
-      S.holdEdit={fix:id,field:0,course:360,dir:"INBOUND",mode:"TIME",len:1,turn:"RIGHT",efc:""};
-      setMfdPage("FPL");}
      else{dtoActivate(S.dtoWin.id);S.dtoWin=null;S.dtoTyped="";} }
     else if(S.pfdMenu){const it=S.pfdMenu.items[S.pfdMenu.idx];S.pfdMenu=null;
      if(it==="Activate Leg"){if(S.fplCursor>0)S.pfd.actConfirm=true;}
@@ -594,9 +591,6 @@ function entPress(){ const p=S.mfd.page;
  if(S.mfd.menu){menuChoose();return;}
  if(S.dtoWin){ // two-step ACTIVATE? confirm [guide]
   if(S.dtoWin.stage==="edit")S.dtoWin.stage="activate";
-  else if(S.dtoWin.hold){const id=S.dtoWin.id;dtoActivate(id);S.dtoWin=null;
-   S.holdEdit={fix:id,field:0,course:Math.round(brgTo({lat:S.lat,lon:S.lon},wpt(id)))||360,
-    dir:"INBOUND",mode:"TIME",len:1,turn:"RIGHT",efc:""};setMfdPage("FPL");}
   else {dtoActivate(S.dtoWin.id);S.dtoWin=null;setMfdPage("NAVMAP");}
   return; }
  if(p==="FPL"){ if(S.fplEdit)fplInsertTyped(); } // ENT never activates a leg [guide]
@@ -613,7 +607,7 @@ function wptRows(p){ const kind={WPTAPT:"APT",WPTINT:"FIX",WPTNDB:"NDB",WPTVOR:"
  if(p.startsWith("NRST"))return kind==="APT"?nearestApt():nearest(kind);
  return WPTS.filter(w=>w.kind===kind); }
 function dtoTurn(d){
- if(S.dtoWin.stage==="activate"){S.dtoWin.hold=!S.dtoWin.hold;return;}
+ if(S.dtoWin.stage==="activate")return;
  const ids=dtoMatches(S.dtoTyped).map(w=>w.id);if(!ids.length)return;
  S.dtoWin.id=ids[(ids.indexOf(S.dtoWin.id)+d+ids.length)%ids.length];S.dtoWin.stage="edit"; }
 function fmsTurn(d,outer){ const p=S.mfd.page;
