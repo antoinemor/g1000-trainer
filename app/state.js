@@ -229,7 +229,7 @@ function fdCommands(){ let rollCmd=0,pitchCmd=S.pitch; const a=S.afcs;
   rollCmd=a.rollCoupled==="GPS"?gpsSteerRoll():
    clamp(cdiDev()*18+angDiff(a.rollCoupled==="BC"?S.crs+180:S.crs,S.hdg)*0.3,-22,22);
  else if(a.rollCoupled==="ROL") rollCmd=Math.abs(S.roll)<6?0:clamp(S.roll,-22,22); // ROL: level <6, hold 6-22 [guide]
- if(a.pitchCoupled==="ALT"||a.pitchCoupled==="ALTS") pitchCmd=clamp(altHoldPitch(a.altRef),-15,20); // PD on indicated, no steady-state offset
+ if(a.pitchCoupled==="ALT"||a.pitchCoupled==="ALTS") pitchCmd=clamp(altHoldPitch(a.altRef),-11.5,12.5); // PD on indicated, no steady-state offset
  else if(a.pitchCoupled==="VS") pitchCmd=clamp(Math.atan2(a.vsRef/101.27,Math.max(S.tas,30))*180/Math.PI+(a.vsRef-S.vs)*0.002,-11.5,12.5);
  else if(a.pitchCoupled==="FLC") pitchCmd=clamp(2+(S.ias-S.iasBug)*0.15,-11.5,12.5); // FLC ref = IAS bug
  else if(a.pitchCoupled==="VPTH"){const vc=vnvCalc();
