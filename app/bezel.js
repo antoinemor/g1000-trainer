@@ -429,7 +429,7 @@ function openDtoWindow(isPFD,presetId){ // DTO window on the unit whose D-> key
    if(p==="FPL")return wpt(S.fpl[S.fplCursor]);
    if(p.startsWith("WPT")||p.startsWith("NRST")){const rows=wptRows(p);return rows[S.wptCursor%Math.max(rows.length,1)];}
    return null;})(); // default = selected waypoint on page [guide]
- const sel=presetId?wpt(presetId):pageSel||activeDest();
+ const sel=presetId?wpt(presetId):pageSel||(S.dtoTyped?dtoMatches(S.dtoTyped)[0]:null)||activeDest();
  S.dtoWin={stage:"edit",id:sel?sel.id:"KTEB",unit:isPFD?"PFD":"MFD"};
  if(!isPFD)S.mfd.cursorOn=true; }
 function openPageMenu(){ if(S.mfd.menu){S.mfd.menu=null;return;}
