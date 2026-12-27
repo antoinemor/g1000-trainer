@@ -55,6 +55,7 @@ export interface G1000StatePatch {
   alt?: number;
   /** Geometric/pressure altitude; defaults to alt when alt is set. */
   altTrue?: number;
+  /** Magnetic, like trk, crs, hdgBug and windDir. */
   hdg?: number;
   trk?: number;
   pitch?: number;
@@ -67,6 +68,8 @@ export interface G1000StatePatch {
   hdgBug?: number;
   altBug?: number;
   crs?: number;
+  /** Magnetic variation, east positive; -13, New York's, until set. */
+  magvar?: number;
   baro?: number;
   windDir?: number;
   windSpd?: number;

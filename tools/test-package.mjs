@@ -46,7 +46,10 @@ a.setFlightPlan(
 a.setState({ lat: 40.83, lon: -74.36, alt: 828, hdg: 43, trk: 43, pitch: 0, roll: 2, ias: 89, tas: 89, gs: 89, vs: -450 });
 A(a.state.fpl.join() === "KWITE,HOSBE,KMMU" && a.state.fplActive === 1, "coordinate flight plan registered");
 A(a.state.altTrue === 828, "altTrue defaults from alt");
-A(a.state.crs === 193, "flight plan sets the course pointer to the DTK (" + a.state.crs + ")");
+A(a.state.crs === 206, "flight plan sets the course pointer to the DTK (" + a.state.crs + ")");
+a.setState({ magvar: 5 }); a.setFlightPlan(["KCDW", "KMMU"]); const east = a.state.crs; a.setState({ magvar: -13 }); a.setFlightPlan(["KCDW", "KMMU"]);
+A(a.state.crs - east === 18, "variation set by the host");
+a.setFlightPlan(["KWITE", "HOSBE", "KMMU"], { activeLeg: 1 });
 a.setState({ crs: 200 }); a.knob("CRS", 5);
 A(a.state.crs === 200, "host crs kept, CRS knob leaves the GPS DTK alone");
 a.setState({ cdiSource: "VOR1" }); a.knob("CRS", 5);
@@ -141,9 +144,9 @@ A(typeof globalThis.S === "undefined" && typeof globalThis.drawPFD === "undefine
   S.pfd.insetRangeIdx = 17; // 30 NM
   A(leg("#FF00FF") === "121,567,121,523", "30 NM: a third of that");
   S.pfd.insetRangeIdx = 14; S.mfd.orient = "TRK-UP";
-  A(leg("#FF00FF") === "187,582,55,582", "turned as the Navigation Map is [guide p. 141]: " + leg("#FF00FF"));
+  A(leg("#FF00FF") === "185,597,57,567", "turned as the Navigation Map is, 090 magnetic up [guide p. 141]: " + leg("#FF00FF"));
   S.mfd.panX = 50; S.pfd.insetPanY = 10;
-  A(leg("#FF00FF") === "187,592,55,592", "moved by its own joystick, not by the MFD's");
+  A(leg("#FF00FF") === "185,607,57,577", "moved by its own joystick, not by the MFD's");
   A(!drawn.some(([k, , , x, y, w]) => k === "strokeRect" && x === 86.5 && y === 662.5 && w === 86), "the declutter level is in the softkey only [guide p. 156]");
 }
 

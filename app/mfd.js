@@ -269,7 +269,8 @@ function proj(p,cx,cy,scale,rotDeg){
  const dx=(p.lon-S.lon)*54.6,dy=(p.lat-S.lat)*60;
  let x=dx,y=-dy;if(rotDeg){const a=-rotDeg*Math.PI/180,rx=x*Math.cos(a)-y*Math.sin(a),ry=x*Math.sin(a)+y*Math.cos(a);x=rx;y=ry;}
  const pan=mapPan||S.mfd;return[cx+x*scale+pan.panX,cy+y*scale+pan.panY];}
-function rotForOrient(){return S.mfd.orient==="N-UP"?0:S.mfd.orient==="TRK-UP"?S.trk:S.mfd.orient==="DTK-UP"?dtkLeg():S.hdg;} // NORTH/TRACK/DTK/HDG UP
+// The map's angle over true north
+function rotForOrient(){return S.mfd.orient==="N-UP"?0:(S.mfd.orient==="TRK-UP"?S.trk:S.mfd.orient==="DTK-UP"?dtkLeg():S.hdg)+S.magvar;} // NORTH/TRACK/DTK/HDG UP
 // Real geography + airspace (app/data-map.js, tools/fetch_map_data.py):
 // Natural Earth 10m land/lakes/rivers/urban/roads/states/cities and FAA
 // CIFP UC/UR airspace polygons. Depiction per Pilot's Guide 190-00498-04
@@ -497,12 +498,12 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
    const rr=150;
    c.save();c.strokeStyle="rgba(255,255,255,0.75)";c.lineWidth=1;
    c.beginPath();c.arc(x,y,rr,0,7);c.stroke();
-   for(let d=0;d<360;d+=10){const a=(d+MAGVAR-rot-90)*Math.PI/180;
+   for(let d=0;d<360;d+=10){const a=(d+S.magvar-rot-90)*Math.PI/180;
     LN(c,x+Math.cos(a)*0.95*rr,y+Math.sin(a)*0.95*rr,
        x+Math.cos(a)*rr,y+Math.sin(a)*rr,"rgba(255,255,255,0.75)",1);}
-   for(let d=0;d<360;d+=30){const a=(d+MAGVAR-rot-90)*Math.PI/180;
+   for(let d=0;d<360;d+=30){const a=(d+S.magvar-rot-90)*Math.PI/180;
     txt(c,String(d/10),x+Math.cos(a)*0.90*rr,y+Math.sin(a)*0.90*rr,11,C.w,"c");}
-   {const a=(MAGVAR-rot-90)*Math.PI/180,ux=Math.cos(a),uy=Math.sin(a);
+   {const a=(S.magvar-rot-90)*Math.PI/180,ux=Math.cos(a),uy=Math.sin(a);
     // Magnetic-north arrow at radial 0, pointing outward.
     poly(c,[[x+ux*(rr+11),y+uy*(rr+11)],
             [x+ux*(rr-1)-uy*5,y+uy*(rr-1)+ux*5],
@@ -525,7 +526,7 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
    // leg ends at fix; outbound offset to holding side (right of
    // inbound course for right turns). Turn radius from groundspeed
    // at 3deg/s: R(nm)=GS/(20*pi)... GS kt -> nm/s / omega.
-   const h=S.hold,inb=(holdInbound(h)-rot-90)*Math.PI/180;
+   const h=S.hold,inb=(holdInbound(h)+S.magvar-rot-90)*Math.PI/180;
    const gs=Math.max(S.gs||110,60);
    const rNm=gs/3600/(3*Math.PI/180);
    const legNm=h.mode==="DIST"?h.len:h.len*gs/60;
@@ -591,7 +592,7 @@ function drawNavMap(c){
  // labels near the ring (HUO, KLDJ, ...) move aside instead of stacking.
  const px0=cx+S.mfd.panX,py0=cy+S.mfd.panY; // pan translates map+ownship together
  const r=171,mapObstacles=[[845,56,926,84],[838,98,928,114]];
- for(let d=0;d<360;d+=30){const a=(d-rot-90)*Math.PI/180,
+ for(let d=0;d<360;d+=30){const a=(d+S.magvar-rot-90)*Math.PI/180,
   lx=px0+Math.cos(a)*0.90*r,ly=py0+Math.sin(a)*0.90*r;
   const s=d===0?"N":d===90?"E":d===180?"S":d===270?"W":String(d/10),lw=txtW(c,s,14);
   mapObstacles.push([lx-lw/2-2,ly-9,lx+lw/2+2,ly+9]);}
@@ -600,9 +601,9 @@ function drawNavMap(c){
  drawMapSymbols(c,cx,cy,scale,null,mapObstacles);
  for(const[col,w]of[[C.blk,3],[C.w,1]]){
   c.strokeStyle=col;c.lineWidth=w;c.beginPath();c.arc(px0,py0,r,0,7);c.stroke();
-  for(let d=0;d<360;d+=5){const major=d%10===0,ri=major?0.95*r:0.98*r,a=(d-rot-90)*Math.PI/180;
+  for(let d=0;d<360;d+=5){const major=d%10===0,ri=major?0.95*r:0.98*r,a=(d+S.magvar-rot-90)*Math.PI/180;
    LN(c,px0+Math.cos(a)*ri,py0+Math.sin(a)*ri,px0+Math.cos(a)*r,py0+Math.sin(a)*r,col,w);}}
- for(let d=0;d<360;d+=30){const a=(d-rot-90)*Math.PI/180,
+ for(let d=0;d<360;d+=30){const a=(d+S.magvar-rot-90)*Math.PI/180,
   lx=px0+Math.cos(a)*0.90*r,ly=py0+Math.sin(a)*0.90*r;
   const s=d===0?"N":d===90?"E":d===180?"S":d===270?"W":String(d/10);
   txt(c,s,lx+1,ly+1,14,C.blk,"c");txt(c,s,lx,ly,14,C.w,"c");}
@@ -613,13 +614,13 @@ function drawNavMap(c){
  for(const[sx,sy]of[[-1,-1],[1,-1],[-1,1],[1,1]])
   LN(c,qx+sx*qw/2,qy+sy*11,qx+sx*(qw/2-3),qy+sy*8,"#404040",1);
  txt(c,qs,qx,qy,14,C.w,"c");
- drawOwnshipMap(c,px0,py0,S.hdg-rot);
+ drawOwnshipMap(c,px0,py0,S.hdg+S.magvar-rot);
  // Heading box 81x28 field x845 (abs y56), same frame + corner lines,
  // arrow 24x24 quad at (846,58) redrawn, text centred x898 pix17
  rect(c,845,56,81,28,"#808080");rect(c,846,57,78,25,"#404040");
  for(const[sx,sy]of[[845,56],[926,56],[845,84],[926,84]])
   LN(c,sx,sy,sx+(sx===845?3:-3),sy+(sy===56?3:-3),"#404040",1);
- c.save();c.translate(858,70);c.rotate((S.hdg-rot)*Math.PI/180);
+ c.save();c.translate(858,70);c.rotate((S.hdg+S.magvar-rot)*Math.PI/180);
  poly(c,[[0,-9],[5,7],[0,3],[-5,7]],C.w);c.restore();
  txt(c,String(Math.round(wrap360(S.hdg))||360).padStart(3,"0")+"°",898,70,17,C.w,"c");
  // Orientation label strings [E enum]: NORTH UP/TRACK UP/DTK UP/HDG UP
@@ -883,7 +884,7 @@ function drawFPL(c){
   drawTerrain(c,0,0,447,686,cx,cy,scale,rotForOrient());
   drawMapSymbols(c,cx,cy,scale,[0,0,447,686]);
   if(S.mfd.layers.NEXRAD)drawWxOverlay(c,cx,cy,scale,rotForOrient(),[0,0,447,686],["NEXRAD"]);
-  drawOwnshipMap(c,cx,cy,S.hdg-rotForOrient());c.restore();
+  drawOwnshipMap(c,cx,cy,S.hdg+S.magvar-rotForOrient());c.restore();
   if(S.mfd.layers.NEXRAD)drawWxAges(c,["NEXRAD"],439,8);}
  gbox(c,bx,24,bw,423,"ACTIVE FLIGHT PLAN");
  {const L=aprLoaded();val(c,(S.fpl[0]||"")+"/ "+(L?L.apt:(S.fpl[S.fpl.length-1]||"")),bx+14,56);
@@ -1001,7 +1002,7 @@ function procMapPreview(c,x,y,w,h,legs){
   legs.forEach(id=>{const q=wpt(id);if(!q)return;const[px,py]=proj(q,cx,cy,scale,rotForOrient());
    st?c.lineTo(px,py):c.moveTo(px,py);st=true;});c.stroke();}
  drawMapSymbols(c,cx,cy,scale,[x,y,w,h]);
- drawOwnshipMap(c,cx,cy,S.hdg-rotForOrient());
+ drawOwnshipMap(c,cx,cy,S.hdg+S.magvar-rotForOrient());
  c.restore();rect(c,x,y,w,h,null,C.w); }
 function drawPROC(c){
  c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");

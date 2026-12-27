@@ -188,9 +188,9 @@ function windAloft(lat,lon,altFt){
 function legWind(i){const a=wpt(S.fpl[i]),b=wpt(S.fpl[i+1]);if(!a||!b)return null;
  const alt=(S.mfd.legAlt&&S.mfd.legAlt[i+1]!=null)?S.mfd.legAlt[i+1]:S.altBug;
  const w=windAloft((a.lat+b.lat)/2,(a.lon+b.lon)/2,alt);if(!w)return null;
- const dtk=brgTo(a,b),dis=distNm(a,b);
- const head=w.kt*Math.cos((w.dir-dtk)*Math.PI/180); // + headwind
- const cross=w.kt*Math.sin((w.dir-dtk)*Math.PI/180);
+ const dtk=brgTo(a,b),dis=distNm(a,b); // winds aloft are from true north
+ const head=w.kt*Math.cos((w.dir-dtk-S.magvar)*Math.PI/180); // + headwind
+ const cross=w.kt*Math.sin((w.dir-dtk-S.magvar)*Math.PI/180);
  const gs=Math.max(30,S.tas-head);
  return{...w,alt,dtk:Math.round(dtk),dis,head:Math.round(head),cross:Math.round(cross),
         gs:Math.round(gs),ete:dis/gs}; }

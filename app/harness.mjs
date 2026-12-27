@@ -229,6 +229,9 @@ S.setup.fuelU="L";A(api.U.fuel(10)==="38L","units fuel L");S.setup.fuelU="GAL";
 S.setup.pressure="HPA";A(api.U.press(29.92)==="1013HPA","units pressure hPa");S.setup.pressure="IN HG";
 S.setup.navAngle="TRUE";A(api.dispAngle(360)===347,"nav angle TRUE magvar");
 S.setup.navAngle="MAGNETIC";
+{const c=api.wpt("KCDW"),t=api.brgTo(c,api.wpt("DOWDY")),q=api.destPt(c,t,api.distNm(c,api.wpt("DOWDY"))),d=api.wpt("DOWDY");
+ A(Math.abs(t-43)<1.5,"courses are magnetic: KCDW to DOWDY "+t.toFixed(0)); // the LOC 22 final, 222 outbound the other way
+ A(Math.abs(q.lat-d.lat)<1e-3&&Math.abs(q.lon-d.lon)<1e-3,"and a course flown leads to its waypoint");}
 S.setup.cdiSel="AUTO";S.phase="ENR";A(api.cdiFullScale()===2,"CDI AUTO ENR 2.0");
 S.phase="APPR";A(api.cdiFullScale()===0.3,"CDI AUTO APPR 0.3");S.setup.cdiSel="0.30NM";
 S.setup.comSpace="8.33 kHz";S.com[0].s=118.0;api.stepFreq("COM1",false,1);
@@ -383,8 +386,7 @@ S.nav[0].a=115.7;A(api.cdiLabel()==="VOR1","VOR1 annunciation on VOR freq");
  A(near(S.crs,api.dtkLeg()),"GPS pointer = DTK "+S.crs);
  api.cdiCycle();S.crs=90;api.activateLeg(1);api.stepSim(1/40);
  A(S.crs===90,"FPL leg change leaves the VOR course "+S.crs);
- const push=()=>fire(findKnob("pfdUnit","CRS/BARO"),"click",{offsetX:39,offsetY:39});push();const sax=api.wpt("SAX");A(near(S.crs,Math.atan2(Math.sin((sax.lon-S.lon)*Math.PI/180)*Math.cos(sax.lat*Math.PI/180),
-  Math.cos(S.lat*Math.PI/180)*Math.sin(sax.lat*Math.PI/180)-Math.sin(S.lat*Math.PI/180)*Math.cos(sax.lat*Math.PI/180)*Math.cos((sax.lon-S.lon)*Math.PI/180))*180/Math.PI),
+ const push=()=>fire(findKnob("pfdUnit","CRS/BARO"),"click",{offsetX:39,offsetY:39});push();const sax=api.wpt("SAX");A(near(S.crs,api.brgTo(S,sax)),
   "CRS push: bearing to the tuned VOR "+S.crs);
  S.crs=90;api.cdiCycle();A(S.crs===90,"VOR2 same course");api.cdiCycle();
  A(near(S.crs,api.dtkLeg())&&!near(S.crs,90),"back on GPS: DTK "+S.crs);
@@ -1227,8 +1229,8 @@ console.log("ALL PASS (NRST/TMR)");
 // ILS on NAV2 flies like on NAV1 [guide Fig 7-18]
 {const step=n=>{for(let i=0;i<n;i++)api.stepSim(1/40);},keep=[S.nav[0].a,S.nav[1].a,S.alt,S.altTrue,S.crs];
  S.fpl=["KCDW","KMMU"];S.fplActive=0;A(api.procLoad("KMMU",api.procList("KMMU","APR").findIndex(p=>/^ILS Y/.test(p.name))),"KMMU ILS loaded");
- api.procVectorToFinal();const L=api.aprLoaded(),m=api.wpt(S.fpl[L.mapIdx]),fc=api.finalCourse()*Math.PI/180;
- S.lat=m.lat-6/60*Math.cos(fc);S.lon=m.lon-6/60*Math.sin(fc)/Math.cos(m.lat*Math.PI/180); // 6 NM final
+ api.procVectorToFinal();const L=api.aprLoaded(),m=api.wpt(S.fpl[L.mapIdx]);
+ Object.assign(S,api.destPt(m,api.finalCourse()+180,6)); // 6 NM final
  S.lon+=0.004; S.hdg=S.crs=api.finalCourse(); S.nav[0].a=110.3;S.nav[1].a=112.9;S.cdiSource="VOR1"; // a little off course
  const one=api.cdiDev(),gs=api.vertDev(); A(api.cdiLabel()==="LOC1"&&one!==0&&gs.kind==="GS","LOC1 deviation "+one.toFixed(2)+" and GS");
  S.nav[0].a=115.7;S.nav[1].a=110.3;S.cdiSource="VOR2";

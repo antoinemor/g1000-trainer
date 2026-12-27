@@ -540,7 +540,7 @@ function windArrow(c,x,y,deg,len){ // shaft+head, deg = direction wind blows TOW
 // frame (magnetic), so option 3 takes the variation in.
 function windText(mode,dir,spd,hdg){
  if(mode===2)return [""+Math.round(spd)];
- if(mode===3)return [String(Math.round(wrap360(dir+MAGVAR))||360).padStart(3,"0"),""+Math.round(spd)];
+ if(mode===3)return [String(Math.round(wrap360(dir+S.magvar))||360).padStart(3,"0"),""+Math.round(spd)];
  const w=windComponents(dir,spd,hdg);
  return [""+Math.round(Math.abs(w.head)),""+Math.round(Math.abs(w.cross))]; }
 // Wind box type36 (244,404) 78x56, black fill + white loop [E layout-audit
@@ -813,7 +813,7 @@ function drawInsetMap(c,x,y,w,h){
  drawBasemap(c,x,y,w,h,cx,cy,sc,rot,{rangeNm:itemNm,topo:L.TOPO,terrain:L.TERRAIN,...mapPan,grid:false}); // no grid: LAT/LON is Off [guide Fig 5-19]
  drawAirspace(c,cx,cy,sc,rot,clip,itemNm,mapPan.panX,mapPan.panY);
  drawMapSymbols(c,cx,cy,sc,clip,[[x+w-89,y,x+w,y+27],[rx-2,ry-2,x+w,y+h]],itemNm);
- drawOwnshipMap(c,ox,oy,S.hdg-rot);
+ drawOwnshipMap(c,ox,oy,S.hdg+S.magvar-rot);
  // synthetic layer overlays, labelled as such in PROGRESS
  if(L.TRAFFIC){c.strokeStyle=C.cyn;c.beginPath();c.arc(x+w*0.7,y+h*0.35,7,0,7);c.stroke();txt(c,"TRFC-"+(L.TRAFFIC===2?2:1),x+w*0.7,y+h*0.35,8,C.cyn,"c");}
  if(L.STRMSCP)for(let i=0;i<3;i++){c.strokeStyle=C.yel;c.beginPath();c.arc(cx,cy,18+i*14,Math.PI*1.1,Math.PI*1.5);c.stroke();}
@@ -853,10 +853,10 @@ function drawMapSymbol(c,p,x,y,scale,mapUp){
   else{c.save();c.beginPath();c.arc(0,0,9.5,0,7);c.clip();
    // Runway bar aligned to longest-runway orientation [guide]. Data
    // rwy is longest runway; rwyTrue is its NASR true alignment where
-   // known, else runway number magnetic +MAGVAR. Minus map-up heading
+   // known, else runway number magnetic + variation. Minus map-up heading
    // for track/hdg-up maps.
    const rm=/^(\d{1,2})/.exec(p.rwy||"");
-   const trueHdg=p.rwyTrue!=null?p.rwyTrue:rm?+rm[1]*10+MAGVAR:null;
+   const trueHdg=p.rwyTrue!=null?p.rwyTrue:rm?+rm[1]*10+S.magvar:null;
    c.rotate(trueHdg!=null?(trueHdg-(mapUp||0)-90)*Math.PI/180:-0.6);
    rect(c,-6.5,-0.5,13,1,C.w);c.restore();} // 1px runway bar [extracted]
   c.beginPath();c.arc(0,0,9.5,0,7);c.strokeStyle=C.blk;c.stroke();}
