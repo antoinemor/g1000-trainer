@@ -51,6 +51,9 @@ function drawNavStatus(c,d,dis,brg){
  const v=d?U.dis(dis).replace(/NM|KM/,""):"__._",u=km?"KM":"NM",w=txtW(c,v,20);
  txt(c,"DIS",549,17,14,C.w);txt(c,v,586,14,20,C.mag);txt(c,u,586+Math.ceil(w)+1,17,14,C.mag);
  txt(c,"BRG",669,17,14,C.w);txt(c,(d?dispAngle(brg):"___")+"°",702,14,20,C.mag);}
+// Frequency Transfer Arrow: one per side, beside the tuning box [guide p101, Fig 4-1]
+function transferArrow(c,x,y){rect(c,x-7,y-1,14,2,C.cyn);
+ for(const d of[-1,1])poly(c,[[x+d*9,y],[x+d*4,y-5],[x+d*4,y+5]],C.cyn);}
 function drawTopBar(c,unit,title){
  // Radio geometry extracted: NAV standby left (boxed, right-anchor x116),
  // active right (x217); COM active left (x853), standby right (boxed, x977);
@@ -66,14 +69,14 @@ function drawTopBar(c,unit,title){
        tuneCom=S.tuneCom||(S.tune.startsWith("COM")?S.tune:"COM1");
  for(let i=0;i<2;i++){const y=i?39:15,ly=i?42:18,acol=navSel===i+1?C.grn:C.w;
   txt(c,"NAV"+(i+1),5,ly,14,C.w);txt(c,f(S.nav[i].s,2),116,y,20,C.w,"r");
-  txt(c,"↔",132,i?42:14,14,C.cyn,"c");txt(c,f(S.nav[i].a,2),217,y,20,acol,"r");
+  txt(c,f(S.nav[i].a,2),217,y,20,acol,"r");
   const idn=WPTS.find(w=>w.kind==="VOR"&&Math.abs(w.freq-S.nav[i].a)<0.005);
   if(idn)txt(c,idn.id,220,ly,14,acol);}
- rect(c,42,tuneNav==="NAV1"?4:28,76,24,null,C.cyn);
+ rect(c,42,tuneNav==="NAV1"?4:28,76,24,null,C.cyn);transferArrow(c,128,tuneNav==="NAV1"?16:40);
  for(let i=0;i<2;i++){const y=i?39:15,ly=i?42:18;
-  txt(c,f(S.com[i].a,3),853,y,20,C.w,"r");txt(c,"↔",868,i?42:14,14,C.cyn,"c");
+  txt(c,f(S.com[i].a,3),853,y,20,C.w,"r");
   txt(c,f(S.com[i].s,3),977,y,20,C.w,"r");txt(c,"COM"+(i+1),1019,ly,14,C.w,"r");}
- rect(c,889,tuneCom==="COM1"?4:28,90,24,null,C.cyn);
+ rect(c,889,tuneCom==="COM1"?4:28,90,24,null,C.cyn);transferArrow(c,868,tuneCom==="COM1"?16:40);
  const d=activeDest(),dis=d?distNm({lat:S.lat,lon:S.lon},d):0,brg=d?brgTo({lat:S.lat,lon:S.lon},d):0;
  if(unit==="MFD"){
   // MFD data bar: labels x268+123i [E], values magenta, title centred.
