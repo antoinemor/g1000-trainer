@@ -1428,74 +1428,142 @@ function drawWptInfo(c,page,sel){
  else lab(c,"NO AIRPORT DATA",X+7,448);
 }
 // WPT/NRST template 2: map 588 + panel x597 w270, ML box titles [E geometry]
+function listWindow(rows,idx,vis){const start=clamp(idx-vis+1,0,
+  Math.max(rows.length-vis,0));return rows.slice(start,start+vis)
+  .map((w,i)=>[w,start+i]);}
+function airspaceRows(){return airspaceNear(S.lat,S.lon,S.alt,1e9)
+ .filter((a,i,arr)=>arr.findIndex(x=>x.cls+x.id===a.cls+a.id)===i);}
+function drawNrstDashed(c,sel){ // dashed line ownship -> selected [p.171]
+ if(!sel)return;const cx=294,cy=686*2/3,scale=(686/4)/20,rot=rotForOrient();
+ const[ax,ay]=proj({lat:S.lat,lon:S.lon},cx,cy,scale,rot);
+ const[bx,by]=proj(sel,cx,cy,scale,rot);
+ c.save();c.beginPath();c.rect(0,0,588,686);c.clip();
+ c.strokeStyle=C.w;c.lineWidth=2;c.setLineDash([8,6]);
+ c.beginPath();c.moveTo(ax,ay);c.lineTo(bx,by);c.stroke();
+ c.setLineDash([]);c.restore();}
 function drawWPTNRST(c,page){
  c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");
- const rows=wptRows(page),sel=rows[clamp(S.wptCursor,0,Math.max(rows.length-1,0))];
+ const rows=wptRows(page),selIdx=clamp(S.wptCursor,0,Math.max(rows.length-1,0));
+ const sel=rows[selIdx],m=mfdSoftInit(),X=597,W=270;
  if(page==="WPTAPT"&&sel){drawWptApt(c,sel);c.restore();return;}
  if(page.startsWith("WPT")&&sel){drawWptInfo(c,page,sel);c.restore();return;}
- if(page==="NRSTAPT"){ // stream 0xfc5e8 boxes [E]: NEAREST AIRPORTS
-  // (597,24) INFORMATION (597,212) RUNWAYS (597,310) FREQUENCIES
-  // (597,408) APPROACHES (597,536), panel w270; labels pix14 values pix17
-  procMapPreview(c,0,0,588,686,sel?[sel.id]:null);
-  gbox(c,597,24,270,164,"NEAREST AIRPORTS");
-  rows.slice(0,5).forEach((w,i)=>{const y=56+i*28;
-   if(S.mfd.cursorOn&&sel&&w.id===sel.id)rect(c,601,y-19,262,26,"rgba(0,255,255,0.18)");
-   val(c,w.id,604,y);
-   if(WX.metars[w.id])drawMetarFlag(c,688,y+2,WX.metars[w.id].cat);
-   val(c,dispAngle(w.brg)+"°",782,y,"r");val(c,U.dis(w.dist),860,y,"r");});
+ if(page==="NRSTAPT"){ // five boxes [guide p.171 Fig 5-37; stream boxes]
+  procMapPreview(c,0,0,588,686,sel?[sel.id]:null);drawNrstDashed(c,sel);
+  gbox(c,X,24,W,164,"NEAREST AIRPORTS");
+  if(!rows.length)lab(c,"NONE WITHIN 200 NM",X+7,64);
+  listWindow(rows,selIdx,5).forEach(([w,ri],i)=>{const y=56+i*28;
+   if(ri===selIdx){txt(c,"▶",X+7,y-6,14,C.w); // white arrow [guide]
+    if(S.mfd.cursorOn&&m.nrstField==="APT")
+     rect(c,X+24,y-19,W-28,26,"rgba(0,255,255,0.18)");}
+   val(c,w.id,X+28,y);
+   if(WX.metars[w.id])drawMetarFlag(c,X+104,y+2,WX.metars[w.id].cat);
+   val(c,dispAngle(w.brg)+"°",X+185,y,"r");
+   val(c,U.dis(w.dist),X+W-7,y,"r");});
   if(sel){
-   gbox(c,597,212,270,74,"INFORMATION");
-   val(c,sel.id+"  "+sel.name.slice(0,20),604,244);
-   lab(c,"ELEV "+(sel.elev??"----")+"FT  "+(sel.towered?"TOWERED":"NON-TOWERED"),604,272);
-   gbox(c,597,310,270,74,"RUNWAYS");
-   lab(c,sel.rwy||"NO RUNWAY DATA",604,342);
+   gbox(c,X,212,W,88,"INFORMATION");
+   val(c,sel.id+"  "+sel.name.slice(0,20),X+7,244);
+   lab(c,aptUsage(sel)+"  Elev "+(sel.elev??"----")+" FT",X+7,272);
+   const rw=(sel.rwy||"").match(/^(\S+)\s+(\d+)FT/);
+   gbox(c,X,316,W,88,"RUNWAYS");
+   if(rw){val(c,"Runway "+rw[1],X+7,348);
+    lab(c,rw[2]+" FT  "+(sel.soft?"Soft":"Hard")+" surface",X+7,376);}
+   else lab(c,"NO RUNWAY DATA",X+7,348);
    const mm=WX.metars[sel.id];
-   if(mm)txt(c,"METAR "+mm.cat+" "+mm.vis+"SM",604,370,13,WX_CAT_COL[mm.cat]||C.w);
-   gbox(c,597,408,270,104,"FREQUENCIES");
-   val(c,(sel.towered?"TWR ":"CTAF ")+(sel.freq||"---"),604,440);
-   lab(c,"BRG "+dispAngle(brgTo({lat:S.lat,lon:S.lon},sel))+"°  DIS "+
-     U.dis(distNm({lat:S.lat,lon:S.lon},sel)),604,470);
-   gbox(c,597,536,270,126,"APPROACHES");
+   if(mm)txt(c,"METAR "+mm.cat+" "+mm.vis+" SM",X+150,376,13,
+    WX_CAT_COL[mm.cat]||C.w);
+   gbox(c,X,420,W,104,"FREQUENCIES"); // up to three [guide]
+   const fr=aptFreqRows(sel).slice(0,3);
+   if(fr.length)fr.forEach(([k,v],i)=>{const y=452+i*28;
+    lab(c,k.slice(0,16),X+7,y);val(c,v,X+W-7,y,"r");});
+   else lab(c,"NO FREQUENCY DATA",X+7,452);
+   gbox(c,X,540,W,122,"APPROACHES"); // up to three, scrollable [guide]
    const aprs=procList(sel.id,"APR");
-   if(aprs.length)aprs.slice(0,3).forEach((a,i)=>lab(c,a.name.slice(0,30),604,568+i*28));
-   else lab(c,"NO APPROACH DATA",604,568);}
+   const ai=clamp(m.nrstApr||0,0,Math.max(aprs.length-1,0));
+   if(aprs.length)listWindow(aprs,ai,3).forEach(([a,ri],i)=>{
+    const y=572+i*28;
+    if(ri===ai&&m.nrstField==="APR"){
+     txt(c,"▶",X+7,y-6,14,C.w);
+     if(S.mfd.cursorOn)rect(c,X+24,y-19,W-28,26,"rgba(0,255,255,0.18)");}
+    lab(c,a.name.slice(0,28),X+28,y);});
+   else lab(c,"NO APPROACH DATA",X+7,572);}
   c.restore();return;}
- if(page==="NRSTFREQ"){ // stream 0xfc8f8: NEAREST ARTCC/FSS/WX boxes
+ if(page==="NRSTFREQ"){ // NEAREST ARTCC/FSS/WX boxes [stream; guide
+  // Fig 4-12]. No ARTCC/FSS/WX frequency dataset in the repo: the
+  // trainer-stream values for the default area are kept as-is [U].
   procMapPreview(c,0,0,588,686,sel?[sel.id]:null);
-  [["NEAREST ARTCC",24,"NEW YORK CENTER 125.7"],["NEAREST FSS",204,"NEW YORK RADIO 122.2"],
-   ["NEAREST WX",384,"KCDW ASOS 132.85"]].forEach(([t,y,v])=>{
-   gbox(c,597,y,270,164,t);val(c,v,604,y+36);});
+  [["NEAREST ARTCC",24,"New York Center","125.7"],
+   ["NEAREST FSS",236,"New York Radio","122.2"],
+   ["NEAREST WX",448,"KCDW ASOS","132.85"]].forEach(([t,y,name,f])=>{
+   gbox(c,X,y,W,196,t);val(c,name,X+7,y+44);
+   lab(c,"Frequency",X+7,y+84);val(c,f,X+W-7,y+84,"r");});
   c.restore();return;}
- procMapPreview(c,0,0,588,686,sel?[sel.id]:null);
- const title=(MFD_TITLES[page]||page).replace(/^(WPT|NRST) - /,"");
- gbox(c,597,24,270,44,title.slice(0,26));
- if(sel)val(c,sel.id+"  "+sel.kind,604,54);
- gbox(c,597,82,270,300,page.startsWith("NRST")?"NEAREST":"WAYPOINTS");
- rows.slice(0,9).forEach((w,i)=>{const y=112+i*30;
-  if(S.mfd.cursorOn&&sel&&w.id===sel.id)rect(c,601,y-20,262,26,"rgba(0,255,255,0.18)");
-  val(c,w.id,604,y);
-  if(WX.metars[w.id])drawMetarFlag(c,688,y+2,WX.metars[w.id].cat);
-  if(page==="NRSTFREQ")val(c,String(w.freq||"—"),720,y);
-  else if(w.dist!=null){val(c,dispAngle(w.brg)+"°",790,y,"r");val(c,U.dis(w.dist),860,y,"r");}
-  else lab(c,w.name.slice(0,16),680,y);});
- if(page==="NRSTAIRSPACE"){gbox(c,597,396,270,180,"AIRSPACE");
-  airspaceNear(S.lat,S.lon,S.alt,1e9).filter((a,i,arr)=>arr.findIndex(x=>x.cls+x.id===a.cls+a.id)===i)
-   .slice(0,5).forEach((a,i)=>{const y=426+i*30;
-   lab(c,(a.cls.length===1&&"BCD".includes(a.cls)?"CLASS "+a.cls+" ":"")+a.id,604,y);
-   val(c,(a.floor??0)+"-"+(a.ceil??"---"),860,y,"r");});}
- else if(sel){gbox(c,597,396,270,220,S.mfd.wptTab||"INFO");
-  const tab=S.mfd.wptTab;
-  if(tab==="RNWY")lab(c,sel.rwy||"NO RUNWAY DATA",604,440);
-  else if(tab==="FREQ")val(c,"FREQ "+(sel.freq||"—"),604,440);
-  else if(tab==="APR")lab(c,(procList(sel.id,"APR")[0]||{}).name||"NO APPROACH DATA",604,440);
-  else {lab(c,sel.name.slice(0,26),604,430);
-   lab(c,"LAT "+sel.lat.toFixed(4),604,460);lab(c,"LON "+sel.lon.toFixed(4),604,490);
-   if(sel.freq)val(c,"FREQ "+sel.freq,604,520);
-   if(sel.rwy)lab(c,sel.rwy+" ELEV "+sel.elev,604,550);
-   const mm=WX.metars[sel.id];
-   if(mm)txt(c,"METAR "+mm.cat+" "+(mm.wdir==null?"VRB":String(mm.wdir).padStart(3,"0"))+
-     "/"+mm.wspd+"KT "+mm.vis+"SM",604,578,13,WX_CAT_COL[mm.cat]||C.w);}
-  txt(c,"DIST "+U.dis(distNm({lat:S.lat,lon:S.lon},sel))+" BRG "+dispAngle(brgTo({lat:S.lat,lon:S.lon},sel))+"°",604,590,14,C.mag);}
+ if(page==="NRSTAIRSPACE"){ // four boxes [guide p.187 Fig 5-50];
+  // controlling agency and its frequencies are not in the dataset [U]
+  procMapPreview(c,0,0,588,686,sel?[sel.id]:null);
+  const alerts=airspaceRows();
+  const ai=clamp(S.wptCursor,0,Math.max(alerts.length-1,0)),a=alerts[ai];
+  gbox(c,X,24,W,240,"AIRSPACE ALERTS");
+  if(!alerts.length)lab(c,"NO AIRSPACE ALERTS",X+7,64);
+  listWindow(alerts,ai,6).forEach(([al,ri],i)=>{const y=60+i*32;
+   if(ri===ai){txt(c,"▶",X+7,y-6,14,C.w);
+    if(S.mfd.cursorOn)rect(c,X+24,y-19,W-28,26,"rgba(0,255,255,0.18)");}
+   lab(c,((al.cls.length===1&&"BCD".includes(al.cls)?
+     "Class "+al.cls+" ":"")+al.id).slice(0,20),X+28,y);
+   val(c,al.inside?"Inside":"Within 2 NM",X+W-7,y,"r");});
+  gbox(c,X,280,W,104,"AIRSPACE, AGENCY");
+  if(a){val(c,(a.name||a.id).slice(0,24),X+7,314);
+   lab(c,"Type "+(a.cls.length===1?"Class "+a.cls:a.cls),X+7,344);
+   lab(c,"Controlling agency ----",X+7,368);}
+  else lab(c,"----",X+7,314);
+  gbox(c,X,400,W,104,"VERTICAL LIMITS");
+  if(a){lab(c,"Ceiling",X+7,434);
+   val(c,a.ceil==null?"----":a.ceil+" FT",X+W-7,434,"r");
+   lab(c,"Floor",X+7,466);
+   val(c,(a.floor??0)===0?"Surface":a.floor+" FT",X+W-7,466,"r");}
+  else lab(c,"----",X+7,434);
+  gbox(c,X,520,W,142,"FREQUENCIES");
+  lab(c,"NO FREQUENCY DATA",X+7,554);
+  c.restore();return;}
+ // NRST INT/NDB/VOR/USR: list (11 visible) + INFORMATION + reference/
+ // frequency box [guide pp.175-181, Figs 5-40/42/44/46]; 25 nearest
+ // within 200 NM (wptRows), white arrow on the selected row.
+ procMapPreview(c,0,0,588,686,sel?[sel.id]:null);drawNrstDashed(c,sel);
+ const listTitle={NRSTINT:"NEAREST INT",NRSTNDB:"NEAREST NDB",
+  NRSTVOR:"NEAREST VOR",NRSTUSR:"NEAREST USR"}[page]||"NEAREST";
+ gbox(c,X,24,W,340,listTitle);
+ if(!rows.length)lab(c,"NONE WITHIN 200 NM",X+7,64);
+ listWindow(rows,selIdx,11).forEach(([w,ri],i)=>{const y=56+i*28;
+  if(ri===selIdx){txt(c,"▶",X+7,y-6,14,C.w);
+   if(S.mfd.cursorOn)rect(c,X+24,y-19,W-28,26,"rgba(0,255,255,0.18)");}
+  val(c,w.id,X+28,y);
+  val(c,dispAngle(w.brg)+"°",X+185,y,"r");
+  val(c,U.dis(w.dist),X+W-7,y,"r");});
+ gbox(c,X,380,W,140,"INFORMATION");
+ if(sel){val(c,sel.id+"  "+sel.name.slice(0,18),X+7,414);
+  lab(c,"Type "+(sel.kind==="FIX"?"Intersection":
+    sel.kind==="USER"?"User waypoint":sel.kind),X+7,444);
+  lab(c,fmtLatLon(sel),X+7,474);
+  if(page==="NRSTVOR")lab(c,"Class ----  Mag var ----",X+7,500);}
+ else lab(c,"----",X+7,414);
+ if(page==="NRSTINT"){
+  gbox(c,X,536,W,126,"REFERENCE VOR");
+  const v=sel?nearestOfKind(sel,"VOR"):null;
+  if(v){val(c,v.id+"  "+v.name.slice(0,16),X+7,570);
+   lab(c,"Frequency "+v.freq,X+7,600);
+   lab(c,"Radial "+dispAngle(brgTo(v,sel))+"°  "+U.dis(v.dist),X+7,630);}
+  else lab(c,"NO VOR DATA",X+7,570);}
+ else if(page==="NRSTUSR"){
+  gbox(c,X,536,W,126,"REFERENCE WAYPOINT");
+  const r=sel?nearestOfKind(sel,"APT"):null;
+  if(r){val(c,r.id,X+7,570);
+   lab(c,"Radial "+dispAngle(brgTo(r,sel))+"°  "+U.dis(r.dist),X+7,600);
+   lab(c,"Nearest airport (derived)",X+7,630);}
+  else lab(c,"----",X+7,570);}
+ else{
+  gbox(c,X,536,W,126,"FREQUENCY");
+  if(sel&&sel.freq!=null){val(c,String(sel.freq),X+7,574);
+   lab(c,page==="NRSTNDB"?"kHz":"MHz",X+150,574);}
+  else lab(c,"----",X+7,574);}
  c.restore();
 }
 function drawSETUP(c){

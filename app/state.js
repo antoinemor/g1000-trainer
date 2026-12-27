@@ -862,8 +862,9 @@ function vnvCancel(){S.vnv.active=false;S.vnv.edit=false;
 function nearestApt(){let rows=nearest("APT");
  const minL=parseInt(S.setup.minLen)||0;
  rows=rows.filter(w=>{const len=parseInt((w.rwy||"").match(/(\d+)FT/)?.[1]||"0");
-  return len>=minL;}); // surface: synthetic dataset all HARD
- return rows;}
+  return len>=minL&&w.dist<=200&&
+   (S.setup.rwySurf!=="HARD"||!w.soft);}); // guide p.173 criteria
+ return rows.slice(0,25);} // 25 nearest [guide pp.170-171]
 // Real airspace (FAA CIFP UC/UR, app/data-map.js): polygon areas with
 // floor/ceiling. Alerts: inside or within 2 NM laterally, altitude within
 // buffer of an area whose class alert is ON [guide 5.4/Table 5-6 wording

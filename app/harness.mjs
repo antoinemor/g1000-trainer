@@ -586,6 +586,34 @@ api.entPress();A(!!S.mfd.info&&!S.directTo,"WPT ENT info window, not DTO");api.c
  for(const pg of ["WPTINT","WPTNDB","WPTVOR","WPTUSR"]){S.mfd.page=pg;S.wptCursor=0;
   const cb=rafCb;rafCb=null;if(cb)cb(5100);}
  A(true,"WPT INT/NDB/VOR/USR information pages render");}
+// NRST pages [guide pp.171-187]: 25 nearest within 200 NM, ENT next,
+// APT/RNWY/FREQ/APR cursor boxes, LD APR loading page, airspace boxes
+{for(const pg of ["NRSTAPT","NRSTINT","NRSTNDB","NRSTVOR","NRSTUSR"]){
+  const r=api.wptRows(pg);
+  A(r.length<=25&&r.every(w=>w.dist<=200),pg+" 25 within 200NM ("+r.length+")");}
+ S.mfd.page="NRSTAPT";S.mfd.chart=false;S.mfd.eis=null;S.mfdSoft=0;
+ S.wptCursor=0;const first=api.wptRows("NRSTAPT")[0];
+ api.entPress();A(S.wptCursor===1,"NRST APT ENT -> next airport");
+ S.wptCursor=api.wptRows("NRSTAPT").findIndex(w=>w.id==="KCDW");
+ const m=S.mfd;m.nrstField="APT";m.nrstApr=0;
+ api.onSoftkey("MFD",7); // APR pos8
+ A(m.nrstField==="APR"&&S.mfd.cursorOn,"APR softkey cursor into APPROACHES box");
+ api.fmsTurn(1,true);A(m.nrstApr===1,"FMS knob highlights next approach");
+ api.onSoftkey("MFD",9); // LD APR pos10
+ A(S.mfd.page==="PROC"&&S.proc.view==="load"&&S.proc.kind==="APR"&&
+   S.procAirport==="KCDW"&&S.proc.stage===2&&S.proc.idx===1,
+   "LD APR -> Approach Loading, transition highlighted");
+ S.mfd.page="NRSTAPT";S.wptCursor=3;
+ api.fmsTurn(-1,true); // outer group NRST -> AUX? cursor off only
+ // per-page cursor restore via setMfdPage path (FMS group turn)
+ S.mfd.cursorOn=false;S.mfd.page="NRSTAPT";S.wptCursor=3;
+ api.fmsTurn(1,true);api.fmsTurn(-1,true);
+ A(S.mfd.page==="NRSTAPT"&&S.wptCursor===3,"per-page NRST cursor restored");
+ for(const pg of ["NRSTAPT","NRSTINT","NRSTNDB","NRSTVOR","NRSTUSR",
+   "NRSTFREQ","NRSTAIRSPACE"]){S.mfd.page=pg;S.wptCursor=0;
+  const cb=rafCb;rafCb=null;if(cb)cb(5200);}
+ A(true,"NRST APT/INT/NDB/VOR/USR/FREQ/AIRSPACE render");
+ A(Array.isArray(api.airspaceRows()),"airspace alert rows derived");}
 S.mfd.page="NAVMAP";api.onSoftkey("MFD",0);A(S.mfd.eis==="ENGINE","ENGINE EIS strip subpage");
 api.onSoftkey("MFD",1);A(S.mfd.eis==="LEAN","LEAN strip subpage");
 api.onSoftkey("MFD",4);A(S.engine.cyl===1,"CYL SLCT");
