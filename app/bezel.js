@@ -21,7 +21,14 @@ function fmsPageGroup(page){ const g=FMS_GROUPS.find(([,pages])=>pages.includes(
 function catDo(action,fn){const m=S.mfd; // OK/CANCEL confirmation [guide catalog]
  if(m.catConfirm===action){m.catConfirm=null;fn();}
  else m.catConfirm=action;}
-function setMfdPage(page){ // leaving stored-plan EDIT: write back, restore active [guide catalog]
+function setMfdPage(page){ // per-page WPT/NRST cursor: switching pages
+ // must not carry a list index into a different list
+ const m0=mfdSoftInit();m0.wptCursors??={};
+ if(S.mfd.page.startsWith("WPT")||S.mfd.page.startsWith("NRST"))
+  m0.wptCursors[S.mfd.page]=S.wptCursor;
+ if(page.startsWith("WPT")||page.startsWith("NRST"))
+  S.wptCursor=m0.wptCursors[page]||0;
+ // leaving stored-plan EDIT: write back, restore active [guide catalog]
  if(S.mfd.editCat!=null&&S.mfd.page==="FPL"&&page!=="FPL"){const c=S.mfd.catalog[S.mfd.editCat];
   if(c)c.legs=[...S.fpl]; if(S.mfd.savedActive)S.fpl=S.mfd.savedActive;
   S.mfd.editCat=null;S.mfd.savedActive=null;}
@@ -610,7 +617,12 @@ function entPress(){ const p=S.mfd.page;
  if(p==="FPL"){ if(S.fplEdit)fplInsertTyped(); } // ENT never activates a leg [guide]
  else if(p==="FPLCAT"){ const c=S.mfd.catalog[S.mfd.catCursor]; if(c){S.fpl=[...c.legs];S.fplActive=0;setMfdPage("FPL");} }
  else if(p==="PROC"){ const r=procEnt(); if(r==="loaded"||r==="active"||r==="vtf"||r==="missed")setMfdPage("FPL"); }
- else if(p.startsWith("WPT")||p.startsWith("NRST")){ const rows=wptRows(p); const t=rows[S.wptCursor%Math.max(rows.length,1)];
+ else if(p==="WPTAPT"&&["DP","STAR","APR"].includes(mfdSoftInit().wptView)){
+  const m=mfdSoftInit();m.wptField=clamp(m.wptField+1,0,4); } // ENT -> next box [guide pp.237-244]
+ else if(p==="NRSTAPT"){ const rows=wptRows(p);
+  if(rows.length)S.wptCursor=(clamp(S.wptCursor,0,rows.length-1)+1)%rows.length; }
+  // ENT moves to the next nearest airport [guide p.172]
+ else if(p.startsWith("WPT")||p.startsWith("NRST")){ const rows=wptRows(p); const t=rows[clamp(S.wptCursor,0,Math.max(rows.length-1,0))];
   if(t)S.mfd.info=t.id; } // ENT = info window, not DTO [guide]
  else if(p==="SETUP"){ S.mfd.editing=!S.mfd.editing; } // ENT toggles field edit; inner adjusts
  else if(p==="CHKLIST"){ chkToggle(S.mfd.chkCat,S.mfd.chkItem); }
@@ -618,7 +630,8 @@ function entPress(){ const p=S.mfd.page;
 function wptRows(p){ const kind={WPTAPT:"APT",WPTINT:"FIX",WPTNDB:"NDB",WPTVOR:"VOR",WPTUSR:"USER",
   NRSTAPT:"APT",NRSTINT:"FIX",NRSTNDB:"NDB",NRSTVOR:"VOR",NRSTUSR:"USER"}[p];
  if(p==="NRSTFREQ"||p==="NRSTAIRSPACE")return nearestApt();
- if(p.startsWith("NRST"))return kind==="APT"?nearestApt():nearest(kind);
+ if(p.startsWith("NRST"))return kind==="APT"?nearestApt():
+  nearest(kind).filter(w=>w.dist<=200).slice(0,25); // [guide pp.175-179]
  return WPTS.filter(w=>w.kind===kind); }
 function dtoTurn(d){
  if(S.dtoWin.stage==="activate")return;
@@ -672,7 +685,18 @@ function fmsTurn(d,outer){ const p=S.mfd.page;
   else if(p==="PROC"){ if(S.proc.view==="window")procTurn(d);
    else S.proc.stage=clamp(S.proc.stage+d,0,4); }
   else if(p==="SETUP")S.setupCursor=clamp(S.setupCursor+d,0,SETUP_FIELDS.length-1);
-  else if(p.startsWith("WPT")||p.startsWith("NRST"))S.wptCursor=Math.max(0,S.wptCursor+d);
+  else if(p==="WPTAPT"&&["DP","STAR","APR"].includes(mfdSoftInit().wptView)){
+   const m=mfdSoftInit();m.wptField=clamp(m.wptField+d,0,4); } // large knob highlights box [guide]
+  else if(p==="NRSTAPT"&&mfdSoftInit().nrstField==="APR"){
+   const m=mfdSoftInit(),rows=wptRows(p);
+   const t=rows[clamp(S.wptCursor,0,Math.max(rows.length-1,0))];
+   const n=t?procList(t.id,"APR").length:0;
+   m.nrstApr=clamp((m.nrstApr||0)+d,0,Math.max(n-1,0)); }
+  else if(p==="NRSTAIRSPACE"){
+   S.wptCursor=clamp(S.wptCursor+d,0,Math.max(airspaceRows().length-1,0)); }
+  else if(p.startsWith("WPT")||p.startsWith("NRST")){
+   const rows=wptRows(p);S.wptCursor=clamp(S.wptCursor+d,0,Math.max(rows.length-1,0));
+   if(p==="NRSTAPT")mfdSoftInit().nrstApr=0; }
   else if(p==="CHKLIST"){ const items=CHECKLIST[S.mfd.chkCat][1];
    S.mfd.chkItem+=d; if(S.mfd.chkItem>=items.length){S.mfd.chkCat=Math.min(S.mfd.chkCat+1,CHECKLIST.length-1);S.mfd.chkItem=0;}
    if(S.mfd.chkItem<0){S.mfd.chkCat=Math.max(S.mfd.chkCat-1,0);S.mfd.chkItem=CHECKLIST[S.mfd.chkCat][1].length-1;} }
@@ -683,6 +707,19 @@ function fmsTurn(d,outer){ const p=S.mfd.page;
   else if(S.mfd.atkEdit)S.mfd.atkOfst=clamp(+(S.mfd.atkOfst+d*0.5).toFixed(1),-10,10); }
  else if(p==="PROC"&&S.proc.view!=="window")procTurn(d);
  else if(p==="SETUP"&&S.mfd.editing)setupCycle(S.setupCursor,d);
+ else if(p==="WPTAPT"&&["DP","STAR","APR"].includes(mfdSoftInit().wptView)){
+  const m=mfdSoftInit(),view=m.wptView,rows=wptRows(p);
+  const apt=rows[clamp(S.wptCursor,0,Math.max(rows.length-1,0))];
+  if(m.wptField===0)S.wptCursor=clamp(S.wptCursor+d,0,Math.max(rows.length-1,0));
+  else if(apt){const sel=wptProcSel(apt.id,view);
+   if(m.wptField===1&&sel.list.length){
+    m.wptProc[view]=(sel.idx+d+sel.list.length)%sel.list.length;m.wptTrans[view]=0;}
+   else if(m.wptField>=2&&sel.p&&sel.p.trans&&sel.p.trans.length){
+    // runway is fixed by the procedure in this dataset; the
+    // transition box is the editable one (DP field 3, STAR/APR 2)
+    const tf=view==="DP"?3:2;
+    if(m.wptField===tf)m.wptTrans[view]=
+     (clamp(m.wptTrans[view]||0,0,sel.p.trans.length-1)+d+sel.p.trans.length)%sel.p.trans.length;}} }
  else if(p==="XM")S.mfd.xm.ch=clamp(S.mfd.xm.ch+d,1,200);
  else if(p==="NAVMAP"||p==="WX")S.mfd.panY+=d*14;
 }
@@ -808,8 +845,20 @@ function onSoftkey(unit,i){
   else if(lb==="COPY"){const c=m.catalog[m.catCursor];if(c)catDo("COPY",()=>m.catalog.push({name:c.name+" COPY",legs:[...c.legs]}));}
   else if(lb==="DELETE"&&page==="FPLCAT"){catDo("DELETE",()=>{m.catalog.splice(m.catCursor,1);m.catCursor=0;});}
   // --- WPT/NRST ---
-  else if(lb==="APT"||lb==="RNWY"||lb==="FREQ"||(lb==="APR"&&!m.chart)){m.wptTab=lb;}
-  else if(lb==="LD APR"){setMfdPage("PROC");procOpen();m.cursorOn=true;}
+  else if(page==="WPTAPT"&&["INFO","DP","STAR","APR","WX"].includes(lb)){
+   if(lb==="INFO"&&m.wptView==="INFO")m.wptInfo=(m.wptInfo+1)%3; // INFO/INFO-1/INFO-2 [p.167-168]
+   else{m.wptView=lb;if(lb==="INFO")m.wptInfo=0;}
+   m.wptField=1;m.chartTab=lb; }
+  else if(lb==="APT"||lb==="RNWY"||lb==="FREQ"||(lb==="APR"&&!m.chart)){
+   m.wptTab=lb;m.nrstField=lb;m.cursorOn=true; } // cursor into box [p.172]
+  else if(lb==="LD APR"){ // Approach Loading Page, transition
+   // highlighted [guide p.244], for the selected airport/approach
+   const rows=wptRows(page);
+   const t=rows[clamp(S.wptCursor,0,Math.max(rows.length-1,0))];
+   if(t&&procList(t.id,"APR").length){S.procAirport=t.id;
+    setMfdPage("PROC");S.proc.view="load";S.proc.kind="APR";
+    S.proc.stage=2;S.proc.idx=clamp(m.nrstApr||0,0,
+     procList(t.id,"APR").length-1);S.proc.trans=0;m.cursorOn=true;}}
   else if(lb==="NEW"&&page==="WPTUSR"){ let n=1; while(wpt("USR"+n))n++;
    WPTS.push({id:"USR"+n,name:"USER WAYPOINT "+n,kind:"USER",lat:S.lat,lon:S.lon}); }
   else if(lb==="DELETE"&&page==="WPTUSR"){const rows=wptRows(page);
@@ -832,8 +881,7 @@ function onSoftkey(unit,i){
   else if(lb==="ALT MODE")S.mfdSoft=16;
   else if(["BELOW","NORMAL","ABOVE","UNREST"].includes(lb)){m.trafficAlt=lb;S.mfdSoft=0;}
   else if(lb==="EXIT"&&page==="CHKLIST")setMfdPage("NAVMAP"); // oracle EXIT->MAP
-  else if(page==="WPTAPT"&&["CHRT","INFO","DP","STAR","APR","WX"].includes(lb)){
-   m.chartTab=lb;m.wptTab=lb; if(lb==="CHRT")chartOpen(chartContextApt());}
+  else if(page==="WPTAPT"&&lb==="CHRT"){m.chartTab=lb;chartOpen(chartContextApt());}
   // --- STRMSCP page ---
   else if(lb==="MODE")S.mfdSoft=11;
   else if(lb==="VIEW"&&page==="STRMSCP")S.mfdSoft=12;

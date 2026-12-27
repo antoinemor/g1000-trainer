@@ -108,10 +108,26 @@ def main():
         airports[aid]["rwy"] = f"{rid} {ln}FT"
         if not surf.startswith(HARD): airports[aid]["soft"] = 1
         if aid in rwy_true: airports[aid]["rwyTrue"] = rwy_true[aid]
+    USE = [("ATIS","ATIS"),("D-ATIS","D-ATIS"),("CD/P","CLNC DEL"),("CD/S","CLNC DEL"),
+           ("GND/P","Ground"),("GND/S","Ground"),("LCL/P","Tower"),("LCL/S","Tower"),
+           ("APCH/P","Approach"),("DEP/P","Departure"),("APCH/P DEP/P","Apch/Dep"),
+           ("CTAF","CTAF"),("UNICOM","UNICOM"),("EMERG","Emergency")]
+    labels = dict(USE)
     for r in rows(nasr["FRQ"], "FRQ.csv"):
+        use, f = r["FREQ_USE"].strip(), r["FREQ"].strip()
+        if use not in labels: continue
+        try:
+            if float(f) >= 137: continue  # VHF only; UHF military not shown
+        except ValueError: continue
         for aid, v in airports.items():
-            if r["SERVICED_FACILITY"].strip() == v["lid"] and r["FREQ_USE"].strip() in ("LCL/P", "CTAF") and not v["freq"]:
-                v["freq"] = r["FREQ"].strip()
+            if r["SERVICED_FACILITY"].strip() != v["lid"]: continue
+            item = [labels[use], f]
+            v.setdefault("freqs", [])
+            if item not in v["freqs"]: v["freqs"].append(item)
+            if use in ("LCL/P", "CTAF") and not v["freq"]: v["freq"] = f
+    for v in airports.values():
+        if v.get("freqs"):
+            v["freqs"].sort(key=lambda x: [l for _, l in USE].index(x[0]))
     ils_freq = {}
     for r in rows(nasr["ILS"], "ILS_BASE.csv"):
         aid = "K" + r["ARPT_ID"].strip() if len(r["ARPT_ID"].strip()) == 3 else r["ARPT_ID"].strip()

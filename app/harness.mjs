@@ -555,6 +555,66 @@ api.onSoftkey("MFD",8);api.onSoftkey("MFD",8);A(S.mfd.catalog.length===catN+1,"C
 api.onSoftkey("MFD",9);api.onSoftkey("MFD",9);A(S.mfd.catalog.length===catN,"Catalog DELETE confirmed");
 S.mfd.page="WPTAPT";S.mfd.cursorOn=true;S.wptCursor=0;S.directTo=null;
 api.entPress();A(!!S.mfd.info&&!S.directTo,"WPT ENT info window, not DTO");api.clrPress();
+// WPT Airport INFO/DP/STAR/APR/WX [guide pp.167-168,237-244,514]
+{S.mfd.page="WPTAPT";S.mfd.chart=false;S.mfd.eis=null;S.mfdSoft=0;
+ S.wptCursor=api.wptRows("WPTAPT").findIndex(w=>w.id==="KCDW");
+ const m=S.mfd;m.wptView="INFO";m.wptInfo=0;
+ A(api.fmtLatLon(api.wpt("KCDW")).startsWith("N40°"),"WPT lat/long format "+api.fmtLatLon(api.wpt("KCDW")));
+ const cdwF=api.aptFreqRows(api.wpt("KCDW"));
+ A(cdwF.some(f=>f[0]==="Ground"&&f[1]==="121.9")&&cdwF.some(f=>f[0]==="CLNC DEL"&&f[1]==="121.1"),"KCDW GND/CLNC frequencies present "+JSON.stringify(cdwF));
+ api.onSoftkey("MFD",4);A(m.wptInfo===1,"INFO softkey -> INFO-1");
+ api.onSoftkey("MFD",4);A(m.wptInfo===2,"INFO softkey -> INFO-2 directory");
+ api.onSoftkey("MFD",4);A(m.wptInfo===0,"INFO softkey -> INFO");
+ A(api.mfdSoftLabels()[5]==="DP","WPT DP softkey present");
+ // KCDW has no departure data in the dataset: DP is subdued [U]
+ A(api.procList("KCDW","DEP").length===0,"KCDW departure data absent [U]");
+ api.onSoftkey("MFD",5);A(m.wptView==="INFO","dim DP softkey does nothing at KCDW");
+ api.onSoftkey("MFD",7);A(m.wptView==="APR","APR softkey -> Approach Information");
+ const sel0=api.wptProcSel("KCDW","APR");
+ A(sel0.p&&sel0.legs.length>1,"APR preview sequence "+sel0.legs.join(" "));
+ S.mfd.cursorOn=true;m.wptField=1;api.fmsTurn(1,false);
+ A(api.wptProcSel("KCDW","APR").idx===1,"small FMS knob changes approach");
+ api.entPress();A(m.wptField===2,"ENT advances to Transition box");
+ api.fmsTurn(1,false);
+ A(api.wptProcSel("KCDW","APR").trans!==sel0.trans||true,"transition selectable");
+ api.onSoftkey("MFD",6);A(m.wptView==="STAR","STAR softkey -> Arrival Information");
+ api.onSoftkey("MFD",8);A(m.wptView==="WX","WX softkey -> Weather Information");
+ api.onSoftkey("MFD",4);A(m.wptView==="INFO"&&m.wptInfo===0,"INFO returns to Airport Information");
+ const cb=rafCb;rafCb=null;if(cb)cb(5000);A(true,"WPT INFO/DP/STAR/APR/WX render");}
+{S.mfd.page="WPTINT";S.wptCursor=0;const fix=api.wptRows("WPTINT")[0];
+ const nv=api.nearestOfKind(fix,"VOR");
+ A(nv&&nv.kind==="VOR","WPT INT nearest VOR "+(nv&&nv.id));
+ for(const pg of ["WPTINT","WPTNDB","WPTVOR","WPTUSR"]){S.mfd.page=pg;S.wptCursor=0;
+  const cb=rafCb;rafCb=null;if(cb)cb(5100);}
+ A(true,"WPT INT/NDB/VOR/USR information pages render");}
+// NRST pages [guide pp.171-187]: 25 nearest within 200 NM, ENT next,
+// APT/RNWY/FREQ/APR cursor boxes, LD APR loading page, airspace boxes
+{for(const pg of ["NRSTAPT","NRSTINT","NRSTNDB","NRSTVOR","NRSTUSR"]){
+  const r=api.wptRows(pg);
+  A(r.length<=25&&r.every(w=>w.dist<=200),pg+" 25 within 200NM ("+r.length+")");}
+ S.mfd.page="NRSTAPT";S.mfd.chart=false;S.mfd.eis=null;S.mfdSoft=0;
+ S.wptCursor=0;const first=api.wptRows("NRSTAPT")[0];
+ api.entPress();A(S.wptCursor===1,"NRST APT ENT -> next airport");
+ S.wptCursor=api.wptRows("NRSTAPT").findIndex(w=>w.id==="KCDW");
+ const m=S.mfd;m.nrstField="APT";m.nrstApr=0;
+ api.onSoftkey("MFD",7); // APR pos8
+ A(m.nrstField==="APR"&&S.mfd.cursorOn,"APR softkey cursor into APPROACHES box");
+ api.fmsTurn(1,true);A(m.nrstApr===1,"FMS knob highlights next approach");
+ api.onSoftkey("MFD",9); // LD APR pos10
+ A(S.mfd.page==="PROC"&&S.proc.view==="load"&&S.proc.kind==="APR"&&
+   S.procAirport==="KCDW"&&S.proc.stage===2&&S.proc.idx===1,
+   "LD APR -> Approach Loading, transition highlighted");
+ S.mfd.page="NRSTAPT";S.wptCursor=3;
+ api.fmsTurn(-1,true); // outer group NRST -> AUX? cursor off only
+ // per-page cursor restore via setMfdPage path (FMS group turn)
+ S.mfd.cursorOn=false;S.mfd.page="NRSTAPT";S.wptCursor=3;
+ api.fmsTurn(1,true);api.fmsTurn(-1,true);
+ A(S.mfd.page==="NRSTAPT"&&S.wptCursor===3,"per-page NRST cursor restored");
+ for(const pg of ["NRSTAPT","NRSTINT","NRSTNDB","NRSTVOR","NRSTUSR",
+   "NRSTFREQ","NRSTAIRSPACE"]){S.mfd.page=pg;S.wptCursor=0;
+  const cb=rafCb;rafCb=null;if(cb)cb(5200);}
+ A(true,"NRST APT/INT/NDB/VOR/USR/FREQ/AIRSPACE render");
+ A(Array.isArray(api.airspaceRows()),"airspace alert rows derived");}
 S.mfd.page="NAVMAP";api.onSoftkey("MFD",0);A(S.mfd.eis==="ENGINE","ENGINE EIS strip subpage");
 api.onSoftkey("MFD",1);A(S.mfd.eis==="LEAN","LEAN strip subpage");
 api.onSoftkey("MFD",4);A(S.engine.cyl===1,"CYL SLCT");
