@@ -56,7 +56,10 @@ const PROCDB={
             {name:"RNAV (GPS) RWY 22R",legs:["SBJ","JIMMI","KEWR"],trans:["SBJ","VECTORS"],rwy:"22R",missed:["SBJ"]}],
        ARR:[{name:"VALRE ARRIVAL",legs:["SBJ","VALRE","KEWR"],trans:["SBJ","VALRE"],rwy:"04L"}],
        DEP:[{name:"EWR DEPARTURE",legs:["KEWR","VALRE","SBJ"],trans:["SBJ","COL"],rwy:"22R"}]}};
-const wpt=id=>WPTS.find(w=>w.id===id)||airwayFix(id);
+// Where each was found last: every step of the simulation asks many times
+const _wptAt=new Map();
+const wpt=id=>{ const w=WPTS[_wptAt.get(id)]; if(w&&w.id===id)return w;
+ const i=WPTS.findIndex(x=>x.id===id); _wptAt.set(id,i); return WPTS[i]||airwayFix(id); };
 let _airwayFixes=null; // the airways' fixes that are not among the waypoints
 function airwayFix(id){ if(typeof FAA_AIRWAYS==="undefined")return undefined;
  if(!_airwayFixes){_airwayFixes=new Map();for(const a of FAA_AIRWAYS)a.f.forEach((f,i)=>_airwayFixes.set(f,{id:f,name:f+" fix",lat:a.p[2*i+1],lon:a.p[2*i],kind:"FIX",freq:null}));}
