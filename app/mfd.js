@@ -722,6 +722,9 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
  if(S.directTo&&dest&&mapItemVisible(cfg.aviation.activeFpl,effNm)){const[x,y]=proj(dest,cx,cy,scale,rot);
   const[ox,oy]=proj(legFrom()||S.dtoCourse!=null?legFrom():S,cx,cy,scale,rot);
   LN(c,ox,oy,x,y,C.mag,3);} // DTO leg solid magenta, along selected course
+ // Top of descent: a gray circle on the course [guide p. 272]
+ {const v=S.vnv.active&&vnvCalc(),p=v&&v.altDiff>100&&v.distToTod>0&&alongPlan(v.distToTod);
+  if(p){const[x,y]=proj(p,cx,cy,scale,rot);c.beginPath();c.arc(x,y,4.5,0,7);c.lineWidth=2;c.strokeStyle="#B0B0B0";c.stroke();txt(c,"TOD",x+8,y,14,C.w);}}
  {const own=S.hold&&!S.hold.once?S.hold.idx:-1,at=(h,id)=>{const q=wpt(id);if(q){const[x,y]=proj(q,cx,cy,scale,rot);drawHoldTrack(c,h,x,y,scale,rot);}};
   for(const r of fplRows())if(r.type==="hold"&&r.of!==own)at({...r,dir:"INBOUND"},S.fpl[r.of]);
   if(S.hold)at(S.hold,S.hold.fix);}

@@ -58,7 +58,7 @@ function drawNavStatus(c,d,dis,brg){
    else{rect(c,x,12,18,5,C.mag);poly(c,[[x+18,8],[x+25,14.5],[x+18,21]],C.mag);}
    x+=Math.ceil(w)+7;}}
  // "TOD within 1 minute" annunciates here, in place of DIS/BRG [guide 5.1]
- if(vnvIndications().todSoon){txt(c,"TOD within 1 minute",651,14,17,C.mag,"c");return;}
+ {const m=vnvPrompt();if(m){txt(c,m,651,14,17,C.mag,"c");return;}} // and "BOD within 1 minute" [guide Fig 5-139]
  const v=d?U.dis(dis).replace(/NM|KM/,""):"__._",u=km?"KM":"NM",w=txtW(c,v,20);
  txt(c,"DIS",549,17,14,C.w);txt(c,v,586,14,20,C.mag);txt(c,u,586+Math.ceil(w)+1,17,14,C.mag);
  txt(c,"BRG",669,17,14,C.w);txt(c,d?ang3(dispAngle(brg)):"___°",702,14,20,C.mag);}
@@ -397,7 +397,7 @@ function drawTapes(c){
   // GS/GP/VDI scale only when a vertical regime applies [guide 2-9]:
   // GS = localizer received, heading within 107 degrees of the course
   // [guide p. 56]; GP = GPS approach w/ vertical guidance loaded;
-  // VDI = baro-VNV deviation near/after TOD. "NO GP" is not modelled.
+  // V = VNV, two dots 1000 ft [guide p. 56]. "NO GP" is not modelled.
   const vd=vertDev(),lab=cdiLabel(),loc=lab.startsWith("LOC");
   const showVdi=vi.vdi&&!vd;
   if(loc?navSignal(lab)&&Math.abs(angDiff(S.crs,S.hdg))<=107:vd||showVdi){
@@ -406,6 +406,7 @@ function drawTapes(c){
    for(const dy of vd||showVdi?[-86.8,-43.4,43.4,86.8]:[-86.8,86.8]){ // hollow dots, two is full scale [guide Fig 2-11]
     c.beginPath();c.arc(691.5,228.5+dy,3,0,7);c.lineWidth=1.5;c.strokeStyle=C.w;c.stroke();}
    if(showVdi){ // VDI magenta chevron, full scale 1000 ft [guide Fig 2-11]
+    rect(c,679,97,24,24,C.boxBg,C.w);txt(c,"V",691,109,17,C.mag,"c");
     const gy=228.5+clamp(vi.vc.vdev/1000,-1,1)*86.8;
     poly(c,[[683,gy-9],[700,gy],[683,gy+9],[688,gy]],C.mag);}
    else{ // NO GS takes the place of the diamond and the inner dots; the G stays [photo of a unit].

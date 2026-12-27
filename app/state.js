@@ -1478,6 +1478,8 @@ function vnvPath(){ const to=legTo(),own={lat:S.lat,lon:S.lon},d=activeDest(),L=
   r.ok=r.i<=last&&run>0&&drop>=(first?-250:0)&&(first?seen||!far&&drop<=run*tan+50:!far); r.far=r.ok&&far; if(!r.ok)return;
   a0=r.set;d0=r.at; });
  return out; }
+// The point that far ahead on the course to fly
+function alongPlan(nm){ let a={lat:S.lat,lon:S.lon},d=0; for(const r of vnvPath()){const b=wpt(r.id);if(r.dis>=nm)return destPt(a,brgTo(a,b),nm-d);a=b;d=r.dis;} return null; }
 // The one that gives the descent: chosen, or the next that can be used. While descending to
 // one, that one until leveled off, though the turn at its waypoint has begun [I]
 function vnvTarget(P=vnvPath()){ const on=S.vnv.on;
@@ -1529,6 +1531,9 @@ function vnvStep(){ const v=S.vnv,P=vnvPath();
  const t=vnvTarget(P),key=t&&t.id; if(key!==v.at){if(v.at!=null)v.now=null;if(t&&v.at!=null&&v.seen.includes(vnvKey(t))&&t.at>0.5){const deg=steep(S.alt-t.set,t.at);if(deg>v.fpa)v.now=Math.min(deg,6);}v.at=key;}
  v.seen=P.filter(r=>r.ok).map(vnvKey);
  const c=t&&vnvCalc(); v.down=c&&c.on&&(c.down||v.down===t.id)?t.id:null; } // the top of descent is behind, though the airplane sinks a little below the path
+// What the PFD says about it [guide Fig 5-137, 5-139]
+function vnvPrompt(){ const c=S.vnv.active&&S.cdiSource==="GPS"&&vnvCalc(); if(!c||!c.on||c.altDiff<100)return "";
+ return !c.down?"TOD within 1 minute":c.timeToBod<=1/60?"BOD within 1 minute":""; }
 // The two values of the profile box [guide p. 232]; they last until its waypoint is behind [I]
 function vnvAdjust(){ const v=S.vnv,c=v.active&&vnvCalc(); if(!c)return false; const fpa=x=>{v.now=clamp(Math.abs(x),0.1,6);};
  return v.field?numOpen("MFD","fpa",".0.0.","-"+c.fpa.toFixed(1)+"°",fpa):

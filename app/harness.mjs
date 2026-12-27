@@ -2031,6 +2031,10 @@ console.log("ALL PASS (NRST/TMR)");
  // The profile box: VS TGT, then FPA; the large knob comes in past the last row
  go("SAX","CMK","KPOU");put("CMK",20,"SAX",6000);S.mfd.legAlt={1:3000};S.fplCursor=1;soft("VNV PROF");A2(S.vnv.edit&&S.vnv.field===0&&S.mfd.cursorOn,"VNV PROF: on VS TGT");key("ENT");A2(!S.fmsAsk,"ENT there activates no leg");big(1);A2(S.vnv.field===1,"the large knob: FPA");
  small(1);A2(S.num.ch.join("")==="-2.5\u00b0","the small knob enters it");small(1);big(1);small(1,5);key("ENT");A2(api.vnvCalc().fpa===3,"-3.0: "+api.vnvCalc().fpa);big(-1);small(1);S.num.ch=[..."-0600FPM"];key("ENT");A2(Math.abs(api.vnvCalc().vsTgt+600)<3,"600 FPM down: "+api.vnvCalc().vsTgt+" at "+api.vnvCalc().fpa.toFixed(2));big(-1);A2(!S.vnv.edit,"back to the rows");big(1,20);A2(S.vnv.edit,"past the last row");S.vnv.edit=false;
+ // PFD: a minute before the top of descent
+ S.vnv.now=null;v=api.vnvCalc();put("CMK",20-v.distToTod+1.5,"SAX",6000);api.vnvStep();v=api.vnvCalc();A2(v.on&&v.vsReq<0&&api.vnvPrompt()==="TOD within 1 minute","1.5 NM before it: "+api.vnvPrompt()+", "+v.vsReq+" FPM");
+ put("CMK",10,"SAX",6000);api.vnvStep();put("CMK",9,"SAX",5300);api.vnvStep();A2(api.vnvPrompt()==="","a little below the path: the top of descent stays behind");put("CMK",1.5,"SAX",3400);api.vnvStep();A2(api.vnvPrompt()==="BOD within 1 minute","1.5 NM out: "+api.vnvPrompt());S.cdiSource="VOR1";S.cdiSource="GPS";
+ put("CMK",8,"SAX",2600);A2(!api.vnvCalc(),"too low: a climb");
  // VNV direct-to, then on to the next one down the angle set
  go("SAX","CMK","IGN","KPOU");put("CMK",10,"SAX",6000);S.mfd.legAlt={1:5000,2:3000};S.fplCursor=2;S.fplAlt=true;soft("VNV \u2192");A2(S.fmsAsk.text==="Activate vertical Direct-to to: 3000FT at IGN?","VNV direct-to");key("ENT");v=api.vnvCalc();A2(v.wpt==="IGN"&&Math.abs(v.distToTod)<.05,"down from here to IGN, "+v.fpa.toFixed(2)+" degrees");
  S.mfd.legAlt[2]=2000;A2(api.vnvCalc().alt===2000,"it follows the altitude in the plan");S.fplActive=2;put("KPOU",8,"IGN",2000);api.vnvStep();A2(!S.vnv.set&&!api.vnvCalc(),"IGN is behind: done");
