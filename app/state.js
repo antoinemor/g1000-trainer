@@ -95,7 +95,7 @@ const S={
  throttle:0.62,ail:0,ele:0,rud:0,paused:false,time:0,aircraft:"182T",
  com:[{a:118.1,s:124.85},{a:121.9,s:118.0}],nav:[{a:115.7,s:110.3},{a:112.9,s:108.4}],
  tune:"COM1",xpdr:{mode:"ALT",code:1200,ident:0,entry:null,reply:0},
- cdiSource:"GPS",obs:false,phase:"TERM",adfDme:"ADF",brgSrc:["NAV1","GPS"],dmeShow:[true,true],xpdrSel:1,
+ cdiSource:"GPS",obs:false,phase:"TERM",brgSrc:["NAV1","GPS"],xpdrSel:1,
  fpl:["KCDW","DOWDY","KTEB"],fplActive:0,fplCursor:1,directTo:null,dtoInput:"",dtoSearch:"",procAirport:"KCDW",procCursor:0,proc:{view:"window",kind:"APR",option:3,stage:0,idx:0,trans:0,mins:null,loaded:{APR:null,ARR:null,DEP:null},active:false,susp:false,vtf:false,missedActive:false,confirmMissed:false,notGps:false},wptCursor:0,wptKind:"APT",setupCursor:0,
  fplEdit:"",fmsChapter:0, // FMS outer=chapter inner=cursor
  nrstTab:"APT", // APT VOR NDB FIX FREQ

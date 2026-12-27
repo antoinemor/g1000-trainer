@@ -429,7 +429,8 @@ function pfdShow(name){ const P=S.pfd;
  P.actConfirm=false;S.pfdMenu=null; }
 function pfdToggle(name){ pfdShow(pfdWindow()===name?null:name); return pfdWindow()===name; }
 const DME_MODES=["NAV1","NAV2","HOLD"];
-function dmeTune(mode){ const dw=S.pfd.dmeWin;dw.src=mode;dw.pick=null;
+// HOLD keeps the last frequency [guide p. 122]
+function dmeTune(mode){ const dw=S.pfd.dmeWin;if(mode==="HOLD"&&dw.src!=="HOLD")dw.held=S.nav[dw.src==="NAV2"?1:0].a;dw.src=mode;dw.pick=null;
  if(mode==="HOLD"){const st=navStation(0);dw.heldDist=st?distNm({lat:S.lat,lon:S.lon},st):null;} }
 function openDtoWindow(isPFD,presetId){ // DTO window on the unit whose D-> key
  // was pressed [guide: either MFD or PFD]; default = active FPL waypoint
@@ -695,9 +696,10 @@ function onSoftkey(unit,i){
   if(["CDI","IDENT","TMR/REF","NRST","ALERTS","ADVISORY"].includes(lb))
    S.pfdFlash={lb,until:S.time+0.4}; // momentary black-on-grey [guide]
   if(lb==="ALERTS"||lb==="ADVISORY"){pfdToggle("ALERTS");return;} // pos12 every page, stays
-  else if(lb==="DME"){S.pfd.dmeWin=S.pfd.dmeWin||{open:false,src:"NAV1",heldDist:null};
+  else if(lb==="DME"&&S.pfdSoft===2)S.pfd.dme=!S.pfd.dme; // information window [guide p. 61]
+  else if(lb==="DME"){S.pfd.dmeWin=S.pfd.dmeWin||{open:false,src:"NAV1",held:null};
    if(S.pfd.dmeWin.open){const dw=S.pfd.dmeWin;
-    if(dw.src==="HOLD"&&S.pfdSoft!==2){dw.open=false;dw.src="NAV1";}
+    if(dw.src==="HOLD"){dw.open=false;dw.src="NAV1";}
     else dmeTune(DME_MODES[(DME_MODES.indexOf(dw.src)+1)%3]);}
    else pfdShow("DME");}
   else if(lb==="INSET"){S.pfd.inset=true;S.pfdSoft=1;}
@@ -742,7 +744,7 @@ function onSoftkey(unit,i){
   else if(lb==="BRG1"||lb==="BRG2"){const j=lb==="BRG1"?0:1, // NAV -> GPS -> ADF -> OFF [guide]
    o=[j?"NAV2":"NAV1","GPS","ADF","OFF"];
    S.brgSrc[j]=o[(o.indexOf(S.brgSrc[j])+1)%o.length];}
-    else if(lb==="DFLTS"){S.pfd.fdFormat="SNGL";S.pfd.windMode=0;S.pfd.inset=false; // DFLTS: wind+inset+metric OFF [guide]
+    else if(lb==="DFLTS"){S.pfd.fdFormat="SNGL";S.pfd.windMode=0;S.pfd.inset=false;S.pfd.dme=false; // DFLTS: wind+inset+metric OFF [guide]
    S.pfd.hsiFormat="360";S.pfd.meters=false;S.pfd.baroUnit="IN";S.pfd.altUnit="IN";}
   else if(lb==="STD BARO")setBaro(29.92);
  } else { const labels=mfdSoftLabels(); const lb=labels[i]; if(!lb||mfdSoftState(lb)==="dim")return; // dim = not available [guide]

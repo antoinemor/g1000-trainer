@@ -134,10 +134,7 @@ IM.plane=mkTex(64,64,c=>{
    roughly concentric with the HSI centre, clearing the disc — down
    to the bottom-inner corner; bottom straight ~166px, outer edge
    vertical. Drawn here in BRG2 local quad coords (outer = right)
-   under the crop transform; BRG1 is the mirror flip at draw time.
-   Legend arrows in the top strip: left crop = BRG2 double-line,
-   right crop = BRG1 single-line (both flipped at draw, pointing
-   outward), tinted cyan. */
+   under the crop transform; BRG1 is the mirror flip at draw time. */
 IM.adfTag=mkTex(256,128,c=>{
  c.save();
  c.translate(99.84,65.28);
@@ -159,20 +156,6 @@ IM.adfTag=mkTex(256,128,c=>{
  c.beginPath();c.moveTo(83.3,0.8);c.lineTo(168.1,0.8);
  c.lineTo(168.1,61.6);c.lineTo(6.7,61.6);c.stroke();
  c.restore();
- /* Legend arrows, texture strip y~5.6-27 (crop sy5.63 sh21.38):
-    chevron head + shaft(s), ~2.6px thick. */
- c.strokeStyle="#FFFFFF";c.lineCap="square";
- const seg=(pts,w)=>{c.lineWidth=w;c.beginPath();
-  pts.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));c.stroke();};
- /* right crop (x211-256): single shaft, head pointing right in
-    texture (flipped to point left/outward for BRG1) */
- seg([[252,16.3],[240,9.3]],2.2);seg([[252,16.3],[240,23.3]],2.2);
- seg([[214,16.3],[250,16.3]],2.6);
- /* left crop (x0-45): double shaft + tail join, head pointing left
-    in texture (flipped to point right/outward for BRG2) */
- seg([[4,16.3],[16,9.3]],2.2);seg([[4,16.3],[16,23.3]],2.2);
- seg([[12,12.8],[40,12.8]],2.6);seg([[12,19.8],[40,19.8]],2.6);
- seg([[36,16.3],[44,16.3]],2.6);
 });
 
 /* Pitch-ladder numerals: one label per 29px slot, 10 at top to 80. */
