@@ -659,7 +659,10 @@ function fplRows(){ const L=aprLoaded(),rows=[];
 // 3 minimums (APR) / runway, 4 LOAD?/ACTIVATE choice (procCursor 0/1)
 function procStageCount(){ return 5; }
 function procTurn(d){ const P=S.proc;
- if(P.view==="window"){ P.option=clamp(P.option+d,0,PROC_OPTIONS.length-1); return; }
+ if(P.view==="window"){ let i=P.option; // skip greyed options [guide]
+  do{i=clamp(i+d,0,PROC_OPTIONS.length-1);}
+  while(procOptionDisabled(i)&&i>0&&i<PROC_OPTIONS.length-1);
+  if(!procOptionDisabled(i))P.option=i; return; }
  if(P.stage===0){ procCycleAirport(d); P.idx=0; P.trans=0; }
  else if(P.stage===1){ const n=procList(S.procAirport,P.kind).length;
   P.idx=clamp(P.idx+d,0,Math.max(n-1,0)); P.trans=0; }
