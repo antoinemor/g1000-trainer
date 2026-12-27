@@ -214,9 +214,9 @@ function iasDrum(ias){
  const col=one=>{const[now,next]=[n,n+1].map(q=>q>=one?String(Math.floor(q/one)%10):"");
   return(part>0&&now!==next?[[now,-part],[next,1-part]]:[[now,0]]).filter(d=>d[0]);};
  return{hundreds:col(100),tens:col(10),ones:[-1,0,1,2].map(i=>[String((n+i+10)%10),i-part])};}
-function rollDigits(c,digits,size,right,y,lineH,x,top,w,h){
+function rollDigits(c,digits,size,right,y,lineH,x,top,w,h,col=C.w){
  c.save();c.beginPath();c.rect(x,top,w,h);c.clip();
- for(const[t,at]of digits)txt(c,t,right,y-at*lineH,size,C.w,"r");c.restore();}
+ for(const[t,at]of digits)txt(c,t,right,y-at*lineH,size,col,"r");c.restore();}
 //==TAPES==
 // Tape bug: a cyan block from x to x+w, notched on the side the pointer comes
 // from (d=1 left, -1 right), so the pointer's tip sits in it [guide Fig 2-1, 7-8, 7-9].
@@ -260,11 +260,12 @@ function drawTapes(c){
     rect(c,240,Math.min(cyT,ty),5,Math.abs(ty-cyT),C.mag,C.w);}}
   // Readout window: x158-227 y208-249, taller (y195-262) over the ones,
   // tip (237,228.5) [guide Fig 2-1, 2-3].
-  poly(c,[[158,208],[205,208],[205,195],[227,195],[227,cyT-7],[237,cyT],[227,cyT+7],[227,262],[205,262],[205,249],[158,249]],C.blk);
+  const vne=yellow[1],iasCol=S.ias>=vne?C.red:(S.ias+6*_iasAccel>=vne?"#FFBF00":C.w); // red at Vne, amber trend crossing [guide]
+  poly(c,[[158,208],[205,208],[205,195],[227,195],[227,cyT-7],[237,cyT],[227,cyT+7],[227,262],[205,262],[205,249],[158,249]],S.ias>=vne?C.red:C.blk);
   {const d=iasDrum(S.ias);
-   rollDigits(c,d.hundreds,25,189,cyT,30,159,209,30,39);
-   rollDigits(c,d.tens,25,206,cyT,30,189,209,16,39);
-   rollDigits(c,d.ones,25,223,cyT,30,205,199,22,58);}
+   rollDigits(c,d.hundreds,25,189,cyT,30,159,209,30,39,iasCol===C.red?C.w:iasCol);
+   rollDigits(c,d.tens,25,206,cyT,30,189,209,16,39,iasCol===C.red?C.w:iasCol);
+   rollDigits(c,d.ones,25,223,cyT,30,205,199,22,58,iasCol===C.red?C.w:iasCol);}
   [["R",S.refs.vr,"vr"],["X",S.refs.vx,"vx"],["Y",S.refs.vy,"vy"],["G",S.refs.vglide,"vglide"]]
    .filter(([l,v,k])=>!S.refs.on||S.refs.on[k]).forEach(([l,v])=>{ // flags ON only [guide]
    const y=clamp(yv(v),59,395); // tag pointing at the tape [guide Fig 2-3]
