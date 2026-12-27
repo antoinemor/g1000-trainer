@@ -1002,7 +1002,8 @@ function placeMapLabels(c,items,syms,obstacles,clip,size,offByKind){
   Math.max(0,Math.min(b[3],o[3])-Math.max(b[1],o[1]));
  const hit=(b,pad)=>placed.some(o=>b[0]-pad<o[2]&&b[2]+pad>o[0]&&b[1]-pad<o[3]&&b[3]+pad>o[1]);
  for(const it of sorted){
-  const off=(offByKind&&offByKind[it.p.kind])||12,w=txtW(c,it.p.id,size),h=size;
+  const sz=it.size||size; // Map Setup TEXT size per symbol item [guide]
+  const off=(offByKind&&offByKind[it.p.kind])||12,w=txtW(c,it.p.id,sz),h=sz;
   const dyV=h/2+9,stack=h+3;
   const cands=[[off,0,"l"],[-off,0,"r"],[0,-dyV,"c"],[0,dyV,"c"],
    [off,-dyV+2,"l"],[off,dyV-2,"l"],[-off,-dyV+2,"r"],[-off,dyV-2,"r"],
@@ -1031,10 +1032,10 @@ function placeMapLabels(c,items,syms,obstacles,clip,size,offByKind){
   const{tx,ty,al,b}=fallback;
   // Halo: 4-way outline at map size (knocks out FPL line / rose ring
   // crossing the glyphs), single shadow at inset size (8px muddies).
-  if(size>=12)for(const[hx,hy]of[[-1,0],[1,0],[0,-1],[0,1]])
-   txt(c,it.p.id,tx+hx,ty+hy,size,C.blk,al);
-  else txt(c,it.p.id,tx+1,ty+1,size,C.blk,al);
-  txt(c,it.p.id,tx,ty,size,C.w,al);
+  if(sz>=12)for(const[hx,hy]of[[-1,0],[1,0],[0,-1],[0,1]])
+   txt(c,it.p.id,tx+hx,ty+hy,sz,C.blk,al);
+  else txt(c,it.p.id,tx+1,ty+1,sz,C.blk,al);
+  txt(c,it.p.id,tx,ty,sz,C.w,al);
   placed.push(b);drawn.push({id:it.p.id,box:b});
  }
  return drawn;

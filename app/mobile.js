@@ -174,9 +174,10 @@
    if(pts.size===2&&pinch0>0){ const ratio=dist()/pinch0;
     if(!isPFD&&S.mfd.chart){ mfdSoftInit().chartZoom=clamp(zoom0*ratio,0.6,4); }
     else { const steps=pinchRangeSteps(ratio);
-     if(isPFD)S.pfd.insetRangeIdx=clamp(range0-steps,0,RANGE_STEPS.length-1);
+     if(isPFD){S.pfd.insetRangeIdx=clamp(range0-steps,0,RANGE_STEPS.length-1);
+      autoZoomManualOverride("PFD");}
      else { S.mfd.rangeIdx=clamp(range0-steps,0,RANGE_STEPS.length-1);
-      S.mfd.range=RANGE_STEPS[S.mfd.rangeIdx]; } }
+      S.mfd.range=RANGE_STEPS[S.mfd.rangeIdx]; autoZoomManualOverride("MFD"); } }
     return; }
    if(pts.size!==1||moved<4)return;
    if(isPFD){ if(S.pfd.insetPan){S.pfd.insetPanX+=dx;S.pfd.insetPanY+=dy;} }
