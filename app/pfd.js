@@ -139,9 +139,9 @@ function drawAttitude(c){
  c.save();c.beginPath();c.rect(330,78,260,260);c.clip();
  c.translate(cx,hor);c.rotate(-S.roll*Math.PI/180);
  c.translate(0,389.24*Math.tan(S.pitch*Math.PI/180));
- // Full ladder table: labelled 10s to +-80, 5s, 2.5 offsets (extreme-pitch
- // chevrons id23 sign [U] — not drawn, as prototype).
- for(let d=-80;d<=80;d+=2.5){if(!d)continue;
+ // Declutter at pitch +30/-20 or bank 65 [guide]: ladder 10s only.
+ const declutter=S.pitch>=30||S.pitch<=-20||Math.abs(S.roll)>=65;
+ for(let d=-80;d<=80;d+=2.5){if(!d)continue;if(declutter&&Math.abs(d)%10!==0)continue;
   const rad=d*Math.PI/180,y=-389.24*Math.tan(rad);
   if(y<-320||y>320)continue;
   const factor=(Math.abs(d)%10===0)?1:(Math.abs(d)%5===0)?0.5:0.25;
@@ -152,6 +152,11 @@ function drawAttitude(c){
    const sy=(1-V[Math.abs(d)])*256;
    for(const sg of[-1,1])texQuad(c,IM.hrznLabels,sg*off-w/2,y-13.1,w,26.2,{sx:0,sy:sy,sw:32,sh:29});}}
  c.restore();
+ // Unusual-attitude chevrons [guide]: nose-high 50 / nose-low -30,
+ // pointing toward the horizon.
+ if(S.pitch>=50||S.pitch<=-30){const dir=S.pitch>=50?1:-1;
+  for(const dy of[-46,46]){const y=hor+dy;
+   poly(c,[[cx-34,y-14*dir],[cx,y+14*dir],[cx+34,y-14*dir],[cx+34,y-2*dir],[cx,y+26*dir],[cx-34,y-2*dir]],C.w);}}
  // Horizon line: full width, 2 px [guide Fig 2-4], unclipped.
  c.save();c.translate(cx,hor);c.rotate(-S.roll*Math.PI/180);
  c.translate(0,389.24*Math.tan(S.pitch*Math.PI/180));
