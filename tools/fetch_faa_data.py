@@ -104,7 +104,7 @@ def main():
     for r in rows(nasr["ILS"], "ILS_BASE.csv"):
         aid = "K" + r["ARPT_ID"].strip() if len(r["ARPT_ID"].strip()) == 3 else r["ARPT_ID"].strip()
         if aid in airports and r["LOC_FREQ"]:
-            ils_freq[(aid, r["RWY_END_ID"].strip())] = f"{float(r['LOC_FREQ']):.2f}"
+            ils_freq[(aid, r["RWY_END_ID"].strip().lstrip("0"))] = f"{float(r['LOC_FREQ']):.2f}"
 
     # --- NASR navaids / fixes ---
     points, nav_all = {}, {}
