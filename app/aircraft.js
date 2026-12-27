@@ -107,10 +107,11 @@ const AIRCRAFT={
    ff:{kind:"bar",label:"FFLOW GPH",value:"ff",ends:true,ticks:10,scale:[0,18],bands:[[0,15,"green"]]},
    egt:{kind:"bar",label:"EGT",value:"egts",ticks:7,scale:[1000,1600],bands:[]},
    egtGraph:{kind:"columns",value:"egts",peak:"leanPeak",scale:[1000,1600]},
+   vac:{kind:"bar",label:"VAC",value:"vac",digits:1,ticks:3,scale:[0,7],bands:[[4.5,5.5,"green"]]},
    hours:{kind:"row",label:"ENG HRS",value:"engHrs",digits:1},
    fuel:{kind:"tank",label:"FUEL QTY",values:["fuelL","fuelR"],scale:[0,30],bands:[[0,1,"red"],[1,5,"yellow"],[5,24,"green"]]}},
   eis:{ // guide, figures 3-5, 3-8 and 3-10
-   ENGINE:[["rpm",67],["ff",172],["oilP",230],["oilT",290],["cht",350],["egt",410],["fuel",473],["hours",531],["electrical",565],["volts",611],["amps",667]],
+   ENGINE:[["rpm",67],["ff",172],["oilP",230],["oilT",290],["vac",350],["egt",410],["fuel",473],["hours",531],["electrical",565],["volts",611],["amps",667]],
    LEAN:[["rpm",67],["egtGraph",178,253],["egtRow",284],["peakRow",314],["chtGraph",376,466],["chtRow",497],["ffRow",556],["fuel",636]],
    SYSTEM:[["rpm",67],["oilPRow",195],["oilTRow",235],["fuelCalc",286],["ffRow",323],["usedRow",370],["remRow",415],["fuel",486],["electrical",565],["volts",611],["amps",667]]},
   performance:{ // fig. 5-8 sheet 1: 2000 ft, standard temperature
