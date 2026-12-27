@@ -1266,6 +1266,8 @@ function wrapLines(text,max){const out=[];let line="";
   if(line&&(line+" "+word).length>max){out.push(line);line=word;}
   else line=line?line+" "+word:word;}
  if(line)out.push(line);return out;}
+function selArrow(c,x,y){c.fillStyle=C.w;c.beginPath(); // white arrow
+ c.moveTo(x,y-13);c.lineTo(x+11,y-6);c.lineTo(x,y+1);c.closePath();c.fill();}
 function fieldHi(c,field,x,y,w){const m=mfdSoftInit();
  if(S.mfd.cursorOn&&m.wptField===field)
   rect(c,x+4,y-20,w-8,26,"rgba(0,255,255,0.18)");}
@@ -1283,7 +1285,7 @@ function drawWptApt(c,sel){
    ["Tower hours","----"],["Pattern altitude","----"],
    ["Services","----"],["Phones","----"],["Notes","----"]];
   rows.forEach(([k,v],i)=>{const y=62+i*44;
-   if(v==null)val(c,k,X+7,y);else{lab(c,k,X+7,y);val(c,v,X+W-7,y+24,"r");}});
+   if(v==null)val(c,k,X+7,y);else{lab(c,k,X+7,y);val(c,v,X+W-14,y+24,"r");}});
   lab(c,"Directory data not in dataset",X+7,640);return;}
  if(view==="INFO"){
   gbox(c,X,24,W,210,m.wptInfo===1?"AIRPORT - INFO-1":"AIRPORT");
@@ -1330,12 +1332,12 @@ function drawWptApt(c,sel){
    lab(c,"Temp/dewpoint "+(mm.temp??"--")+"°C / "+(mm.dewp??"--")+"°C",
     X+7,322);
    lab(c,"Altimeter "+(mm.altim?mm.altim.toFixed(2)+" IN":"----"),X+7,350);
-   wrapLines(mm.raw,34).slice(0,2).forEach((l,i)=>
+   wrapLines(mm.raw,30).slice(0,2).forEach((l,i)=>
     txt(c,l,X+7,384+i*22,12,"#C0C0C0"));}
   else lab(c,"NO METAR AVAILABLE",X+7,268);
   gbox(c,X,460,W,202,"TAF");
   const taf=WX.tafs[sel.id];
-  if(taf)wrapLines(taf,34).slice(0,6).forEach((l,i)=>
+  if(taf)wrapLines(taf,30).slice(0,6).forEach((l,i)=>
    txt(c,l,X+7,496+i*24,12,C.w));
   else lab(c,"NO TAF AVAILABLE",X+7,494);
   return;}
@@ -1411,7 +1413,7 @@ function drawWptInfo(c,page,sel){
   const users=wptRows("WPTUSR");
   gbox(c,X,466,W,196,"USER WAYPOINTS");
   users.slice(0,4).forEach((w,i)=>{const y=500+i*28;
-   if(w.id===sel.id)txt(c,"▶",X+7,y-6,14,C.w);
+   if(w.id===sel.id)selArrow(c,X+7,y);
    val(c,w.id,X+28,y);lab(c,w.name.slice(0,16),X+110,y);});
   lab(c,users.length+" OF 1000 USED",X+7,640);
   return;}
@@ -1452,7 +1454,7 @@ function drawWPTNRST(c,page){
   gbox(c,X,24,W,164,"NEAREST AIRPORTS");
   if(!rows.length)lab(c,"NONE WITHIN 200 NM",X+7,64);
   listWindow(rows,selIdx,5).forEach(([w,ri],i)=>{const y=56+i*28;
-   if(ri===selIdx){txt(c,"▶",X+7,y-6,14,C.w); // white arrow [guide]
+   if(ri===selIdx){selArrow(c,X+7,y); // white arrow [guide]
     if(S.mfd.cursorOn&&m.nrstField==="APT")
      rect(c,X+24,y-19,W-28,26,"rgba(0,255,255,0.18)");}
    val(c,w.id,X+28,y);
@@ -1462,15 +1464,16 @@ function drawWPTNRST(c,page){
   if(sel){
    gbox(c,X,212,W,88,"INFORMATION");
    val(c,sel.id+"  "+sel.name.slice(0,20),X+7,244);
-   lab(c,aptUsage(sel)+"  Elev "+(sel.elev??"----")+" FT",X+7,272);
+   lab(c,aptUsage(sel),X+7,268);
+   lab(c,"Elev "+(sel.elev??"----")+" FT",X+7,292);
+   const mm0=WX.metars[sel.id];
+   if(mm0)txt(c,"METAR "+mm0.cat+" "+mm0.vis+" SM",X+W-7,286,13,
+    WX_CAT_COL[mm0.cat]||C.w,"r");
    const rw=(sel.rwy||"").match(/^(\S+)\s+(\d+)FT/);
    gbox(c,X,316,W,88,"RUNWAYS");
    if(rw){val(c,"Runway "+rw[1],X+7,348);
     lab(c,rw[2]+" FT  "+(sel.soft?"Soft":"Hard")+" surface",X+7,376);}
    else lab(c,"NO RUNWAY DATA",X+7,348);
-   const mm=WX.metars[sel.id];
-   if(mm)txt(c,"METAR "+mm.cat+" "+mm.vis+" SM",X+150,376,13,
-    WX_CAT_COL[mm.cat]||C.w);
    gbox(c,X,420,W,104,"FREQUENCIES"); // up to three [guide]
    const fr=aptFreqRows(sel).slice(0,3);
    if(fr.length)fr.forEach(([k,v],i)=>{const y=452+i*28;
@@ -1482,7 +1485,7 @@ function drawWPTNRST(c,page){
    if(aprs.length)listWindow(aprs,ai,3).forEach(([a,ri],i)=>{
     const y=572+i*28;
     if(ri===ai&&m.nrstField==="APR"){
-     txt(c,"▶",X+7,y-6,14,C.w);
+     selArrow(c,X+7,y);
      if(S.mfd.cursorOn)rect(c,X+24,y-19,W-28,26,"rgba(0,255,255,0.18)");}
     lab(c,a.name.slice(0,28),X+28,y);});
    else lab(c,"NO APPROACH DATA",X+7,572);}
@@ -1505,7 +1508,7 @@ function drawWPTNRST(c,page){
   gbox(c,X,24,W,240,"AIRSPACE ALERTS");
   if(!alerts.length)lab(c,"NO AIRSPACE ALERTS",X+7,64);
   listWindow(alerts,ai,6).forEach(([al,ri],i)=>{const y=60+i*32;
-   if(ri===ai){txt(c,"▶",X+7,y-6,14,C.w);
+   if(ri===ai){selArrow(c,X+7,y);
     if(S.mfd.cursorOn)rect(c,X+24,y-19,W-28,26,"rgba(0,255,255,0.18)");}
    lab(c,((al.cls.length===1&&"BCD".includes(al.cls)?
      "Class "+al.cls+" ":"")+al.id).slice(0,20),X+28,y);
@@ -1533,7 +1536,7 @@ function drawWPTNRST(c,page){
  gbox(c,X,24,W,340,listTitle);
  if(!rows.length)lab(c,"NONE WITHIN 200 NM",X+7,64);
  listWindow(rows,selIdx,11).forEach(([w,ri],i)=>{const y=56+i*28;
-  if(ri===selIdx){txt(c,"▶",X+7,y-6,14,C.w);
+  if(ri===selIdx){selArrow(c,X+7,y);
    if(S.mfd.cursorOn)rect(c,X+24,y-19,W-28,26,"rgba(0,255,255,0.18)");}
   val(c,w.id,X+28,y);
   val(c,dispAngle(w.brg)+"°",X+185,y,"r");
