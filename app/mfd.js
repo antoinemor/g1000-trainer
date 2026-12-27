@@ -237,7 +237,7 @@ function mfdSoftState(lb){ const p=S.mfd.page,m=mfdSoftInit();
  if(lb==="ENBL VNV")return vnvConstraint()?"":"dim"; // needs a designated constraint [guide 5.7]
  if(lb==="VNV \u2192")return vnvConstraint()?"":"dim"; // VNV direct-to needs one too
  if(lb==="LD WPT")return S.mfd.cursorOn?"":"dim";
- if(lb==="ACT LEG")return S.mfd.cursorOn&&S.fplCursor>0?"":"dim";
+ if(lb==="ACT LEG")return S.mfd.cursorOn&&S.fplHead==null&&S.fplCursor>0&&S.fplCursor<S.fpl.length?"":"dim";
  if(lb==="NOTAM")return "dim";
  if(p==="WPTAPT"&&!m.chart&&["INFO","DP","STAR","APR","WX"].includes(lb)){
   if(lb===m.wptView)return "sel";
@@ -1170,10 +1170,10 @@ function drawFPL(c){
   drawOwnshipMap(c,cx,cy,S.hdg+S.magvar-rotForOrient());c.restore();
   if(S.mfd.layers.NEXRAD)drawWxAges(c,["NEXRAD"],439,8);}
  gbox(c,bx,24,bw,423,"ACTIVE FLIGHT PLAN");
- {const L=aprLoaded();val(c,(S.fpl[0]||"")+"/ "+(L?L.apt:(S.fpl[S.fpl.length-1]||"")),bx+14,56);
+ {const L=aprLoaded();val(c,(S.fpl[0]||"_____")+" / "+(L?L.apt:S.fpl.length>1?S.fpl[S.fpl.length-1]:"_____"),bx+14,56);
   if(L&&S.proc.notGps)txt(c,"NOT APPROVED FOR GPS",bx+bw-14,56,14,C.yel,"r");}
  const cxD=bx+bw*(wide?0.30:0.54),cxDis=bx+bw*(wide?0.40:0.72),
-       cxAlt=wide?bx+bw*0.50:bx+bw-14,cxFuel=bx+bw*0.62,cxEte=bx+bw*0.72,
+       cxAlt=wide?bx+bw*0.50:bx+bw-12,cxFuel=bx+bw*0.62,cxEte=bx+bw*0.72,
        cxEta=bx+bw*0.82,cxBrg=bx+bw*0.90,cxWnd=bx+bw-14;
  txt(c,"DTK",cxD,97,14,C.w,"c");
  txt(c,S.mfd.fplCols==="CUM"?"CUM":"DIS",cxDis,97,14,C.w,"c");
@@ -1182,42 +1182,40 @@ function drawFPL(c){
   txt(c,"ETA",cxEta,97,14,C.w,"c");txt(c,"BRG",cxBrg,97,14,C.w,"c");
   txt(c,"WIND*",cxWnd,97,14,C.w,"r");} // oracle WIDE cols; WIND* Guy extension, legacy absent
  LN(c,bx,106,bx+bw,106,C.w,1);
- {const rows=fplRows(),vis=11; // scroll window keeps cursor/active visible
-  let off=0; const focus=S.mfd.cursorOn?rows.findIndex(r=>r.idx===S.fplCursor)
-    :rows.findIndex(r=>r.idx===S.fplActive+1);
-  if(rows.length>vis&&focus>=vis)off=Math.min(focus-vis+2,rows.length-vis);
-  rows.slice(off,off+vis).forEach((r,ri)=>{const y=129+30*ri;
-   if(r.type==="hold"){val(c,"HOLD",bx+44,y);val(c,ang3(dispAngle(r.course)),cxD,y,"c");val(c,r.mode==="DIST"?U.dis(r.len):holdTime(r.len),cxDis,y,"c");return;}
-   if(r.type!=="wpt"){ // approach / missed header line [guide]
-    LN(c,bx+8,y-14,bx+bw-8,y-14,"#808080",1);
-    txt(c,r.label,bx+26,y-2,14,r.type==="missed"?"#C0C0C0":C.mag);
-    if(r.type==="header"&&S.proc.active)
-     txt(c,S.proc.susp?"SUSP":S.proc.missedActive?"MISSED ACTIVE":"ACTIVE",bx+bw-14,y-2,14,C.mag,"r");
-    return; }
-   const id=r.id,i=r.idx,st=i>0?legStats(i-1):null;
-   if(S.mfd.cursorOn&&i===S.fplCursor)rect(c,bx+8,y-20,bw-16,24,"rgba(0,255,255,0.16)");
-   if(i===S.fplActive+(S.proc.vtf?1:0)){c.strokeStyle=C.mag;c.lineWidth=3;c.beginPath();
-    c.moveTo(bx+19,y-15);c.lineTo(bx+12,y-15);c.lineTo(bx+12,y+15);c.lineTo(bx+19,y+15);c.stroke();}
-   const ind=r.region==="enroute"?0:18; // approach/missed legs indented under header
-   val(c,id,bx+26+ind,y);
-   if(legRole(i))txt(c,legRole(i),bx+33+ind+txtW(c,id,17),y-6,14,C.w);
-   if(st){val(c,ang3(dispAngle(st.dtk)),cxD,y,"c");
-    val(c,U.dis(S.mfd.fplCols==="CUM"?st.cum:st.dis),cxDis,y,"c");
-    if(wide){const lw=legWind(i-1),ete=S.gs>5?st.dis/S.gs:0;
-     val(c,U.fuel(Math.max(0,(S.engine.galRem??60)-ete*S.engine.ff)),cxFuel,y,"c");
-     val(c,Math.floor(ete)+":"+String(Math.round((ete%1)*60)).padStart(2,"0"),cxEte,y,"c");
-     const eta=new Date(Date.now()+ete*3600000);
-     val(c,String(eta.getUTCHours()).padStart(2,"0")+":"+String(eta.getUTCMinutes()).padStart(2,"0"),cxEta,y,"c");
-     val(c,ang3(dispAngle(brgTo({lat:S.lat,lon:S.lon},wpt(id)))),cxBrg,y,"c");
-     if(lw)val(c,String(lw.dir).padStart(3,"0")+"°/"+lw.kt+
-       (lw.head>0?" H"+lw.head:lw.head<0?" T"+(-lw.head):""),cxWnd,y,"r");}}
-   const la=legAltAt(i),how=S.mfd.legAlt[i]==null&&(pubAlt(i)||{}).how; // published altitudes white [guide Fig 5-102]
-   if(la==null||how===false)val(c,la!=null?U.alt(la):"_____",cxAlt,y,wide?"c":"r");else{txt(c,U.alt(la),cxAlt,y-7,17,C.w,wide?"c":"r");
-    // A line below: at or above; above: at or below; both: at, or between
-    const tw=txtW(c,U.alt(la),17),x0=wide?cxAlt-tw/2:cxAlt-tw;
-    if(how!=="-")LN(c,x0,y+3,x0+tw,y+3,C.w,2); if(["-","B",""].includes(how))LN(c,x0,y-18,x0+tw,y-18,C.w,2);}});
-  if(off>0)txt(c,"▲",bx+bw-14,120,12,C.w,"r");
-  if(off+vis<rows.length)txt(c,"▼",bx+bw-14,129+30*vis-6,12,C.w,"r");}
+ {const rows=fplRows(),vis=11,to=legTo(); // scroll window keeps cursor/active visible
+  const cur=S.mfd.cursorOn?fplAt():Math.max(0,rows.findIndex(r=>r.idx===to)),off=clamp(cur-vis+3,0,Math.max(rows.length-vis,0)),at=ri=>120+30*ri;
+  c.save();c.beginPath();c.rect(bx,107,bw,338);c.clip();
+  // One field of a row: cyan, or black on cyan under the cursor
+  const cell=(s,x,y,o)=>{o=o||{};const pix=o.pix||17,tw=txtW(c,s,pix),x0=o.align==="r"?x-tw:o.align==="c"?x-tw/2:x;
+   if(o.on)rect(c,x0-3,y-10,Math.max(o.w||0,tw+6),20,C.cyn);txt(c,s,x0,y,pix,o.on?C.blk:o.col||C.cyn);return tw;};
+  const row=(r,ri)=>{const y=at(ri),on=S.mfd.cursorOn&&off+ri===cur;
+   if(r.type==="header"){cell(r.label,bx+30,y,{on,col:C.w});return;}
+   if(r.type==="hold"){cell("HOLD",bx+48,y,{on});cell(ang3(dispAngle(r.course)),cxD,y,{align:"c"});cell(r.mode==="DIST"?U.dis(r.len):holdTime(r.len),cxDis,y,{align:"c"});return;}
+   const x=bx+38+9*(r.ind||0);
+   if(r.type==="blank"){cell("_____",x,y,{on,w:100});return;}
+   const i=r.idx,st=legShown(r),tw=cell(r.id,x,y,{on:on&&!S.fplAlt,w:100});
+   if(legRole(i))txt(c,legRole(i),x+7+tw,y+1.5,14,on&&!S.fplAlt?C.blk:C.w);
+   if(i>0){cell(st&&st.dtk!=null?ang3(dispAngle(st.dtk)):"___°",cxD,y,{align:"c"});
+    cell(st?U.dis(S.mfd.fplCols==="CUM"?st.cum:st.dis):"____NM",cxDis,y,{align:"c"});}
+   if(wide&&st){const lw=legWind(i-1),ete=st.ete,mm=n=>Math.floor(n)+":"+String(Math.floor(n%1*60)).padStart(2,"0"); // from here to the waypoint
+    val(c,U.fuel(Math.max(0,(S.engine.galRem??60)-ete*S.engine.ff)),cxFuel,y+8,"c");
+    val(c,mm(ete),cxEte,y+8,"c");
+    const eta=new Date(Date.now()+ete*3600000);
+    val(c,String(eta.getUTCHours()).padStart(2,"0")+":"+String(eta.getUTCMinutes()).padStart(2,"0"),cxEta,y+8,"c");
+    val(c,ang3(dispAngle(brgTo({lat:S.lat,lon:S.lon},wpt(r.id)))),cxBrg,y+8,"c");
+    if(lw)val(c,String(lw.dir).padStart(3,"0")+"°/"+lw.kt+(lw.head>0?" H"+lw.head:lw.head<0?" T"+(-lw.head):""),cxWnd,y+8,"r");}
+   // Altitudes: cyan gives vertical guidance, small as published, white is for reference [guide Table 5-8]
+   const la=on&&S.fplAlt&&S.fplAltEdit!=null?S.fplAltEdit:legAltAt(i),pub=S.mfd.legAlt[i]==null,used=vnvAlt(i)!=null;
+   const col=la!=null&&!used?C.w:C.cyn,how=pub&&!(on&&S.fplAlt)?(pubAlt(i)||{}).how:null,tw2=cell(la!=null?U.alt(la):"_____FT",cxAlt,y,{align:wide?"c":"r",on:on&&S.fplAlt,pix:la!=null&&pub?14:17,col});
+   // As published: a line below, at or above; above, at or below; both, at or between [guide Fig 5-102]
+   if(how!=null){const x0=cxAlt-(wide?tw2/2:tw2);if(how!=="-")LN(c,x0,y+9,x0+tw2,y+9,col,1.5);if(["-","B",""].includes(how))LN(c,x0,y-9,x0+tw2,y-9,col,1.5);}};
+  rows.slice(off,off+vis+1).forEach(row);
+  // Active leg: an arrow from the last waypoint to the next; direct-to and vectors to final have no start
+  const y=i=>{const k=rows.findIndex(r=>r.idx===i);return k<0?null:at(k-off);},b=y(to),lone=S.directTo||S.proc.vtf||S.hold&&S.hold.active,a=lone?null:y(to-1),ax=bx+10;
+  if(to>=0&&b!=null){if(a!=null){rect(c,ax,a-2,14,4,C.mag);rect(c,ax,a-2,4,b-a+4,C.mag);}
+   rect(c,ax,b-2,9,4,C.mag);poly(c,[[ax+16,b],[ax+8,b-6],[ax+8,b+6]],C.mag);}
+  c.restore();
+  if(rows.length>vis){const h=320,t=Math.max(20,h*vis/rows.length);rect(c,bx+bw-7,114,4,h,"#606060");rect(c,bx+bw-7,114+(h-t)*off/Math.max(rows.length-vis,1),4,t,"#C0C0C0");}}
  if(wide)txt(c,"*WIND extension - live winds aloft, not legacy G1000",bx+14,440,12,"#C0C0C0");
  if(S.fplEdit)val(c,"EDIT: "+S.fplEdit+"▮",bx+26,129+30*(S.fpl.length+1));
  if(S.fplDelConfirm!=null){rect(c,bx+bw/2-150,180,300,64,C.boxBg,C.w);

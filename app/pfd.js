@@ -815,20 +815,21 @@ function drawNearest(c){const rows=nearestApt().slice(0,25),info=S.pfd.nrstInfo&
   rect(c,WIN.x+8,yy+41,282,1,"#808080");});
  winScroll(c,y+26,y+206,first,3,rows.length);}
 
-function drawFlightPlan(c){const y=pfdWin(c,"FLIGHT PLAN"),L=aprLoaded(),rows=fplRows(),n=5,at=i=>y+75+29*i;
- winVal(c,(S.fpl[0]||"")+" / "+(L?L.apt:S.fpl[S.fpl.length-1]||""),47,y+33);winRule(c,y+44);
+function drawFlightPlan(c){const y=pfdWin(c,"FLIGHT PLAN"),L=aprLoaded(),rows=fplRows(),n=5,at=i=>y+75+29*i,to=legTo();
+ winVal(c,(S.fpl[0]||"_____")+" / "+(L?L.apt:S.fpl.length>1?S.fpl[S.fpl.length-1]:"_____"),47,y+33);winRule(c,y+44);
  txt(c,"DTK",WIN.x+204,y+56.5,14,C.w,"r");txt(c,"DIS",WIN.x+284,y+56.5,14,C.w,"r");
- const cur=rows.findIndex(r=>r.idx===S.fplCursor),first=clamp(cur-n+2,0,Math.max(rows.length-n,0));
- rows.slice(first,first+n).forEach((r,i)=>{const yy=at(i);
-  if(r.type==="hold"){winVal(c,"HOLD",37,yy,{});winVal(c,ang3(dispAngle(r.course)),205,yy,{align:"r"});return winVal(c,r.mode==="DIST"?U.dis(r.len):holdTime(r.len),284,yy,{align:"r"});}
-  if(r.type!=="wpt")return winVal(c,r.label.slice(0,27),17,yy,{col:C.w}); // section titles white
-  const st=r.idx>0?legStats(r.idx-1):null;
-  winVal(c,r.id,r.region==="enroute"?27:37,yy,{on:S.pfd.fplCursorOn&&r.idx===S.fplCursor,w:r.region==="enroute"?120:110});
-  if(legRole(r.idx))txt(c,legRole(r.idx),WIN.x+44+txtW(c,r.id,17),yy-5,14,C.w);
-  winVal(c,st?ang3(dispAngle(st.dtk)):"___°",205,yy,{align:"r"});winVal(c,st?U.dis(st.dis):"____NM",284,yy,{align:"r"});});
+ const cur=fplAt(),first=clamp(cur-n+2,0,Math.max(rows.length-n,0));
+ rows.slice(first,first+n).forEach((r,i)=>{const yy=at(i),on=S.pfd.fplCursorOn&&first+i===cur,x=27+8*(r.ind||0);
+  if(r.type==="hold"){winVal(c,"HOLD",37,yy,{on});winVal(c,ang3(dispAngle(r.course)),205,yy,{align:"r"});return winVal(c,r.mode==="DIST"?U.dis(r.len):holdTime(r.len),284,yy,{align:"r"});}
+  if(r.type==="header")return winVal(c,r.label.slice(0,30),17,yy,{col:C.w,on}); // section titles white
+  if(r.type==="blank")return winVal(c,"_____",x,yy,{on,w:120});
+  const st=legShown(r);winVal(c,r.id,x,yy,{on,w:120});
+  if(legRole(r.idx))txt(c,legRole(r.idx),WIN.x+x+7+txtW(c,r.id,17),yy+1.5,14,on?C.blk:C.w);
+  if(!r.idx)return;
+  winVal(c,st&&st.dtk!=null?ang3(dispAngle(st.dtk)):"___°",205,yy,{align:"r"});winVal(c,st?U.dis(st.dis):"____NM",284,yy,{align:"r"});});
  // Active leg: an arrow from the last waypoint to the next; direct-to and vectors to final have no start
- const row=id=>rows.findIndex(r=>r.idx===id)-first,to=S.directTo?S.fpl.indexOf(S.directTo):S.fplActive+1,x=WIN.x+5;
- if(to>0||S.directTo&&to===0){const a=S.directTo?row(to):row(S.fplActive),b=row(to);
+ const row=id=>rows.findIndex(r=>r.idx===id)-first,x=WIN.x+5;
+ if(to>=0){const lone=S.directTo||S.proc.vtf||S.hold&&S.hold.active,a=lone?row(to):row(to-1),b=row(to);
   c.save();c.beginPath();c.rect(WIN.x+3,y+62,24,146);c.clip();
   if(!S.directTo){rect(c,x,at(a)-2,16,5,C.mag);rect(c,x,at(a)-2,5,at(b)-at(a)+5,C.mag);}
   rect(c,x,at(b)-2,10,5,C.mag);poly(c,[[x+16,at(b)+.5],[x+9,at(b)-6],[x+9,at(b)+7]],C.mag);c.restore();}

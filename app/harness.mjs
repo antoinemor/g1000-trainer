@@ -155,8 +155,8 @@ fire(fmsKnob,"pointermove",{clientY:60}); fire(fmsKnob,"pointerup",{});
 A(S.mfd.page==="STRMSCP","FMS drag inner 40px=2 detents NAVMAP->STRMSCP ("+S.mfd.page+")");
 S.mfd.page="WPTAPT"; S.wptCursor=0; S.mfd.cursorOn=true;
 api.fmsTurn(1,true); A(S.wptCursor===1&&S.mfd.page==="WPTAPT","cursor on: FMS large moves WPT cursor, no page change [guide 1.6]");
-S.mfd.page="FPL"; S.fpl=["KCDW","DOWDY","KTEB"]; S.fplCursor=0; S.mfd.cursorOn=true;
-api.fmsTurn(1,true); A(S.fplCursor===1,"cursor on: FMS large moves FPL cursor");
+S.mfd.page="FPL"; S.fpl=["KCDW","DOWDY","KTEB"]; S.fplCursor=0; S.fplAlt=true; S.mfd.cursorOn=true;
+api.fmsTurn(1,true); A(S.fplCursor===1&&S.mfd.page==="FPL","cursor on: FMS large moves FPL cursor");
 S.mfd.page="SETUP"; S.setupCursor=0; S.mfd.cursorOn=true; S.mfd.editing=false;
 api.fmsTurn(1,true); A(S.setupCursor===1,"cursor on: FMS large moves SETUP cursor");
 api.entPress(); A(S.mfd.editing===true,"ENT toggles SETUP field edit");
@@ -427,8 +427,8 @@ const fplBefore=S.fpl.length; api.entPress();
 A(S.mfd.page==="FPL"&&S.proc.loaded.APR&&S.proc.loaded.APR.name==="LOC RWY 22","LOAD? loads approach, to FPL");
 A(S.fpl.length>fplBefore&&S.fpl.includes("WELDD")&&S.proc.active===false,"load appends region, not active: "+S.fpl.join(","));
 A(S.fpl.join(",")==="KCDW,DOWDY,KTEB,KCDW,WELDD,APART,DOWDY,FAAIR,KOLLI,RW22,600FT,SBJ","region below dest: "+S.fpl.join(","));
-A(api.fplRows().some(r=>r.type==="header"&&r.label.includes("LOC RWY 22"))&&
-  api.fplRows().some(r=>r.type==="missed"),"FPL header + missed header rows");
+A(api.fplRows().some(r=>r.type==="header"&&r.label==="Approach - KCDW-LOC 22")&&
+  api.fplRows().some(r=>r.region==="missed"),"FPL approach title, as in guide Fig 5-94");
 api.rightKey("PROC"); A(S.proc.option===1,"reopen PROC ACTIVATE APPROACH highlighted");
 api.entPress(); A(S.proc.active===true&&S.directTo==="WELDD","ACTIVATE = direct to transition fix WELDD, dto="+S.directTo);
 api.rightKey("PROC"); S.proc.option=0; api.entPress();
@@ -1392,7 +1392,7 @@ console.log("ALL PASS (NRST/TMR)");
   const ids=()=>S.fpl.map((id,i)=>S.mfd.legAlt[i]?id+S.mfd.legAlt[i]:id).join(","),before=ids();
   api.procVectorToFinal();const L=api.aprLoaded();
   A(ids()==="KMMU,SAX,KCDW,FAAIR,KOLLI1700,RW22,600FT,SBJ3000","VECTOR-TO-FINAL flight plan "+ids());
-  A(S.fpl[S.fplActive+1]===L.faf&&S.fpl[L.missedStart]==="600FT"&&api.fplRows().find(r=>r.type==="header").label==="LOC RWY 22 (VECTORS)","the leg to the FAF is active");
+  A(S.fpl[S.fplActive+1]===L.faf&&S.fpl[L.missedStart]==="600FT"&&api.fplRows().find(r=>r.type==="header").label==="Approach - KCDW-LOC 22","the leg to the FAF is active");
   // on the extended course the needle is centered, and a mile beside it reads a mile
   const f=api.wpt(L.faf),m0=api.wpt(S.fpl[L.mapIdx]),off=n=>{const q=Math.cos(f.lat*Math.PI/180),c=Math.atan2((f.lon-m0.lon)*q,f.lat-m0.lat);
    S.lat=f.lat+(8*Math.cos(c)-n*Math.sin(c))/60;S.lon=f.lon+(8*Math.sin(c)+n*Math.cos(c))/60/q;return api.xtkNm();};
@@ -1426,7 +1426,7 @@ console.log("ALL PASS (NRST/TMR)");
  A(["DOWDY","FAAIR","KOLLI","RW22","600FT","SBJ"].map(id=>api.legRole(S.fpl.indexOf(id))).join()===",faf,,map,,mahp"&&api.legRole(L.start)==="iaf","iaf, faf, map and mahp "+L.start);
  A([k-3,k-2,k-1,k,k+1,k+2].map(i=>api.legAltAt(i)).join()==="2400,2000,1000,,600,2200","published altitudes "+[k-3,k-2,k-1,k,k+1,k+2].map(i=>api.legAltAt(i)));
  A(api.legStats(k).dtk===223,"to 600 FT on the published course "+api.legStats(k).dtk);
- {const h=api.fplRows().pop();A(h.type==="hold"&&h.course===61,"the hold ends the list");}
+ {const h=api.fplRows().at(-2);A(h.type==="hold"&&h.course===61,"the hold ends the list");}
  // Below 600 FT at the runway: straight ahead until there, then direct to SBJ from here
  const map=api.wpt("RW22"),missed=alt=>{load();api.procActivateApproach();S.directTo=null;S.dtoIndex=null;S.fplActive=S.fpl.indexOf("RW22")-1;Object.assign(S,{lat:map.lat,lon:map.lon,alt,altTrue:alt,hdg:223,trk:223,tas:90,ias:90,gs:90,pitch:0});
   api.sequenceCheck();A(S.proc.susp,"SUSP at the runway");api.suspPress();return api.activeDest().id;};
@@ -1547,9 +1547,9 @@ console.log("ALL PASS (NRST/TMR)");
 
 // --- The flight plan pages, key by key [guide p. 189-229, 236-243, 259] ---
 {
- const go=(...p)=>{api.clearPlan();S.fpl=p;S.obs=false;Object.assign(S,{lat:40.9,lon:-74.3});};
+ const go=(...p)=>{api.clearPlan();S.fpl=p;S.mfd.page="FPL";S.mfd.cursorOn=true;S.obs=false;S.fplHead=null;S.fplAlt=false;Object.assign(S,{lat:40.9,lon:-74.3});};
  // Altitudes entered in the plan give the vertical guidance, along the plan
- go("KCDW","SAX","CMK");S.alt=S.altTrue=6000;S.vnv.set=false;S.vnv.active=true;A(api.vnvCalc()===null,"no altitude: no vertical guidance");S.mfd.legAlt[2]=3000;
+ go("KCDW","SAX","CMK");S.alt=S.altTrue=6000;S.vnv.set=false;S.vnv.active=true;A(api.vnvCalc()===null,"no altitude: no vertical guidance");S.fplCursor=2;S.fplAlt=true;S.fplAltEdit=3000;api.entPress();
  {const x=api.vnvCalc();A(x.wpt==="CMK"&&x.alt===3000&&x.dis>api.distNm(S,api.wpt("CMK"))-.01&&x.vsReq<0,"3000 FT at CMK, "+x.dis.toFixed(1)+" NM along the plan");S.obs=true;A(api.vnvCalc()===null,"none in OBS mode [guide p. 230]");S.obs=false;}
  // The turn is announced from 10 s before it [guide Fig 5-122]
  go("SAX","CMK","IGN");{const h=api.wpt("CMK"),c=api.brgTo(h,api.wpt("SAX"));Object.assign(S,api.destPt(h,c,1),{gs:120,trk:(c+180)%360});A(/^Turn (right|left) to \d{3}\u00b0 (in \d+ seconds|now)$/.test(api.turnPrompt()),"1 NM out: "+api.turnPrompt());Object.assign(S,api.destPt(h,c,4));A(api.turnPrompt()==="","4 NM out: none");}

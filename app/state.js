@@ -105,7 +105,7 @@ const S={
  tune:"COM1",xpdr:{mode:"ALT",code:1200,ident:0,entry:null,reply:0},
  cdiSource:"GPS",obs:false,phase:"TERM",brgSrc:["NAV1","GPS"],xpdrSel:1,
  fpl:["KCDW","DOWDY","KTEB"],fplActive:0,fplCursor:1,directTo:null,dtoInput:"",dtoSearch:"",procAirport:"KCDW",procCursor:0,proc:{view:"window",kind:"APR",option:3,stage:0,idx:0,trans:0,mins:null,loaded:{APR:null,ARR:null,DEP:null},active:false,susp:false,vtf:false,missedActive:false,confirmMissed:false,notGps:false},wptCursor:0,wptKind:"APT",setupCursor:0,
- fplEdit:"",dtoTyped:"",dtoWin:null,fmsAsk:null,airways:[],hold:null,obsLeg:null,fmsChapter:0, // FMS outer=chapter inner=cursor
+ fplEdit:"",dtoTyped:"",fplHead:null,fplAlt:false,dtoWin:null,fmsAsk:null,airways:[],hold:null,obsLeg:null,fmsChapter:0, // FMS outer=chapter inner=cursor
  nrstTab:"APT", // APT VOR NDB FIX FREQ
  declutterLevel:1, // default DCLTR-1: wide-range map readable (Guy video). declutter: 0=No,1,2,3 [guide Table 5-3], DCLTR softkey cycles
  afcs:{fd:true,ap:false,yd:false,rollCoupled:"ROL",rollLost:"",rollLostAt:0,pitchLost:"",pitchLostAt:0,rollAuto:"",rollAutoAt:0,pitchAuto:"",pitchAutoAt:0,rollArmed:"",pitchCoupled:"PIT",pitchArmed:"ALTS",pitchArmedV:"",pitchArmed2:"",vsRef:0,altRef:3000,apDiscUntil:0,cws:false}, // GFC700 kept per Guy; no WINGS mode exists
@@ -785,7 +785,7 @@ function fplSplice(at,del,...ids){
  if(ids.length){step(ids.length);S.fpl.splice(at,0,...ids);}
  S.airways=S.airways.filter(a=>a.len>0);
  if(L){L.legs=S.fpl.slice(L.start,L.missedStart);if(whole)L.all=L.legs;L.missed=S.fpl.slice(L.missedStart);}
- S.fplActive=clamp(S.fplActive,0,Math.max(S.fpl.length-2,0)); S.fplCursor=clamp(S.fplCursor,0,S.fpl.length); gpsCrs(); }
+ S.fplActive=clamp(S.fplActive,0,Math.max(S.fpl.length-2,0)); S.fplCursor=clamp(S.fplCursor,0,S.fpl.length); S.fplHead=null; gpsCrs(); }
 function fmsNote(text){ S.fmsAsk={text,note:true}; return false; }
 const fplEnd=()=>aprLoaded()?aprLoaded().start:S.fpl.length; // new waypoints go here unless a place is given
 function fplAdd(id,at=fplEnd()){ if(!wpt(id))return false; const L=aprLoaded(); // duplicate waypoints allowed [guide]
@@ -795,7 +795,7 @@ function fplAdd(id,at=fplEnd()){ if(!wpt(id))return false; const L=aprLoaded(); 
 // Nothing left of the old plan: navigation stops [guide p. 214]
 function clearPlan(){ const L=aprLoaded(); if(L)aprWpts(L.apt,L.p,false);
  Object.assign(S,{fpl:[],fplActive:0,fplCursor:0,directTo:null,dtoFrom:null,dtoIndex:null,obsLeg:null,obs:false,hold:null,airways:[],seqSuspended:false}); S.mfd.legAlt={};
- S.proc.loaded={APR:null,ARR:null,DEP:null}; Object.assign(S.proc,{active:false,susp:false,vtf:false,missedActive:false,notGps:false}); vnvCancel(); }
+ S.fplHead=null; S.proc.loaded={APR:null,ARR:null,DEP:null}; Object.assign(S.proc,{active:false,susp:false,vtf:false,missedActive:false,notGps:false}); vnvCancel(); }
 // Airways from FAA CIFP ER records (data-faa.js FAA_AIRWAYS, fix-id
 // sequences). Expand route between two fixes for FPL entry.
 function airwayFixes(route,from,to){
@@ -1045,16 +1045,32 @@ function holdEntry(h,hdg){ const inb=holdInbound(h);
 // FPL display rows: enroute, approach header, approach legs, missed header,
 // missed legs [guide header line]. idx = S.fpl index or null for headers.
 const holdTime=m=>String(Math.floor(m)).padStart(2,"0")+":"+String(Math.round(m%1*60)).padStart(2,"0"); // a timed leg
-function fplRows(){ const L=aprLoaded(),rows=[];
- S.fpl.forEach((id,i)=>{
-  if(L&&i===L.start)rows.push({type:"header",idx:null,
-   label:L.name+(L.trans?" ("+(L.legs===L.all?L.trans:"VECTORS")+")":"")});
-  if(L&&i===L.missedStart&&L.missed.length)rows.push({type:"missed",idx:null,label:"MISSED APPROACH"});
-  rows.push({type:"wpt",idx:i,id,
-   region:L?(i>=L.missedStart?"missed":i>=L.start?"approach":"enroute"):"enroute"});
-  if(i===reversalIdx())rows.push({type:"hold",idx:null,label:"HOLD",course:L.reversal.course,mode:L.reversal.mode,len:L.reversal.len}); });
- if(L&&L.hold&&L.missed.length)rows.push({type:"hold",idx:null,label:"HOLD",course:L.hold.course,mode:L.hold.mode,len:L.hold.len});
- return rows; }
+// The rows of the flight plan as the unit lists them: a white title over the
+// approach [guide Fig 5-88, 5-102], and an empty row to add to at the end.
+const aprTitle=L=>"Approach - "+L.apt+"-"+L.name.replace(/ OR LOC/,"").replace(/\((.*?)\) RWY (\S+)/,"$2 $1").replace(/ RWY /," ")+(L.service?" "+L.service:"");
+function fplRows(){ const L=aprLoaded(),rows=[],title=(kind,label,key)=>rows.push({type:"header",kind,label,idx:null,key:key||kind,sel:true});
+ const hold=(h,i,o)=>rows.push({type:"hold",idx:null,label:"HOLD",course:holdInbound(h),mode:h.mode,len:h.len,key:"HOLD"+i,of:i,sel:true,...o});
+ S.fpl.forEach((id,i)=>{ const inApr=L&&i>=L.start;
+  if(L&&i===L.start)title("APR",aprTitle(L));
+  rows.push({type:"wpt",idx:i,id,key:i,sel:true,ind:inApr?1:0,region:L?(i>=L.missedStart?"missed":i>=L.start?"approach":"enroute"):"enroute"});
+  if(i===reversalIdx())hold({...L.reversal,dir:"INBOUND"},i,{});
+  else if(L&&L.hold&&L.missed.length&&i===S.fpl.length-1)hold({...L.hold,dir:"INBOUND"},i,{}); });
+ rows.push({type:"blank",idx:S.fpl.length,key:S.fpl.length,sel:true}); return rows; }
+const fplAt=()=>{const r=fplRows();return Math.max(0,r.findIndex(x=>S.fplHead!=null?x.key===S.fplHead:x.idx===S.fplCursor));};
+// Large knob: the next row; on the MFD each waypoint's altitude comes after its name [I]
+function fplTurn(d,alt){ const rows=fplRows(); let i=fplAt(); S.fplAltEdit=null;
+ for(let n=Math.abs(d);n--;){
+  if(alt&&rows[i].type==="wpt"&&S.fplAlt===(d<0)){S.fplAlt=!S.fplAlt;continue;}
+  let k=i;do k+=Math.sign(d);while(rows[k]&&!rows[k].sel);
+  if(!rows[k])break; i=k; S.fplAlt=!!alt&&d<0&&rows[i].type==="wpt"; }
+ const r=rows[i]; S.fplHead=r.idx==null?r.key:null; if(r.idx!=null)S.fplCursor=r.idx; }
+// DTK and DIS as listed: dashes behind the airplane, what is left on the active
+// leg [guide p. 225, Fig 5-85]
+function legShown(r){ const i=r.idx,to=legTo(); if(!(i>0)||i>=S.fpl.length)return null;
+ if(to>=0&&i<to||to>=0&&i<=S.fplActive&&!S.directTo&&!S.proc.vtf)return null;
+ const leg=k=>k===to?{dis:distNm({lat:S.lat,lon:S.lon},wpt(S.fpl[k])),dtk:Math.round(dtkLeg())}:legStats(k-1)||{dis:0,dtk:0};
+ let dis=0,cum=0; dis=leg(i).dis; for(let k=to>=0?to:1;k<=i;k++)cum+=leg(k).dis;
+ return{dtk:leg(i).dtk,dis,cum,ete:S.gs>5?(cum)/S.gs:0}; }
 // "Turn right to 262\u00b0 in 7 seconds" from 10 s before the turn, "Next DTK" for a small one [guide p. 263, 595]
 function turnPrompt(){ const h=holdFor(legTo()),t=!h&&S.cdiSource==="GPS"&&turnAhead(); if(!t||t.secs>10||S.hold&&S.hold.active)return "";
  const crs=ang3(dispAngle(t.crs)),n=Math.max(0,Math.ceil(t.secs)),big=Math.abs(t.turn)>=10;

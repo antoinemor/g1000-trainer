@@ -304,7 +304,7 @@ function buildUnit(unit,isPFD){
     dw.pick=DME_MODES[clamp(DME_MODES.indexOf(dw.pick||dw.src)+(dw.pick?d:0),0,2)];}
    else if(S.pfd.procWindow)procTurn(d); // large FMS highlights option/field [guide]
    else if(S.pfd.fplWindow){ // cursor not required on PFD; large knob highlights wpt [guide]
-    S.fplCursor=clamp(S.fplCursor+d,0,S.fpl.length-1); S.pfd.actConfirm=false; }
+    if(outer)fplTurn(d,false); else if(S.fplHead==null)S.fplCursor=clamp(S.fplCursor+d,0,S.fpl.length-1); S.pfd.actConfirm=false; }
    else if(S.pfd.nrstWindow)nrstTurn(d);
    else if(S.pfdPanel==="TMR"){ // large/outer highlights, small/inner enters [guide]
     if(outer)S.refs.field=clamp(S.refs.field+d,0,5); // 0 timer,1 GLIDE,2 VR,3 VX,4 VY,5 MINIMUMS
@@ -317,7 +317,7 @@ function buildUnit(unit,isPFD){
     else if(pfdWindow()==="DME")S.pfd.dmeWin.pick=null;
     else if(S.pfd.fplWindow)S.pfd.fplCursorOn=!S.pfd.fplCursorOn; } // push toggles flashing cursor [guide]
    else if(S.mfd.mapSetup){mapSetupClose();S.mfd.cursorOn=false;} // FMS push returns to base page [guide]
-   else S.mfd.cursorOn=!S.mfd.cursorOn; },58);
+   else{S.mfd.cursorOn=!S.mfd.cursorOn;S.mfd.menu=null;S.vnv.edit=false;if(S.mfd.cursorOn&&S.mfd.page==="FPL"){S.fplCursor=clamp(S.fplActive+1,0,S.fpl.length);S.fplHead=null;S.fplAlt=false;}} },58);
  // softkeys: face 48x33 y825-858, pitch 85.45 centres 161.1+85.45k,
  // ▲ bbox ≈24x11 centred y842 (face styling in style.css .skey/.tri)
  for(let i=0;i<12;i++){ const b=el("button","skey"); b.innerHTML='<span class="tri">▲</span>';
@@ -523,7 +523,7 @@ function rightKey(lab,isPFD){
    else openDtoWindow(true); }
   else if(lab==="FPL"){ // Flight Plan Window on PFD, toggles [guide Fig 5-57]
    if(pfdToggle("FPL")){
-    S.fplCursor=clamp(S.fplActive+1,0,Math.max(S.fpl.length-1,0));S.pfd.fplCursorOn=true;} }
+    S.fplCursor=clamp(S.fplActive+1,0,Math.max(S.fpl.length-1,0));S.fplHead=null;S.fplAlt=false;S.pfd.fplCursorOn=true;} }
   else if(lab==="PROC"){ // Procedures Window on PFD [guide]
    if(pfdToggle("PROC"))procOpen(); }
   return; }
@@ -836,7 +836,8 @@ function entPress(){ const p=S.mfd.page;
    S.holdEdit=null; } return;}
  if(S.mfd.menu){menuChoose();return;}
  if(S.dtoWin&&S.dtoWin.unit!=="PFD"){dtoEnt();return;} // DTO field ENT flow [guide 5.5]
- if(p==="FPL"){ if(S.fplEdit)fplInsertTyped(); } // ENT never activates a leg [guide]
+ if(p==="FPL"){ if(S.fplEdit)fplInsertTyped(); // ENT never activates a leg [guide]
+  else if(S.mfd.cursorOn&&S.fplHead==null&&S.fplAlt){const i=S.fplCursor,v=S.fplAltEdit??legAltAt(i);if(v!=null)S.mfd.legAlt[i]=v;S.fplAltEdit=null;} } // cyan: used for vertical guidance [guide p. 233]
  else if(p==="FPLCAT"){ const c=S.mfd.catalog[S.mfd.catCursor]; if(c){S.fpl=[...c.legs];S.fplActive=0;setMfdPage("FPL");} }
  else if(p==="PROC"){ const r=procEnt(); if(r==="loaded"||r==="active"||r==="vtf"||r==="missed")setMfdPage("FPL"); }
  else if(p==="WPTAPT"&&["DP","STAR","APR"].includes(mfdSoftInit().wptView)){
@@ -998,7 +999,7 @@ function fmsTurn(d,outer){ const p=S.mfd.page;
   return;}
  if(outer){ // large knob: move cursor / highlight field
   if(p==="NAVMAP"||p==="WX")S.mfd.panX+=d*14;
-  else if(p==="FPL")S.fplCursor=clamp(S.fplCursor+d,0,S.fpl.length-1);
+  else if(p==="FPL")fplTurn(d,true);
   else if(p==="FPLCAT")S.mfd.catCursor=clamp(S.mfd.catCursor+d,0,Math.max(S.mfd.catalog.length-1,0));
   else if(p==="PROC"){ if(S.proc.view==="window")procTurn(d);
    else S.proc.stage=clamp(S.proc.stage+d,0,4); }
@@ -1025,10 +1026,10 @@ function fmsTurn(d,outer){ const p=S.mfd.page;
    m.sysCursor=clamp(m.sysCursor+d,0,(m.sysWindow==="DB"?5:10)-1);}
   return; }
  // small knob: enter value in highlighted field
- if(p==="FPL"){ if(S.mfd.legAltEdit){const i=S.fplCursor;S.mfd.legAlt[i]=clamp((S.mfd.legAlt[i]??S.altBug)+d*100,0,15000);}
-  else if(S.vnv.edit)vnvAdjust(d);
+ if(p==="FPL"){ if(S.vnv.edit)vnvAdjust(d);
   else if(S.mfd.atkEdit)S.mfd.atkOfst=clamp(+(S.mfd.atkOfst+d*0.5).toFixed(1),-10,10);
-  else if(S.mfd.cursorOn){openWptWindow(d<0); // Waypoint Information Window [guide 5.6]
+  else if(S.fplHead==null&&S.fplAlt)S.fplAltEdit=clamp((S.fplAltEdit??legAltAt(S.fplCursor)??Math.round(S.alt/100)*100)+d*100,0,30000);
+  else if(S.mfd.cursorOn&&S.fplHead==null){openWptWindow(d<0); // Waypoint Information Window [guide 5.6]
    if(d>0)dtoIdentTurn(d,"IDENT");} }
  else if(p==="PROC"&&S.proc.view!=="window")procTurn(d);
  else if(p==="SETUP"&&S.mfd.editing)setupCycle(S.setupCursor,d);
