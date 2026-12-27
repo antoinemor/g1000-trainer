@@ -1351,10 +1351,10 @@ function drawWptApt(c,sel){
  else lab(c,"NO "+title+" DATA",X+7,160);
  // Field order: DP runway then transition; STAR transition then
  // runway; APR transition then minimums [guide viewing steps].
- const boxes=view==="DP"?[["RUNWAY",proc.p?"RWY "+proc.p.rwy:"—"],
-    ["TRANSITION",proc.trans||"—"]]
-  :view==="STAR"?[["TRANSITION",proc.trans||"—"],
-    ["RUNWAY",proc.p?"RWY "+proc.p.rwy:"—"]]
+ const rwyTxt=proc.p?(proc.p.rwy?"RWY "+proc.p.rwy:
+   proc.trans&&proc.trans.startsWith("RW")?proc.trans:"----"):"—";
+ const boxes=view==="DP"?[["RUNWAY",rwyTxt],["TRANSITION",proc.trans||"—"]]
+  :view==="STAR"?[["TRANSITION",proc.trans||"—"],["RUNWAY",rwyTxt]]
   :[["TRANSITION",proc.trans||"—"],
     ["MINIMUMS",S.proc.mins==null?"BARO ____":"BARO "+S.proc.mins+"FT"]];
  boxes.forEach(([t,v],i)=>{const y=232+i*88;
@@ -1467,7 +1467,7 @@ function drawWPTNRST(c,page){
    lab(c,aptUsage(sel),X+7,268);
    lab(c,"Elev "+(sel.elev??"----")+" FT",X+7,292);
    const mm0=WX.metars[sel.id];
-   if(mm0)txt(c,"METAR "+mm0.cat+" "+mm0.vis+" SM",X+W-7,286,13,
+   if(mm0)txt(c,"METAR "+mm0.cat,X+W-7,286,13,
     WX_CAT_COL[mm0.cat]||C.w,"r");
    const rw=(sel.rwy||"").match(/^(\S+)\s+(\d+)FT/);
    gbox(c,X,316,W,88,"RUNWAYS");
