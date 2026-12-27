@@ -454,14 +454,17 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
  const rot=rotForOrient(),mx=clip?clip[0]:151,my=clip?clip[1]:56,mw=clip?clip[2]:873,mh=clip?clip[3]:686;
  // FPL polyline magenta w3 + cyan arrowhead barbs at active dest (proto)
  // inactive legs white, active leg magenta [guide]
- for(let i=0;i<S.fpl.length-1;i++){const a=wpt(S.fpl[i]),b=wpt(S.fpl[i+1]);if(!a||!b)continue;
+ // Vectors to final: one line, the final approach course extended to the FAF
+ const vtf=S.proc.vtf&&aprLoaded();
+ if(vtf){const[x1,y1]=proj(legFrom(),cx,cy,scale,rot),[x2,y2]=proj(activeDest(),cx,cy,scale,rot);LN(c,x1,y1,x2,y2,C.mag,3);}
+ for(let i=0;i<S.fpl.length-1;i++){const a=wpt(S.fpl[i]),b=wpt(S.fpl[i+1]);if(!a||!b||vtf&&i>=vtf.start-1&&i<vtf.mapIdx-1)continue;
   const[x1,y1]=proj(a,cx,cy,scale,rot),[x2,y2]=proj(b,cx,cy,scale,rot);
   LN(c,x1,y1,x2,y2,i===S.fplActive&&!S.directTo?C.mag:C.w,3);}
  const dest=activeDest();
  if(dest){const[x2,y2]=proj(dest,cx,cy,scale,rot);
   // Arrowhead barbs 10px cyan [E], along leg direction (prev FPL point ->
   // dest; ownship if dest is first leg), not ownship->dest bearing.
-  const prev=wpt(S.fpl[S.fplActive])&&!S.directTo?wpt(S.fpl[S.fplActive]):null;
+  const prev=S.directTo?null:legFrom();
   const[x1,y1]=prev?proj(prev,cx,cy,scale,rot):[cx,cy],ang=Math.atan2(y2-y1,x2-x1);
   LN(c,x2,y2,x2-Math.cos(ang-0.42)*10,y2-Math.sin(ang-0.42)*10,C.cyn,2);
   LN(c,x2,y2,x2-Math.cos(ang+0.42)*10,y2-Math.sin(ang+0.42)*10,C.cyn,2);}
@@ -912,7 +915,7 @@ function drawFPL(c){
     return; }
    const id=r.id,i=r.idx,st=i>0?legStats(i-1):null;
    if(S.mfd.cursorOn&&i===S.fplCursor)rect(c,bx+8,y-20,bw-16,24,"rgba(0,255,255,0.16)");
-   if(i===S.fplActive){c.strokeStyle=C.mag;c.lineWidth=3;c.beginPath();
+   if(i===S.fplActive+(S.proc.vtf?1:0)){c.strokeStyle=C.mag;c.lineWidth=3;c.beginPath();
     c.moveTo(bx+19,y-15);c.lineTo(bx+12,y-15);c.lineTo(bx+12,y+15);c.lineTo(bx+19,y+15);c.stroke();}
    const ind=r.region==="enroute"?0:18; // approach/missed legs indented under header
    val(c,id,bx+26+ind,y);
