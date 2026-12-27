@@ -525,7 +525,7 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
    if(onLoc&&!S.proc.onLoc&&S.cdiSource==="GPS")cdiToLoc();
    S.proc.onLoc=onLoc;
    gpsCrs();}
-  afcsCapture();altitudeAlert();
+  afcsCapture();altitudeAlert();stepMinimums();
   {const burn=S.engine.ff*h/3600; S.engine.fuelUsed+=burn; S.engine.galRem=Math.max(0,(S.engine.galRem??60)-burn); const side=S.engine.fuelL>=S.engine.fuelR?"fuelL":"fuelR"; S.engine[side]=Math.max(0,S.engine[side]-burn);} // fuel burn synthetic
   if(S.xpdr.reply>0)S.xpdr.reply-=h;
   stepTraffic(h);checkTraffic(h);
@@ -536,6 +536,17 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
   checkAlerts(ddis);
  }
 }
+// Minimums alerting [guide p. 76-77]: armed from 150 ft above; the box within
+// 2500 ft, white within 100 ft, yellow once reached, off after a climb of 50 ft
+// from there. A new altitude or an approach activated starts it again.
+let _min={};
+function stepMinimums(){const r=S.refs,key=[r.minsMode,r.mins,S.proc.active].join();
+ if(_min.key!==key)_min={key};
+ const up=S.alt-r.mins;
+ if(up>=150&&!_min.done)_min.armed=true;
+ if(_min.armed&&up<=0)_min.reached=true;
+ if(_min.reached&&up>=50){_min.armed=_min.reached=false;_min.done=true;}
+ r.alert=r.minsMode==="OFF"||!_min.armed||up>2500?"":_min.reached?"REACHED":up<=100?"NEAR":"SHOWN";}
 function swapFreq(kind){ const o=kind.startsWith("COM")?S.com[+kind.slice(3)-1]:S.nav[+kind.slice(3)-1]; [o.a,o.s]=[o.s,o.a]; }
 function stepFreq(kind,outer,dir){ const o=kind.startsWith("COM")?S.com[+kind.slice(3)-1]:S.nav[+kind.slice(3)-1]; const com=kind.startsWith("COM");
  if(outer){const mhz=Math.floor(o.s);o.s=+(o.s-mhz+clamp(mhz+dir,com?118:108,com?136:117)).toFixed(5);} // the kHz stay as they are

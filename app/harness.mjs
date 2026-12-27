@@ -1137,7 +1137,7 @@ console.log("ALL PASS (charts)");
  S.pfdPanel="TMR";S.refs.field=1;api.rightKey("ENT",true);
  A(S.refs.on.vglide===false,"TMR ENT toggles GLIDE flag OFF");
  api.rightKey("ENT",true);A(S.refs.on.vglide===true,"TMR ENT toggles GLIDE ON");
- S.refs.field=5;api.rightKey("ENT",true);
+ S.refs.field=5;S.refs.minsMode="BARO";api.rightKey("ENT",true);
  A(S.refs.minsMode==="OFF","MINIMUMS BARO->OFF");api.rightKey("ENT",true);
  const pfd=fs.readFileSync("app/pfd.js","utf8");
  A(pfd.includes("WIN={x:708,w:306,h:221,bottom:655}")&&pfd.includes('pfdWin(c,"REFERENCES"')&&
