@@ -263,7 +263,7 @@ function eisReadings(){ const e=S.engine,n=acft().cylinders;
  const per=(vals,k)=>vals.map((v,i)=>dead(k)||failOn(k+(i+1))?null:v);
  const egts=per(cyls(e.egt,22),"egt"),chts=per(cyls(e.cht,9),"cht");
  const leanPeak=e.assist&&egts[e.cyl]!=null?e.leanPeak:null;
- const galRem=dead("fuelL")||dead("fuelR")?null:(e.galRem??e.fuelL+e.fuelR);
+ const galRem=failOn("gea")?null:(e.galRem??e.fuelL+e.fuelR); // totalizer, not qty sensors
  const hrs=!dead("ff")&&e.ff>0.1&&galRem!=null?galRem/e.ff:null;
  const r={...e,egts,chts,leanPeak,belowPeak:leanPeak==null||egts[e.cyl]==null?null:egts[e.cyl]-leanPeak,
   galRem,alt:S.alt,fuelUnit:S.setup.fuelU==="L"?"L":"GAL",
@@ -287,7 +287,11 @@ function drawEIS(c){
   const bad=g.kind!=="title"&&(failOn("gea")||vals.some(v=>failOn(v)));
   if(bad){const y=at[0],h=g.kind==="arc"?120:g.kind==="columns"?at[1]-at[0]:
     g.kind==="tank"?64:g.kind==="bar"?52:28;
-   redX(c,4,(g.kind==="arc"?y-58:g.kind==="bar"||g.kind==="tank"?y-34:y-14),143,h);}}
+   // Fuel QTY fails per wing: X covers only that tank's half (L above
+   // the line, R below); both/GEA = full X. Other pointer remains.
+   if(g.kind==="tank"&&!failOn("gea")&&failOn("fuelL")!==failOn("fuelR"))
+    redX(c,4,failOn("fuelL")?y-22:y-2,143,failOn("fuelL")?24:30);
+   else redX(c,4,(g.kind==="arc"?y-58:g.kind==="bar"||g.kind==="tank"?y-34:y-14),143,h);}}
  c.restore();
 }
 let mapPan=null; // the PFD inset pans apart from the MFD: set while it draws

@@ -1498,6 +1498,11 @@ console.log("ALL PASS (NRST/TMR)");
   A2(r.chts[5]===null&&r.chts[0]!=null&&r.egts[0]===null&&r.egts[1]!=null,"per-cylinder cht6/egt1 fail individually");
   A2(S.alerts.includes("CHT6 FAILURE")&&S.alerts.includes("EGT1 FAILURE"),"per-cylinder alerts");
   api.setFail("cht6",false);api.setFail("egt1",false);
+  api.setFail("fuelL",true);const fl=api.eisReadings();
+  A2(fl.fuelL===null&&fl.fuelR!=null&&fl.galRem!=null,"fuelL fail: L gone, R + totalizer remain");
+  api.setFail("fuelL",false);api.setFail("fuelR",true);const fr=api.eisReadings();
+  A2(fr.fuelR===null&&fr.fuelL!=null,"fuelR fail: R gone, L remains");
+  api.setFail("fuelR",false);
   api.setFail("gea",true);const g=api.eisReadings();
   A2(g.rpm===null&&g.chts.every(v=>v===null)&&g.volts===null,"GEA removes all engine readouts");
   api.setFail("gea",false);}
