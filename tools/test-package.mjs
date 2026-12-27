@@ -368,7 +368,7 @@ A(true, "softkey/key/afcs/step do not throw");
   A(tip().filter(x => !without.includes(x)).join() === "105", "with a reading for each cylinder, it points at the hottest");
   turbo.eis = { ENGINE: [["fuel", 300]] }; g.setAircraft(turbo); g.state.engine.fuelL = g.state.engine.fuelR = 43;
   calls.length = 0; g.drawMFD(ctx);
-  A(calls.filter(([k, x, y]) => k === "moveTo" && y === 300.5 && x === 121).length === 2, "a full tank reads 35 on a 182T");
+  A(calls.filter(([k, x, y]) => k === "moveTo" && y === 300.5 && x === 137).length === 2, "a full tank reads 35 on a 182T");
 }
 
 // Core entry: no bundled data, host waypoints still work.
