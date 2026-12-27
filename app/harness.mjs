@@ -1084,6 +1084,12 @@ console.log("ALL PASS (NRST/TMR)");
  A(load("GPS",[109.35,115.7],[108.4,112.9])==="115.7/109.35 108.4/112.9","GPS, already in NAV1 standby: swapped, "+nav());
  A(load("GPS",[110.3,109.35],[108.4,112.9])==="110.3/109.35 108.4/112.9","GPS, already active: untouched, "+nav());
  A(load("VOR1",[110.3,115.7],[108.4,112.9])==="109.35/115.7 108.4/112.9","NAV1 on the CDI: to NAV1 standby, "+nav());
+ // A VOR approach is flown on its VOR, not on the runway's ILS
+ {const named=(apt,id)=>api.procList(apt,"APR").findIndex(p=>p.cifp===id);
+  api.procRemoveApproach();S.fpl=["KTEB","KBLM"];S.fplActive=0;S.cdiSource="GPS";[S.nav[0].s,S.nav[0].a]=[110.3,115.7];
+  api.procLoad("KBLM",named("KBLM","VOR-A"));A(nav()==="115.7/113.8 108.4/112.9","VOR-A at Monmouth: Robbinsville, "+nav());
+  A(api.procList("KJFK","APR")[named("KJFK","S13L")].freq==="112.30","KJFK VOR/DME RNAV 13L: Canarsie, not the ILS");
+  A(!api.procList("KPOU","APR").some(p=>/^NDB/.test(p.name)&&p.freq),"an NDB is not for a NAV radio");}
  A(load("VOR2",[110.3,115.7],[108.4,112.9])==="110.3/115.7 109.35/112.9","NAV2 on the CDI: to NAV2 standby, "+nav());
  // Tuned away after loading: activating tunes it again
  load("GPS",[110.3,115.7],[108.4,112.9]);[S.nav[0].s,S.nav[0].a]=[110.3,115.7];
