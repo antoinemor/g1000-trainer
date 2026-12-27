@@ -111,6 +111,29 @@ A(typeof globalThis.S === "undefined" && typeof globalThis.drawPFD === "undefine
   typeof globalThis.KNOBS === "undefined" && typeof globalThis.PFD_SOFT === "undefined",
   "no globals leaked");
 
+// PFD Inset Map: square, its range the distance from top to bottom [guide p. 142, Fig 2-34].
+{
+  const drawn = [];
+  const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => { drawn.push([k, t.strokeStyle, t.fillStyle, ...args]); }) });
+  const m = createG1000(), S = m.state, cos = 54.6 / 60; // 54.6 NM a degree of longitude, as the map
+  m.setFlightPlan([{ id: "SOUTH", lat: 40.95, lon: -74 }, { id: "NORTH", lat: 41.05, lon: -74 }, { id: "EAST", lat: 41.05, lon: -74 + 0.05 / cos }]);
+  m.setState({ lat: 41, lon: -74, hdg: 90, trk: 90 });
+  const leg = col => { drawn.length = 0; m.drawPFD(ctx);
+    const i = drawn.findIndex(([k, stroke, , x, y], n) => k === "moveTo" && stroke === col && x < 235 && y > 430 && drawn[n + 1][0] === "lineTo" && drawn[n + 2][0] === "stroke" && x > 11);
+    return i < 0 ? "none" : [...drawn[i].slice(3), ...drawn[i + 1].slice(3)].map(Math.round).join(); };
+  const box = (x, y, w, h) => drawn.some(d => d[0] === "strokeRect" && d.slice(3).join() === [x + .5, y + .5, w - 1, h - 1].join());
+  A(leg("#FF00FF") === "121,611,121,479" , "10 NM is the height of the inset, the airplane in the middle: " + leg("#FF00FF"));
+  A(box(10, 434, 222, 222), "the inset is square, above the OAT");
+  A(leg("#FFFFFF") === "121,479,187,479", "the leg after the active one is white: " + leg("#FFFFFF"));
+  S.pfd.insetRangeIdx = 17; // 30 NM
+  A(leg("#FF00FF") === "121,567,121,523", "30 NM: a third of that");
+  S.pfd.insetRangeIdx = 14; S.mfd.orient = "TRK-UP";
+  A(leg("#FF00FF") === "187,582,55,582", "turned as the Navigation Map is [guide p. 141]: " + leg("#FF00FF"));
+  S.mfd.panX = 50; S.pfd.insetPanY = 10;
+  A(leg("#FF00FF") === "187,592,55,592", "moved by its own joystick, not by the MFD's");
+  A(!drawn.some(([k, , , x, y, w]) => k === "strokeRect" && x === 86.5 && y === 662.5 && w === 86), "the declutter level is in the softkey only [guide p. 156]");
+}
+
 // The crosstrack error shows only with the CDI past full scale [guide Fig 2-19].
 {
   const drawn = [];

@@ -351,10 +351,11 @@ function drawEIS(c){
  for(const[name,...y]of eis[S.mfd.eis]||eis.ENGINE)show[name](...y);
  c.restore();
 }
+let mapPan=null; // the PFD inset pans apart from the MFD: set while it draws
 function proj(p,cx,cy,scale,rotDeg){
  const dx=(p.lon-S.lon)*54.6,dy=(p.lat-S.lat)*60;
  let x=dx,y=-dy;if(rotDeg){const a=-rotDeg*Math.PI/180,rx=x*Math.cos(a)-y*Math.sin(a),ry=x*Math.sin(a)+y*Math.cos(a);x=rx;y=ry;}
- return[cx+x*scale+S.mfd.panX,cy+y*scale+S.mfd.panY];}
+ const pan=mapPan||S.mfd;return[cx+x*scale+pan.panX,cy+y*scale+pan.panY];}
 function rotForOrient(){return S.mfd.orient==="N-UP"?0:S.mfd.orient==="TRK-UP"?S.trk:S.mfd.orient==="DTK-UP"?dtkLeg():S.hdg;} // NORTH/TRACK/DTK/HDG UP
 // Real geography + airspace (app/data-map.js, tools/fetch_map_data.py):
 // Natural Earth 10m land/lakes/rivers/urban/roads/states/cities and FAA
@@ -415,7 +416,7 @@ function drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,opts){
   c.strokeStyle="#2E7FC2";c.lineWidth=rangeNm<=50?2:1;c.beginPath();
   for(const rv of G.rivers)if(vis(rv.p))traceRing(c,rv.p,cx,cy,scale,rot,panX,panY,false);
   c.stroke(); }
- if(S.mfd.latLon!==false&&decl<=1){ // lat/lon grid [Table 5-1]
+ if(S.mfd.latLon!==false&&opts.grid!==false&&decl<=1){ // lat/lon grid [Table 5-1]
   const step=rangeNm>200?5:rangeNm>80?2:rangeNm>30?1:rangeNm>12?0.5:0.25;
   c.strokeStyle="rgba(160,180,200,0.35)";c.lineWidth=1;c.beginPath();
   for(let lon=Math.ceil(vb[0]/step)*step;lon<=vb[2];lon+=step){
@@ -532,7 +533,10 @@ function drawAirspace(c,cx,cy,scale,rot,clip,rangeNm,panX,panY){
   placed.push([x,y]);
   mapLabelObstacles.push([x-26,y-14,x+26,y+14]); }
 }
-function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles){
+// itemNm: the PFD inset, where an item goes above its default maximum range
+// [guide Fig 5-20], two range levels sooner than on the MFD [guide p. 155].
+const ITEM_NM={FIX:15,NDB:15,VOR:150,USER:150};
+function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
  const rot=rotForOrient(),mx=clip?clip[0]:151,my=clip?clip[1]:56,mw=clip?clip[2]:873,mh=clip?clip[3]:686;
  // FPL polyline magenta w3 + cyan arrowhead barbs at active dest (proto)
  // inactive legs white, active leg magenta [guide]
@@ -548,7 +552,7 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles){
   LN(c,x2,y2,x2-Math.cos(ang-0.42)*10,y2-Math.sin(ang-0.42)*10,C.cyn,2);
   LN(c,x2,y2,x2-Math.cos(ang+0.42)*10,y2-Math.sin(ang+0.42)*10,C.cyn,2);}
  if(S.directTo&&dest){const[x,y]=proj(dest,cx,cy,scale,rot);
-  LN(c,cx,cy,x,y,C.mag,3);} // DTO leg solid magenta
+  const[ox,oy]=proj(S,cx,cy,scale,rot);LN(c,ox,oy,x,y,C.mag,3);} // DTO leg solid magenta
  const syms=[],labs=[],pts=mapWpts();
  // Coincident-point suppression: a non-FPL intersection sitting on an
  // airport (or FPL waypoint) symbol is not drawn — guide declutter
@@ -562,16 +566,17 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles){
  // extra FIX/NDB hidden >50NM, extra VOR hidden >125NM.
  const rangeNm=mh/Math.max(scale,0.01);
  pts.forEach(p=>{if(!declutterVisible(p)&&!S.fpl.includes(p.id)&&p.id!==S.directTo)return;
-  if(p.kind==="APT"&&!S.fpl.includes(p.id)&&p.id!==S.directTo){
+  if(itemNm){if(!S.fpl.includes(p.id)&&p.id!==S.directTo&&itemNm>(p.kind==="APT"?p.towered?150:50:ITEM_NM[p.kind]||15))return;}
+  else if(p.kind==="APT"&&!S.fpl.includes(p.id)&&p.id!==S.directTo){
    const labRange=rangeNm/4;
    if(!p.towered&&labRange>50)return;
    if(p.towered&&labRange>150)return;}
-  if(p.extra){
+  if(p.extra&&!itemNm){
    if(p.kind==="APT"&&!p.towered&&(rangeNm>50||(S.declutterLevel>=2&&rangeNm>20)))return;
    if((p.kind==="FIX"||p.kind==="NDB")&&rangeNm>50)return;
    if(p.kind==="VOR"&&rangeNm>125)return;}
   const[x,y]=proj(p,cx,cy,scale,rot);
-  if(p.kind==="VOR"&&p.sub!=="DME"&&rangeNm>=2&&rangeNm<=80&&
+  if(!itemNm&&p.kind==="VOR"&&p.sub!=="DME"&&rangeNm>=2&&rangeNm<=80&&
      x>mx-160&&x<mx+mw+160&&y>my-160&&y<my+mh+160){
    // VOR compass rose [extracted: range idx>=10, ids 158/159/161;
    // 36 ticks, numeric labels every 30, magnetic orientation].
@@ -593,7 +598,7 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles){
   if(x<mx-14||x>mx+mw+14||y<my-14||y>my+mh+14)return;
   if(p.kind==="FIX"&&!S.fpl.includes(p.id)&&p.id!==S.directTo&&
      aptPts.some(([ax,ay])=>Math.hypot(ax-x,ay-y)<14))return;
-  if(p.kind==="APT"&&p.rwyTrue!=null&&rangeNm<=40&&S.fpl.includes(p.id)){
+  if(!itemNm&&p.kind==="APT"&&p.rwyTrue!=null&&rangeNm<=40&&S.fpl.includes(p.id)){
    // Runway extension, FPL airports only: centreline dashes
    // beyond both thresholds of longest runway, 1.5 NM each end.
    const a=(p.rwyTrue-rot-90)*Math.PI/180,ux=Math.cos(a),uy=Math.sin(a);
@@ -639,8 +644,9 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles){
  // sides first, skip the label if boxed in. Default right offset by
  // symbol info[2] [E]: airport plain 12, VOR/NDB 10, FIX 13.
  const baseObstacles=mapLabelObstacles;mapLabelObstacles=[];
+ const[ox,oy]=proj(S,cx,cy,scale,rot);
  placeMapLabels(c,labs,syms,
-  [[cx-12,cy-16,cx+12,cy+16],...baseObstacles,...(extraObstacles||[])],
+  [[ox-12,oy-16,ox+12,oy+16],...baseObstacles,...(extraObstacles||[])],
   [mx,my,mx+mw,my+mh],14,{APT:12,VOR:10,NDB:13,FIX:13,USER:8}); // NDB 13: redrawn ellipse half-width 10.5 would touch label at 10
 }
 function dataBarValue(k){const d=activeDest(),dis=d?distNm({lat:S.lat,lon:S.lon},d):0,
@@ -782,7 +788,7 @@ function drawRadarTiles(c,cx,cy,scale,rot,clip){
    _radarImgs[key]=im;}
   if(!im.complete||!im.naturalWidth)continue;
   const lo0=x2lon(tx),lo1=x2lon(tx+1),la0=y2lat(ty),la1=y2lat(ty+1);
-  const sx=cx+(lo0-S.lon)*54.6*scale+S.mfd.panX, sy=cy-(la0-S.lat)*60*scale+S.mfd.panY;
+  const pan=mapPan||S.mfd,sx=cx+(lo0-S.lon)*54.6*scale+pan.panX, sy=cy-(la0-S.lat)*60*scale+pan.panY;
   c.drawImage(im,sx,sy,(lo1-lo0)*54.6*scale,(la0-la1)*60*scale);}
  c.globalAlpha=1;c.restore();return true;}
 function drawWxCells(c,cx,cy,scale,rot,clip,mode){ // sample NEXRAD blocks /
