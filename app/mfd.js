@@ -400,7 +400,7 @@ function drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,opts){
 }
 function drawTerrain(c,mx,my,mw,mh,cx,cy,scale,rot){ // compat wrapper
  drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,
-  {rangeNm:mh/Math.max(scale,0.01)/4,topo:S.mfd.layers.TOPO,terrain:S.mfd.layers.TERRAIN}); }
+  {rangeNm:mh/Math.max(scale,0.01),topo:S.mfd.layers.TOPO,terrain:S.mfd.layers.TERRAIN}); }
 const AIRSPACE_STYLE={ // Appendix F line symbols
  B:{col:"#3080FF",w:2,dash:[]},C:{col:"#C000C0",w:2,dash:[]},
  D:{col:"#3080FF",w:1.6,dash:[7,5]},M:{col:"#C000C0",w:3,dash:[1,5]},
@@ -415,7 +415,7 @@ function airspaceVisible(cls,rangeNm){ // Tables 5-2 default ranges + 5-3 declut
  return decl<=1&&rangeNm<=200; }
 function drawAirspace(c,cx,cy,scale,rot,clip,rangeNm,panX,panY){
  if(typeof MAP_DATA==="undefined")return;
- rangeNm=rangeNm||clip[3]/Math.max(scale,0.01)/4; // labelled range
+ rangeNm=rangeNm||clip[3]/Math.max(scale,0.01); // range = top-to-bottom [guide Table 5-1/5-2]
  panX=panX??S.mfd.panX;panY=panY??S.mfd.panY;
  const vb=viewBox(cx,cy,scale,clip[0],clip[1],clip[2],clip[3],panX,panY);
  const labels=[];
@@ -484,19 +484,17 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
   .map(p=>proj(p,cx,cy,scale,rot));
  // Supplementary points are range/declutter gated so wide ranges stay
  // readable (base WPTS keep declutterVisible() behaviour untouched):
- // extra non-towered APT hidden >50NM (and >20NM at declutter 0),
- // extra FIX/NDB hidden >50NM, extra VOR hidden >125NM.
+ // Table 5-2 default ranges, full top-to-bottom range basis.
  const rangeNm=mh/Math.max(scale,0.01);
  pts.forEach(p=>{if(!declutterVisible(p)&&!S.fpl.includes(p.id)&&p.id!==S.directTo)return;
   if(itemNm){if(!S.fpl.includes(p.id)&&p.id!==S.directTo&&itemNm>(p.kind==="APT"?p.towered?150:50:ITEM_NM[p.kind]||15))return;}
   else if(p.kind==="APT"&&!S.fpl.includes(p.id)&&p.id!==S.directTo){
-   const labRange=rangeNm/4;
-   if(!p.towered&&labRange>50)return;
-   if(p.towered&&labRange>150)return;}
+   if(!p.towered&&rangeNm>50)return; // Small APT 50 [Table 5-2]
+   if(p.towered&&rangeNm>150)return;} // Medium APT 150 (no size data for Large 250)
   if(p.extra&&!itemNm){
-   if(p.kind==="APT"&&!p.towered&&(rangeNm>50||(S.declutterLevel>=2&&rangeNm>20)))return;
-   if((p.kind==="FIX"||p.kind==="NDB")&&rangeNm>50)return;
-   if(p.kind==="VOR"&&rangeNm>125)return;}
+   if(p.kind==="APT"&&!p.towered&&rangeNm>50)return;
+   if((p.kind==="FIX"||p.kind==="NDB")&&rangeNm>15)return; // INT/NDB 15 [Table 5-2]
+   if(p.kind==="VOR"&&rangeNm>150)return;} // VOR 150 [Table 5-2]
   const[x,y]=proj(p,cx,cy,scale,rot);
   if(!itemNm&&p.kind==="VOR"&&p.sub!=="DME"&&rangeNm>=2&&rangeNm<=80&&
      x>mx-160&&x<mx+mw+160&&y>my-160&&y<my+mh+160){
