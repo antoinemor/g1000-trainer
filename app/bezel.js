@@ -300,7 +300,7 @@ function buildUnit(unit,isPFD){
  makeKnob(unit,1338,848,86,"FMS — outer ring page group, inner disc page/cursor, push cursor", (d,outer)=>{ if(isPFD){
    if(S.pfdMenu)S.pfdMenu.idx=clamp(S.pfdMenu.idx+d,0,S.pfdMenu.items.length-1);
    else if(pfdWindow()==="DTO")dtoFmsTurn(d,outer);
-   else if(pfdWindow()==="DME"){const dw=S.pfd.dmeWin; // opens the list; ENT selects, CLR or push cancels [guide p. 122]
+   else if(S.pfd.setup)setupTurn(d,outer);   else if(pfdWindow()==="DME"){const dw=S.pfd.dmeWin; // opens the list; ENT selects, CLR or push cancels [guide p. 122]
     dw.pick=DME_MODES[clamp(DME_MODES.indexOf(dw.pick||dw.src)+(dw.pick?d:0),0,2)];}
    else if(S.pfd.procWindow)procTurn(d); // large FMS highlights option/field [guide]
    else if(S.pfd.fplWindow){ // cursor not required on PFD; large knob highlights wpt [guide]
@@ -481,6 +481,8 @@ function rightKey(lab,isPFD){
    else if(S.pfd.fplWindow){const items=["Activate Leg","Direct-To","Hold At Wpt","Hold At Present Position"];
     if(aprLoaded())items.push("Remove Approach"); else items.push("Invert Flight Plan");
     S.pfdMenu={items,idx:0};} // FPL window page menu [guide options subset]
+   else if(S.pfd.setup)S.pfd.setup=null;
+   else if(!pfdWindow())pfdShow("SETUP"); // PFD Setup Menu [guide p. 44]
    else S.pfdMenu={items:S.pfdPanel==="TMR"?["All References On","All References Off","Restore Defaults"]:["No Options"],idx:0}; }
   else if(lab==="CLR")clrPress(false,true);
   else if(lab==="ENT"){ if(S.dtoWin&&S.dtoWin.unit==="PFD")dtoEnt(); // field ENT flow [guide 5.5]
@@ -496,6 +498,7 @@ function rightKey(lab,isPFD){
      if(it==="Restore Defaults")Object.assign(S.refs,acft().speeds);
      else if(it==="All References On"&&S.refs.on)for(const k in S.refs.on)S.refs.on[k]=true;
      else if(it==="All References Off"&&S.refs.on)for(const k in S.refs.on)S.refs.on[k]=false; }
+    else if(S.pfd.setup)setupEnt();
     else if(pfdWindow()==="DME"){if(S.pfd.dmeWin.pick)dmeTune(S.pfd.dmeWin.pick);}
     else if(S.pfd.procWindow){const r=procEnt();
      if(r==="loaded"||r==="active"||r==="vtf"||r==="missed"){
@@ -541,11 +544,12 @@ function rightKey(lab,isPFD){
 // The PFD's window corner holds one window: the next one replaces it [guide p. 122].
 // A window's own key or softkey also closes it.
 function pfdWindow(){ const P=S.pfd;
- return S.dtoWin&&S.dtoWin.unit==="PFD"?"DTO":P.procWindow?"PROC":P.fplWindow?"FPL":P.nrstWindow?"NRST":
+ return S.dtoWin&&S.dtoWin.unit==="PFD"?"DTO":P.procWindow?"PROC":P.fplWindow?"FPL":P.nrstWindow?"NRST":P.setup?"SETUP":
   S.pfdPanel||(P.dmeWin&&P.dmeWin.open?"DME":null); }
 function pfdShow(name){ const P=S.pfd;
  if(S.dtoWin&&S.dtoWin.unit==="PFD")S.dtoWin=null;
  P.procWindow=name==="PROC";P.fplWindow=name==="FPL";P.nrstWindow=name==="NRST";
+ P.setup=name==="SETUP"?{row:0,col:1,kind:["DSPL","DSPL"],pick:null}:null;
  S.pfdPanel=name==="TMR"||name==="ALERTS"?name:null;
  if(P.dmeWin){P.dmeWin.open=name==="DME";P.dmeWin.pick=null;}
  P.actConfirm=P.nrstInfo=P.nrstFreq=false;S.pfdMenu=null; }
@@ -561,7 +565,19 @@ function nrstEnt(){ const P=S.pfd,L=nearestApt().slice(0,25),i=clamp(P.nrstIdx||
  if(P.nrstFreq)S.com[(S.tuneCom||"COM1")==="COM2"?1:0].s=parseFloat(L[i].freq); // the radio with the tuning box
  else if(P.nrstInfo){P.nrstInfo=false;P.nrstIdx=Math.min(i+1,L.length-1);}
  else P.nrstInfo=true; }
-const DME_MODES=["NAV1","NAV2","HOLD"];
+// PFD Setup Menu [guide pp. 44-45]. A row is DSPL or KEY, AUTO or MANUAL, and
+// its intensity, which the cursor reaches in MANUAL only.
+const setupLight=r=>S.backlight[(r?"MFD ":"PFD ")+S.pfd.setup.kind[r]];
+function setupTurn(d,outer){ const w=S.pfd.setup,l=setupLight(w.row);
+ if(w.pick){w.pick=d>0?"MANUAL":"AUTO";return;}
+ if(outer){const at=[0,1].flatMap(r=>[0,1].concat(setupLight(r).mode==="MANUAL"?[2]:[]).map(c=>[r,c])),
+   i=at.findIndex(([r,c])=>r===w.row&&c===w.col); [w.row,w.col]=at[clamp(i+d,0,at.length-1)];}
+ else if(w.col===0)w.kind[w.row]=d>0?"KEY":"DSPL";
+ else if(w.col===1)w.pick=l.mode; // the selection box
+ else l.pct=clamp(l.pct+5*d,0,100); } // step [U]
+function setupEnt(){ const w=S.pfd.setup,l=setupLight(w.row);
+ if(w.pick){l.mode=w.pick;w.pick=null;if(l.mode==="MANUAL")w.col=2;else l.pct=100;}
+ else if(w.col===2&&w.row===0){w.row=1;w.col=1;} }const DME_MODES=["NAV1","NAV2","HOLD"];
 // HOLD keeps the last frequency [guide p. 122]
 function dmeTune(mode){ const dw=S.pfd.dmeWin;if(mode==="HOLD"&&dw.src!=="HOLD")dw.held=S.nav[dw.src==="NAV2"?1:0].a;dw.src=mode;dw.pick=null;
  if(mode==="HOLD"){const st=navStation(0);dw.heldDist=st?distNm({lat:S.lat,lon:S.lon},st):null;} }
@@ -754,6 +770,7 @@ function clrPress(hold,isPFD){
   else if(S.pfd.fplWindow)S.pfd.fplWindow=false;
   else if(S.pfd.nrstWindow){if(S.pfd.nrstInfo)nrstEnt();else S.pfd.nrstWindow=false;}
   else if(S.pfdPanel)S.pfdPanel=null;
+  else if(S.pfd.setup){if(S.pfd.setup.pick)S.pfd.setup.pick=null;else S.pfd.setup=null;}
   else if(pfdWindow()==="DME"){if(S.pfd.dmeWin.pick)S.pfd.dmeWin.pick=null;else S.pfd.dmeWin.open=false;}
   else if(S.pfdSoft){if(S.pfdSoft===4)S.xpdr.entry=null;S.pfdSoft=S.pfdSoft===4?3:[5,6,7,8].includes(S.pfdSoft)?2:0;}
   return; }

@@ -2128,4 +2128,5 @@ function drawMFD(c){
    if(pg===page)rect(c,sx,y+6,11,11,C.cyn);
    else rect(c,sx,y+6,11,11,null,"#808080");});}
  drawSoftkeys(c,mfdSoftLabels(),"MFD");
+ dimScreen(c,S.backlight["MFD DSPL"]);
 }

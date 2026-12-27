@@ -764,9 +764,19 @@ function winScroll(c,y0,y1,first,shown,all){if(all<=shown)return;const x=WIN.x+2
 function raised(c,x,y,w,h){rect(c,x,y,w,h,"#404040");
  poly(c,[[x,y],[x+w,y],[x+w-6,y+6],[x+6,y+6],[x+6,y+h-6],[x,y+h]],"#808080");
  poly(c,[[x+w,y+h],[x+w,y],[x+w-6,y+6],[x+w-6,y+h-6],[x+6,y+h-6],[x,y+h]],"#202020");}
-function winList(c,x,y,items,on){x+=WIN.x;raised(c,x,y,69,26+20*items.length);
- rect(c,x+7,y+7,55,12+20*items.length,C.blk);rect(c,x+10,y+10,49,6+20*items.length,null,C.w);
- items.forEach((s,i)=>winVal(c,s,x-WIN.x+16,y+23+20*i,{on:s===on,w:40}));}
+function winList(c,x,y,items,on,w=69){x+=WIN.x;raised(c,x,y,w,26+20*items.length);
+ rect(c,x+7,y+7,w-14,12+20*items.length,C.blk);rect(c,x+10,y+10,w-20,6+20*items.length,null,C.w);
+ items.forEach((s,i)=>winVal(c,s,x-WIN.x+16,y+23+20*i,{on:s===on,w:w-29}));}
+
+function drawSetup(c){const y=pfdWin(c,"PFD SETUP MENU"),w=S.pfd.setup;
+ [0,1].forEach(r=>{const yy=y+34+28*r,l=setupLight(r),at=k=>w.row===r&&w.col===k&&!w.pick,key=w.kind[r]==="KEY",n=(r?"MFD ":"PFD ")+w.kind[r];
+  if(at(0))rect(c,WIN.x+13,yy-8,txtW(c,n,14)+5,18,C.cyn);txt(c,n,WIN.x+15,yy+1.5,14,at(0)?C.blk:C.w);
+  winArrow(c,8,yy,-1,key);winArrow(c,105,yy,1,!key);
+  if(at(1))rect(c,WIN.x+121,yy-9,82,19,C.cyn);txt(c,l.mode,WIN.x+162,yy,17,at(1)?C.blk:C.cyn,"c");
+  winVal(c,l.pct.toFixed(2)+"%",293,yy,{align:"r",on:at(2)});});
+ if(w.pick)winList(c,115,y+24+28*w.row,["AUTO","MANUAL"],w.pick,95);}
+// Manual display backlight. AUTO follows the cockpit's light, which isn't simulated.
+function dimScreen(c,l){if(l.mode==="MANUAL"&&l.pct<100){c.save();c.globalAlpha=.9*(1-l.pct/100);rect(c,0,0,1024,768,C.blk);c.restore();}}
 
 function drawReferences(c){const y=pfdWin(c,"REFERENCES",195),R=S.refs,e=Math.abs(S.timer.elapsed),two=n=>String(Math.floor(n)).padStart(2,"0");
  winLab(c,"TIMER",7,y+33);winVal(c,two(e/3600)+":"+two(e/60%60)+":"+two(e%60),70,y+33);winVal(c,S.timer.mode||"UP",172,y+33);
@@ -917,12 +927,13 @@ function drawPFD(c){
    ["WIND",S.windDir+"/"+S.windSpd]];
   rows.forEach((r,i)=>{txt(c,r[0],x+14,y+62+i*30,14,C.w);
    txt(c,r[1],x+w-14,y+62+i*30,14,C.cyn,"r");});}
+ if(S.pfd.setup)drawSetup(c);
  if(S.pfdMenu)drawPageMenu(c,728,0,S.pfdMenu.items,S.pfdMenu.idx);
  c.restore();
  drawTopBar(c,"PFD");
  drawSoftkeys(c,pfdSoftLabels(),"PFD");
  if((failOn("mfdDisplay")||S.displayBackup)&&typeof drawEIS==="function")drawEIS(c); // composite [App A; DISPLAY BACKUP manual reversionary]
-}
+ dimScreen(c,S.backlight["PFD DSPL"]);}
 function drawMiniMap(c,x,y,w,h){drawInsetMap(c,x,y,w,h);}
 // Map range: the distance from top to bottom [guide p. 142], in feet below 1 NM.
 function mapRangeText(nm){return nm<1?[Math.round(nm*6076/100)*100,"FT"]:[nm,"NM"];}
