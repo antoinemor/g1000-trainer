@@ -2061,13 +2061,18 @@ console.log("ALL PASS (NRST/TMR)");
  go("KCDW","DOWDY","KTEB");Object.assign(S,{alt:5500,altTrue:5500,windSpd:8});S.mfd.page="NAVMAP";S.mfd.cursorOn=false;S.fplAlt=false;console.log("ALL PASS (vertical navigation)");
  }
  // --- Direct-to, offsets, plans [guide p. 188-226] ---
- {const key=k=>api.rightKey(k),
+ {const key=k=>api.rightKey(k),big=(d,n=1)=>{for(;n--;)api.fmsTurn(d,true);},
   go=(...ids)=>{api.clearPlan();S.dtoWin=null;S.directTo=null;S.obs=false;S.proc.susp=false;S.cdiSource="GPS";S.fpl=ids;S.fplActive=0;S.mfd.page="FPL";S.mfd.cursorOn=true;S.mfdSoft=0;S.windSpd=0;S.fplHead=null;};
  // Not approved for GPS: a message as it loads, on no page
  go("KTEB","KCDW");api.procKind("APR");S.procAirport="KCDW";{const i=api.procList("KCDW","APR").findIndex(p=>/^L22/.test(p.cifp));S.proc.view="load";S.proc.idx=i;S.proc.stage=4;S.procCursor=0;S.mfd.page="PROC";S.fmsUnit="MFD";key("ENT");A2(i>=0&&S.fmsAsk&&S.fmsAsk.text==="NOT APPROVED FOR GPS"&&S.fmsAsk.note,"LOC 22 says so once");key("ENT");A2(!S.fmsAsk,"and ENT closes it");
   A2(api.procTitle("APR",api.aprLoaded())==="KCDW-LOC 22","its name in the Procedures window: "+api.procTitle("APR",api.aprLoaded()));}
  // Holds at two waypoints; the first one flown doesn't take the other away
  go("SAX","CMK","IGN","KPOU");api.loadHold("CMK",{course:90},1);api.loadHold("IGN",{course:180},2);A2(api.holdsAt(1).length===1&&api.holdsAt(2).length===1,"one at each");A2(api.fplRows().filter(r=>r.type==="hold").length===2,"two HOLD rows");api.removeHold(1);A2(!api.holdsAt(1).length&&api.holdsAt(2).length===1,"removed one at a time");
+ // Segments for the line's width
+ go("KTEB","KHPN");{const p=api.procList("KHPN","APR").find(p=>p.cifp==="I16");api.procApply("APR","KHPN",p,api.transOf(p).find(Boolean));const L=api.aprLoaded();A2(api.fplSeg(1)===1&&api.fplSeg(L.start)===3&&api.fplSeg(L.missedStart)===4,"enroute, approach, missed approach");}
+ // Catalog
+ go("SAX","CMK");S.mfd.page="FPLCAT";S.mfd.cursorOn=true;S.mfd.catCursor=0;S.mfd.catEdit=false;key("ENT");A2(S.fmsAsk&&S.fmsAsk.other[0]==="EDIT","ENT: ACTIVATE or EDIT");big(1);key("ENT");A2(S.mfd.catEdit===true,"EDIT opens it");S.mfd.catEdit=false;
+ {const c=S.mfd.catalog;S.mfd.catalog=Array.from({length:99},()=>({...c[0]}));api.catDo("NEW");A2(S.mfd.catalog.length===99&&S.fmsAsk&&S.fmsAsk.note,"99 plans at most");S.fmsAsk=null;S.mfd.catalog=c;}
  api.clearPlan();S.mfd.legAlt={};S.vnv.wpt=null;S.mfd.cursorOn=false;S.dtoWin=null;S.fmsAsk=null;S.mfd.page="NAVMAP";S.mfd.menu=null;S.wpe=null;
  }
  S.mfd.page="NAVMAP";

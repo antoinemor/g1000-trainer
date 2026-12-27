@@ -704,12 +704,12 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
  // FPL polyline magenta w3 + cyan arrowhead barbs at active dest (proto)
  // inactive legs white, active leg magenta [guide]
  // Vectors to final: one line, the final approach course extended to the FAF
- const vtf=S.proc.vtf&&aprLoaded(),active=[]; // the active leg goes on top of any leg it lies along
+ const vtf=S.proc.vtf&&aprLoaded(),active=[],seg=fplSeg(Math.max(legTo(),1)); // the active leg goes on top of any leg it lies along
  if(vtf&&mapItemVisible(cfg.aviation.activeFpl,effNm))active.push([legFrom(),activeDest()]);
  for(let i=0;i<S.fpl.length-1;i++){const a=wpt(S.fpl[i]),b=wpt(S.fpl[i+1]);if(!a||!b||vtf&&i>=vtf.start-1&&i<vtf.mapIdx-1)continue;
   if(i===S.fplActive&&!S.directTo){if(mapItemVisible(cfg.aviation.activeFpl,effNm))active.push([a,b]);continue;}
   if(!mapItemVisible(cfg.aviation.nonActiveFpl,effNm))continue;
-  const[x1,y1]=proj(a,cx,cy,scale,rot),[x2,y2]=proj(b,cx,cy,scale,rot);LN(c,x1,y1,x2,y2,C.w,3);}
+  const[x1,y1]=proj(a,cx,cy,scale,rot),[x2,y2]=proj(b,cx,cy,scale,rot);LN(c,x1,y1,x2,y2,C.w,fplSeg(i+1)===seg?3:1.5);} // thin outside the part being flown [guide Table 5-7]
  for(const[a,b]of active){const[x1,y1]=proj(a,cx,cy,scale,rot),[x2,y2]=proj(b,cx,cy,scale,rot);LN(c,x1,y1,x2,y2,C.mag,3);}
  const dest=activeDest();
  if(dest){const[x2,y2]=proj(dest,cx,cy,scale,rot);
@@ -1205,9 +1205,9 @@ function drawFPL(c){ if(S.awy&&S.awy.unit==="MFD")return drawAirwayPage(c);
    if(legRole(i))txt(c,legRole(i),x+7+tw,y+1.5,14,on&&!S.fplAlt?C.blk:C.w);
    if(i>0){cell(st&&st.dtk!=null?ang3(dispAngle(st.dtk)):"___°",cxD,y,{align:"c"});
     cell(st?U.dis(S.mfd.fplCols==="CUM"?st.cum:st.dis):"____NM",cxDis,y,{align:"c"});}
-   if(wide&&st){const lw=legWind(i-1),ete=st.ete,mm=n=>Math.floor(n)+":"+String(Math.floor(n%1*60)).padStart(2,"0"); // from here to the waypoint
+   if(wide&&st){const lw=legWind(i-1),cum=S.mfd.fplCols==="CUM",ete=st.eteAll,mm=h=>{const s=Math.round(h*3600),p=n=>String(n).padStart(2,"0");return s>=3600?Math.floor(s/3600)+":"+p(Math.floor(s%3600/60)):p(Math.floor(s/60))+":"+p(s%60);}; // fuel and arrival are at the waypoint, the time is the leg's
     val(c,U.fuel(Math.max(0,(S.engine.galRem??60)-ete*S.engine.ff)),cxFuel,y+8,"c");
-    val(c,mm(ete),cxEte,y+8,"c");
+    val(c,mm(cum?ete:st.ete),cxEte,y+8,"c");
     const eta=new Date(Date.now()+ete*3600000);
     val(c,String(eta.getUTCHours()).padStart(2,"0")+":"+String(eta.getUTCMinutes()).padStart(2,"0"),cxEta,y+8,"c");
     val(c,ang3(dispAngle(brgTo({lat:S.lat,lon:S.lon},wpt(r.id)))),cxBrg,y+8,"c");

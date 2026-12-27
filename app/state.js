@@ -1133,7 +1133,7 @@ function legShown(r){ const i=r.idx,to=legTo(); if(!(i>0)||i>=S.fpl.length)retur
  if(to>=0&&i<to||to>=0&&i<=S.fplActive&&!S.directTo&&!S.proc.vtf)return null;
  const leg=k=>k===to?{dis:distNm({lat:S.lat,lon:S.lon},wpt(S.fpl[k])),dtk:Math.round(dtkLeg())}:legStats(k-1)||{dis:0,dtk:0};
  let dis=0,cum=0; for(let k=r.from??i;k<=i;k++)dis+=leg(k).dis; for(let k=to>=0?to:1;k<=i;k++)cum+=leg(k).dis;
- return{dtk:r.from!=null&&r.from<i?null:leg(i).dtk,dis,cum,ete:S.gs>5?(cum)/S.gs:0}; }
+ return{dtk:r.from!=null&&r.from<i?null:leg(i).dtk,dis,cum,ete:S.gs>5?dis/S.gs:0,eteAll:S.gs>5?cum/S.gs:0}; }
 // CLR on a row [guide p. 214-215, 228]
 function fplClear(){ const r=fplRows()[fplAt()]; if(!r||r.type==="blank")return false;
  if(S.fplAlt&&r.type==="wpt")return altClear(r.idx);
@@ -1143,7 +1143,7 @@ function fplClear(){ const r=fplRows()[fplAt()]; if(!r||r.type==="blank")return 
  return fmsConfirm("Remove "+r.label.replace(/^\w+ - /,"")+" from flight plan?",()=>procRemove(r.kind)); }
 // ENT on a waypoint, or ACT LEG: the leg TO it [guide p. 222]
 function askLeg(i){ if(!(i>0)||i>=S.fpl.length)return false; return fmsConfirm(S.fpl[i-1]+" \u2192 "+S.fpl[i],()=>activateLeg(i-1),"ACTIVATE"); }
-function invertPlan(){ if(aprLoaded())return false; // the airways' titles go [guide p. 204]; an arrival's and a departure's too [I]
+function invertPlan(){ if(aprLoaded())procRemoveApproach(); if(S.fpl.length<2)return false; // the airways' titles go [guide p. 204]; an arrival's and a departure's too [I]
  const legs=[...S.fpl].reverse(); clearPlan(); S.fpl=legs; S.fplCursor=1; gpsCrs(); return true; }
 // Stored flight plans keep their airways and procedures, not their altitudes [guide p. 230]
 function planSave(){ const L=aprLoaded(),{DEP,ARR}=S.proc.loaded,copy=o=>o&&{...o};
@@ -1250,6 +1250,8 @@ function setupCycle(i,dir){ const f=SETUP_FIELDS[i]; if(!f)return false; const c
  if(f.key==="fdFmt")S.pfd.fdFormat=S.setup.fdFmt==="CROSS POINTER"?"XPOINTR":"SNGL"; return true; }
 function dtoMatches(q){ q=(q||"").toUpperCase(); if(!q)return WPTS.slice(0,8); const own={lat:S.lat,lon:S.lon},near=l=>l.map(w=>[distNm(own,w),w]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
  const m=WPTS.filter(w=>w.id.startsWith(q)&&w.kind!=="ALT"); return[...near(m.filter(w=>w.id===q)),...near(m.filter(w=>w.id!==q))].slice(0,8); }
+// The segment of the plan a leg to waypoint i belongs to [guide Table 5-7]
+function fplSeg(i){ const L=aprLoaded(),{DEP,ARR}=S.proc.loaded; return L&&i>=L.missedStart?4:L&&i>=L.start?3:ARR&&i>=ARR.start&&i<=ARR.start+ARR.len?2:DEP&&i<DEP.start+DEP.len?0:1; }
 function legStats(i){ const a=wpt(S.fpl[i]),b=wpt(S.fpl[i+1]); if(!a||!b)return null; const dis=distNm(a,b),dtk=Math.round(brgTo(a,b)); let cum=0; for(let k=0;k<=i;k++){const x=wpt(S.fpl[k]),y=wpt(S.fpl[k+1]); if(x&&y)cum+=distNm(x,y);} return{dtk,dis,cum,ete:S.gs>5?dis/S.gs:0}; }
 function declutterVisible(w){ const L=S.declutterLevel; // guide Table 5-3: airports shown No/1/2, NAVAIDs No/1
  if(w.kind==="APT")return L<=2; return L<=1; }
