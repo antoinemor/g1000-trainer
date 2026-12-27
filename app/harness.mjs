@@ -2160,6 +2160,15 @@ console.log("ALL PASS (NRST/TMR)");
  // Turns
  {const a=api.wpt("KTEB"),w=api.wpt("SAX"),b=api.wpt("CMK");S.gs=120;const t=api.turnArc(a,w,b);A2(Math.abs(api.distNm(t.pts[0],w)-t.lead)<.05&&Math.abs(api.distNm(t.pts.at(-1),w)-t.lead)<.05,"it begins and ends the same distance away");A2(api.turnArc(a,w,api.destPt(w,api.brgTo(a,w),10))===null,"none straight ahead");}
  api.clearPlan();S.fplWin=null;S.fmsAsk=null;S.mfd.menu=null;S.proc.view="window";S.mfd.cursorOn=false;S.mfd.page="NAVMAP";S.gs=108;}
+ // --- Waypoints by facility name [guide p. 190] ---
+ {const key=k=>api.rightKey(k),big=d=>api.fmsTurn(d,true),small=d=>api.fmsTurn(d,false),draw=()=>{const cb=rafCb;rafCb=null;cb(S.time*1000+16);};
+ const base=()=>{api.clearPlan();S.dtoWin=null;S.wpe=null;S.fmsAsk=null;S.num=null;S.fplWin=null;S.mfd.menu=null;S.mfd.chart=false;S.fpl=["KCDW","KTEB"];S.fplActive=0;S.mfdSoft=0;};
+ // Facility names
+ {base();S.mfd.page="FPL";S.mfd.cursorOn=true;S.fplHead=null;S.fplCursor=1;small(1);A2(!!S.wpe,"waypoint window");S.wpe.text="";S.wpe.pos=0;big(1);A2(S.wpe.fac==="","the large knob goes to the facility");for(const c of "TETERB")api.wpeType(c);draw();A2(S.wpe.fac==="TETERB"&&api.wpeMatch().id==="KTEB","found by its name: "+(api.wpeMatch()||{}).id);
+  api.wpeBack();A2(S.wpe.fac==="TETER","one letter back");key("CLR");A2(!S.wpe,"CLR closes it");
+  small(1);S.wpe.text="";S.wpe.pos=0;big(1);small(1);A2(S.wpe.fac==="A"&&api.wpeMatch().name.toUpperCase().startsWith("A"),"the small knob enters a letter");big(1);small(1);draw();big(-1);big(-1);A2(S.wpe.fac===null||S.wpe.fpos===0,"back towards the identifier");key("CLR");
+  api.wpeOpen("PFD",1,"FPL");S.wpe.fac="SPARTA";S.wpe.fpos=5;draw();key("ENT");S.wpe=null;}
+ base();S.proc.view="window";S.mfd.cursorOn=false;api.setMfdPage("NAVMAP");}
  S.mfd.page="NAVMAP";
  // Failure modes core [App A]
  {const apWas=S.afcs.ap;S.afcs.ap=true;api.setFail("ahrs",true);
