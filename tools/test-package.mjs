@@ -174,6 +174,19 @@ A(typeof globalThis.S === "undefined" && typeof globalThis.drawPFD === "undefine
 }
 
 A(a.softkeyLabels("PFD").length === 12 && a.softkeyLabels("MFD").length === 12, "softkey labels");
+// Roll pointers and slip bar are plain white [guide Fig 2-4].
+{
+  const drawn = [];
+  const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => { drawn.push([k, t.fillStyle, ...args]); }) });
+  const x = createG1000();
+  let outlined = 0, path = [];
+  const pen = new Proxy(ctx2d(), { get: (t, k) => k in t ? t[k] : (...args) => {
+    if (k === "beginPath") path = []; if (k === "moveTo") path.push(args.join());
+    if (k === "stroke" && path[0]?.startsWith("460,40.4")) outlined++; if (k === "fill" && path[0]?.startsWith("460,40.4")) drawn.push(t.fillStyle); } });
+  x.drawPFD(pen);
+  A(drawn.join() === "#FFFFFF" && !outlined, "roll pointer: white, no outline");
+}
+
 // The last digits have a taller window than the rest [guide Fig 2-1, 2-3],
 // and the altitude tape a tick every 20 ft [guide p. 53].
 {
