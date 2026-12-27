@@ -194,6 +194,16 @@ a.knob("BARO", -2); A(Math.abs(a.state.baro - 29.90) < 1e-9, "knob BARO steps 0.
 a.afcs("FD"); a.step(1 / 40);
 A(true, "softkey/key/afcs/step do not throw");
 
+// One Frequency Transfer Arrow per side, on the row of the tuning box [guide p101].
+{
+  const drawn = [];
+  const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => { drawn.push([k, t.fillStyle, ...args]); }) });
+  const x = createG1000();
+  const rows = tune => { Object.assign(x.state, { tuneNav: "NAV" + tune, tuneCom: "COM" + tune }); drawn.length = 0; x.drawPFD(ctx);
+    return [121, 861].map(left => drawn.filter(([k, col, bx, , w]) => k === "fillRect" && col === "#00FFFF" && bx === left && w === 14).map(d => d[3]).join()).join("/"); };
+  A(rows(1) === "15/15" && rows(2) === "39/39", "transfer arrow beside the tuning box only");
+}
+
 // Inconsolata is the default face; noto remains available, same layout.
 {
   const pixels = font => {
