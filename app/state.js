@@ -105,7 +105,7 @@ const S={
  tune:"COM1",xpdr:{mode:"ALT",code:1200,ident:0,entry:null,reply:0},
  cdiSource:"GPS",obs:false,phase:"TERM",brgSrc:["NAV1","GPS"],xpdrSel:1,
  fpl:["KCDW","DOWDY","KTEB"],fplActive:0,fplCursor:1,directTo:null,dtoInput:"",dtoSearch:"",procAirport:"KCDW",procCursor:0,proc:{view:"window",kind:"APR",option:3,stage:0,idx:0,trans:0,mins:null,loaded:{APR:null,ARR:null,DEP:null},active:false,susp:false,vtf:false,missedActive:false,confirmMissed:false,notGps:false},wptCursor:0,wptKind:"APT",setupCursor:0,
- fplEdit:"",dtoTyped:"",fmsUnit:"MFD",fplHead:null,fplAlt:false,dtoWin:null,fmsAsk:null,airways:[],hold:null,obsLeg:null,fmsChapter:0, // FMS outer=chapter inner=cursor
+ dtoTyped:"",wpe:null,recent:[],fmsUnit:"MFD",fplHead:null,fplAlt:false,dtoWin:null,fmsAsk:null,airways:[],hold:null,obsLeg:null,fmsChapter:0, // FMS outer=chapter inner=cursor
  nrstTab:"APT", // APT VOR NDB FIX FREQ
  declutterLevel:1, // default DCLTR-1: wide-range map readable (Guy video). declutter: 0=No,1,2,3 [guide Table 5-3], DCLTR softkey cycles
  afcs:{fd:true,ap:false,yd:false,rollCoupled:"ROL",rollLost:"",rollLostAt:0,pitchLost:"",pitchLostAt:0,rollAuto:"",rollAutoAt:0,pitchAuto:"",pitchAutoAt:0,rollArmed:"",pitchCoupled:"PIT",pitchArmed:"ALTS",pitchArmedV:"",pitchArmed2:"",vsRef:0,altRef:3000,apDiscUntil:0,cws:false}, // GFC700 kept per Guy; no WINGS mode exists
@@ -120,7 +120,7 @@ const S={
  vnv:{wpt:null,alt:1500,offset:0,fpa:3,edit:false,field:0,active:true,set:false,done:null,ack:false,immediate:false,nonPathAt:0,nonPathDev:0,prevVdev:null}, // active = VNV guidance enabled (ENBL VNV); on until canceled [guide p. 231]; set = altitude constraint designated by hand; done = the last one leveled off at
  profile:{active:"DEFAULT",used:1,slots:{DEFAULT:null}},
  altAlert:{bug:null,phase:"",at:-9},alerts:[],arrivalAnnounced:false,timer:{running:false,elapsed:0,mode:"UP",preset:0},refs:{...AIRCRAFT["182T"].speeds,mins:500,field:0,on:{vglide:true,vr:true,vx:true,vy:true},minsMode:"OFF"},backlight:Object.fromEntries(["PFD DSPL","PFD KEY","MFD DSPL","MFD KEY"].map(k=>[k,{mode:"AUTO",pct:100}])),pfdPanel:null,pfdMenu:null,alertMsg:"",
- demoMode:"TRK FPL+V",demoOverlayUntil:0,demoHdg:360,demoAlt:3000,seqSuspended:false,dtoFrom:null,dtoIndex:null,dtoCourse:null,recent:[], // demo setup [E enum MANUAL/TRK FPL/TRK FPL+V gains §6; default MANUAL here so HDG bug steers no-input, trainer param default is TRK FPL+V - flagged]
+ demoMode:"TRK FPL+V",demoOverlayUntil:0,demoHdg:360,demoAlt:3000,seqSuspended:false,dtoFrom:null,dtoIndex:null,dtoCourse:null, // demo setup [E enum MANUAL/TRK FPL/TRK FPL+V gains §6; default MANUAL here so HDG bug steers no-input, trainer param default is TRK FPL+V - flagged]
  vol:{nav:[5,5],com:[5,5]},navId:[false,false],comSq:[false,false], // audio state only, no numeric display on GDU [scale U]
  // GMA 1347 audio panel [guide sec.4, Fig 4-2]: mic = transmitter
  // selected (0 = PA, 1/2 = COM1/COM2); comRx/navRx = receiver audio
@@ -790,11 +790,12 @@ function fmsNote(text){ S.fmsAsk={text,note:true,unit:S.fmsUnit}; return false; 
 // A window with two answers, "OK or CANCEL", the first one highlighted [guide p. 213-216]
 function fmsConfirm(text,act,ok="OK"){ S.fmsAsk={text,act,ok,no:false,unit:S.fmsUnit}; return true; }
 function fmsAnswer(yes){ const q=S.fmsAsk; S.fmsAsk=null; if(yes&&q&&!q.note&&!q.no)q.act(); }
+const recall=id=>{S.recent=[id,...S.recent.filter(x=>x!==id)].slice(0,20);}; // the RECENT list
 const fplEnd=()=>aprLoaded()?aprLoaded().start:S.fpl.length; // new waypoints go here unless a place is given
 function fplAdd(id,at=fplEnd()){ if(!wpt(id))return false; const L=aprLoaded(); // duplicate waypoints allowed [guide]
  if(S.fpl.length>=99)return fmsNote("Flight plan is full. Remove unnecessary waypoints."); // [guide p. 200]
  if(L&&at>fafIdx())return fmsNote("Invalid flight plan modification."); // the final and missed approach stay as published
- fplSplice(at,0,id); return true; }
+ fplSplice(at,0,id); recall(id); return true; }
 // Nothing left of the old plan: navigation stops [guide p. 214]
 function clearPlan(){ const L=aprLoaded(); if(L)aprWpts(L.apt,L.p,false);
  Object.assign(S,{fpl:[],fplActive:0,fplCursor:0,directTo:null,dtoFrom:null,dtoIndex:null,obsLeg:null,obs:false,hold:null,airways:[],seqSuspended:false}); S.mfd.legAlt={};
@@ -886,11 +887,10 @@ function dtoActivate(id,idx,opts={}){ const w=wpt(id); if(!w)return false; leave
  if(opts.course!=null){S.dtoCourse=wrap360(opts.course);
   S.dtoFrom=destPt(w,S.dtoCourse+180,Math.max(distNm({lat:S.lat,lon:S.lon},w),10));}
  else{S.dtoCourse=null;S.dtoFrom={lat:S.lat,lon:S.lon};}
- S.recent=[id,...(S.recent||[]).filter(r=>r!==id)].slice(0,10); // RECENT submenu
  if(opts.vnvAlt!=null){S.vnv.wpt=id;S.vnv.alt=opts.vnvAlt;S.vnv.offset=opts.offset||0;
   S.vnv.set=true;S.vnv.active=true;S.vnv.ack=false;
   if(S.dtoIndex!=null)for(const k in S.mfd.legAlt)if(+k<S.dtoIndex)delete S.mfd.legAlt[k];}
- S.obsLeg=null; S.seqSuspended=false; S.proc.vtf=false; S.proc.susp=false; S.obs=false; setCdi("GPS");
+ S.obsLeg=null; S.seqSuspended=false; S.proc.vtf=false; S.proc.susp=false; S.obs=false; setCdi("GPS"); recall(id);
  const L=aprLoaded(); if(L&&idx>=L.start){S.proc.active=true;S.proc.missedActive=idx>L.mapIdx;if(idx<=reversalIdx())L.reversed=false;}
  else S.proc.active=S.proc.missedActive=false;
  gpsCrs(); return true; } // no AFCS auto-arm [guide]
@@ -1082,6 +1082,24 @@ function fplClear(){ const r=fplRows()[fplAt()]; if(!r||r.type==="blank")return 
  return fmsConfirm("Remove "+r.label.replace(/^\w+ - /,"")+" from flight plan?",()=>procRemoveApproach()); }
 // ENT on a waypoint, or ACT LEG: the leg TO it [guide p. 222]
 function askLeg(i){ if(!(i>0)||i>=S.fpl.length)return false; return fmsConfirm(S.fpl[i-1]+" \u2192 "+S.fpl[i],()=>activateLeg(i-1),"ACTIVATE"); }
+// --- Entering an identifier with the knobs [guide p. 190-191, 202] ---
+// Small knob clockwise: letters, large knob: the next place; counter-clockwise
+// first: the FPL, NRST, RECENT, USER and AIRWAY lists.
+const WPE_CHARS="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+function wpeTabs(){ const a=S.airways.find(a=>{const t=legTo();return t>=a.start&&t<a.start+a.len;});
+ return[["FPL",[...new Set(S.fpl)].filter(id=>(wpt(id)||{}).kind!=="ALT")],["NRST",nearestApt().slice(0,15).map(a=>a.id)],["RECENT",S.recent],["USER",WPTS.filter(w=>w.kind==="USER").map(w=>w.id)],...a?[["AIRWAY",S.fpl.slice(a.start,a.start+a.len)]]:[]]; }
+function wpeOpen(unit,d,use){ S.wpe={unit,use,text:"",pos:0,tab:d<0?0:null,row:0}; }
+function wpeTurn(d,outer){ const e=S.wpe;
+ if(e.tab!=null){ const tabs=wpeTabs(); if(outer)e.row=clamp(e.row+d,0,Math.max(tabs[e.tab][1].length-1,0)); else{e.tab=clamp(e.tab+d,0,tabs.length-1);e.row=0;} return; }
+ if(outer){ if(d>0&&e.pos>=e.text.length){const w=wpeMatch();if(w)e.text=w.id.slice(0,e.pos+1);} e.pos=clamp(e.pos+Math.sign(d),0,Math.min(e.text.length,5)); return; }
+ const i=WPE_CHARS.indexOf(e.text[e.pos]),n=WPE_CHARS.length,k=i<0?(d>0?0:n-1):(i+d+n)%n; e.text=e.text.slice(0,e.pos)+WPE_CHARS[k]; }
+function wpeType(ch){ const e=S.wpe; if(e.tab!=null)Object.assign(e,{tab:null,text:"",pos:0}); if(e.text.length<6){e.text+=ch;e.pos=Math.min(e.text.length,5);} }
+function wpeBack(){ const e=S.wpe; e.text=e.text.slice(0,-1); e.pos=e.text.length; if(!e.text)S.wpe=null; }
+// The waypoint entered so far: its own, else the nearest that begins that way
+function wpeMatch(){ const e=S.wpe; if(!e)return null; if(e.tab!=null)return wpt((wpeTabs()[e.tab]||[0,[]])[1][e.row])||null;
+ return e.text?wpt(e.text)||dtoMatches(e.text)[0]||null:null; }
+function wpeEnt(){ const w=wpeMatch(); if(!w)return false; S.wpe=null;
+ return fplAdd(w.id,S.fplCursor); } // in front of the highlighted one, which stays highlighted [guide p. 201]
 // "Turn right to 262\u00b0 in 7 seconds" from 10 s before the turn, "Next DTK" for a small one [guide p. 263, 595]
 function turnPrompt(){ const h=holdFor(legTo()),t=!h&&S.cdiSource==="GPS"&&turnAhead(); if(!t||t.secs>10||S.hold&&S.hold.active)return "";
  const crs=ang3(dispAngle(t.crs)),n=Math.max(0,Math.ceil(t.secs)),big=Math.abs(t.turn)>=10;
@@ -1111,7 +1129,7 @@ function procEnt(){ const P=S.proc;
 function setupCycle(i,dir){ const f=SETUP_FIELDS[i]; if(!f)return false; const cur=f.opts.indexOf(S.setup[f.key]); S.setup[f.key]=f.opts[(cur+dir+f.opts.length)%f.opts.length]; // effects: units / CDI / data-bar take effect immediately where feasible
  if(f.key==="fdFmt")S.pfd.fdFormat=S.setup.fdFmt==="CROSS POINTER"?"XPOINTR":"SNGL"; return true; }
 function dtoMatches(q){ q=(q||"").toUpperCase(); if(!q)return WPTS.slice(0,8); const own={lat:S.lat,lon:S.lon},near=l=>l.map(w=>[distNm(own,w),w]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
- const m=WPTS.filter(w=>w.id.startsWith(q)); return[...near(m.filter(w=>w.id===q)),...near(m.filter(w=>w.id!==q))].slice(0,8); }
+ const m=WPTS.filter(w=>w.id.startsWith(q)&&w.kind!=="ALT"); return[...near(m.filter(w=>w.id===q)),...near(m.filter(w=>w.id!==q))].slice(0,8); }
 function legStats(i){ const a=wpt(S.fpl[i]),b=wpt(S.fpl[i+1]); if(!a||!b)return null; const dis=distNm(a,b),dtk=Math.round(brgTo(a,b)); let cum=0; for(let k=0;k<=i;k++){const x=wpt(S.fpl[k]),y=wpt(S.fpl[k+1]); if(x&&y)cum+=distNm(x,y);} return{dtk,dis,cum,ete:S.gs>5?dis/S.gs:0}; }
 function declutterVisible(w){ const L=S.declutterLevel; // guide Table 5-3: airports shown No/1/2, NAVAIDs No/1
  if(w.kind==="APT")return L<=2; return L<=1; }
@@ -1306,11 +1324,6 @@ function wptSearch(q){ q=(q||"").toUpperCase(); if(!q)return WPTS.slice();
  return WPTS.filter(w=>w.id.startsWith(q)||w.name.toUpperCase().includes(q)); }
 function nrstSelect(i){ const kind=S.nrstTab==="FREQ"?"APT":S.nrstTab;
  const rows=nearest(kind); const t=rows[i]; if(!t)return false; return dtoActivate(t.id); }
-function fplInsertTyped(){ const id=(S.fplEdit||"").toUpperCase();
- if(!id||!wpt(id))return false;
- const ok=fplAdd(id,S.fplCursor); // in FRONT of highlighted waypoint [guide pp.200-201]
- if(ok)S.fplEdit=""; return ok; }
-
 function setAircraft(id){ if(!Object.hasOwn(AIRCRAFT,id))return false; S.aircraft=id;
  const{fuel,gauges,speeds}=acft(),side=gauges.fuel.scale[1],e=S.engine;
  e.fuelL=Math.min(e.fuelL,side); e.fuelR=Math.min(e.fuelR,side); e.galRem=Math.min(e.galRem??fuel.full,fuel.full);

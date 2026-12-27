@@ -100,7 +100,7 @@ A(Math.abs(api.drumOffset(113.4)-0.4)<1e-9,"drum offset fractional");
  A(show(api.iasDrum(62))===" | 6@0 | 1@-1 2@0 3@1 4@2","airspeed 62: no leading zero");}
 S.fpl=["KCDW","DOWDY","KTEB"];S.fplCursor=1;
 A(api.fplMove===undefined,"FPL reorder removed (not a G1000 function)");
-S.fplEdit="KMMU";A(api.fplInsertTyped()===true&&S.fpl.includes("KMMU"),"FPL insert typed");
+A(api.fplAdd("KMMU")===true&&S.fpl.includes("KMMU"),"FPL insert");
 A(api.dtoCancel()===true||S.directTo===null,"DTO cancel");
 A(api.procCycleAirport(1)!=="KCDW","PROC cycle airport "+S.procAirport);
 A(api.wptSearch("KTE").length>=1,"WPT search");
@@ -157,6 +157,7 @@ S.mfd.page="WPTAPT"; S.wptCursor=0; S.mfd.cursorOn=true;
 api.fmsTurn(1,true); A(S.wptCursor===1&&S.mfd.page==="WPTAPT","cursor on: FMS large moves WPT cursor, no page change [guide 1.6]");
 S.mfd.page="FPL"; S.fpl=["KCDW","DOWDY","KTEB"]; S.fplCursor=0; S.fplAlt=true; S.mfd.cursorOn=true;
 api.fmsTurn(1,true); A(S.fplCursor===1&&S.mfd.page==="FPL","cursor on: FMS large moves FPL cursor");
+api.fmsTurn(1,false); A(!!S.wpe,"cursor on: FMS small opens the waypoint entry");api.clrPress();A(!S.wpe,"CLR closes it");
 S.mfd.page="SETUP"; S.setupCursor=0; S.mfd.cursorOn=true; S.mfd.editing=false;
 api.fmsTurn(1,true); A(S.setupCursor===1,"cursor on: FMS large moves SETUP cursor");
 api.entPress(); A(S.mfd.editing===true,"ENT toggles SETUP field edit");
@@ -1549,7 +1550,14 @@ console.log("ALL PASS (NRST/TMR)");
 {
  const mfd=k=>api.rightKey(k),ids=()=>S.fpl.join();
  const key=(l)=>api.onSoftkey("MFD",api.mfdSoftLabels().indexOf(l));
- const go=(...p)=>{api.clearPlan();S.fpl=p;S.mfd.menu=null;S.fmsAsk=null;S.mfd.page="FPL";S.mfd.cursorOn=true;S.mfdSoft=0;S.mfd.eis=null;S.mfd.chart=false;S.fplCursor=1;S.obs=false;S.fplHead=null;S.fplAlt=false;Object.assign(S,{lat:40.9,lon:-74.3});};
+ const spell=id=>{api.fmsTurn(1,false);for(const ch of id){const i="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".indexOf(ch);while(S.wpe.text[S.wpe.pos]!==ch)api.fmsTurn(1,false);if(ch!==id.at(-1)||S.wpe.text!==id)api.fmsTurn(1,true);}};
+ const go=(...p)=>{api.clearPlan();S.fpl=p;S.mfd.menu=null;S.wpe=null;S.fmsAsk=null;S.recent=[];S.mfd.page="FPL";S.mfd.cursorOn=true;S.mfdSoft=0;S.mfd.eis=null;S.mfd.chart=false;S.fplCursor=1;S.obs=false;S.fplHead=null;S.fplAlt=false;Object.assign(S,{lat:40.9,lon:-74.3});};
+ // An identifier by the knobs, in front of the highlighted waypoint
+ go("KCDW","CMK");spell("SAX");A(api.wpeMatch().id==="SAX","letters by knob: "+S.wpe.text);api.drawMfd&&api.drawMfd();api.entPress();A(ids()==="KCDW,SAX,CMK"&&S.fpl[S.fplCursor]==="CMK","entered in front of CMK: "+ids());
+ for(const ch of "ZZZZ")(S.wpe||api.wpeOpen("MFD",1,"FPL"),api.wpeType(ch));api.entPress();A(S.wpe&&ids()==="KCDW,SAX,CMK","an unknown identifier isn't replaced by another");mfd("CLR");A(!S.wpe,"CLR closes it");
+ api.fmsTurn(-1,false);A(S.wpe.tab===0,"counter-clockwise first: the lists");api.fmsTurn(1,false);const near=api.wpeMatch().id;A(near===api.nearestApt()[0].id,"nearest: "+near);api.entPress();A(S.fpl[2]===near,"chosen from a list: "+ids());
+ // The end of the plan takes one too
+ go("KCDW","SAX");S.fplCursor=2;api.wpeOpen("MFD",1,"FPL");for(const c of "CMK")api.wpeType(c);api.entPress();A(ids()==="KCDW,SAX,CMK","added at the empty row");
  // Removing asks; the FAF is refused
  go("KCDW","SAX","CMK");mfd("CLR");A(S.fmsAsk.text==="Remove SAX?","CLR: "+S.fmsAsk.text);mfd("CLR");A(ids()==="KCDW,SAX,CMK","CLR again: kept");mfd("CLR");api.fmsTurn(1,false);mfd("ENT");A(ids()==="KCDW,SAX,CMK","CANCEL: kept");mfd("CLR");mfd("ENT");A(ids()==="KCDW,CMK","OK: removed");
  // The leg to the highlighted waypoint, after a question
@@ -2356,14 +2364,13 @@ console.log("ALL PASS (NRST/TMR)");
  resetDto();api.openDtoWindow(false,"KCDW");fieldTo("FACILITY");spell("TETER");
  A(api.wpt(S.dtoWin.id).name.startsWith("Teterboro"),"facility name entry matches waypoint");
  // FPL insertion via Waypoint Information Window
- resetDto();S.mfd.page="FPL";S.mfd.cursorOn=true;S.fplCursor=1;
- api.fmsTurn(1,false); // small knob CW: blank window, first character
- A(!!S.dtoWin&&S.dtoWin.mode==="FPL"&&S.dtoWin.buffer==="A",
-  "small FMS knob on FPL opens Waypoint Information Window");
- S.dtoWin.buffer="";S.dtoWin.char=0;spell("KHPN");
- A(S.dtoWin.id==="KHPN","waypoint window ident entry matches");
- api.dtoEnt();
- A(S.fpl.join(",")==="KCDW,KHPN,DOWDY,KTEB"&&!S.dtoWin,
+ resetDto();S.mfd.page="FPL";S.mfd.cursorOn=true;S.fplCursor=1;S.fplHead=null;S.fplAlt=false;
+ api.fmsTurn(1,false); // small knob CW: blank window
+ A(!!S.wpe&&S.wpe.text==="","small FMS knob on FPL opens Waypoint Information Window");
+ S.wpe.text="";S.wpe.pos=0;for(const ch of "KHPN")api.wpeType(ch);
+ A(api.wpeMatch().id==="KHPN","waypoint window ident entry matches");
+ api.entPress();
+ A(S.fpl.join(",")==="KCDW,KHPN,DOWDY,KTEB"&&!S.wpe,
   "ENT inserts waypoint in front of highlighted");
  S.mfd.page="NAVMAP";S.dtoWin=null;S.directTo=null;S.dtoCourse=null;
  console.log("ALL PASS (DTO fields/course/ident)");}

@@ -834,7 +834,12 @@ function drawFlightPlan(c){const y=pfdWin(c,"FLIGHT PLAN"),L=aprLoaded(),rows=fp
   if(!S.directTo){rect(c,x,at(a)-2,16,5,C.mag);rect(c,x,at(a)-2,5,at(b)-at(a)+5,C.mag);}
   rect(c,x,at(b)-2,10,5,C.mag);poly(c,[[x+16,at(b)+.5],[x+9,at(b)-6],[x+9,at(b)+7]],C.mag);c.restore();}
  winScroll(c,y+72,y+192,first,n,rows.length);}
-
+// The FMS windows on the PFD, over the flight plan's place
+function drawPfdWptEntry(c){const e=S.wpe,q=wpeMatch(),own={lat:S.lat,lon:S.lon},y=pfdWin(c,"WAYPOINT INFORMATION");
+ wpeText(c,e,q,WIN.x+7,y+33,17);if(e.tab!=null)return wpeList(c,e,WIN.x+40,y-20);
+ if(!q)return;drawMapSymbol(c,q,WIN.x+88,y+33,.85);winVal(c,(q.name||"").toUpperCase().slice(0,28),7,y+62);winRule(c,y+76);
+ winLab(c,"BRG",7,y+100);winVal(c,ang3(dispAngle(brgTo(own,q))),43,y+100);winLab(c,"DIS",173,y+100);winVal(c,U.dis(distNm(own,q)),217,y+100);
+ txt(c,'Press "ENT" to accept',WIN.x+WIN.w/2,y+196,14,C.w,"c");}
 function drawProcedures(c){const P=S.proc;
  if(P.view==="window"){const y=pfdWin(c,"PROCEDURES");
   PROC_OPTIONS.forEach((o,i)=>winVal(c,o,7,y+36+29*i,{on:i===P.option,col:procOptionDisabled(i)?"#606060":C.cyn}));
@@ -915,7 +920,7 @@ function drawPFD(c){
   rows.forEach((m,i)=>{const d=Object.values(FAIL_DEFS).find(v=>[].concat(v[1]).includes(m));
    txt(c,m,880,y+14+i*19,12,m==="NO ALERTS"?C.w:d&&d[0]==="WARNING"?C.red:d&&d[0]==="MESSAGE"?C.w:C.yel);});}
  // Lower-right window, one at a time
- {const w=PFD_WINDOWS[pfdWindow()];if(w)w(c);if(fmsWin("PFD")==="ASK")drawFmsAsk(c,WIN.x+12,WIN.bottom-WIN.h/2,WIN.w-24);}
+ {const f=fmsWin("PFD"),w={WPE:drawPfdWptEntry}[f]||PFD_WINDOWS[pfdWindow()];if(w)w(c);if(f==="ASK")drawFmsAsk(c,WIN.x+12,WIN.bottom-WIN.h/2,WIN.w-24);}
  // ENGINE/LEAN/SYSTEM softkeys control MFD EIS strip only; no EIS on PFD [Guy Dec 21]
  if(S.demoOverlayUntil&&S.time<S.demoOverlayUntil){const x=640,y=80,w=360;
   rect(c,x,y,w,300,"rgba(0,0,0,0.92)",C.w);
