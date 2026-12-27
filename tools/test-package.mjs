@@ -411,6 +411,14 @@ c.setFlightPlan([{ id: "HOME", lat: 51.47, lon: -0.45 }, { id: "AWAY", lat: 51.1
 c.setState({ lat: 51.4, lon: -0.4, alt: 2000, hdg: 90, trk: 90, ias: 100 });
 c.mountPFD(new El("div")); c.mountMFD(new El("div")); c.render();
 A(true, "core entry renders outside bundled data region");
+// STD BARO [guide p. 54].
+{
+  const b = createG1000();
+  b.knob("BARO", 5); A(!b.state.baroStd, "barometric setting: 29.97");
+  b.softkey("PFD", 3); b.softkey("PFD", b.softkeyLabels("PFD").indexOf("STD BARO")); A(b.state.baroStd && b.state.baro === 29.92, "STD BARO softkey");
+  b.knob("BARO", 1); A(!b.state.baroStd, "the knob leaves STD BARO");
+}
+
 // No active waypoint: dashes for the DTK, not a course.
 {
   const drawn = [];

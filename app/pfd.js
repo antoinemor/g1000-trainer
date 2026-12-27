@@ -347,7 +347,10 @@ function drawTapes(c){
     poly(c,[[710,32],[718,32],[718,36],[714,40],[718,44],[718,48],[710,48]],col);
     txt(c,big,x,41,20,col);txt(c,small,x+txtW(c,big,20),42.5,17,col);}}
   rect(c,703,400,106,27,C.boxBg,C.w);
-  txt(c,(S.pfd.baroUnit??(S.pfd.altUnit==="HPA"?"HPA":"IN"))==="HPA"?Math.round(S.baro*33.8639)+"HPA":S.baro.toFixed(2),756,413,17,C.cyn,"c"); // ALT UNIT: METERS (alt) independent of IN/HPA (baro) [guide]
+  {const hpa=(S.pfd.baroUnit??(S.pfd.altUnit==="HPA"?"HPA":"IN"))==="HPA"; // the unit is smaller [guide Fig 2-8, 2-9]
+   if(S.baroStd&&Math.abs(S.baro-29.92)<0.005)txt(c,"STD BARO",756,413,17,C.cyn,"c");
+   else{const v=hpa?String(Math.round(S.baro*33.8639)):S.baro.toFixed(2),u=hpa?"HPA":"IN",vw=txtW(c,v,17),x=Math.round(756-(vw+1+txtW(c,u,14))/2);
+    txt(c,v,x,413,17,C.cyn);txt(c,u,x+Math.round(vw)+1,414,14,C.cyn);}} // ALT UNIT: METERS (alt) independent of IN/HPA (baro) [guide]
   // VSI notched hexagon x809.5-854.5 y70.5-385.5, notch apex (809.5,228)
   const vsiBg=[[809.5,70.5],[854.5,70.5],[854.5,202.7],[809.5,228],[854.5,253.3],[854.5,385.5],[809.5,385.5]];
   poly(c,vsiBg,C.tapeBg,C.w,1);
