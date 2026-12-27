@@ -838,7 +838,7 @@ function drawPfdWptEntry(c){const e=S.wpe,q=wpeMatch(),own={lat:S.lat,lon:S.lon}
  winLab(c,"BRG",7,y+100);winVal(c,ang3(dispAngle(brgTo(own,q))),43,y+100);winLab(c,"DIS",173,y+100);winVal(c,U.dis(distNm(own,q)),217,y+100);
  txt(c,'Press "ENT" to accept',WIN.x+WIN.w/2,y+196,14,C.w,"c");}
 function drawPfdHold(c){const h=S.holdEdit,y=pfdWin(c,"HOLD AT"),v=(f,s,x,yy,o)=>winVal(c,s,x,yy,{on:h.field===f,...o});
- winLab(c,"HOLD "+["N","NE","E","SE","S","SW","W","NW"][Math.round(wrap360(holdInbound(h)+180)/45)%8]+" OF",7,y+33);winVal(c,h.fix,292,y+33,{align:"r"});
+ winLab(c,"HOLD "+holdSide(h)+" OF",7,y+33);winVal(c,h.fix,292,y+33,{align:"r"});
  winLab(c,"COURSE",7,y+59);v(0,String(h.course).padStart(3,"0")+"°",82,y+59);v(1,h.dir,292,y+59,{align:"r"});winRule(c,y+73);
  winLab(c,"LEG",7,y+90);v(2,h.mode,82,y+90);v(3,h.mode==="TIME"?holdTime(h.len):U.dis(h.len),292,y+90,{align:"r"});
  winLab(c,"TURN",7,y+117);v(4,h.turn,82,y+117);winRule(c,y+131);

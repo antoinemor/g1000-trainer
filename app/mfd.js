@@ -662,6 +662,35 @@ function drawObstacles(c,cx,cy,scale,rot,clip,rangeNm,itemNm){
     c.moveTo(x+dx*4,y-h/2-1.5);c.lineTo(x+dx*6,y-h/2-4.5);c.stroke();}}
   n++; }
  return n; }
+function drawHoldTrack(c,h,x,y,scale,rot){
+ // Racetrack: two straights + two 180deg std-rate turns. Inbound
+ // leg ends at fix; outbound offset to holding side (right of
+ // inbound course for right turns). Turn radius from groundspeed
+ // at 3deg/s: R(nm)=GS/(20*pi)... GS kt -> nm/s / omega.
+ const inb=(holdInbound(h)+S.magvar-rot-90)*Math.PI/180;
+ const gs=Math.max(S.gs||110,60);
+ const rNm=gs/3600/(3*Math.PI/180);
+ const legNm=h.mode==="DIST"?h.len:h.len*gs/60;
+ const L=Math.max(10,legNm*scale),R=Math.max(6,rNm*scale);
+ const sgn=h.turn==="RIGHT"?1:-1;
+ const ux=Math.cos(inb),uy=Math.sin(inb);
+ const px=-uy*sgn,py=ux*sgn; // holding-side normal (screen)
+ // inbound straight: A -> fix; outbound: B -> C offset 2R
+ const Ax=x-ux*L,Ay=y-uy*L;
+ const Bx=x+px*2*R,By=y+py*2*R;
+ const Cx=Ax+px*2*R,Cy=Ay+py*2*R;
+ c.save();c.strokeStyle=h.active?C.mag:C.w;c.lineWidth=2;c.beginPath();
+ c.moveTo(Ax,Ay);c.lineTo(x,y);
+ // 180 turn at fix end: centre fix+px*R, from fix around to B
+ for(let i=1;i<=24;i++){const a=i/24*Math.PI;
+  const vx=-px*Math.cos(a)+ux*Math.sin(a),vy=-py*Math.cos(a)+uy*Math.sin(a);
+  c.lineTo(x+px*R+vx*R,y+py*R+vy*R);}
+ c.lineTo(Cx,Cy);
+ for(let i=1;i<=24;i++){const a=i/24*Math.PI;
+  const vx=px*Math.cos(a)-ux*Math.sin(a),vy=py*Math.cos(a)-uy*Math.sin(a);
+  c.lineTo(Ax+px*R+vx*R,Ay+py*R+vy*R);}
+ c.closePath();c.stroke();
+ c.restore();}
 // itemNm: the PFD inset, where an item goes above its default maximum range
 // [guide Fig 5-20], two range levels sooner than on the MFD [guide p. 155].
 // Aviation/Land symbol item for a map point [Tables 5-1/5-2].
@@ -694,6 +723,9 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
  if(S.directTo&&dest&&mapItemVisible(cfg.aviation.activeFpl,effNm)){const[x,y]=proj(dest,cx,cy,scale,rot);
   const[ox,oy]=proj(legFrom()||S.dtoCourse!=null?legFrom():S,cx,cy,scale,rot);
   LN(c,ox,oy,x,y,C.mag,3);} // DTO leg solid magenta, along selected course
+ {const own=S.hold&&!S.hold.once?S.hold.idx:-1,at=(h,id)=>{const q=wpt(id);if(q){const[x,y]=proj(q,cx,cy,scale,rot);drawHoldTrack(c,h,x,y,scale,rot);}};
+  for(const r of fplRows())if(r.type==="hold"&&r.of!==own)at({...r,dir:"INBOUND"},S.fpl[r.of]);
+  if(S.hold)at(S.hold,S.hold.fix);}
  const syms=[],labs=[],pts=mapWpts();
  // Coincident-point suppression: a non-FPL intersection sitting on an
  // airport (or FPL waypoint) symbol is not drawn — guide declutter
@@ -743,35 +775,6 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
    c.moveTo(x+ux*11,y+uy*11);c.lineTo(x+ux*(11+1.5*scale),y+uy*(11+1.5*scale));
    c.moveTo(x-ux*11,y-uy*11);c.lineTo(x-ux*(11+1.5*scale),y-uy*(11+1.5*scale));
    c.stroke();c.restore();}
-  if(S.hold&&p.id===S.hold.fix){
-   // Racetrack: two straights + two 180deg std-rate turns. Inbound
-   // leg ends at fix; outbound offset to holding side (right of
-   // inbound course for right turns). Turn radius from groundspeed
-   // at 3deg/s: R(nm)=GS/(20*pi)... GS kt -> nm/s / omega.
-   const h=S.hold,inb=(holdInbound(h)+S.magvar-rot-90)*Math.PI/180;
-   const gs=Math.max(S.gs||110,60);
-   const rNm=gs/3600/(3*Math.PI/180);
-   const legNm=h.mode==="DIST"?h.len:h.len*gs/60;
-   const L=Math.max(10,legNm*scale),R=Math.max(6,rNm*scale);
-   const sgn=h.turn==="RIGHT"?1:-1;
-   const ux=Math.cos(inb),uy=Math.sin(inb);
-   const px=-uy*sgn,py=ux*sgn; // holding-side normal (screen)
-   // inbound straight: A -> fix; outbound: B -> C offset 2R
-   const Ax=x-ux*L,Ay=y-uy*L;
-   const Bx=x+px*2*R,By=y+py*2*R;
-   const Cx=Ax+px*2*R,Cy=Ay+py*2*R;
-   c.save();c.strokeStyle=h.active?C.mag:C.w;c.lineWidth=2;c.beginPath();
-   c.moveTo(Ax,Ay);c.lineTo(x,y);
-   // 180 turn at fix end: centre fix+px*R, from fix around to B
-   for(let i=1;i<=24;i++){const a=i/24*Math.PI;
-    const vx=-px*Math.cos(a)+ux*Math.sin(a),vy=-py*Math.cos(a)+uy*Math.sin(a);
-    c.lineTo(x+px*R+vx*R,y+py*R+vy*R);}
-   c.lineTo(Cx,Cy);
-   for(let i=1;i<=24;i++){const a=i/24*Math.PI;
-    const vx=px*Math.cos(a)-ux*Math.sin(a),vy=py*Math.cos(a)-uy*Math.sin(a);
-    c.lineTo(Ax+px*R+vx*R,Ay+py*R+vy*R);}
-   c.closePath();c.stroke();
-   c.restore();}
   drawMapSymbol(c,p,x,y,1,rot);
   syms.push({x,y,r:p.kind==="APT"?{LARGE:11.5,MEDIUM:9.5,SMALL:7.5}[aptSizeClass(p)]+(p.svc?4:0):
    p.kind==="NDB"?11:10,p});
@@ -1285,6 +1288,20 @@ function drawWptEntry(c){ const e=S.wpe,q=wpeMatch();
  if(e.tab!=null)wpeList(c,e,26,84);
  c.restore();}
 const dm=(v,p,n,w)=>{const m=Math.round(Math.abs(v)*6000);return (v<0?n:p)+String(Math.floor(m/6000)).padStart(w,"0")+"°"+(m%6000/100).toFixed(2).padStart(5,"0")+"'";};
+const holdSide=h=>["NORTH","NORTHEAST","EAST","SOUTHEAST","SOUTH","SOUTHWEST","WEST","NORTHWEST"][Math.round(wrap360(holdInbound(h)+180)/45)%8];
+function drawHoldAt(c){ // HOLD AT window [guide Fig 5-89, 5-90]
+ const h=S.holdEdit,fix=h.here?{lat:S.lat,lon:S.lon}:wpt(h.fix);c.save();c.translate(151+577,56);rect(c,0,0,296,686,"#404040",C.w);txt(c,"HOLD AT",148,18,14,C.w,"c");
+ const field=(f,s,x,y,align)=>{const tw=txtW(c,s,17),x0=align==="r"?x-tw:x,on=h.field===f;if(on)rect(c,x0-2,y-10,tw+4,20,C.cyn);txt(c,s,x0,y,17,on?C.blk:C.cyn);};
+ // One of two: the small arrow points to the other [guide Fig 5-89]
+ const pick=(f,s,first,x,y)=>{field(f,s,x,y,"r");const w=txtW(c,s,17),tri=(px,d,on)=>poly(c,[[px,y-5],[px+7*d,y],[px,y+5]],on?C.grn:"#606060");tri(x-w-6,-1,!first);tri(x+6,1,first);};
+ gbox(c,19,47,256,72,"DIRECTION, COURSE");txt(c,"HOLD "+holdSide(h)+" OF",26,70,14,C.w);txt(c,h.fix,264,70,17,C.w,"r");
+ txt(c,"COURSE",26,101,14,C.w);field(0,String(h.course).padStart(3,"0")+"\u00b0",96,101);pick(1,h.dir,h.dir==="INBOUND",256,101);
+ gbox(c,19,143,256,40,"LEG TIME, DISTANCE");txt(c,"LEG",26,166,14,C.w);pick(2,h.mode,h.mode==="TIME",150,166);field(3,h.mode==="TIME"?holdTime(h.len).replace(/^0/,""):U.dis(h.len),264,166,"r");
+ gbox(c,19,207,256,40,"TURNS");txt(c,"TURN DIRECTION",26,230,14,C.w);pick(4,h.turn,h.turn==="RIGHT",256,230);
+ gbox(c,19,271,256,246,"MAP");if(fix){procMapPreview(c,24,283,246,228,[fix,fix],fix);c.save();c.beginPath();c.rect(24,283,246,228);c.clip();drawHoldTrack(c,h,147,397,228/15,rotForOrient());c.restore();}
+ gbox(c,19,541,256,40,"EXPECT FURTHER CLEARANCE");txt(c,"EFC TIME",26,564,14,C.w);field(5,(h.efc?h.efc.slice(0,2)+":"+h.efc.slice(2):"__:__")+"UTC",264,564,"r");
+ const s=h.here?"ACTIVATE?":"LOAD?",tw=txtW(c,s,17);rect(c,250-tw,604,tw+20,32,C.blk,"#808080");if(h.field===6)rect(c,258-tw,610,tw+4,20,C.cyn);txt(c,s,260-tw,620,17,h.field===6?C.blk:C.w);
+ c.restore();}
 // The identifier as entered so far: the place being changed highlighted, the rest filled in by the unit
 function wpeText(c,e,q,x,y,pix){ const s=((q&&q.id)||e.text).padEnd(6,"_").slice(0,6);let px=x;
  [...s].forEach((ch,i)=>{const cw=txtW(c,"0",pix),on=e.tab==null&&i===e.pos;if(on)rect(c,px-1,y-10,cw+1,20,C.cyn);txt(c,ch,px,y,pix,on?C.blk:C.cyn);px+=cw;});}
@@ -2176,19 +2193,7 @@ function drawOverlays(c){
   txt(c,"Press the FMS CRSR knob to",148,47+bh+36,14,C.w,"c");
   txt(c,"return to the previous page.",148,47+bh+59,14,C.w,"c");
   c.restore();}
- if(S.holdEdit&&S.holdEdit.unit!=="PFD"){ // HOLD AT window [guide]: course/dir/mode/len/turn/EFC
-  const h=S.holdEdit;c.save();c.translate(151+577,56);
-  rect(c,0,0,296,330,"#404040",C.w);txt(c,"HOLD AT "+h.fix,148,28,17,C.w,"c");
-  gbox(c,19,47,257,224,"HOLDING PATTERN");
-  const rows=[["COURSE",String(h.course).padStart(3,"0")+"\u00b0"],["DIRECTION",h.dir],
-   ["LEG MODE",h.mode],["LEG LENGTH",h.mode==="TIME"?h.len.toFixed(2)+" MIN":h.len.toFixed(1)+" NM"],
-   ["TURN",h.turn],["EFC TIME",h.efc||"----"],[h.here?"ACTIVATE?":"LOAD?",""]];
-  rows.forEach((r,i)=>{const y=77+i*30;
-   if(i===h.field)rect(c,23,y-20,249,26,C.cyn);
-   txt(c,r[0],26,y-8,14,i===h.field?C.blk:C.w);
-   txt(c,r[1],268,y-8,14,i===h.field?C.blk:C.cyn,"r");});
-  txt(c,"FMS knob edits, ENT next",148,300,14,C.w,"c");
-  c.restore();}
+ if(S.holdEdit&&S.holdEdit.unit!=="PFD")drawHoldAt(c);
  if(S.dtoWin&&S.dtoWin.unit!=="PFD"&&!S.mfd.menu)drawDtoWindow(c);
  if(S.wpe&&S.wpe.unit==="MFD")drawWptEntry(c);
  if(S.fmsAsk&&S.fmsAsk.unit!=="PFD")drawFmsAsk(c,630,330,330);

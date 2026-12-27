@@ -1070,7 +1070,7 @@ const aprTitle=L=>"Approach - "+L.apt+"-"+L.name.replace(/ OR LOC/,"").replace(/
 function airwayShown(a){ const to=legTo(),i=to>=0?to:S.fplActive+1; // the To and the Next waypoint always show [guide p. 225]
  return !a.collapsed||[i,i+1].some(k=>k>=a.start&&k<a.start+a.len); }
 function fplRows(){ const L=aprLoaded(),{DEP,ARR}=S.proc.loaded,rows=[],title=(kind,label,key)=>rows.push({type:"header",kind,label,idx:null,key:key||kind,sel:kind!=="ENR"});
- const hold=(h,i,o)=>rows.push({type:"hold",idx:null,label:"HOLD",course:holdInbound(h),mode:h.mode,len:h.len,key:"HOLD"+i,of:i,sel:true,...o});
+ const hold=(h,i,o)=>rows.push({type:"hold",idx:null,label:"HOLD",course:holdInbound(h),mode:h.mode,len:h.len,turn:h.turn,key:"HOLD"+i,of:i,sel:true,...o});
  let titled=false;
  S.fpl.forEach((id,i)=>{ const a=S.airways.find(a=>i>=a.start&&i<a.start+a.len),inApr=L&&i>=L.start;
   if(DEP&&i===DEP.start-1){title("DEP","Departure - "+[DEP.apt+"-"+DEP.rwy,DEP.cifp,DEP.trans||DEP.legs[DEP.legs.length-1]].join("."));titled=true;}
