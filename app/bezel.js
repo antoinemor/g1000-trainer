@@ -839,7 +839,7 @@ function entPress(){ const p=S.mfd.page; S.fmsUnit="MFD"; if(fmsWinKey("MFD","EN
  if(S.mfd.menu){menuChoose();return;}
  if(S.dtoWin&&S.dtoWin.unit!=="PFD"){dtoEnt();return;} // DTO field ENT flow [guide 5.5]
  if(p==="FPL"){ // ENT never activates a leg [guide]
-  if(S.mfd.cursorOn&&S.fplHead==null&&!S.vnv.edit&&S.fplAlt){const i=S.fplCursor,v=S.fplAltEdit??legAltAt(i);if(v!=null)S.mfd.legAlt[i]=v;S.fplAltEdit=null;} } // cyan: used for vertical guidance [guide p. 233]
+  if(S.mfd.cursorOn&&S.fplHead==null&&!S.vnv.edit&&S.fplAlt)altEnt(S.fplCursor); } // cyan: used for vertical guidance [guide p. 233]
  else if(p==="FPLCAT"){ if(!S.mfd.catEdit)catDo("ACTIVE"); }
  else if(p==="PROC"){ const r=procEnt(); if(r==="loaded"||r==="active"||r==="vtf"||r==="missed")setMfdPage("FPL"); }
  else if(p==="WPTAPT"&&["DP","STAR","APR"].includes(mfdSoftInit().wptView)){
@@ -929,7 +929,7 @@ function fmsTurn(d,outer){ const p=S.mfd.page;
  // small knob: enter value in highlighted field
  if(p==="FPL"){ if(S.vnv.edit)vnvAdjust();
   else if(S.fplHead!=null){}
-  else if(S.fplAlt)S.fplAltEdit=clamp((S.fplAltEdit??legAltAt(S.fplCursor)??Math.round(S.alt/100)*100)+d*100,0,30000);
+  else if(S.fplAlt)altEdit(S.fplCursor);
   else wpeOpen("MFD",d,"FPL"); }
  else if(p==="FPLCAT"){ if(S.mfd.catEdit)wpeOpen("MFD",d,"CAT"); else catTurn(d); }
  else if(p==="PROC")procKnob("MFD",d,false);

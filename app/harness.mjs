@@ -2025,9 +2025,25 @@ console.log("ALL PASS (NRST/TMR)");
  {const key=k=>api.rightKey(k),big=(d,n=1)=>{for(;n--;)api.fmsTurn(d,true);},small=(d,n=1)=>{for(;n--;)api.fmsTurn(d,false);},soft=l=>api.onSoftkey("MFD",api.mfdSoftLabels().indexOf(l)),
   go=(...ids)=>{api.clearPlan();S.directTo=null;S.obs=false;S.proc.susp=false;S.cdiSource="GPS";S.fpl=ids;S.fplActive=0;S.mfd.page="FPL";S.mfd.cursorOn=true;S.mfdSoft=0;S.windSpd=0;},
   put=(id,nm,to,alt,gs=120)=>{const w=api.wpt(id),b=api.brgTo(api.wpt(to),w);Object.assign(S,api.destPt(w,b+180,nm),{alt,altTrue:alt,gs,trk:b,hdg:b});};
- go("SAX","CMK","KPOU");put("CMK",20,"SAX",6000);S.mfd.legAlt={1:3000};let v=api.vnvCalc();
+ // Entering an altitude, digit by digit, and AGL for an airport
+ go("SAX","CMK","KPOU");put("CMK",20,"SAX",6000);S.fplCursor=1;S.fplAlt=true;small(1);A2(S.num&&S.num.ch.join("")==="06000FT","the small knob opens the altitude");big(1);small(-1,3);key("ENT");
+ A2(S.mfd.legAlt[1]===3000&&!S.fmsAsk,"3000 FT at CMK "+S.mfd.legAlt[1]);let v=api.vnvCalc();
  A2(v.wpt==="CMK"&&v.fpa===2.5&&Math.abs(v.distToTod-(20-3000/265.3))<.05,"-2.5 degrees unless changed: down in "+v.distToTod.toFixed(1)+" NM");A2(!v.on,"no VS REQ nor V DEV that far out");
- S.mfd.legAlt={1:8000,2:3000};S.fpl.splice(2,0,"IGN");A2(api.vnvCalc().wpt==="IGN","a climb can't be used");
+ S.fplCursor=2;small(1);big(1,2);small(1,3);key("ENT");A2(S.num,"an airport is asked MSL or AGL");small(1);key("ENT");A2(S.mfd.legAlt[2]===1000+0||S.mfd.legAlt[2]>300,"above KPOU's elevation: "+S.mfd.legAlt[2]);
+ key("CLR");A2(/^Remove VNV altitude/.test(S.fmsAsk.text),"CLR asks");key("ENT");A2(S.mfd.legAlt[2]==null,"and removes it");
+ small(1);key("CLR");A2(!S.num&&S.mfd.legAlt[2]==null&&!S.fmsAsk,"CLR while entering only forgets the entry");
+ small(1);big(-1,5);small(1,10);A2(S.num.ch.join("").startsWith("FL"),"past 9: a flight level "+S.num.ch.join(""));key("CLR");
+ // Table 5-8
+ go("SAX","CMK","IGN","KPOU");put("CMK",30,"SAX",6000);S.mfd.legAlt={2:3000};let w=api.vnvShown(1);A2(w.calc&&w.v<=6000&&w.v>3000&&!w.used,"large white: worked out at CMK "+w.v);A2(api.vnvShown(2).used&&!api.vnvShown(2).small,"large blue: entered");A2(!api.vnvShown(3),"none after the last one");
+ S.mfd.legAlt={1:8000,2:3000};A2(api.vnvShown(1).dim&&api.vnvCalc().wpt==="IGN","a climb can't be used");
+ S.mfd.legAlt={1:5000,2:4000};S.fplActive=1;A2(!api.vnvShown(1),"dashes behind the airplane");
+ go("SAX","CMK","KPOU");put("CMK",3,"SAX",9000);S.mfd.legAlt={1:3000};A2(!api.vnvCalc()&&api.vnvShown(1).dim,"nor one with its top of descent behind the airplane");
+ // Published altitudes of an approach
+ const apr=(apt,f,t)=>{S.fplAlt=false;const p=api.procList(apt,"APR").find(f);api.procApply("APR",apt,p,t);return api.fafIdx();};
+ go("KTEB","KHPN");put("KHPN",25,"KTEB",6000);{const f=apr("KHPN",p=>p.cifp==="I16",api.transOf(api.procList("KHPN","APR").find(p=>p.cifp==="I16")).find(Boolean));A2(api.vnvAlt(f)==null&&api.legAltAt(f)>0,"the FAF of an ILS is for reference");S.fplCursor=f;S.fplHead=null;S.fplAlt=true;key("ENT");A2(S.mfd.legAlt[f]==null,"and can't be designated");}
+ go("KTEB","KCDW");{const f=apr("KCDW",p=>p.name==="LOC RWY 22","DOWDY");A2(f>0&&api.vnvAlt(f)==null,"the FAF of a LOC isn't used either");S.fplCursor=f;S.fplHead=null;S.fplAlt=true;key("ENT");A2(api.vnvAlt(f)===2000,"until ENT on it "+api.vnvAlt(f));
+  const d=f-1,p=api.legAltAt(d);if(p&&api.vnvAlt(d)!=null){S.fplCursor=d;key("CLR");key("ENT");A2(api.vnvAlt(d)==null&&api.legAltAt(d)===p,"CLR: only for reference");key("ENT");A2(api.vnvAlt(d)===p,"ENT: used again");
+   S.mfd.legAlt[d]=p+500;key("CLR");A2(/Remove or Revert to published VNV altitude of/.test(S.fmsAsk.text),"entered over a published one");small(1);key("ENT");A2(S.mfd.legAlt[d]==null&&api.vnvAlt(d)===p,"REVERT");}}
  // The profile box: VS TGT, then FPA; the large knob comes in past the last row
  go("SAX","CMK","KPOU");put("CMK",20,"SAX",6000);S.mfd.legAlt={1:3000};S.fplCursor=1;soft("VNV PROF");A2(S.vnv.edit&&S.vnv.field===0&&S.mfd.cursorOn,"VNV PROF: on VS TGT");key("ENT");A2(!S.fmsAsk,"ENT there activates no leg");big(1);A2(S.vnv.field===1,"the large knob: FPA");
  small(1);A2(S.num.ch.join("")==="-2.5\u00b0","the small knob enters it");small(1);big(1);small(1,5);key("ENT");A2(api.vnvCalc().fpa===3,"-3.0: "+api.vnvCalc().fpa);big(-1);small(1);S.num.ch=[..."-0600FPM"];key("ENT");A2(Math.abs(api.vnvCalc().vsTgt+600)<3,"600 FPM down: "+api.vnvCalc().vsTgt+" at "+api.vnvCalc().fpa.toFixed(2));big(-1);A2(!S.vnv.edit,"back to the rows");big(1,20);A2(S.vnv.edit,"past the last row");S.vnv.edit=false;

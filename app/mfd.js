@@ -1214,8 +1214,8 @@ function drawFPL(c){ if(S.awy&&S.awy.unit==="MFD")return drawAirwayPage(c);
     val(c,ang3(dispAngle(brgTo({lat:S.lat,lon:S.lon},wpt(r.id)))),cxBrg,y+8,"c");
     if(lw)val(c,String(lw.dir).padStart(3,"0")+"°/"+lw.kt+(lw.head>0?" H"+lw.head:lw.head<0?" T"+(-lw.head):""),cxWnd,y+8,"r");}
    // Altitudes: cyan gives vertical guidance, small as published, white is for reference [guide Table 5-8]
-   const la=on&&S.fplAlt&&S.fplAltEdit!=null?S.fplAltEdit:legAltAt(i),pub=S.mfd.legAlt[i]==null,used=vnvAlt(i)!=null;
-   const col=la!=null&&!used?C.w:C.cyn,how=pub&&!(on&&S.fplAlt)?(pubAlt(i)||{}).how:null,tw2=cell(la!=null?U.alt(la):"_____FT",cxAlt,y,{align:wide?"c":"r",on:on&&S.fplAlt,pix:la!=null&&pub?14:17,col});
+   const la=vnvShown(i,path),al=wide?"c":"r",now=on&&S.fplAlt; if(now&&numDraw(c,"alt",cxAlt,y,al))return;
+   const col=la&&la.dim?"#008080":la&&!la.used?C.w:C.cyn,how=la&&la.small&&!now?(pubAlt(i)||{}).how:null,tw2=cell(la?altShown(la.v):"_____FT",cxAlt,y,{align:al,on:now,pix:la&&la.small?14:17,col});
    // As published: a line below, at or above; above, at or below; both, at or between [guide Fig 5-102]
    if(how!=null){const x0=cxAlt-(wide?tw2/2:tw2);if(how!=="-")LN(c,x0,y+9,x0+tw2,y+9,col,1.5);if(["-","B",""].includes(how))LN(c,x0,y-9,x0+tw2,y-9,col,1.5);}};
   rows.slice(off,off+vis+1).forEach(row);
@@ -1319,7 +1319,7 @@ function drawFmsAsk(c,x,y,w){ const q=S.fmsAsk,lines=[];let l="";
  lines.forEach((s,i)=>txt(c,s,x+w/2,y+30+22*i,17,C.w,"c"));
  const by=y+h-28;if(q.note)return txt(c,"Press \"ENT\" to continue",x+w/2,by,14,C.w,"c");
  LN(c,x+16,by-17,x+w-16,by-17,"#808080",1);
- [[q.ok,.27,!q.no],["CANCEL",.75,q.no]].forEach(([s,f,on])=>{const cx=x+w*f,tw=txtW(c,s,17);if(on)rect(c,cx-tw/2-3,by-10,tw+6,20,C.cyn);txt(c,s,cx,by,17,on?C.blk:C.w,"c");});
+ [[q.ok,.27,!q.no],[q.other?q.other[0]:"CANCEL",.75,q.no]].forEach(([s,f,on])=>{const cx=x+w*f,tw=txtW(c,s,17);if(on)rect(c,cx-tw/2-3,by-10,tw+6,20,C.cyn);txt(c,s,cx,by,17,on?C.blk:C.w,"c");});
  txt(c,"or",x+w*.51,by,14,C.w,"c");}
 function drawDtoWindow(c,q){ const w=q||wpt(S.dtoWin.id)||{id:"_____",name:"",none:true},D=S.dtoWin;
  // Right-side panel canvas abs x728 w296 [E navmap-geometry s6 panel
