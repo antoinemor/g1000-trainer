@@ -432,7 +432,7 @@ function openDtoWindow(isPFD,presetId){ // DTO window on the unit whose D-> key
  S.dtoWin={stage:"edit",id:sel?sel.id:"KTEB",unit:isPFD?"PFD":"MFD"};
  if(!isPFD)S.mfd.cursorOn=true; }
 function openPageMenu(){ if(S.mfd.menu){S.mfd.menu=null;return;}
- if(S.dtoWin){S.dtoWin=null;return;}
+ if(S.dtoWin){S.dtoWin=null;dtoCancel();return;} // MENU: Cancel Direct-To NAV [guide]
  const p=S.mfd.page; let items,disabled=[];
  if(p==="NAVMAP")items=["Map Setup","Declutter","Measure Bearing/Distance",
   "Clear Stormscope\u00ae Lightning","Show Chart"]; // oracle exact
