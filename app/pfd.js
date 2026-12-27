@@ -544,10 +544,9 @@ function drawPFD(c){
  drawAttitude(c);
  drawTapes(c);
  drawHSI(c);
- if(S.pfd.inset)drawInsetMap(c,8,432,232,132);
+ if(S.pfd.inset)drawInsetMap(c,11,435,220,220);
  // Discrete bottom boxes field y662 h24 — no full-width strip
  rect(c,0,662,87,24,C.blk,C.w);txt(c,"OAT "+U.temp(S.oat),3,674,14,C.w);
- rect(c,86,662,87,24,C.blk,C.w);txt(c,S.declutterLevel===0?"DCLTR":"DCLTR-"+S.declutterLevel,89,674,14,C.cyn); // declutter annunciation [guide]
  rect(c,720,662,176,24,C.blk);txt(c,"XPDR",723,674,17,C.w);
  // CODE entry shown in the XPDR box itself [guide]
  txt(c,S.xpdr.entry!=null?(S.xpdr.entry+"____").slice(0,4):String(S.xpdr.code).padStart(4,"0")+" "+S.xpdr.mode+(S.xpdr.ident>0?" IDENT":S.xpdr.reply>0?" R":""),800,674,17,C.grn);
@@ -715,42 +714,36 @@ function drawPFD(c){
  drawSoftkeys(c,pfdSoftLabels(),"PFD");
 }
 function drawMiniMap(c,x,y,w,h){drawInsetMap(c,x,y,w,h);}
+// Map range: the distance from top to bottom [guide p. 142], in feet below 1 NM.
+function mapRangeText(nm){return nm<1?[Math.round(nm*6076/100)*100,"FT"]:[nm,"NM"];}
+// Map box: gray frame, white inner edge right and bottom [guide Fig 2-34].
+function mapBox(c,x,y,w,h){rect(c,x,y,w,h,"#808080");rect(c,x+1,y+1,w-2,h-2,C.w);rect(c,x+1,y+1,w-3,h-3,"#343939");}
+// PFD Inset Map [guide Fig 2-34, 5-1]: square, over the OAT. The symbols and
+// the orientation are the Navigation Map's [guide p. 141].
 function drawInsetMap(c,x,y,w,h){
+ const idx=S.pfd.insetRangeIdx,rangeNm=RANGE_STEPS[idx]||10,sc=h/rangeNm,rot=rotForOrient();
+ const cx=x+w/2,cy=y+h*(S.mfd.orient==="N-UP"?1/2:2/3),L=S.pfd.insetLayers;
+ const itemNm=RANGE_STEPS[Math.min(idx+2,RANGE_STEPS.length-1)],clip=[x,y,w,h];
+ const[num,unit]=mapRangeText(rangeNm),rw=txtW(c,num,20)+txtW(c,unit,14)+18,rx=x+w-rw-1,ry=y+h-28;
  c.save();c.beginPath();c.rect(x,y,w,h);c.clip();
- const rangeNm=RANGE_STEPS[S.pfd.insetRangeIdx]||5,sc=(h/3)/Math.max(rangeNm,0.5); // separate PFD inset range
- const cx=x+w/2+(S.pfd.insetPanX||0),cy=y+h*2/3+(S.pfd.insetPanY||0),rot=0; // inset NORTH UP; PAN cursor offsets centre
- if(typeof drawBasemap==="function")drawBasemap(c,x,y,w,h,cx,cy,sc,rot,
-  {rangeNm:rangeNm/4,topo:S.pfd.insetLayers.TOPO,terrain:S.pfd.insetLayers.TERRAIN,panX:S.pfd.insetPanX||0,panY:S.pfd.insetPanY||0,labels:false});
- else rect(c,x,y,w,h,"#202020");
- if(typeof drawAirspace==="function")drawAirspace(c,cx,cy,sc,rot,[x,y,w,h],rangeNm/4,S.pfd.insetPanX||0,S.pfd.insetPanY||0);
- const P=p=>{const dx=(p.lon-S.lon)*54.6,dy=(p.lat-S.lat)*60;let px=dx,py=-dy;
-  if(rot){const a=-rot*Math.PI/180,rx=px*Math.cos(a)-py*Math.sin(a),ry=px*Math.sin(a)+py*Math.cos(a);px=rx;py=ry;}
-  return[cx+px*sc,cy+py*sc];};
- c.strokeStyle=C.mag;c.lineWidth=2;c.beginPath();let st=false;
- S.fpl.forEach(id=>{const p=wpt(id);if(!p)return;const[sx,sy]=P(p);st?c.lineTo(sx,sy):c.moveTo(sx,sy);st=true;});c.stroke();
- const insetSyms=[],insetLabs=[];
- WPTS.forEach(p=>{if(!declutterVisible(p))return;const[sx,sy]=P(p);
-  if(sx<x||sx>x+w||sy<y||sy>y+h)return;drawMapSymbol(c,p,sx,sy,0.55);
-  insetSyms.push({x:sx,y:sy,r:6,p});
-  if(p.kind==="APT")insetLabs.push({p,x:sx,y:sy});});
- // Airport labels decluttered (alternate sides / skip when boxed in) —
- // the KCDW-area cluster otherwise stacks into an unreadable pile.
- placeMapLabels(c,insetLabs,insetSyms,[[cx-9,cy-11,cx+9,cy+11]],
-  [x,y,x+w,y+h],8,{APT:7});
- c.save();c.translate(cx,cy);c.rotate((S.hdg-rot)*Math.PI/180);
- poly(c,[[0,-11],[7,8],[0,3],[-7,8]],C.w,C.blk,1);c.restore();
+ mapPan={panX:S.pfd.insetPanX||0,panY:S.pfd.insetPanY||0};
+ const[ox,oy]=proj(S,cx,cy,sc,rot);
+ drawBasemap(c,x,y,w,h,cx,cy,sc,rot,{rangeNm:itemNm,topo:L.TOPO,terrain:L.TERRAIN,...mapPan,grid:false}); // no grid: LAT/LON is Off [guide Fig 5-19]
+ drawAirspace(c,cx,cy,sc,rot,clip,itemNm,mapPan.panX,mapPan.panY);
+ drawMapSymbols(c,cx,cy,sc,clip,[[x+w-89,y,x+w,y+27],[rx-2,ry-2,x+w,y+h]],itemNm);
+ drawOwnshipMap(c,ox,oy,S.hdg-rot);
  // synthetic layer overlays, labelled as such in PROGRESS
- if(S.pfd.insetLayers.TRAFFIC){c.strokeStyle=C.cyn;c.beginPath();c.arc(x+w*0.7,y+h*0.35,7,0,7);c.stroke();txt(c,"TRFC-"+(S.pfd.insetLayers.TRAFFIC===2?2:1),x+w*0.7,y+h*0.35,8,C.cyn,"c");}
- if(S.pfd.insetLayers.STRMSCP)for(let i=0;i<3;i++){c.strokeStyle=C.yel;c.beginPath();c.arc(x+w/2,y+h*2/3,18+i*14,Math.PI*1.1,Math.PI*1.5);c.stroke();}
- if(S.pfd.insetLayers.NEXRAD&&typeof drawWxOverlay==="function")
-  drawWxOverlay(c,cx,cy,sc,0,[x,y,w,h],["NEXRAD"]); // Table 6-2 inset
- if(S.pfd.insetLayers["XM LTNG"]&&typeof drawWxOverlay==="function")
-  drawWxOverlay(c,cx,cy,sc,0,[x,y,w,h],["LTNG"]);
- if(S.pfd.insetLayers.NEXRAD&&typeof wxAgeLabel==="function")
-  txt(c,wxAgeLabel("NEXRAD"),x+w-4,y+12,10,wxAgeMin("NEXRAD")>15?C.yel:C.w,"r");
- txt(c,"NORTH UP",x+w-4,y+h-22,10,C.cyn,"r"); // orientation + range tags cyan bottom-right [guide]
- txt(c,RANGE_LABELS[S.pfd.insetRangeIdx]||"",x+w-4,y+h-8,10,C.cyn,"r");
- c.restore();rect(c,x,y,w,h,null,C.w);
+ if(L.TRAFFIC){c.strokeStyle=C.cyn;c.beginPath();c.arc(x+w*0.7,y+h*0.35,7,0,7);c.stroke();txt(c,"TRFC-"+(L.TRAFFIC===2?2:1),x+w*0.7,y+h*0.35,8,C.cyn,"c");}
+ if(L.STRMSCP)for(let i=0;i<3;i++){c.strokeStyle=C.yel;c.beginPath();c.arc(cx,cy,18+i*14,Math.PI*1.1,Math.PI*1.5);c.stroke();}
+ if(L.NEXRAD)drawWxOverlay(c,cx,cy,sc,rot,clip,["NEXRAD"]); // Table 6-2 inset
+ if(L["XM LTNG"])drawWxOverlay(c,cx,cy,sc,rot,clip,["LTNG"]);
+ mapPan=null;
+ if(L.NEXRAD)txt(c,wxAgeLabel("NEXRAD"),x+w-5,y+37,12,wxAgeMin("NEXRAD")>15?C.yel:C.w,"r");
+ mapBox(c,x+w-88,y+1,87,25);
+ txt(c,{"N-UP":"NORTH UP","TRK-UP":"TRK UP","DTK-UP":"DTK UP","HDG-UP":"HDG UP"}[S.mfd.orient],x+w-44,y+14,14,C.w,"c");
+ mapBox(c,rx,ry,rw,27);
+ txt(c,unit,x+w-7,ry+17,14,C.cyn,"r");txt(c,num,x+w-8-txtW(c,unit,14),ry+14,20,C.cyn,"r");
+ c.restore();rect(c,x-1,y-1,w+2,h+2,null,C.w);rect(c,x-2,y-2,w+4,h+4,null,C.w);
 }
 // Shared map symbol (sys_resource strips redrawn, spec/map-symbols):
 // airport disc 19px blue #3080FF towered / purple #A03080 non-towered
