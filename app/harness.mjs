@@ -1077,6 +1077,18 @@ console.log("ALL PASS (FAA data)");
  A(!mfd.includes("group + page dots"),"invented title dots removed");
  A(mfd.includes("Page group icons bottom right"),"page group icons bottom right Fig1-22");
  A(pfd.includes("drawPageMenu(c,728,0,"),"PFD PAGE MENU right panel x728");
+ // DTO window box stack [guide Fig 5-49]: two-line boxes need h74
+ // (IDENT geometry; VNV h60 clipped the FPA line and MAP title,
+ // Dec 27), one-line h44, titles (y-9) clear of the box above, and
+ // COURSE bottom clear of ACTIVATE? at y575.
+ {const bx=[...mfd.matchAll(/box\("(IDENT|FACILITY|CITY|VNV|MAP|LOCATION|COURSE)",(\d+),(\d+),/g)]
+   .map(m=>({t:m[1],y:+m[2],h:+m[3]}));
+  const two=["IDENT","FACILITY","VNV","LOCATION","COURSE"];
+  A(bx.length===7&&bx.every(b=>b.h>=(two.includes(b.t)?74:44)),
+   "DTO boxes fit their lines "+JSON.stringify(bx));
+  A(bx.every((b,i)=>i===0||b.y-9>=bx[i-1].y+bx[i-1].h),
+   "DTO box titles clear of box above "+JSON.stringify(bx));
+  A(bx[6].y+bx[6].h<575,"DTO COURSE clear of ACTIVATE? "+JSON.stringify(bx[6]));}
  S.pfdMenu=null;api.rightKey("MENU",true);A(!!S.pfdMenu&&S.pfdMenu.items[0]==="No Options","PFD MENU opens Page Menu No Options");
  api.clrPress(false,true);A(!S.pfdMenu,"PFD CLR closes menu");}
 console.log("ALL PASS (popup geometry)");

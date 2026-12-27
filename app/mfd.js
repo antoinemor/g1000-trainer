@@ -1184,18 +1184,20 @@ function drawDtoWindow(c){ const w=wpt(S.dtoWin.id); if(!w)return;
   if(field&&fld===field&&win.stage!=="activate"&&!win.menu&&!win.submenu)
    rect(c,22,y+16,250,26,"rgba(0,255,255,0.22)",null); // highlighted field
   lines.forEach((l,i)=>val(c,l,26,y+30+i*28));};
+ // Box stack: two-line boxes h74 (IDENT geometry), one-line h44,
+ // 10px gaps; VNV at h60 clipped FPA line + MAP title (Dec 27).
  const buf=f=>win.editing&&win.editField===f?(win.buffer||"")+"_":null;
  box("IDENT",47,74,[buf("IDENT")||win.ident||w.id,w.kind],"IDENT");
- box("FACILITY",135,74,[(buf("FACILITY")||w.name).slice(0,24),w.kind],"FACILITY");
- box("CITY",223,44,[(buf("CITY")||w.name.split(" ")[0]||"").slice(0,24)],"CITY"); // synthetic city stand-in
- box("VNV",281,60,[(win.vnvAlt==null?"____FT":win.vnvAlt+"FT "+win.vnvRef)+
+ box("FACILITY",131,74,[(buf("FACILITY")||w.name).slice(0,24),w.kind],"FACILITY");
+ box("CITY",215,44,[(buf("CITY")||w.name.split(" ")[0]||"").slice(0,24)],"CITY"); // synthetic city stand-in
+ box("VNV",269,74,[(win.vnvAlt==null?"____FT":win.vnvAlt+"FT "+win.vnvRef)+
   "  +"+win.offset.toFixed(1)+"NM","FPA "+S.vnv.fpa.toFixed(1)+"°"],"VNV");
- if(fld==="MSL/AGL"&&win.stage!=="activate")rect(c,150,297,80,26,"rgba(0,255,255,0.22)",null);
- if(fld==="OFFSET"&&win.stage!=="activate")rect(c,190,297,82,26,"rgba(0,255,255,0.22)",null);
- box("MAP",345,40,["NORTH UP 15NM"]);
- box("LOCATION",395,64,[w.lat.toFixed(4)+"  "+w.lon.toFixed(4),
+ if(fld==="MSL/AGL"&&win.stage!=="activate")rect(c,150,285,80,26,"rgba(0,255,255,0.22)",null);
+ if(fld==="OFFSET"&&win.stage!=="activate")rect(c,190,285,82,26,"rgba(0,255,255,0.22)",null);
+ box("MAP",353,44,["NORTH UP 15NM"]);
+ box("LOCATION",407,74,[w.lat.toFixed(4)+"  "+w.lon.toFixed(4),
   "BRG "+dispAngle(brg)+"°  "+U.dis(dis)]);
- box("COURSE",469,92,[dispAngle(win.course)+"°  "+U.dis(dis),
+ box("COURSE",491,74,[dispAngle(win.course)+"°  "+U.dis(dis),
   "ETE "+(S.gs>5?Math.round(dis/S.gs*60):0)+" MIN"],"COURSE");
  if(win.mode==="FPL")txt(c,"ENT: INSERT",148,597,14,C.w,"c");
  else if(win.stage==="activate"){rect(c,19,575,256,44,"rgba(0,255,255,0.22)",C.w);
