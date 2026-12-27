@@ -1239,7 +1239,7 @@ function drawPROC(c){
 // Fig 5-33; DP/STAR/APR viewing pp.237-244; WX p.514 Fig 8-32].
 // Dataset fields only: id/name/lat/lon/freq/towered/elev/longest runway/
 // fuel-service/restricted/soft-surface flags. City, region, time zone,
-// runway width/lighting, extra runways/frequencies and directory data
+// runway width/lighting, extra runways and directory data
 // are not in the dataset and are dashed, never invented [U].
 function fmtLatLon(w){const la=Math.abs(w.lat),lo=Math.abs(w.lon);
  const dm=(v,d)=>String(Math.floor(v)).padStart(d,"0")+"°"+
@@ -1247,13 +1247,13 @@ function fmtLatLon(w){const la=Math.abs(w.lat),lo=Math.abs(w.lon);
  return (w.lat<0?"S":"N")+dm(la,2)+"  "+(w.lon<0?"W":"E")+dm(lo,3);}
 function aptUsage(w){return (w.rstr?"Private":"Public")+" - "+
  (w.towered?"Towered":"Non-towered");}
-function aptFreqRows(w){const rows=[];
- if(w.freq)rows.push([w.towered?"Tower":"CTAF",String(w.freq)]);
+function aptFreqRows(w){const rows=(w.freqs||[]).map(f=>[f[0],String(f[1])]);
+ if(!rows.length&&w.freq)rows.push([w.towered?"Tower":"CTAF",String(w.freq)]);
  const seen=new Set(rows.map(r=>r[1]));
  for(const a of procList(w.id,"APR")){ // ILS/LOC/VOR approach freqs
   if(a.freq&&!seen.has(String(a.freq))){seen.add(String(a.freq));
    rows.push([a.name.replace(/ RWY .*$/,""),String(a.freq)]);}}
- return rows.slice(0,5);}
+ return rows.slice(0,8);}
 function wptProcSel(apt,view){const m=mfdSoftInit();
  const kind={DP:"DEP",STAR:"ARR",APR:"APR"}[view];
  const list=kind?procList(apt,kind):[];
@@ -1311,7 +1311,7 @@ function drawWptApt(c,sel){
   const fy=m.wptInfo===1?486:436;
   gbox(c,X,fy,W,662-fy,"FREQUENCIES");
   const fr=aptFreqRows(sel);
-  if(fr.length)fr.forEach(([k,v],i)=>{const y=fy+34+i*30;
+  if(fr.length)fr.forEach(([k,v],i)=>{const y=fy+30+i*Math.min(30,(662-fy-36)/Math.max(1,fr.length));
    lab(c,k.slice(0,18),X+7,y);val(c,v,X+W-7,y,"r");});
   else lab(c,"NO FREQUENCY DATA",X+7,fy+34);
   return;}

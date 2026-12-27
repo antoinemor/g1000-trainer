@@ -560,7 +560,8 @@ api.entPress();A(!!S.mfd.info&&!S.directTo,"WPT ENT info window, not DTO");api.c
  S.wptCursor=api.wptRows("WPTAPT").findIndex(w=>w.id==="KCDW");
  const m=S.mfd;m.wptView="INFO";m.wptInfo=0;
  A(api.fmtLatLon(api.wpt("KCDW")).startsWith("N40°"),"WPT lat/long format "+api.fmtLatLon(api.wpt("KCDW")));
- A(api.aptFreqRows(api.wpt("KCDW"))[0][0]==="Tower","WPT frequencies Tower first");
+ const cdwF=api.aptFreqRows(api.wpt("KCDW"));
+ A(cdwF.some(f=>f[0]==="Ground"&&f[1]==="121.9")&&cdwF.some(f=>f[0]==="CLNC DEL"&&f[1]==="121.1"),"KCDW GND/CLNC frequencies present "+JSON.stringify(cdwF));
  api.onSoftkey("MFD",4);A(m.wptInfo===1,"INFO softkey -> INFO-1");
  api.onSoftkey("MFD",4);A(m.wptInfo===2,"INFO softkey -> INFO-2 directory");
  api.onSoftkey("MFD",4);A(m.wptInfo===0,"INFO softkey -> INFO");
