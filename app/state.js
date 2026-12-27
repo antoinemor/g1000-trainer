@@ -302,6 +302,12 @@ function altitudeAlert(){ const al=S.altAlert,off=Math.abs(S.altBug-S.alt);
  const next=now==="HELD"?"HELD":["HELD","LEFT"].includes(al.phase)?"LEFT":now;
  if(next!==al.phase){al.phase=next;al.at=next?S.time:-9;} }
 function afcsCapture(){ const a=S.afcs;
+ // CDI source changed away from coupled/armed source: revert ROL, drop vertical [guide]
+ const lab=cdiLabel();
+ if(/^(GPS|VOR|LOC)/.test(a.rollCoupled)&&a.rollCoupled!==lab){
+  a.rollLost=a.rollCoupled;a.rollLostAt=S.time;a.rollCoupled="ROL";
+  if(["GS","GP"].includes(a.pitchCoupled))a.pitchCoupled="PIT"; a.pitchArmed2="";}
+ if(a.rollArmed&&a.rollArmed!=="BC"&&a.rollArmed!==lab){a.rollArmed="";a.pitchArmed2="";}
  if(a.rollCoupled!==a.rollAuto||S.time-a.rollAutoAt>=10)a.rollAuto="";
  if(a.pitchCoupled!==a.pitchAuto||S.time-a.pitchAutoAt>=10)a.pitchAuto="";
  // Data lost: back to ROL (wings level) / PIT, lost mode flashes up to 10 s [guide p443]
