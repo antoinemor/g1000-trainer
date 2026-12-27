@@ -327,7 +327,12 @@ function drawTapes(c){
   if(Math.abs(S.vs)>=100){const vsTxt=String(Math.round(S.vs/50)*50),vw=txtW(c,vsTxt,17);
    rect(c,875-vw-4,py-10,vw+7,20,C.blk);
    txt(c,vsTxt,875,py,17,C.w,"r");}
-  // GS/GP scale x680-703 y120-337, dots +-86.8, diamond 17.25x21.7
+  // GS/GP/VDI scale only when a vertical regime applies [guide 2-9]:
+  // GS = ILS tuned, GP = GPS approach w/ vertical guidance loaded,
+  // VDI = VNV near TOD (not drawn yet). LOC w/o GS annunciates NO GS.
+  const vd=vertDev();
+  const noGs=!vd&&cdiLabel().startsWith("LOC")&&navSignal(cdiLabel());
+  if(vd||noGs){
   rect(c,680,120,23,217,"rgba(64,64,64,0.43)",C.w);
   LN(c,680,228.5,703,228.5,C.w,1);
   for(const dy of[-86.8,86.8]){ // gradient dot r4.5 white core/black halo [E]
@@ -336,10 +341,11 @@ function drawTapes(c){
     gr.addColorStop(.8,"#000000");gr.addColorStop(1,"rgba(0,0,0,0)");c.fillStyle=gr;}
    else c.fillStyle=C.w;
    c.beginPath();c.arc(691.5,228.5+dy,4.5,0,7);c.fill();}
-  const vd=vertDev(); // vertical deviation only - never lateral CDI
   if(vd){const gy=228.5+clamp(vd.dev,-1,1)*86.8; // dev + = above the path: diamond below centre [guide p. 56]
    texQuad(c,tinted("diamond",vd.kind==="GP"?"#FF00FF":"#00FF00"),691.5-8.625,gy-10.85,17.25,21.7);
    rect(c,679,97,24,24,C.boxBg,C.w);txt(c,vd.kind,691,109,14,C.w,"c");}
+  else{rect(c,671,97,42,24,C.boxBg,C.w);txt(c,"NO GS",691,109,14,C.w,"c");}
+  }
  })();
 }
 //==HSI==

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.4 — 2026-12-26
+
+Hide GS/GP vertical-deviation scale when no vertical regime
+applies (guide: GS only with ILS tuned, GP only with GPS vertical
+guidance loaded, VDI only near VNV TOD). LOC without GS now
+annunciates NO GS.
+
 ## 0.2.3 — 2026-12-26
 
 DA40 fuel indication dead zone: with long-range tanks the main
