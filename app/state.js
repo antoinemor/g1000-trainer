@@ -107,7 +107,7 @@ const S={
  com:[{a:118.1,s:124.85},{a:121.9,s:118.0}],nav:[{a:115.7,s:110.3},{a:112.9,s:108.4}],
  tune:"COM1",xpdr:{mode:"ALT",code:1200,ident:0,entry:null,reply:0},
  cdiSource:"GPS",obs:false,phase:"TERM",brgSrc:["NAV1","GPS"],xpdrSel:1,
- fpl:["KCDW","DOWDY","KTEB"],fplActive:0,fplCursor:1,directTo:null,dtoInput:"",dtoSearch:"",procAirport:"KCDW",procCursor:0,proc:{view:"window",kind:"APR",option:3,stage:0,idx:0,trans:0,mf:0,loaded:{APR:null,ARR:null,DEP:null},active:false,susp:false,vtf:false,missedActive:false,notGps:false},wptCursor:0,wptKind:"APT",setupCursor:0,
+ fpl:["KCDW","DOWDY","KTEB"],fplActive:0,fplCursor:1,directTo:null,dtoInput:"",dtoSearch:"",procAirport:"KCDW",procCursor:0,proc:{view:"window",kind:"APR",option:3,stage:0,idx:0,trans:0,mf:0,loaded:{APR:null,ARR:null,DEP:null},active:false,susp:false,vtf:false,missedActive:false},wptCursor:0,wptKind:"APT",setupCursor:0,
  wpe:null,awy:null,recent:[],fmsUnit:"MFD",fplHead:null,fplAlt:false,dtoWin:null,fmsAsk:null,airways:[],hold:null,obsLeg:null,fmsChapter:0, // FMS outer=chapter inner=cursor
  nrstTab:"APT", // APT VOR NDB FIX FREQ
  declutterLevel:1, // default DCLTR-1: wide-range map readable (Guy video). declutter: 0=No,1,2,3 [guide Table 5-3], DCLTR softkey cycles
@@ -824,7 +824,7 @@ function fplAdd(id,at=fplEnd()){ if(!wpt(id))return false; const L=aprLoaded(); 
 // Nothing left of the old plan: navigation stops [guide p. 214]
 function clearPlan(){ const L=aprLoaded(); if(L)aprWpts(L.apt,L.p,false);
  Object.assign(S,{fpl:[],fplActive:0,fplCursor:0,directTo:null,dtoFrom:null,dtoIndex:null,obsLeg:null,obs:false,hold:null,airways:[],seqSuspended:false}); S.mfd.legAlt={};
- S.fplHead=null; S.proc.loaded={APR:null,ARR:null,DEP:null}; Object.assign(S.proc,{active:false,susp:false,vtf:false,missedActive:false,notGps:false}); vnvCancel(); Object.assign(S.vnv,{active:true,wpt:null,alt:null,offset:0,set:false,plan:false,at:null,seen:[]}); } // on until canceled [guide p. 230]
+ S.fplHead=null; S.proc.loaded={APR:null,ARR:null,DEP:null}; Object.assign(S.proc,{active:false,susp:false,vtf:false,missedActive:false}); vnvCancel(); Object.assign(S.vnv,{active:true,wpt:null,alt:null,offset:0,set:false,plan:false,at:null,seen:[]}); } // on until canceled [guide p. 230]
 // Airways from FAA CIFP ER records (data-faa.js FAA_AIRWAYS, fix-id
 // sequences). Expand route between two fixes for FPL entry.
 function airwayFixes(route,from,to){
@@ -959,7 +959,7 @@ function procService(p){ return p.level==="LNAV"&&p.gp?"LNAV+V":p.level||(/RNAV|
 function procRemoveApproach(){ const L=aprLoaded(); if(!L)return false;
  for(const k in S.mfd.legAlt)if(+k>=L.start)delete S.mfd.legAlt[k];
  S.fpl.splice(L.start); if(S.fpl[S.fpl.length-1]!==L.apt)S.fpl.push(L.apt); aprWpts(L.apt,L.p,false); S.fplHead=null; if(S.hold&&S.hold.idx>=S.fpl.length)S.hold=null; S.proc.loaded.APR=null; S.proc.active=false;
- S.proc.susp=false; S.proc.vtf=false; S.proc.missedActive=false; S.proc.notGps=false;
+ S.proc.susp=false; S.proc.vtf=false; S.proc.missedActive=false;
  if(S.directTo&&S.dtoIndex!=null&&S.dtoIndex>=L.start){S.directTo=null;S.dtoFrom=null;S.dtoIndex=null;S.dtoCourse=null;}
  S.fplActive=clamp(S.fplActive,0,Math.max(S.fpl.length-2,0));
  S.fplCursor=clamp(S.fplCursor,0,Math.max(S.fpl.length-1,0)); return true; }
@@ -1002,7 +1002,6 @@ function procApply(kind,apt,p,trans,activate,rwy){
   faf:p.faf||legs[legs.length-2],service:procService(p),hold:p.hold||null,
   reversal:(p.reversal||[]).includes(trans)?p.holds.find(h=>h.type==="HF"&&legs.includes(h.fix))||null:null,reversed:false};
  S.proc.active=false; S.proc.susp=false; S.proc.vtf=false; S.proc.missedActive=false;
- S.proc.notGps=!procService(p); // LOC/ILS/VOR final: NOT APPROVED FOR GPS [guide]
  procTune();
  if(activate)return trans==="VECTORS"?procVectorToFinal():procActivateApproach();
  return true; }
@@ -1095,7 +1094,8 @@ const holdTime=m=>String(Math.floor(m)).padStart(2,"0")+":"+String(Math.round(m%
 // [guide Fig 5-66 to 5-73, 5-88, 5-102], and an empty row to add to at the end.
 // The names the unit lists: "RNAV 22GPS LPV", "TIFTO2" [guide Fig 5-94, 5-98]
 const procShort=p=>S.proc.kind==="APR"?aprShort(p.name,procService(p)):p.cifp||p.name;
-const aprTitle=L=>"Approach - "+L.apt+"-"+aprShort(L.name,L.service);
+const procTitle=(kind,L)=>kind==="APR"?L.apt+"-"+aprShort(L.name,L.service):kind==="DEP"?[L.apt+"-"+L.rwy,L.cifp,L.trans||L.legs[L.legs.length-1]].join("."):[L.apt+"-"+(L.trans||L.legs[0]),L.cifp,L.rwy].join(".");
+const aprTitle=L=>"Approach - "+procTitle("APR",L);
 const aprShort=(name,service)=>name.replace(/ OR LOC/,"").replace(/\((.*?)\) (?:([A-Z]) )?RWY (\S+)/,(m,g,v,r)=>(v?v+" ":"")+r+" "+g).replace(/ RWY /," ")+(service?" "+service:"");
 function airwayShown(a){ const to=legTo(),i=to>=0?to:S.fplActive+1; // the To and the Next waypoint always show [guide p. 225]
  return !a.collapsed||[i,i+1].some(k=>k>=a.start&&k<a.start+a.len); }
@@ -1103,9 +1103,9 @@ function fplRows(){ const L=aprLoaded(),{DEP,ARR}=S.proc.loaded,rows=[],title=(k
  const hold=(h,i,o)=>rows.push({type:"hold",idx:null,label:"HOLD",course:holdInbound(h),mode:h.mode,len:h.len,turn:h.turn,key:"HOLD"+i,of:i,sel:true,...o});
  let titled=false;
  S.fpl.forEach((id,i)=>{ const a=S.airways.find(a=>i>=a.start&&i<a.start+a.len),inApr=L&&i>=L.start;
-  if(DEP&&i===DEP.start-1){title("DEP","Departure - "+[DEP.apt+"-"+DEP.rwy,DEP.cifp,DEP.trans||DEP.legs[DEP.legs.length-1]].join("."));titled=true;}
+  if(DEP&&i===DEP.start-1){title("DEP","Departure - "+procTitle("DEP",DEP));titled=true;}
   else if(L&&i===L.start)title("APR",aprTitle(L));
-  else if(ARR&&i===ARR.start)title("ARR","Arrival - "+[ARR.apt+"-"+(ARR.trans||ARR.legs[0]),ARR.cifp,ARR.rwy].join("."));
+  else if(ARR&&i===ARR.start)title("ARR","Arrival - "+procTitle("ARR",ARR));
   else if(a&&i===a.start){const open=airwayShown(a);title("AWY","Airway - "+a.id+"."+S.fpl[a.start+a.len-1]+(open?"":" (collapsed)"),"AWY"+a.start);rows[rows.length-1].awy=a;titled=true;}
   else if(titled&&!a&&!inApr&&!(ARR&&i>ARR.start)&&(DEP&&i===DEP.start+DEP.len||S.airways.some(a=>i===a.start+a.len)))title("ENR","Enroute");
   if(a&&i<a.start+a.len-1&&!airwayShown(a))return;
@@ -1240,7 +1240,8 @@ function procEnt(){ const P=S.proc;
  const p=procSel(); if(!p)return false;
  const trans=procTrans();
  const ok=procApply(P.kind,S.procAirport,p,trans,P.kind==="APR"&&S.procCursor===1,procRwy());
- P.view="window"; return ok?"loaded":false; }
+ P.view="window"; if(ok&&P.kind==="APR"&&!procService(p))fmsNote("NOT APPROVED FOR GPS"); // a message as it is loaded, not a label [guide p. 243]
+ return ok?"loaded":false; }
 function setupCycle(i,dir){ const f=SETUP_FIELDS[i]; if(!f)return false; const cur=f.opts.indexOf(S.setup[f.key]); S.setup[f.key]=f.opts[(cur+dir+f.opts.length)%f.opts.length]; // effects: units / CDI / data-bar take effect immediately where feasible
  if(f.key==="fdFmt")S.pfd.fdFormat=S.setup.fdFmt==="CROSS POINTER"?"XPOINTR":"SNGL"; return true; }
 function dtoMatches(q){ q=(q||"").toUpperCase(); if(!q)return WPTS.slice(0,8); const own={lat:S.lat,lon:S.lon},near=l=>l.map(w=>[distNm(own,w),w]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);

@@ -434,7 +434,7 @@ A(S.fpl.length>fplBefore&&S.fpl.includes("WELDD")&&S.proc.active===false,"load a
 A(S.fpl.join(",")==="KCDW,DOWDY,KTEB,KCDW,WELDD,APART,DOWDY,FAAIR,KOLLI,RW22,600FT,SBJ","region below dest: "+S.fpl.join(","));
 A(api.fplRows().some(r=>r.type==="header"&&r.label==="Approach - KCDW-LOC 22")&&
   api.fplRows().some(r=>r.region==="missed"),"FPL approach title, as in guide Fig 5-94");
-api.rightKey("PROC"); A(S.proc.option===1,"reopen PROC ACTIVATE APPROACH highlighted");
+A(S.fmsAsk&&S.fmsAsk.text==="NOT APPROVED FOR GPS","a LOC says NOT APPROVED FOR GPS"); api.entPress(); api.rightKey("PROC"); A(S.proc.option===1,"reopen PROC ACTIVATE APPROACH highlighted");
 api.entPress(); A(S.proc.active===true&&S.directTo==="WELDD","ACTIVATE = direct to transition fix WELDD, dto="+S.directTo);
 api.rightKey("PROC"); S.proc.option=0; api.entPress();
 A(S.directTo===null&&S.proc.vtf===true&&api.activeDest().id==="FAAIR"&&Math.abs(S.crs-api.finalCourse())<=1,
@@ -1655,6 +1655,7 @@ console.log("ALL PASS (NRST/TMR)");
  A(S.fpl.join(",")==="KMMU,SAX,KCDW,WELDD,APART,DOWDY,FAAIR,KOLLI,RW22,600FT,SBJ",
    "LOAD region: "+S.fpl.join(","));
  // Activate: direct to WELDD
+ if(S.fmsAsk)api.entPress();
  api.rightKey("PROC"); A(S.proc.option===1,"PROC highlights ACTIVATE APPROACH");
  api.entPress();
  A(S.directTo==="WELDD"&&S.proc.active,"ACTIVATE direct WELDD");
@@ -1684,7 +1685,7 @@ console.log("ALL PASS (NRST/TMR)");
  S.proc.stage=4;S.procCursor=0;S.mfd.page="PROC";S.proc.view="load";api.entPress();
  A(S.fpl.join(",")==="KMMU,SAX,KCDW,SAX,YOVUN,ZOGUD,WISAL,RW04,572FT,JIRBO",
    "replace approach region: "+S.fpl.join(","));
- A(api.aprLoaded().service==="LP"&&!S.proc.notGps,"KCDW RNAV 04 is an LP, as the FAA has it");
+ A(api.aprLoaded().service==="LP","KCDW RNAV 04 is an LP, as the FAA has it");
  // VTF on RNAV: final course active, sequence FAF->MAP, phase LP near the FAF
  api.rightKey("PROC");S.proc.option=0;api.entPress();
  A(S.proc.vtf&&api.activeDest().id==="ZOGUD"&&!S.directTo,"VTF RNAV FAF ZOGUD active-to");
@@ -1977,19 +1978,19 @@ console.log("ALL PASS (NRST/TMR)");
   [S.cdiSource,S.hdg,S.crs,S.obs]=k;}
  // SELECT APPROACH opens on what is loaded, so entering it again and activating still goes to its transition
  S.fpl=["KMMU","SAX","KCDW"];S.fplActive=0;S.directTo=null;S.proc.loaded.APR=null;S.proc.active=S.proc.vtf=false;
- S.procAirport="KCDW";Object.assign(S.proc,{kind:"APR",view:"load",idx:0,trans:2,stage:4,mins:null});S.procCursor=0;S.mfd.page="PROC";api.entPress();
+ S.procAirport="KCDW";Object.assign(S.proc,{kind:"APR",view:"load",idx:0,trans:2,stage:4,mins:null});S.procCursor=0;S.mfd.page="PROC";api.entPress();if(S.fmsAsk)api.entPress();
  A2(api.aprLoaded().trans==="WELDD","loaded by WELDD");
  api.rightKey("PROC");S.proc.option=3;api.entPress();A2(S.proc.idx===0&&S.proc.trans===2,"SELECT APPROACH keeps the transition "+S.proc.trans);
- for(let i=0;i<6&&S.proc.view==="load";i++){if(S.proc.stage===4)S.procCursor=1;api.entPress();}
+ for(let i=0;i<6&&S.proc.view==="load";i++){if(S.proc.stage===4)S.procCursor=1;api.entPress();}if(S.fmsAsk)api.entPress();
  A2(S.directTo==="WELDD"&&!S.proc.vtf,"activates direct to WELDD, not vectors to final: "+S.directTo+" "+S.proc.vtf);
  // Vectors to final: the plan's KCDW-DOWDY leg lies along the final approach course, and the active leg is drawn on top of it
  api.clearPlan();S.fpl=["KCDW","DOWDY","KTEB"];S.fplActive=0;S.procAirport="KCDW";
- Object.assign(S.proc,{kind:"APR",view:"load",idx:0,trans:2,stage:4,mins:null});S.procCursor=0;S.mfd.page="PROC";api.entPress();api.procVectorToFinal();
+ Object.assign(S.proc,{kind:"APR",view:"load",idx:0,trans:2,stage:4,mins:null});S.procCursor=0;S.mfd.page="PROC";api.entPress();if(S.fmsAsk)api.entPress();api.procVectorToFinal();
  {const rec=[],cc=new Proxy({},{get:(t,k)=>k in t?t[k]:k==="measureText"?()=>({width:8}):()=>({addColorStop(){}}),set:(t,k,v)=>{t[k]=v;if(k==="strokeStyle")rec.push(String(v).toUpperCase());return true;}});
   api.drawMapSymbols(cc,400,400,20,[0,0,800,800]);const m=rec.lastIndexOf("#FF00FF");
   A2(S.proc.vtf&&m>0&&rec[0]==="#FFFFFF"&&rec[m+1]==="#00FFFF","active leg last, then its arrow: "+rec.slice(0,m+3));}
  // --- Procedures [guide p. 236-248] ---
- {const load=(apt,find,trans,act)=>{S.procAirport=apt;Object.assign(S.proc,{kind:"APR",view:"load",idx:api.procList(apt,"APR").findIndex(find),stage:4,mf:0});S.proc.trans=api.transOf(api.procSel()).indexOf(trans);S.procCursor=act?1:0;S.mfd.page="PROC";api.entPress();},
+ {const load=(apt,find,trans,act)=>{S.procAirport=apt;Object.assign(S.proc,{kind:"APR",view:"load",idx:api.procList(apt,"APR").findIndex(find),stage:4,mf:0});S.proc.trans=api.transOf(api.procSel()).indexOf(trans);S.procCursor=act?1:0;S.mfd.page="PROC";api.entPress();if(S.fmsAsk)api.entPress();},
   key=(k,n=1)=>{for(;n--;)api.rightKey(k);},big=d=>api.fmsTurn(d,true),small=d=>api.fmsTurn(d,false);
  api.clearPlan();S.fpl=["KTEB","KHPN"];S.refs.minsMode="OFF";S.refs.mins=500;S.afcs.rollArmed=S.afcs.pitchArmed2="";
  load("KHPN",p=>p.cifp==="I16","CZIMR");
@@ -2058,6 +2059,14 @@ console.log("ALL PASS (NRST/TMR)");
  go("SAX","CMK");put("CMK",20,"SAX",6000);api.openDtoWindow(false,"CMK");Object.assign(S.dtoWin,{alt:4000,ofs:-3,stage:"activate"});key("ENT");v=api.vnvCalc();A2(v.wpt==="CMK"&&S.vnv.offset===3&&Math.abs(v.distToTod-(17-2000/265.3))<.05,"4000 FT 3 NM before CMK: "+v.distToTod.toFixed(1));
  for(const p of ["FPL","NAVMAP"]){S.mfd.page=p;const cb=rafCb;rafCb=null;cb(S.time*1000+16);}
  go("KCDW","DOWDY","KTEB");Object.assign(S,{alt:5500,altTrue:5500,windSpd:8});S.mfd.page="NAVMAP";S.mfd.cursorOn=false;S.fplAlt=false;console.log("ALL PASS (vertical navigation)");
+ }
+ // --- Direct-to, offsets, plans [guide p. 188-226] ---
+ {const key=k=>api.rightKey(k),
+  go=(...ids)=>{api.clearPlan();S.dtoWin=null;S.directTo=null;S.obs=false;S.proc.susp=false;S.cdiSource="GPS";S.fpl=ids;S.fplActive=0;S.mfd.page="FPL";S.mfd.cursorOn=true;S.mfdSoft=0;S.windSpd=0;S.fplHead=null;};
+ // Not approved for GPS: a message as it loads, on no page
+ go("KTEB","KCDW");api.procKind("APR");S.procAirport="KCDW";{const i=api.procList("KCDW","APR").findIndex(p=>/^L22/.test(p.cifp));S.proc.view="load";S.proc.idx=i;S.proc.stage=4;S.procCursor=0;S.mfd.page="PROC";S.fmsUnit="MFD";key("ENT");A2(i>=0&&S.fmsAsk&&S.fmsAsk.text==="NOT APPROVED FOR GPS"&&S.fmsAsk.note,"LOC 22 says so once");key("ENT");A2(!S.fmsAsk,"and ENT closes it");
+  A2(api.procTitle("APR",api.aprLoaded())==="KCDW-LOC 22","its name in the Procedures window: "+api.procTitle("APR",api.aprLoaded()));}
+ api.clearPlan();S.mfd.legAlt={};S.vnv.wpt=null;S.mfd.cursorOn=false;S.dtoWin=null;S.fmsAsk=null;S.mfd.page="NAVMAP";S.mfd.menu=null;S.wpe=null;
  }
  S.mfd.page="NAVMAP";
  // Failure modes core [App A]

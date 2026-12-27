@@ -1179,8 +1179,7 @@ function drawFPL(c){ if(S.awy&&S.awy.unit==="MFD")return drawAirwayPage(c);
   drawOwnshipMap(c,cx,cy,S.hdg+S.magvar-rotForOrient());c.restore();
   if(S.mfd.layers.NEXRAD)drawWxAges(c,["NEXRAD"],439,8);}
  gbox(c,bx,24,bw,423,"ACTIVE FLIGHT PLAN");
- {const L=aprLoaded();val(c,(S.fpl[0]||"_____")+" / "+(L?L.apt:S.fpl.length>1?S.fpl[S.fpl.length-1]:"_____"),bx+14,56);
-  if(L&&S.proc.notGps)txt(c,"NOT APPROVED FOR GPS",bx+bw-14,56,14,C.yel,"r");}
+ {const L=aprLoaded();val(c,(S.fpl[0]||"_____")+" / "+(L?L.apt:S.fpl.length>1?S.fpl[S.fpl.length-1]:"_____"),bx+14,56);}
  const cxD=bx+bw*(wide?0.25:0.54),cxDis=bx+bw*(wide?0.34:0.72),
        cxAlt=wide?bx+bw*0.44:bx+bw-12,cxFuel=bx+bw*0.55,cxEte=bx+bw*0.64,
        cxEta=bx+bw*0.72,cxBrg=bx+bw*0.80,cxWnd=bx+bw-14;
@@ -1379,18 +1378,11 @@ function drawPROC(c){
   txt(c,"PROCEDURES",148,28,17,C.w,"c");
   gbox(c,19,47,256,194,"OPTIONS");
   PROC_OPTIONS.forEach((o,i)=>{const y=77+30*i,dis=procOptionDisabled(i);
-   if(i===P.option)rect(c,23,y-20,248,26,"rgba(0,255,255,0.22)");
-   txt(c,o,26,y-8,14,dis?"#808080":C.cyn);});
+   if(i===P.option)rect(c,24,y-17,txtW(c,o,14)+5,18,C.cyn);
+   txt(c,o,26,y-8,14,dis?"#606060":i===P.option?C.blk:C.cyn);});
   gbox(c,19,265,256,194,"LOADED");
-  const row=(lab,v,y)=>{lab2(c,lab,26,y);val(c,v||"____",268,y,"r");}; // oracle LOADED ____
-  function lab2(c2,t,x,y){txt(c2,t,x,y-6,14,C.w);}
-  row("APPROACH:",L.APR?L.APR.name:null,295);
-  if(L.APR&&L.APR.trans)val(c,L.APR.trans,268,325,"r");
-  row("ARRIVAL:",L.ARR?L.ARR.name:null,355);
-  row("DEPARTURE:",L.DEP?L.DEP.name:null,415);
-  if(P.active)txt(c,P.susp?"SUSP - AT MAP":P.missedActive?"MISSED APPROACH ACTIVE":
-   P.vtf?"VECTOR-TO-FINAL ACTIVE":"APPROACH ACTIVE",148,475,14,C.mag,"c");
-  if(L.APR&&P.notGps)txt(c,"NOT APPROVED FOR GPS",148,505,12,C.yel,"c");
+  // The name under its label, the airport first; nothing else is in this window [guide Fig 5-98]
+  [["APPROACH:","APR"],["ARRIVAL:","ARR"],["DEPARTURE:","DEP"]].forEach(([s,k],i)=>{txt(c,s,26,289+60*i,14,C.w);if(L[k])textGps(c,procTitle(k,L[k]),26,317+60*i,C.cyn);else txt(c,"____-",26,317+60*i,17,C.cyn);});
   txt(c,'Press the "PROC" key to',148,629,14,C.w,"c");
   txt(c,"view the previous page",148,652,14,C.w,"c");
  } else {
