@@ -880,13 +880,14 @@ function drawInsetMap(c,x,y,w,h){
  drawMapSymbols(c,cx,cy,sc,clip,[[x+w-89,y,x+w,y+27],[rx-2,ry-2,x+w,y+h]],itemNm);
  drawOwnshipMap(c,ox,oy,S.hdg+S.magvar-rot);
  // synthetic layer overlays, labelled as such in PROGRESS
- if(L.STRMSCP)for(let i=0;i<3;i++){c.strokeStyle=C.yel;c.beginPath();c.arc(cx,cy,18+i*14,Math.PI*1.1,Math.PI*1.5);c.stroke();}
- if(L.NEXRAD)drawWxOverlay(c,cx,cy,sc,rot,clip,["NEXRAD"]); // Table 6-2 inset
- if(L["XM LTNG"])drawWxOverlay(c,cx,cy,sc,rot,clip,["LTNG"]);
+ if(L.STRMSCP)drawStrikes(c,cx,cy,sc,rot,clip,rangeNm);
+ const wx=S.declutterLevel<3; // NEXRAD and lightning go at DCLTR-3 [guide Table 5-3]
+ if(wx&&L.NEXRAD)drawWxOverlay(c,cx,cy,sc,rot,clip,["NEXRAD"]); // Table 6-2 inset
+ if(wx&&L["XM LTNG"])drawWxOverlay(c,cx,cy,sc,rot,clip,["LTNG"]);
  if(L.TRAFFIC)drawTraffic(c,cx,cy,sc,rot,clip);
  mapPan=null;
  if(L.TRAFFIC)drawTrafficIcon(c,x+w-33,ry-28);
- if(L.NEXRAD)txt(c,wxAgeLabel("NEXRAD"),x+w-5,y+37,12,wxAgeMin("NEXRAD")>15?C.yel:C.w,"r");
+ if(wx&&L.NEXRAD)txt(c,wxAgeLabel("NEXRAD"),x+w-5,y+37,12,wxAgeMin("NEXRAD")>15?C.yel:C.w,"r");
  mapBox(c,x+w-88,y+1,87,25);
  txt(c,{"N-UP":"NORTH UP","TRK-UP":"TRK UP","DTK-UP":"DTK UP","HDG-UP":"HDG UP"}[S.mfd.orient],x+w-44,y+14,14,C.w,"c");
  mapBox(c,rx,ry,rw,27);

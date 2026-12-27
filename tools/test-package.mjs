@@ -160,6 +160,21 @@ A(typeof globalThis.S === "undefined" && typeof globalThis.drawPFD === "undefine
   S.mfd.trafficMode = "STANDBY"; run(1.2); A(S.trafficTa === 0 && !flag(), "nothing in standby");
 }
 
+// Lightning [guide p. 367-370, Table 5-3, 6-13].
+{
+  const drawn = [];
+  const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => { drawn.push([k, t.fillStyle, ...args]); }) });
+  const l = createG1000(), S = l.state, L = S.pfd.insetLayers;
+  const strikes = () => { drawn.length = 0; l.drawPFD(ctx); return drawn.some(([k, col, x, y, w, h]) => k === "fillRect" && col === "#FFFF00" && h === 2 && (w === 12 || w === 6) && x > 0 && x < 231 && y > 435 && y < 655); }; // a cross
+  S.pfd.insetRangeIdx = 20; S.pfd.windMode = 0; // 100 NM
+  A(!strikes(), "Stormscope off: no strikes");
+  l.softkey("PFD", 1); l.softkey("PFD", 6); A(L.STRMSCP && strikes(), "Stormscope strikes on the inset");
+  S.pfd.insetRangeIdx = 16; A(!strikes(), "not at 20 NM"); S.pfd.insetRangeIdx = 20;
+  S.declutterLevel = 3; A(!strikes(), "gone at DCLTR-3"); S.declutterLevel = 1;
+  l.softkey("PFD", 8); A(L["XM LTNG"] && !L.STRMSCP, "data link lightning takes the place of the Stormscope");
+  l.softkey("PFD", 6); A(!L["XM LTNG"] && L.STRMSCP, "and the other way round");
+}
+
 // PFD Inset Map: square, its range the distance from top to bottom [guide p. 142, Fig 2-34].
 {
   const drawn = [];

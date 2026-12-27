@@ -685,6 +685,9 @@ function fmsTurn(d,outer){ const p=S.mfd.page;
  else if(p==="XM")S.mfd.xm.ch=clamp(S.mfd.xm.ch+d,1,200);
  else if(p==="NAVMAP"||p==="WX")S.mfd.panY+=d*14;
 }
+// One lightning source at a time [guide p. 367].
+function lightningKey(L,lb){L[lb]=!L[lb];
+ const other={STRMSCP:"XM LTNG","XM LTNG":"STRMSCP"}[lb];if(other&&L[lb])L[other]=false;}
 function onSoftkey(unit,i){
  if(unit==="PFD"){
   if((S.pfdSoft===3||S.pfdSoft===4)&&S.xpdrSoftAt!=null&&S.time-S.xpdrSoftAt>45){
@@ -709,7 +712,8 @@ function onSoftkey(unit,i){
   else if(lb.startsWith("DCLTR")&&S.pfdSoft===1){S.declutterLevel=(S.declutterLevel+1)%4;} // 3 levels
   else if(/^TR(AF)?FI?C/.test(lb)&&S.pfdSoft===1) // cycles off -> TRFC-1 -> TRFC-2 -> off [guide]
    S.pfd.insetLayers.TRAFFIC=S.pfd.insetLayers.TRAFFIC===2?false:S.pfd.insetLayers.TRAFFIC?2:1;
-  else if(["TOPO","TERRAIN","STRMSCP","NEXRAD","XM LTNG"].includes(lb)&&S.pfdSoft===1)
+  else if(S.pfdSoft===1&&(lb==="STRMSCP"||lb==="XM LTNG"))lightningKey(S.pfd.insetLayers,lb);
+  else if(["TOPO","TERRAIN","NEXRAD"].includes(lb)&&S.pfdSoft===1)
    S.pfd.insetLayers[lb]=!S.pfd.insetLayers[lb];
   else if(lb==="CDI"){ cdiCycle(); // GPS->VOR1->VOR2 (LOC1/LOC2 annunciate on ILS freq)
    if(S.cdiSource!=="GPS")S.tuneNav=S.tune="NAV"+(navIdx(S.cdiSource)+1); } // tuning box follows [guide p63]
@@ -764,6 +768,7 @@ function onSoftkey(unit,i){
    if(m.chart){m.chart=false;S.mfdSoft=0;}
    else setMfdPage(m.prevPage&&m.prevPage!==page?m.prevPage:"NAVMAP"); }
   // --- MAP layer submenu ---
+  else if(S.mfdSoft===1&&(lb==="STRMSCP"||lb==="XM LTNG"))lightningKey(m.layers,lb);
   else if(S.mfdSoft===1&&(lb==="AIRWAYS"||lb.startsWith("AIRWY"))){
    m.airwy=(m.airwy+1)%4; m.layers.AIRWAYS=m.airwy>0; }
   else if(S.mfdSoft===1&&["TRAFFIC","TOPO","TERRAIN","STRMSCP","NEXRAD","XM LTNG","RADAR"].includes(lb))
