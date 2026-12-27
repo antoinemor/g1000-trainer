@@ -335,7 +335,7 @@ function drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,opts){
   c.strokeStyle="#2E7FC2";c.lineWidth=rangeNm<=50?2:1;c.beginPath();
   for(const rv of G.rivers)if(vis(rv.p))traceRing(c,rv.p,cx,cy,scale,rot,panX,panY,false);
   c.stroke(); }
- if(S.mfd.latLon!==false&&opts.grid!==false&&decl<=1){ // lat/lon grid [Table 5-1]
+ if(S.mfd.latLon===true&&opts.grid!==false&&decl<=1){ // lat/lon grid, default Off [Table 5-1]
   const step=rangeNm>200?5:rangeNm>80?2:rangeNm>30?1:rangeNm>12?0.5:0.25;
   c.strokeStyle="rgba(160,180,200,0.35)";c.lineWidth=1;c.beginPath();
   for(let lon=Math.ceil(vb[0]/step)*step;lon<=vb[2];lon+=step){
@@ -518,7 +518,7 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
   if(x<mx-14||x>mx+mw+14||y<my-14||y>my+mh+14)return;
   if(p.kind==="FIX"&&!S.fpl.includes(p.id)&&p.id!==S.directTo&&
      aptPts.some(([ax,ay])=>Math.hypot(ax-x,ay-y)<14))return;
-  if(!itemNm&&p.kind==="APT"&&p.rwyTrue!=null&&rangeNm<=40&&S.fpl.includes(p.id)){
+  if(!itemNm&&S.mfd.rwyExt===true&&p.kind==="APT"&&p.rwyTrue!=null&&rangeNm<=100&&S.fpl.includes(p.id)){ // default Off, max 100 [Table 5-2]
    // Runway extension, FPL airports only: centreline dashes
    // beyond both thresholds of longest runway, 1.5 NM each end.
    const a=(p.rwyTrue-rot-90)*Math.PI/180,ux=Math.cos(a),uy=Math.sin(a);
