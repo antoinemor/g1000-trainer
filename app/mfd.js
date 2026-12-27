@@ -1389,10 +1389,7 @@ function drawPROC(c){
   if(L.APR&&L.APR.trans)val(c,L.APR.trans,268,325,"r");
   row("ARRIVAL:",L.ARR?L.ARR.name:null,355);
   row("DEPARTURE:",L.DEP?L.DEP.name:null,415);
-  if(P.confirmMissed){rect(c,19,470,256,64,C.blk,C.w);
-   txt(c,"ACTIVATE MISSED",148,496,14,C.w,"c");
-   txt(c,"APPROACH?  ENT=ACTIVATE",148,520,14,C.cyn,"c");}
-  else if(P.active)txt(c,P.susp?"SUSP - AT MAP":P.missedActive?"MISSED APPROACH ACTIVE":
+  if(P.active)txt(c,P.susp?"SUSP - AT MAP":P.missedActive?"MISSED APPROACH ACTIVE":
    P.vtf?"VECTOR-TO-FINAL ACTIVE":"APPROACH ACTIVE",148,475,14,C.mag,"c");
   if(L.APR&&P.notGps)txt(c,"NOT APPROVED FOR GPS",148,505,12,C.yel,"c");
   txt(c,'Press the "PROC" key to',148,629,14,C.w,"c");

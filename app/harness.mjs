@@ -441,8 +441,6 @@ api.rightKey("PROC"); S.proc.option=0; api.entPress();
 A(S.directTo===null&&S.proc.vtf===true&&api.activeDest().id==="FAAIR"&&Math.abs(S.crs-api.finalCourse())<=1,
  "VTF: final course active, FAF active-to, not DTO crs="+S.crs);
 api.rightKey("PROC"); S.proc.option=2; const ml=S.fpl.length; api.entPress();
-A(S.proc.confirmMissed===true,"ACTIVATE MISSED confirmation window");
-api.entPress();
 A(S.fpl.length===ml&&S.hold.fix===S.fpl[ml-1]&&S.proc.missedActive===true&&api.activeDest().id==="SBJ",
  "ACTIVATE MISSED sequences MAP->SBJ, no append: "+S.fpl.join(","));
 // departure + arrival selection
@@ -1992,10 +1990,18 @@ console.log("ALL PASS (NRST/TMR)");
   api.drawMapSymbols(cc,400,400,20,[0,0,800,800]);const m=rec.lastIndexOf("#FF00FF");
   A2(S.proc.vtf&&m>0&&rec[0]==="#FFFFFF"&&rec[m+1]==="#00FFFF","active leg last, then its arrow: "+rec.slice(0,m+3));}
  // --- Procedures [guide p. 236-248] ---
- {const load=(apt,find,trans,act)=>{S.procAirport=apt;Object.assign(S.proc,{kind:"APR",view:"load",idx:api.procList(apt,"APR").findIndex(find),stage:4});S.proc.trans=api.transOf(api.procSel()).indexOf(trans);S.procCursor=act?1:0;S.mfd.page="PROC";api.entPress();};
+ {const load=(apt,find,trans,act)=>{S.procAirport=apt;Object.assign(S.proc,{kind:"APR",view:"load",idx:api.procList(apt,"APR").findIndex(find),stage:4});S.proc.trans=api.transOf(api.procSel()).indexOf(trans);S.procCursor=act?1:0;S.mfd.page="PROC";api.entPress();},
+  key=(k,n=1)=>{for(;n--;)api.rightKey(k);};
  api.clearPlan();S.fpl=["KTEB","KHPN"];
  load("KHPN",p=>p.cifp==="I16","CZIMR");
  A2(S.fpl.slice(2,4).join()==="CZIMR,RW16","KHPN ILS 16 via CZIMR: its hold is flown once, then on: "+S.fpl.join());
+ // Missed approach
+ api.clrPress();key("PROC");if(S.mfd.page!=="PROC")key("PROC");A2(api.procOptionDisabled(2),"no missed approach of an approach that isn't active [guide Fig 5-144]");
+ api.procActivateApproach();A2(!api.procOptionDisabled(2),"there is one once it is");S.proc.view="window";S.proc.option=2;api.entPress();A2(S.proc.missedActive,"ENT once [guide p. 246]");
+ // The primary frequency of a VOR approach
+ api.clearPlan();S.fpl=["KTEB","KBLM"];S.nav[0].a=110.5;S.nav[0].s=109;S.cdiSource="GPS";load("KBLM",p=>p.name==="VOR-A",null);
+ A2(S.nav[0].a===113.8,"VOR-A at Monmouth is flown on RBV "+S.nav[0].a);A2(api.procList("KJFK","APR").find(p=>p.cifp==="S13L").freq==="112.30","KJFK VOR/DME RNAV 13L: CRI, not the ILS");
+ A2(!api.procList("KPOU","APR").some(p=>/NDB/.test(p.name)&&p.freq),"an NDB is not for a NAV radio");
  // Arrival or departure into an empty plan
  api.clearPlan();{const d=api.PROCDB.KEWR.ARR[0];api.procApply("ARR","KEWR",d,(d.trans||[])[0],false);}A2(S.fpl.length>2&&S.fplActive===0,"an arrival into an empty plan begins with its first leg "+S.fplActive);
  }

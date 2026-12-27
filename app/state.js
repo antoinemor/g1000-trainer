@@ -107,7 +107,7 @@ const S={
  com:[{a:118.1,s:124.85},{a:121.9,s:118.0}],nav:[{a:115.7,s:110.3},{a:112.9,s:108.4}],
  tune:"COM1",xpdr:{mode:"ALT",code:1200,ident:0,entry:null,reply:0},
  cdiSource:"GPS",obs:false,phase:"TERM",brgSrc:["NAV1","GPS"],xpdrSel:1,
- fpl:["KCDW","DOWDY","KTEB"],fplActive:0,fplCursor:1,directTo:null,dtoInput:"",dtoSearch:"",procAirport:"KCDW",procCursor:0,proc:{view:"window",kind:"APR",option:3,stage:0,idx:0,trans:0,mins:null,loaded:{APR:null,ARR:null,DEP:null},active:false,susp:false,vtf:false,missedActive:false,confirmMissed:false,notGps:false},wptCursor:0,wptKind:"APT",setupCursor:0,
+ fpl:["KCDW","DOWDY","KTEB"],fplActive:0,fplCursor:1,directTo:null,dtoInput:"",dtoSearch:"",procAirport:"KCDW",procCursor:0,proc:{view:"window",kind:"APR",option:3,stage:0,idx:0,trans:0,mins:null,loaded:{APR:null,ARR:null,DEP:null},active:false,susp:false,vtf:false,missedActive:false,notGps:false},wptCursor:0,wptKind:"APT",setupCursor:0,
  wpe:null,awy:null,recent:[],fmsUnit:"MFD",fplHead:null,fplAlt:false,dtoWin:null,fmsAsk:null,airways:[],hold:null,obsLeg:null,fmsChapter:0, // FMS outer=chapter inner=cursor
  nrstTab:"APT", // APT VOR NDB FIX FREQ
  declutterLevel:1, // default DCLTR-1: wide-range map readable (Guy video). declutter: 0=No,1,2,3 [guide Table 5-3], DCLTR softkey cycles
@@ -995,9 +995,9 @@ const PROC_OPTIONS=["ACTIVATE VECTOR-TO-FINAL","ACTIVATE APPROACH","ACTIVATE MIS
 function procOptionDisabled(i){ const L=aprLoaded();
  if(i===0)return !L;
  if(i===1)return !L;
- if(i===2)return !L||!L.missed.length;
+ if(i===2)return !L||!L.missed.length||!S.proc.active; // [guide Fig 5-144]
  return false; }
-function procOpen(){ S.proc.view="window"; S.proc.confirmMissed=false;
+function procOpen(){ S.proc.view="window";
  // guide: with approach loaded, ACTIVATE APPROACH highlighted
  S.proc.option=aprLoaded()&&!S.proc.active?1:3; } // oracle default SELECT APPROACH
 function procChooseOption(){ const o=PROC_OPTIONS[S.proc.option];
@@ -1005,9 +1005,7 @@ function procChooseOption(){ const o=PROC_OPTIONS[S.proc.option];
  if(o.startsWith("SELECT")){ procKind(o.includes("APPROACH")?"APR":o.includes("ARRIVAL")?"ARR":"DEP"); return "load"; }
  if(o==="ACTIVATE APPROACH")return procActivateApproach()?"active":false;
  if(o==="ACTIVATE VECTOR-TO-FINAL")return procVectorToFinal()?"vtf":false;
- if(o==="ACTIVATE MISSED APPROACH"){ // confirmation window [guide]
-  if(!S.proc.confirmMissed){S.proc.confirmMissed=true;return "confirm";}
-  S.proc.confirmMissed=false; return procMissed()?"missed":false; }
+ if(o==="ACTIVATE MISSED APPROACH")return procMissed()?"missed":false; // [guide p. 246]
  return false; }
 // Loading or activating a VOR or ILS/LOC approach tunes it [guide p. 120]:
 // GPS on the CDI = NAV1 active, the old frequency to standby (or the two
