@@ -1470,5 +1470,14 @@ console.log("ALL PASS (NRST/TMR)");
   S.hdg=90+104;const a=globalThis.arcCdi();S.hdg=90+106;const b=globalThis.arcCdi();
   A2(d!==0&&a.dev===d&&a.up===t&&b.dev===-d&&b.up===!t,"Arc HSI: CDI changes sides past 105 deg off the course [guide p62]");
   [S.cdiSource,S.hdg,S.crs,S.obs]=k;}
+ // Failure modes core [App A]
+ {const apWas=S.afcs.ap;S.afcs.ap=true;api.setFail("ahrs",true);
+  A2(S.fail.ahrs&&!S.afcs.ap&&S.alerts.includes("ATTITUDE FAIL")&&S.alerts.includes("HDG"),"AHRS fail disconnects AP + ATTITUDE FAIL/HDG alerts");
+  api.setFail("ahrs",false);api.setFail("adc",true);
+  A2(["AIRSPEED FAIL","ALTITUDE FAIL","VERT SPEED FAIL"].every(m=>S.alerts.includes(m)),"ADC fail alerts");
+  api.setFail("adc",false);api.setFail("magnetometer",true);
+  A2(S.alerts.includes("HDG"),"magnetometer HDG alert");api.setFail("magnetometer",false);
+  let threw=false;try{api.setFail("nope",true);}catch(e){threw=e instanceof TypeError;}
+  A2(threw,"setFail unknown name throws");S.afcs.ap=apWas;}
  console.log("ALL PASS (oracle)");
 }

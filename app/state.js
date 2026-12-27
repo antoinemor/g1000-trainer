@@ -114,8 +114,51 @@ const S={
  altAlert:{bug:null,phase:"",at:-9},alerts:[],arrivalAnnounced:false,timer:{running:false,elapsed:0,mode:"UP",preset:0},refs:{...AIRCRAFT["182T"].speeds,mins:500,field:0,on:{vglide:true,vr:true,vx:true,vy:true},minsMode:"OFF"},pfdPanel:null,pfdMenu:null,alertMsg:"",
  demoMode:"TRK FPL+V",demoOverlayUntil:0,demoHdg:360,demoAlt:3000,seqSuspended:false,dtoFrom:null,dtoIndex:null, // demo setup [E enum MANUAL/TRK FPL/TRK FPL+V gains §6; default MANUAL here so HDG bug steers no-input, trainer param default is TRK FPL+V - flagged]
  vol:{nav:[5,5],com:[5,5]},navId:[false,false],comSq:[false,false], // audio state only, no numeric display on GDU [scale U]
- keys:{},engine:{rpm:1750,man:20.4,ff:8.7,oilP:75,oilT:180,cht:360,egt:1350,fuelL:30,fuelR:30,volts:28.2,amps:14,vac:5.0,engHrs:1245.6,cyl:0,assist:false,leanPeak:null,fuelUsed:0,galRem:60,co:0,essVolts:28.0,sbyAmps:0.0}, // synthetic values
+ fail:{},keys:{},engine:{rpm:1750,man:20.4,ff:8.7,oilP:75,oilT:180,cht:360,egt:1350,fuelL:30,fuelR:30,volts:28.2,amps:14,vac:5.0,engHrs:1245.6,cyl:0,assist:false,leanPeak:null,fuelUsed:0,galRem:60,co:0,essVolts:28.0,sbyAmps:0.0}, // synthetic values
 };
+
+// --- Failure modes [Pilot's Guide 190-00498-08 App A; DA40 AFMS wording].
+// S.fail is a boolean map; setFail() is the only entry point so side
+// effects (AP disconnect, alerts) stay in one place. Levels: WARNING
+// (red), CAUTION (yellow), MESSAGE (white) in the alerts window.
+const FAIL_DEFS={
+ ahrs:["WARNING",["ATTITUDE FAIL","HDG"]],magnetometer:["WARNING","HDG"],
+ adc:["WARNING",["AIRSPEED FAIL","ALTITUDE FAIL","VERT SPEED FAIL"]],oat:["CAUTION","OAT FAIL"],
+ gia1:["WARNING","GIA1 FAILURE"],gia2:["WARNING","GIA2 FAILURE"],
+ com1:["CAUTION","COM1 SERVICE"],com2:["CAUTION","COM2 SERVICE"],
+ nav1:["CAUTION","NAV1 SERVICE"],nav2:["CAUTION","NAV2 SERVICE"],
+ gs1:["CAUTION","G/S1 FAIL"],gs2:["CAUTION","G/S2 FAIL"],
+ gps1:["CAUTION","GPS1 FAIL"],gps2:["CAUTION","GPS2 FAIL"],
+ xpdr:["CAUTION","XPDR FAILURE"],gea:["WARNING","GEA FAILURE"],
+ oilP:["CAUTION","OIL PRESSURE"],oilT:["CAUTION","OIL TEMP"],
+ cht:["CAUTION","CHT FAILURE"],egt:["MESSAGE","EGT FAILURE"],
+ ff:["MESSAGE","FUEL FLOW"],rpm:["CAUTION","RPM FAILURE"],
+ man:["MESSAGE","MAN PRESSURE"],fuelL:["CAUTION","FUEL QTY L"],
+ fuelR:["CAUTION","FUEL QTY R"],vac:["CAUTION","VACUUM FAILURE"],
+ volts:["CAUTION","VOLTS LOW"],amps:["CAUTION","AMPS FAILURE"],
+ afcsPitch:["WARNING","PTCH"],afcsRoll:["WARNING","ROLL"],
+ pfdDisplay:["WARNING","PFD FAILURE"],mfdDisplay:["WARNING","MFD FAILURE"]};
+const FAIL_NAMES=Object.keys(FAIL_DEFS);
+function failOn(n){return !!(S.fail&&S.fail[n]);}
+function failAlerts(){return FAIL_NAMES.filter(failOn).flatMap(n=>
+ [].concat(FAIL_DEFS[n][1]).map(msg=>({level:FAIL_DEFS[n][0],msg,name:n})));}
+function setFail(name,on){
+ if(!FAIL_DEFS[name])throw new TypeError("setFail: unknown failure "+name+
+  " ("+FAIL_NAMES.join(" ")+")");
+ S.fail=S.fail||{}; S.fail[name]=!!on;
+ if(on&&["ahrs","adc","afcsPitch","afcsRoll"].includes(name)&&S.afcs.ap){
+  S.afcs.ap=false;S.afcs.apDiscUntil=S.time+5;} // AP disconnect [App A]
+ if(on&&name==="ahrs")S.afcs.fd=false; // no attitude reference for FD bars
+ if(on&&name==="adc"&&["ALT","VS","FLC"].includes(S.afcs.pitchCoupled))
+  S.afcs.pitchCoupled="PIT"; // air-data FD modes lost, attitude modes remain
+ if(on&&(name==="ahrs"||name==="magnetometer")&&S.afcs.latCoupled==="HDG")
+  S.afcs.latCoupled="ROL"; // heading mode has no heading to steer by
+ if(on&&(name==="afcsPitch"||name==="afcsRoll"))S.afcs.fd=false;
+ refreshFailAlerts(); return S.fail[name];}
+function refreshFailAlerts(){
+ const fa=failAlerts().map(a=>a.msg);
+ S.alerts=[...fa,...(S.alerts||[]).filter(m=>!Object.values(FAIL_DEFS).some(d=>[].concat(d[1]).includes(m)))];
+ S.alertMsg=S.alerts[0]||"";}
 // Baro/indicated altitude: ~1000 ft per inHg. S.alt is indicated (what the
 // tape, ALT bug capture and scoreboard use); altTrue only integrates VS and
 // feeds density/GS geometry. Direct S.baro/S.alt assignment is re-synced in
@@ -866,7 +909,7 @@ function checkAlerts(ddis){_alertT+=1/40;if(_alertT<1)return;_alertT=0;
  const vc=vnvCalc();
  if(S.afcs.pitchArmed==="VPTH"&&vc&&vc.timeToTod>0&&vc.timeToTod<1/60)
   msgs.push("VNV TOD 1 MIN");
- S.alerts=msgs;S.alertMsg=msgs[0]||"";}
+ S.alerts=[...failAlerts().map(a=>a.msg),...msgs];S.alertMsg=S.alerts[0]||"";}
 function profileSave(name){name=name||S.profile.active;
  S.profile.slots[name]=JSON.parse(JSON.stringify(S.setup));
  S.profile.used=Object.values(S.profile.slots).filter(Boolean).length||1;
