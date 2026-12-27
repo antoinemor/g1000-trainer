@@ -1191,6 +1191,10 @@ console.log("ALL PASS (NRST/TMR)");
  A(!S.afcs.rollArmed&&S.afcs.pitchArmed2==="GP","APR coupled GPS -> GP armed only");
  api.afcsPress("APR");
  A(!S.afcs.pitchArmed2,"APR again disarms GP");
+ // APR with NAV armed arms the approach instead of cancelling both [guide p. 465]
+ S.afcs.rollCoupled="HDG";S.afcs.rollArmed="";S.hdg=S.hdgBug=360;api.afcsPress("NAV");A(S.afcs.rollArmed==="GPS","NAV armed");
+ api.afcsPress("APR");A(S.afcs.rollArmed==="GPS"&&S.afcs.pitchArmed2==="GP","then APR: GPS stays armed, with GP");
+ api.afcsPress("APR");A(!S.afcs.rollArmed&&!S.afcs.pitchArmed2,"APR again disarms both"); S.afcs.rollCoupled="GPS";
  // NAV deselect coupled -> ROL
  api.afcsPress("NAV"); A(S.afcs.rollCoupled==="ROL","NAV deselect -> ROL");
  // Signal lost: ROL wings level, lost mode flagged up to 10 s [guide p443]

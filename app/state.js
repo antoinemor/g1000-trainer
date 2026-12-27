@@ -253,10 +253,10 @@ function afcsPress(k){ const a=S.afcs;
  else if(k==="YD"){ a.yd=!a.yd; }
  else if(k==="HDG"){ a.rollCoupled=a.rollCoupled==="HDG"?"ROL":"HDG"; a.rollArmed=""; }
  else if(k==="NAV"){ if(["GPS","VOR1","VOR2","LOC1","LOC2","BC"].includes(a.rollCoupled)){a.rollCoupled="ROL";a.rollArmed="";}
-  else a.rollArmed=a.rollArmed?"":cdiLabel(); } // coupled (HDG/ROL) kept while armed; capture continuous
- else if(k==="APR"){ if(a.rollArmed||a.pitchArmed2){a.rollArmed="";a.pitchArmed2="";}
+  else{a.rollArmed=a.rollArmed?"":cdiLabel();a.apr=false;} } // coupled (HDG/ROL) kept while armed; capture continuous
+ else if(k==="APR"){ if(a.pitchArmed2||a.rollArmed&&a.apr){a.rollArmed=a.pitchArmed2="";a.apr=false;} // NAV armed: the approach is armed instead [guide p. 465]
   else { // already coupled to source (NAV GPS/LOC): APR only arms vertical
-   if(a.rollCoupled!==cdiLabel())a.rollArmed=cdiLabel();
+   a.apr=true; if(a.rollCoupled!==cdiLabel())a.rollArmed=cdiLabel();
    a.pitchArmed2=cdiLabel()==="GPS"?"GP":cdiLabel().startsWith("LOC")?"GS":"";} }
  else if(k==="BC"){ a.rollArmed=a.rollArmed==="BC"?"":"BC"; } // LOC backcourse, reverse sensing in cdiDev
  else if(k==="ALT"){ if(a.pitchCoupled==="ALT")a.pitchCoupled="PIT";
