@@ -907,7 +907,7 @@ function drawNavMap(c){
  txt(c,{"N-UP":"NORTH UP","TRK-UP":"TRACK UP","DTK-UP":"DTK UP","HDG-UP":"HDG UP"}[S.mfd.orient]||S.mfd.orient,926,106,14,C.w,"r");
  // Cursor crosshair: segments centre +-10 to +-25 both axes [E 0x1001d960];
  // colour pair [U], white assumed. No CURSOR text in extracted overlays.
- if(S.mfd.cursorOn){const px=px0,py=py0;
+ if(S.mfd.cursorOn&&!S.dtoWin&&!S.wpe){const px=px0,py=py0;
   for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]])
    LN(c,px+dx*10,py+dy*10,px+dx*25,py+dy*25,C.w,1);
   const near=nearest(null)[0];
@@ -1179,9 +1179,9 @@ function drawFPL(c){ if(S.awy&&S.awy.unit==="MFD")return drawAirwayPage(c);
  gbox(c,bx,24,bw,423,"ACTIVE FLIGHT PLAN");
  {const L=aprLoaded();val(c,(S.fpl[0]||"_____")+" / "+(L?L.apt:S.fpl.length>1?S.fpl[S.fpl.length-1]:"_____"),bx+14,56);
   if(L&&S.proc.notGps)txt(c,"NOT APPROVED FOR GPS",bx+bw-14,56,14,C.yel,"r");}
- const cxD=bx+bw*(wide?0.30:0.54),cxDis=bx+bw*(wide?0.40:0.72),
-       cxAlt=wide?bx+bw*0.50:bx+bw-12,cxFuel=bx+bw*0.62,cxEte=bx+bw*0.72,
-       cxEta=bx+bw*0.82,cxBrg=bx+bw*0.90,cxWnd=bx+bw-14;
+ const cxD=bx+bw*(wide?0.25:0.54),cxDis=bx+bw*(wide?0.34:0.72),
+       cxAlt=wide?bx+bw*0.44:bx+bw-12,cxFuel=bx+bw*0.55,cxEte=bx+bw*0.64,
+       cxEta=bx+bw*0.72,cxBrg=bx+bw*0.80,cxWnd=bx+bw-14;
  txt(c,"DTK",cxD,97,14,C.w,"c");
  txt(c,S.mfd.fplCols==="CUM"?"CUM":"DIS",cxDis,97,14,C.w,"c");
  txt(c,"ALT",cxAlt,97,14,C.w,wide?"c":"r");
@@ -1196,7 +1196,7 @@ function drawFPL(c){ if(S.awy&&S.awy.unit==="MFD")return drawAirwayPage(c);
   const cell=(s,x,y,o)=>{o=o||{};const pix=o.pix||17,tw=txtW(c,s,pix),x0=o.align==="r"?x-tw:o.align==="c"?x-tw/2:x;
    if(o.on)rect(c,x0-3,y-10,Math.max(o.w||0,tw+6),20,C.cyn);txt(c,s,x0,y,pix,o.on?C.blk:o.col||C.cyn);return tw;};
   const row=(r,ri)=>{const y=at(ri),on=S.mfd.cursorOn&&off+ri===cur;
-   if(r.type==="header"){cell(r.label,bx+30,y,{on,col:C.w});return;}
+   if(r.type==="header"){{let x=bx+30;titleParts(r.label).forEach((s,k)=>{x+=cell(s,x,y+(k===1?1.5:0),{on,col:C.w,pix:k===1?14:17})+(k?4:0);});}return;}
    if(r.type==="hold"){cell("HOLD",bx+48,y,{on});cell(ang3(dispAngle(r.course)),cxD,y,{align:"c"});cell(r.mode==="DIST"?U.dis(r.len):holdTime(r.len),cxDis,y,{align:"c"});return;}
    const x=bx+38+9*(r.ind||0);
    if(r.type==="blank"){cell("_____",x,y,{on,w:100});return;}
@@ -1261,6 +1261,7 @@ function drawFPLCat(c){ const m=S.mfd,p=catPlan(),pts=p?p.legs.map(id=>wpt(id)).
    .forEach(([l,v],i)=>{lab(c,l,461,416+32*i);val(c,v||"_____",853,416+32*i,"r");}); }
  c.restore();}
 // Select Airway Page [guide Fig 5-64, 5-65, 5-115]
+const titleParts=s=>s.split(/ (GPS) /); // "RNAV 22", "GPS", "LPV"
 function drawAirwayPage(c){ const w=S.awy,seq=airwayFixes(w.list[w.ai],w.entry,w.exits[w.ei])||[],pts=seq.map(id=>wpt(id));
  c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");procMapPreview(c,0,0,588,686,pts);
  const box=(t,y,s,f)=>{gbox(c,597,y,270,44,t);if(w.field===f)rect(c,601,y+13,262,20,C.cyn);txt(c,s,604,y+23,17,w.field===f?C.blk:C.cyn);};
@@ -1422,7 +1423,6 @@ function drawPROC(c){
    txt(c,t,610,y-8,17,C.cyn);};
   choice("LOAD?",0,595);
   if(P.kind==="APR")choice("ACTIVATE",1,625);
-  lab(c,"FMS select - ENT confirm",604,665);
  }
  c.restore();
 }
@@ -2189,7 +2189,7 @@ function drawOverlays(c){
    txt(c,it0.slice(0,30),26,y-8,14,sel?C.blk:dis?"#808080":C.w);
    if(it0==="Declutter")txt(c,S.declutterLevel===0?"NONE":String(S.declutterLevel),268,y-8,14,sel?C.blk:C.cyn,"r");});
   if(off>0)txt(c,"▲",268,66,12,C.w,"r");
-  if(off+vis<items.length)txt(c,"▼",268,47+bh-8,12,C.w,"r");
+  if(off+vis<items.length)poly(c,[[258,47+bh-14],[268,47+bh-14],[263,47+bh-7]],C.w);
   txt(c,"Press the FMS CRSR knob to",148,47+bh+36,14,C.w,"c");
   txt(c,"return to the previous page.",148,47+bh+59,14,C.w,"c");
   c.restore();}

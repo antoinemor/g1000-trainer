@@ -818,7 +818,7 @@ function drawFlightPlan(c){const y=pfdWin(c,"FLIGHT PLAN"),L=aprLoaded(),rows=fp
  const cur=fplAt(),first=clamp(cur-n+2,0,Math.max(rows.length-n,0));
  rows.slice(first,first+n).forEach((r,i)=>{const yy=at(i),on=S.pfd.fplCursorOn&&first+i===cur,x=27+8*(r.ind||0);
   if(r.type==="hold"){winVal(c,"HOLD",37,yy,{on});winVal(c,ang3(dispAngle(r.course)),205,yy,{align:"r"});return winVal(c,r.mode==="DIST"?U.dis(r.len):holdTime(r.len),284,yy,{align:"r"});}
-  if(r.type==="header")return winVal(c,r.label.slice(0,30),17,yy,{col:C.w,on}); // section titles white
+  if(r.type==="header"){let x0=17;titleParts(r.label).forEach((s,k)=>{const pix=k===1?12:17,w=txtW(c,s,pix);if(on)rect(c,WIN.x+x0-2,yy-9,w+4,19,C.cyn);txt(c,s,WIN.x+x0,yy+(k===1?2:0),pix,on?C.blk:C.w);x0+=w+(k?3:0);});return;} // section titles white
   if(r.type==="blank")return winVal(c,"_____",x,yy,{on,w:120});
   const st=legShown(r);winVal(c,r.id,x,yy,{on,w:120});
   if(legRole(r.idx))txt(c,legRole(r.idx),WIN.x+x+7+txtW(c,r.id,17),yy+1.5,14,on?C.blk:C.w);
