@@ -132,7 +132,8 @@ Enlarging the backing store beyond 1024×768 scales the drawing up
   `drawPFD(ctx)` / `drawMFD(ctx)` draw to a context you supply.
 - `setState(patch)` — documented fields: `lat, lon, alt` (indicated
   ft), `altTrue` (defaults to `alt`), `hdg, trk, pitch, roll, slip`
-  (deg), `ias, tas, gs` (kt), `vs` (ft/min), `hdgBug, altBug, crs`,
+  (deg, magnetic), `magvar` (variation, east positive; -13 until
+  set), `ias, tas, gs` (kt), `vs` (ft/min), `hdgBug, altBug, crs`,
   `baro` (inHg), `windDir, windSpd, oat, throttle` (0–1), `paused`,
   `time` (s), `engine` (any of `rpm, man, ff, oilP, oilT, cht, egt,
   fuelL, fuelR, volts, essVolts, amps, sbyAmps, vac, engHrs, fuelUsed,
