@@ -237,7 +237,7 @@ function mfdSoftState(lb){ const p=S.mfd.page,m=mfdSoftInit();
  if(lb==="LEG-LEG"||lb==="CUM")return m.fplCols===lb?"sel":"";
  if(lb==="VNV PROF")return S.vnv.edit?"sel":""; // opens profile window, never dim
  if(lb==="VNV \u2192")return vnvConstraint()?"":"dim"; // VNV direct-to needs one too
- if(lb==="LD WPT")return S.mfd.cursorOn?"":"dim";
+ if(lb==="LD WPT")return ptrOn()?"":"dim";
  if(lb==="ACT LEG")return S.mfd.cursorOn&&S.fplHead==null&&S.fplCursor>0&&S.fplCursor<S.fpl.length?"":"dim";
  if(lb==="LD AIRWY")return airwayEntry()?"":"dim";
  if(p==="FPLCAT"&&["ACTIVE","INVERT","EDIT","COPY","DELETE"].includes(lb))return catPlan()?"":"dim";
@@ -909,12 +909,10 @@ function drawNavMap(c){
  txt(c,{"N-UP":"NORTH UP","TRK-UP":"TRACK UP","DTK-UP":"DTK UP","HDG-UP":"HDG UP"}[S.mfd.orient]||S.mfd.orient,926,106,14,C.w,"r");
  // Cursor crosshair: segments centre +-10 to +-25 both axes [E 0x1001d960];
  // colour pair [U], white assumed. No CURSOR text in extracted overlays.
- if(S.mfd.cursorOn&&!S.dtoWin&&!S.wpe){const px=px0,py=py0;
+ if(ptrOn()&&!S.dtoWin&&!S.wpe){const px=cx+S.mfd.ptr[0],py=cy+S.mfd.ptr[1];
   for(const[dx,dy]of[[1,0],[-1,0],[0,1],[0,-1]])
    LN(c,px+dx*10,py+dy*10,px+dx*25,py+dy*25,C.w,1);
-  const near=nearest(null)[0];
-  if(near){rect(c,px+28,py-14,170,28,C.blk,C.w);
-   txt(c,near.id+" "+U.dis(near.dist),px+34,py,14,C.cyn);}} // cursor info box
+  const{on}=ptrSpot();if(on){const w=txtW(c,on.id,17);rect(c,px+14,py-34,w+8,22,C.cyn);txt(c,on.id,px+18,py-23,17,C.blk);}} // the name of what it is on is highlighted [guide p. 191]
  // synthetic layer overlays (values labelled synthetic in PROGRESS)
  if(S.mfd.layers.TRAFFIC){drawTraffic(c,cx,cy,scale,rot,[mx,my,mw,mh]);drawTrafficIcon(c,mx+mw-34,my+mh-52);}
  if(S.mfd.layers.STRMSCP)drawStrikes(c,cx,cy,scale,rot,[mx,my,mw,mh],rangeNm);
@@ -1176,7 +1174,9 @@ function drawFPL(c){ if(S.awy&&S.awy.unit==="MFD")return drawAirwayPage(c);
   drawTerrain(c,0,0,447,686,cx,cy,scale,rotForOrient());
   drawMapSymbols(c,cx,cy,scale,[0,0,447,686]);
   if(S.mfd.layers.NEXRAD)drawWxOverlay(c,cx,cy,scale,rotForOrient(),[0,0,447,686],["NEXRAD"]);
-  drawOwnshipMap(c,cx,cy,S.hdg+S.magvar-rotForOrient());c.restore();
+  drawOwnshipMap(c,cx+S.mfd.panX,cy+S.mfd.panY,S.hdg+S.magvar-rotForOrient());
+  if(ptrOn()){const x=cx+S.mfd.ptr[0],y=cy+S.mfd.ptr[1],{on}=ptrSpot();for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]])LN(c,x+a*10,y+b*10,x+a*25,y+b*25,C.w,1);if(on){rect(c,x+14,y-34,txtW(c,on.id,17)+8,22,C.cyn);txt(c,on.id,x+18,y-23,17,C.blk);}}
+  c.restore();
   if(S.mfd.layers.NEXRAD)drawWxAges(c,["NEXRAD"],439,8);}
  gbox(c,bx,24,bw,423,"ACTIVE FLIGHT PLAN");
  {const L=aprLoaded();val(c,(S.fpl[0]||"_____")+" / "+(L?L.apt:S.fpl.length>1?S.fpl[S.fpl.length-1]:"_____"),bx+14,56);}

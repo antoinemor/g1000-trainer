@@ -1083,11 +1083,11 @@ console.log("ALL PASS");
  fire(comVol,"click",{offsetX:12,offsetY:12}); A(S.comSq[0]===true,"COM VOL push SQ on");
 
  // RANGE pan cursor both axes + push toggle
- S.mfd.page="NAVMAP"; S.mfd.cursorOn=false; S.mfd.panX=0; S.mfd.panY=0;
+ S.mfd.page="NAVMAP"; S.mfd.cursorOn=false; S.mfd.ptr=[0,0]; S.mfd.panX=0; S.mfd.panY=0;
  fire(rngKnob,"click",{offsetX:14.5,offsetY:14.5});
  A(S.mfd.cursorOn===true,"RANGE push pan cursor on");
- wheel(rngKnob,14.5,14.5); A(S.mfd.panX===14&&S.mfd.panY===0,"pan wheel X");
- wheel(rngKnob,14.5,14.5,true,true); A(S.mfd.panY===14,"pan Shift+wheel Y");
+ wheel(rngKnob,14.5,14.5); A(S.mfd.ptr[0]===14&&S.mfd.ptr[1]===0,"pointer wheel X");
+ wheel(rngKnob,14.5,14.5,true,true); A(S.mfd.ptr[1]===14,"pointer Shift+wheel Y");
  fire(rngKnob,"click",{offsetX:14.5,offsetY:14.5});
  A(S.mfd.cursorOn===false&&S.mfd.panX===0&&S.mfd.panY===0,"RANGE push pan off + centre");
 
@@ -1114,9 +1114,9 @@ console.log("ALL PASS");
  keyup("ArrowRight"); A(S.ail===0,"keyup Right centres ail");
  const thr0=S.throttle; keydown("ArrowUp",true);
  A(S.throttle>thr0&&S.ele===0,"Shift+Up throttle, no elevator");
- S.mfd.cursorOn=true; S.mfd.panX=0; S.mfd.panY=0;
- keydown("l"); keydown("k"); A(S.mfd.panX===14&&S.mfd.panY===14,"IJKL pan both axes");
- keydown("j"); keydown("i"); A(S.mfd.panX===0&&S.mfd.panY===0,"IJKL pan back");
+ S.mfd.cursorOn=true; S.mfd.ptr=[0,0]; S.mfd.panX=0; S.mfd.panY=0;
+ keydown("l"); keydown("k"); A(S.mfd.ptr[0]===14&&S.mfd.ptr[1]===14,"IJKL move the pointer both ways");
+ keydown("j"); keydown("i"); A(S.mfd.ptr[0]===0&&S.mfd.ptr[1]===0,"IJKL back");
  S.mfd.cursorOn=false;
  console.log("ALL PASS (interactivity)");
 }
@@ -1592,7 +1592,7 @@ console.log("ALL PASS (NRST/TMR)");
  api.fplDo("Store Flight Plan","MFD");api.entPress();api.clearPlan();S.mfd.page="FPLCAT";S.mfd.catCursor=n;api.catDo("ACTIVE");A(S.fmsAsk.text==="Activate Stored Flight Plan?","asks");api.entPress();A(rows().join("|")===all,"back as stored: "+rows().join("|"));
  S.mfd.page="FPLCAT";S.mfd.catCursor=0;api.catDo("NEW");for(const c of "SAX")(S.wpe||api.wpeOpen("MFD",1,"CAT"),api.wpeType(c));api.entPress();A(S.mfd.catalog.at(-1).legs.join()==="SAX","a new stored plan");api.clrPress();api.catDo("DELETE");A(/^Delete Flight Plan \d\d\?$/.test(S.fmsAsk.text),S.fmsAsk.text);api.entPress();S.mfd.catalog.length=n;S.mfd.catCursor=0;S.mfd.catEdit=false;
  // Direct-to: typed, highlighted, with a course of one's own, cancelled from its menu
- go("KCDW","SAX","CMK");S.mfd.page="NAVMAP";mfd("D\u2192");A(S.dtoWin.id==="SAX","the active waypoint by default");for(const c of "KHPN")(S.wpe||api.wpeOpen("MFD",1,"DTO"),api.wpeType(c));api.entPress();A(S.dtoWin.id==="KHPN"&&S.dtoWin.stage==="activate","typed: "+S.dtoWin.id);api.entPress();A(S.directTo==="KHPN","direct to KHPN");
+ go("KCDW","SAX","CMK");S.mfd.page="NAVMAP";S.mfd.cursorOn=false;mfd("D\u2192");A(S.dtoWin.id==="SAX","the active waypoint by default");for(const c of "KHPN")(S.wpe||api.wpeOpen("MFD",1,"DTO"),api.wpeType(c));api.entPress();A(S.dtoWin.id==="KHPN"&&S.dtoWin.stage==="activate","typed: "+S.dtoWin.id);api.entPress();A(S.directTo==="KHPN","direct to KHPN");
  mfd("D\u2192");A(S.dtoWin.id==="KHPN"&&!S.wpe,"no leftover of the last one typed");mfd("MENU");A(S.mfd.menu.items[0]==="Cancel Direct-To NAV","its menu");api.entPress();A(!S.directTo&&!S.dtoWin,"cancelled");
  S.mfd.page="FPL";S.mfd.cursorOn=true;S.fplCursor=2;mfd("D\u2192");A(S.dtoWin.id==="CMK"&&S.dtoWin.idx===2,"the highlighted waypoint");for(let i=0;i<3;i++)api.fmsTurn(1,true);A(S.dtoWin.stage==="crs","large knob to the course");S.dtoWin.crs=300;api.entPress();api.entPress();A(Math.abs(api.angDiff(api.dtkLeg(),300))<1,"on a course of 300: "+api.dtkLeg().toFixed(0));
  S.directTo=null;S.mfd.page="NRSTAPT";S.wptCursor=2;mfd("D\u2192");A(S.dtoWin.id===api.nearestApt()[2].id,"the nearest airport highlighted");mfd("CLR");
@@ -2062,10 +2062,14 @@ console.log("ALL PASS (NRST/TMR)");
  }
  // --- Direct-to, offsets, plans [guide p. 188-226] ---
  {const key=k=>api.rightKey(k),big=(d,n=1)=>{for(;n--;)api.fmsTurn(d,true);},
-  go=(...ids)=>{api.clearPlan();S.dtoWin=null;S.directTo=null;S.obs=false;S.proc.susp=false;S.cdiSource="GPS";S.fpl=ids;S.fplActive=0;S.mfd.page="FPL";S.mfd.cursorOn=true;S.mfdSoft=0;S.windSpd=0;S.fplHead=null;};
+  go=(...ids)=>{api.clearPlan();S.dtoWin=null;S.directTo=null;S.obs=false;S.proc.susp=false;S.cdiSource="GPS";S.fpl=ids;S.fplActive=0;S.mfd.page="FPL";S.mfd.cursorOn=true;S.mfd.fplPtr=false;S.mfdSoft=0;S.windSpd=0;S.fplHead=null;};
  // Not approved for GPS: a message as it loads, on no page
  go("KTEB","KCDW");api.procKind("APR");S.procAirport="KCDW";{const i=api.procList("KCDW","APR").findIndex(p=>/^L22/.test(p.cifp));S.proc.view="load";S.proc.idx=i;S.proc.stage=4;S.procCursor=0;S.mfd.page="PROC";S.fmsUnit="MFD";key("ENT");A2(i>=0&&S.fmsAsk&&S.fmsAsk.text==="NOT APPROVED FOR GPS"&&S.fmsAsk.note,"LOC 22 says so once");key("ENT");A2(!S.fmsAsk,"and ENT closes it");
   A2(api.procTitle("APR",api.aprLoaded())==="KCDW-LOC 22","its name in the Procedures window: "+api.procTitle("APR",api.aprLoaded()));}
+ // The map pointer
+ go("SAX","CMK");S.mfd.page="NAVMAP";S.mfd.cursorOn=false;S.mfd.orient="N-UP";api.ptrToggle();api.ptrMove(100,-50);A2(S.mfd.ptr.join()==="100,-50"&&!S.mfd.panX,"moves over the map");{const q=api.ptrSpot().at;A2(q.lat>S.lat&&q.lon>S.lon,"north and east of the airplane");}
+ api.ptrMove(9000,0);A2(S.mfd.panX<0,"and the map follows at its edge");key("D\u2192");A2(!!api.wpt(S.dtoWin.id),"direct to what it is on: "+S.dtoWin.id);S.dtoWin=null;api.ptrToggle();A2(!S.mfd.panX&&!S.mfd.cursorOn,"off: back on the airplane");
+ go("SAX","CMK");S.mfd.cursorOn=false;api.ptrToggle();api.ptrMove(60,60);{const n=S.fpl.length;api.loadWpt();A2(S.fpl.length===n+1&&/^USR\d{3}$/.test(S.fpl[n]),"Load Waypoint adds "+S.fpl[n]);}
  // Holds at two waypoints; the first one flown doesn't take the other away
  go("SAX","CMK","IGN","KPOU");api.loadHold("CMK",{course:90},1);api.loadHold("IGN",{course:180},2);A2(api.holdsAt(1).length===1&&api.holdsAt(2).length===1,"one at each");A2(api.fplRows().filter(r=>r.type==="hold").length===2,"two HOLD rows");api.removeHold(1);A2(!api.holdsAt(1).length&&api.holdsAt(2).length===1,"removed one at a time");
  // Segments for the line's width

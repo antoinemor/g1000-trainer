@@ -113,7 +113,7 @@ const S={
  declutterLevel:1, // default DCLTR-1: wide-range map readable (Guy video). declutter: 0=No,1,2,3 [guide Table 5-3], DCLTR softkey cycles
  afcs:{fd:true,ap:false,yd:false,rollCoupled:"ROL",rollLost:"",rollLostAt:0,pitchLost:"",pitchLostAt:0,rollAuto:"",rollAutoAt:0,pitchAuto:"",pitchAutoAt:0,rollArmed:"",pitchCoupled:"PIT",pitchArmed:"ALTS",pitchArmedV:"",pitchArmed2:"",vsRef:0,altRef:3000,apDiscUntil:0,cws:false}, // GFC700 kept per Guy; no WINGS mode exists
  pfdSoft:0,mfdSoft:0,pfd:{windMode:1,inset:true,fdFormat:"SNGL",hsiFormat:"360",altUnit:"IN",insetRangeIdx:14,insetLayers:{TRAFFIC:false,TOPO:true,TERRAIN:false,STRMSCP:false,NEXRAD:false,"XM LTNG":false},nrstWindow:false,fplWindow:false,procWindow:false,fplCursorOn:true,insetPan:false,insetPanX:0,insetPanY:0},
- mfd:{page:"NAVMAP",prevPage:"NAVMAP",range:20,rangeIdx:16,orient:"N-UP",panX:0,panY:0,cursorOn:false,menu:null,info:null,chart:false,
+ mfd:{page:"NAVMAP",prevPage:"NAVMAP",range:20,rangeIdx:16,orient:"N-UP",panX:0,panY:0,ptr:[0,0],fplPtr:false,cursorOn:false,menu:null,info:null,chart:false,
   layers:{TRAFFIC:false,TOPO:true,TERRAIN:false,AIRWAYS:false,STRMSCP:false,NEXRAD:false,"XM LTNG":false,RADAR:false},
   autoZoom:false,eis:null,mapSetup:false,fplView:"NARROW",fplCols:"LEG-LEG",atkOfst:0,atkEdit:false,
   catalog:[{name:"KCDW-KTEB",legs:["KCDW","DOWDY","KTEB"]},{name:"KCDW-KHPN",legs:["KCDW","GREKI","KHPN"]}],catCursor:0,
@@ -1248,6 +1248,16 @@ function procEnt(){ const P=S.proc;
  return ok?"loaded":false; }
 function setupCycle(i,dir){ const f=SETUP_FIELDS[i]; if(!f)return false; const cur=f.opts.indexOf(S.setup[f.key]); S.setup[f.key]=f.opts[(cur+dir+f.opts.length)%f.opts.length]; // effects: units / CDI / data-bar take effect immediately where feasible
  if(f.key==="fdFmt")S.pfd.fdFormat=S.setup.fdFmt==="CROSS POINTER"?"XPOINTR":"SNGL"; return true; }
+// The map pointer: moves over the map, which follows once it is near the edge [guide p. 191, I]
+function mapFrame(){ const fpl=S.mfd.page==="FPL",up=S.mfd.orient==="N-UP"; return fpl?{cx:180,cy:470,box:[20,20,427,666]}:{cx:151+873/2,cy:56+686*(up?1/2:2/3),box:[181,86,994,712]}; }
+const ptrOn=()=>S.mfd.page==="FPL"?S.mfd.fplPtr&&S.mfd.fplView!=="WIDE":S.mfd.cursorOn&&["NAVMAP","WX"].includes(S.mfd.page);
+function ptrMove(dx,dy){ const m=S.mfd,{cx,cy,box}=mapFrame(),x=cx+m.ptr[0]+dx,y=cy+m.ptr[1]+dy,x1=clamp(x,box[0],box[2]),y1=clamp(y,box[1],box[3]); m.ptr=[x1-cx,y1-cy]; m.panX-=x-x1; m.panY-=y-y1; }
+function ptrSpot(){ const m=S.mfd,scale=686/Math.max(RANGE_STEPS[m.rangeIdx]||20,.1),a=rotForOrient()*Math.PI/180,px=(m.ptr[0]-m.panX)/scale,py=(m.ptr[1]-m.panY)/scale,x=px*Math.cos(a)-py*Math.sin(a),y=px*Math.sin(a)+py*Math.cos(a);
+ const at={lat:S.lat-y/60,lon:S.lon+x/54.6},on=WPTS.filter(w=>["APT","VOR","NDB","USER"].includes(w.kind)&&distNm(at,w)*scale<14).sort((a,b)=>distNm(at,a)-distNm(at,b))[0]; return{at,on:on||null}; }
+function userWpt(id,name,at){ const k=WPTS.findIndex(w=>w.id===id); if(k>=0)WPTS.splice(k,1); WPTS.push({id,name,kind:"USER",freq:null,lat:at.lat,lon:at.lon}); return id; }
+function ptrWpt(){ const{at,on}=ptrSpot(); return on?on.id:userWpt("MAPWPT","Map waypoint",at); }
+function loadWpt(){ if(!ptrOn())return false; let n=1; const id=()=>"USR"+String(n).padStart(3,"0"); while(wpt(id()))n++; const at=S.fplCursor,ok=fplAdd(userWpt(id(),"User waypoint "+n,ptrSpot().at)); S.fplCursor=at; return ok; } // at the plan's end [guide p. 202]
+// Identifiers first, the nearest first; then facility names
 function dtoMatches(q){ q=(q||"").toUpperCase(); if(!q)return WPTS.slice(0,8); const own={lat:S.lat,lon:S.lon},near=l=>l.map(w=>[distNm(own,w),w]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
  const m=WPTS.filter(w=>w.id.startsWith(q)&&w.kind!=="ALT"); return[...near(m.filter(w=>w.id===q)),...near(m.filter(w=>w.id!==q))].slice(0,8); }
 // The segment of the plan a leg to waypoint i belongs to [guide Table 5-7]
