@@ -744,6 +744,10 @@ console.log("ALL PASS");
   {const gs0=api.tripInputs().gs;S.mfd.tripCursor=1;api.fmsTurn(5,false);
    A(Math.abs(api.tripInputs().gs-(gs0+5))<0.01,"TRIP manual GS edit +5");}
   press(4);A(S.mfd.tripMode==="AUTO","TRIP AUTO softkey");S.mfd.tripManual=null;
+  {const s=api.sunTimes(51.5,-0.12,new Date(Date.UTC(2026,11,21)),0);
+   A(s.sunrise==="08:04"&&s.sunset==="15:53","NOAA sunrise/sunset London solstice "+s.sunrise+"/"+s.sunset);
+   const n=api.sunTimes(40.71,-74,new Date(Date.UTC(2026,5,21)),-4);
+   A(n.sunrise==="05:25","NOAA sunrise NYC Jun21 "+n.sunrise);}
   reset("UTILITY");S.mfd.cursorOn=true;S.mfd.utilCursor=1;
   S.timer={running:false,elapsed:0,mode:"UP",preset:0};api.entPress();
   A(S.timer.running===true,"UTILITY generic START? [p.41]");api.entPress();

@@ -1637,6 +1637,22 @@ function tripInputs(){const m=mfdSoftInit();
   fob:S.engine.galRem??(S.engine.fuelL+S.engine.fuelR),cas:S.ias,alt:S.alt,
   baro:S.baro,tat:S.oat};
  return m.tripMode==="MANUAL"&&m.tripManual?{...auto,...m.tripManual}:auto;}
+
+// Sunrise/sunset: NOAA solar algorithm (public-domain formulas),
+// zenith 90.833 deg. Returns local HH:MM at lat/lon for date.
+function sunTimes(lat,lon,date,tzOffH){const start=Date.UTC(date.getUTCFullYear(),0,0);
+ const doy=Math.floor((Date.UTC(date.getUTCFullYear(),date.getUTCMonth(),date.getUTCDate())-start)/864e5);
+ const g=2*Math.PI/365*(doy-1+0.5);
+ const eq=229.18*(0.000075+0.001868*Math.cos(g)-0.032077*Math.sin(g)-0.014615*Math.cos(2*g)-0.040849*Math.sin(2*g));
+ const decl=0.006918-0.399912*Math.cos(g)+0.070257*Math.sin(g)-0.006758*Math.cos(2*g)+0.000907*Math.sin(2*g)-0.002697*Math.cos(3*g)+0.00148*Math.sin(3*g);
+ const latR=lat*Math.PI/180;
+ const cosHa=Math.cos(90.833*Math.PI/180)/(Math.cos(latR)*Math.cos(decl))-Math.tan(latR)*Math.tan(decl);
+ if(cosHa>1)return{sunrise:"---",sunset:"---"}; // polar night
+ if(cosHa<-1)return{sunrise:"24H",sunset:"24H"}; // polar day
+ const ha=Math.acos(cosHa)*180/Math.PI;
+ const fmt=min=>{min=((min+tzOffH*60)%1440+1440)%1440;
+  return String(Math.floor(min/60)).padStart(2,"0")+":"+String(Math.round(min%60)).padStart(2,"0");};
+ return{sunrise:fmt(720-4*(lon+ha)-eq),sunset:fmt(720-4*(lon-ha)-eq)};}
 function tripCalc(){const m=mfdSoftInit(),inp=tripInputs(),pos={lat:S.lat,lon:S.lon};
  let pts,legs,from,to;
  if(m.tripSel==="WPTS"){to=activeDest()||wpt(S.fpl[S.fpl.length-1]);
@@ -1666,11 +1682,13 @@ function drawTrip(c){const m=mfdSoftInit(),t=tripCalc(),inp=t.inp;
  val(c,t.from+" -> "+(t.to?t.to.id:"---"),838,54,"r");
  lab(c,"PREVIEW",34,84);
  val(c,m.tripSel==="FPL"?S.fpl.join(" - "):t.from+" - "+(t.to?t.to.id:"---"),838,84,"r");
- const dash="---"; // ESA + sunrise/sunset need terrain/ephemeris DB [U]
+ const dash="---"; // ESA needs terrain DB [U]
+ const sunAt=t.to||{lat:S.lat,lon:S.lon};
+ const sun=sunTimes(sunAt.lat,sunAt.lon,new Date(),parseInt(S.setup.timeOff)||0);
  auxBoxes(c,[
   ["TRIP STATISTICS",26,118,397,[["DESIRED TRACK",t.dtk],["DISTANCE",U.dis(t.dis)],
    ["EST TIME ENROUTE",fmtETE(t.ete)],["EST TIME OF ARRIVAL",t.eta],
-   ["ENROUTE SAFE ALT",dash],["SUNRISE (LOCAL)",dash],["SUNSET (LOCAL)",dash]]],
+   ["ENROUTE SAFE ALT",dash],["SUNRISE (LOCAL)",sun.sunrise],["SUNSET (LOCAL)",sun.sunset]]],
   ["FUEL STATISTICS",26,362,397,[["EFFICIENCY",isFinite(t.eff)?t.eff.toFixed(1)+"NM/GAL":dash],
    ["TOTAL ENDURANCE",fmtHM(t.endur)],["REMAINING FUEL",isFinite(t.remFuel)?U.fuel(t.remFuel):dash],
    ["REMAINING ENDURANCE",fmtHM(t.remEndur)],["FUEL REQUIRED",isFinite(t.fuelReq)?U.fuel(t.fuelReq):dash],
@@ -1900,13 +1918,14 @@ function drawChart(c){const m=mfdSoftInit();
  c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");
  const list=chartList();
  const sel=list.find(ch=>ch.pdf===m.chartPdf)||list[0];
- // header: airport box + chart name + cycle [guide Fig 8-24]
- rect(c,0,0,873,52,C.blk,C.w);
- txt(c,m.chartApt||"----",14,20,20,C.cyn);
- txt(c,sel?sel.name:(m.chartTab==="WX"?"WEATHER":m.chartTab==="NOTAM"?"NOTAM":""),150,20,17,C.w);
- lab(c,"AIRPORT",14,44);lab(c,m.chartTab,150,44);
- if(typeof CHART_META!=="undefined")
-  txt(c,"FAA d-TPP "+CHART_META.cycle,859,20,13,"#C0C0C0","r");
+ // Airport Identifier Box + Approach Box [guide Fig 8-50/8-52];
+ // no cycle strip on the real page (database cycle is on AUX
+ // System Status DATABASE window)
+ rect(c,0,0,873,52,"#202020");
+ rect(c,8,6,120,40,C.blk,C.w);
+ txt(c,m.chartApt||"----",68,32,20,C.cyn,"c");
+ rect(c,140,6,520,40,C.blk,C.w);
+ txt(c,sel?sel.name:(m.chartTab==="WX"?"WEATHER":m.chartTab==="NOTAM"?"NOTAM":""),152,32,17,C.w);
  if(!sel){ // CHART NOT AVAILABLE banner [guide Fig 8-22] + chooser
   rect(c,186,240,500,54,C.blk,C.yel);
   txt(c,"CHART NOT AVAILABLE",436,267,22,C.yel,"c");
