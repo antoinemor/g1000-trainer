@@ -1074,8 +1074,15 @@ console.log("ALL PASS (weather)");
 console.log("ALL PASS (charts)");
 // --- NRST window + TMR/REF (guide Fig 4-8 / 2-5, lower-right slot) ---
 {S.pfd.nrstWindow=true;S.pfd.nrstIdx=0;
- const a0=api.nearestApt()[0];api.rightKey("ENT",true);
- A(Math.abs(S.com[0].s-parseFloat(a0.freq))<0.001,"NRST ENT loads COM standby "+S.com[0].s);
+ const fms=globalThis.KNOBS.find(k=>k.unit==="pfdUnit"&&k.label.startsWith("FMS")),turn=d=>{for(;d;d-=Math.sign(d))fms.turn(Math.sign(d),"inner",false);};
+ const a0=api.nearestApt()[0],was=S.com[0].s,sel=S.tuneCom,s1=S.com[1].s;S.tuneCom="COM2";
+ turn(1);A(S.pfd.nrstIdx===0&&S.pfd.nrstFreq,"NRST: the cursor goes from the airport to its frequency");
+ api.rightKey("ENT",true);A(Math.abs(S.com[1].s-parseFloat(a0.freq))<0.001&&S.com[0].s===was,"NRST ENT loads the standby of the radio with the box "+S.com[1].s);
+ S.tuneCom="COM1";api.rightKey("ENT",true);A(Math.abs(S.com[0].s-parseFloat(a0.freq))<0.001,"or of COM1");
+ S.tuneCom=sel;S.com[1].s=s1;turn(1);A(S.pfd.nrstIdx===1&&!S.pfd.nrstFreq,"then to the next airport");turn(-2);
+ api.rightKey("ENT",true);A(S.pfd.nrstInfo===true&&S.com[0].s===parseFloat(a0.freq),"ENT on the airport opens its information [guide p. 171]");
+ {const cb=rafCb;rafCb=null;if(cb)cb(3990);}
+ api.rightKey("ENT",true);A(!S.pfd.nrstInfo&&S.pfd.nrstIdx===1,"ENT on BACK: the list, on the next airport");S.pfd.nrstIdx=0;
  S.pfd.nrstWindow=false;
  S.pfdPanel="TMR";S.refs.field=1;api.rightKey("ENT",true);
  A(S.refs.on.vglide===false,"TMR ENT toggles GLIDE flag OFF");

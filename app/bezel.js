@@ -298,8 +298,7 @@ function buildUnit(unit,isPFD){
    else if(S.pfd.procWindow)procTurn(d); // large FMS highlights option/field [guide]
    else if(S.pfd.fplWindow){ // cursor not required on PFD; large knob highlights wpt [guide]
     S.fplCursor=clamp(S.fplCursor+d,0,S.fpl.length-1); S.pfd.actConfirm=false; }
-   else if(S.pfd.nrstWindow){ // FMS scrolls 25-airport list [guide Fig 4-8]
-    S.pfd.nrstIdx=clamp((S.pfd.nrstIdx||0)+d,0,24); }
+   else if(S.pfd.nrstWindow)nrstTurn(d);
    else if(S.pfdPanel==="TMR"){ // large/outer highlights, small/inner enters [guide]
     if(outer)S.refs.field=clamp(S.refs.field+d,0,5); // 0 timer,1 GLIDE,2 VR,3 VX,4 VY,5 MINIMUMS
     else if(S.refs.field===0&&!S.timer.running){S.timer.preset=clamp(S.timer.preset+d*60,0,36000);
@@ -381,8 +380,7 @@ function rightKey(lab,isPFD){
     else if(S.pfd.fplWindow){ // ENT: Activate confirmation, ENT again activates leg
      if(S.pfd.actConfirm){activateLeg(Math.min(S.fplCursor-1,S.fpl.length-2));S.pfd.actConfirm=false;}
      else if(S.fplCursor>0)S.pfd.actConfirm=true; }
-    else if(S.pfd.nrstWindow){const a=nearestApt()[clamp(S.pfd.nrstIdx||0,0,24)];
-     if(a&&a.freq)S.com[0].s=parseFloat(a.freq);} // ENT loads COM standby [guide]
+    else if(S.pfd.nrstWindow)nrstEnt();
     else if(S.pfdPanel==="TMR"){const f=S.refs.field;
      if(f===0){if(S.timer.running)S.timer.running=false;
       else if(S.timer.elapsed!==(S.timer.preset||0))S.timer.elapsed=S.timer.preset||0; else S.timer.running=true;}
@@ -426,8 +424,19 @@ function pfdShow(name){ const P=S.pfd;
  P.procWindow=name==="PROC";P.fplWindow=name==="FPL";P.nrstWindow=name==="NRST";
  S.pfdPanel=name==="TMR"||name==="ALERTS"?name:null;
  if(P.dmeWin){P.dmeWin.open=name==="DME";P.dmeWin.pick=null;}
- P.actConfirm=false;S.pfdMenu=null; }
+ P.actConfirm=P.nrstInfo=P.nrstFreq=false;S.pfdMenu=null; }
 function pfdToggle(name){ pfdShow(pfdWindow()===name?null:name); return pfdWindow()===name; }
+// NEAREST AIRPORTS: the cursor goes from an airport to its frequency and on to the
+// next airport. ENT on a frequency makes it the COM standby [guide p. 107]; on an
+// airport it shows its information, and again returns, on the next one [guide pp. 171-172].
+function nrstTurn(d){ const P=S.pfd,L=nearestApt().slice(0,25); if(P.nrstInfo)return;
+ for(;d;d-=Math.sign(d)){ const i=clamp(P.nrstIdx||0,0,L.length-1);
+  if(d>0){if(!P.nrstFreq&&L[i]?.freq)P.nrstFreq=true;else if(i<L.length-1){P.nrstIdx=i+1;P.nrstFreq=false;}}
+  else if(P.nrstFreq)P.nrstFreq=false;else if(i>0){P.nrstIdx=i-1;P.nrstFreq=!!L[i-1].freq;} } }
+function nrstEnt(){ const P=S.pfd,L=nearestApt().slice(0,25),i=clamp(P.nrstIdx||0,0,L.length-1); if(!L[i])return;
+ if(P.nrstFreq)S.com[(S.tuneCom||"COM1")==="COM2"?1:0].s=parseFloat(L[i].freq); // the radio with the tuning box
+ else if(P.nrstInfo){P.nrstInfo=false;P.nrstIdx=Math.min(i+1,L.length-1);}
+ else P.nrstInfo=true; }
 const DME_MODES=["NAV1","NAV2","HOLD"];
 function dmeTune(mode){ const dw=S.pfd.dmeWin;dw.src=mode;dw.pick=null;
  if(mode==="HOLD"){const st=navStation(0);dw.heldDist=st?distNm({lat:S.lat,lon:S.lon},st):null;} }
@@ -540,7 +549,7 @@ function clrPress(hold,isPFD){
   else if(S.pfd.procWindow){ if(S.proc.view==="load")S.proc.view="window";
    else S.pfd.procWindow=false; }
   else if(S.pfd.fplWindow)S.pfd.fplWindow=false;
-  else if(S.pfd.nrstWindow)S.pfd.nrstWindow=false;
+  else if(S.pfd.nrstWindow){if(S.pfd.nrstInfo)nrstEnt();else S.pfd.nrstWindow=false;}
   else if(S.pfdPanel)S.pfdPanel=null;
   else if(pfdWindow()==="DME"){if(S.pfd.dmeWin.pick)S.pfd.dmeWin.pick=null;else S.pfd.dmeWin.open=false;}
   else if(S.pfdSoft){if(S.pfdSoft===4)S.xpdr.entry=null;S.pfdSoft=S.pfdSoft===4?3:[5,6,7,8].includes(S.pfdSoft)?2:0;}
