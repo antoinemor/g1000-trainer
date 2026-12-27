@@ -104,7 +104,7 @@ const AIRCRAFT={
   fuel:{tabs:35,full:53},
   gauges:{...EIS_COMMON,
    rpm:{kind:"arc",label:"RPM",value:"rpm",step:10,scale:[0,3000],bands:[[0,2100,"white"],[2100,2500,"green"],[2500,2700,"white"],[2700,3000,"red"]],greenTopAlt:[[5000,2600],[10000,2700]]},
-   ff:{kind:"bar",label:"FFLOW GPH",value:"ff",ends:true,ticks:10,scale:[0,18],bands:[[0,15,"green"]]},
+   ff:{kind:"bar",label:"FFLOW GPH",value:"ff",ends:true,ticks:10,scale:[0,20],bands:[[0,12,"green"]]},
    egt:{kind:"bar",label:"EGT",value:"egts",ticks:7,scale:[1000,1600],bands:[]},
    egtGraph:{kind:"columns",value:"egts",peak:"leanPeak",scale:[1000,1600]},
    vac:{kind:"bar",label:"VAC",value:"vac",digits:1,ticks:3,scale:[0,7],bands:[[4.5,5.5,"green"]]},
