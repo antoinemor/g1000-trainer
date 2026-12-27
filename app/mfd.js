@@ -487,6 +487,7 @@ function airspaceVisible(cls,rangeNm){ // Aviation-group range [Table 5-2] + dec
 function airspaceTextPx(cls){ const av=mapCfg().aviation;
  const item={B:av.classB,C:av.classC,D:av.classD,M:av.moa,R:av.restricted}[cls]||av.otherAirspace;
  return mapTextPx(item.text,12); }
+let pendingAirspaceLabels=[];
 function drawAirspace(c,cx,cy,scale,rot,clip,rangeNm,panX,panY){
  if(typeof MAP_DATA==="undefined")return;
  rangeNm=rangeNm||clip[3]/Math.max(scale,0.01); // range = top-to-bottom [guide Table 5-1/5-2]
@@ -514,24 +515,38 @@ function drawAirspace(c,cx,cy,scale,rot,clip,rangeNm,panX,panY){
   let lon=0,lat=0;for(let i=0;i<ar.r.length;i+=2){lon+=ar.r[i];lat+=ar.r[i+1];}
   lon/=ar.r.length/2;lat/=ar.r.length/2;
   if(typeof ringContains==="function"&&!ringContains(ar.r,lat,lon)){lon=(b[0]+b[2])/2;lat=(b[1]+b[3])/2;}
-  const[x,y]=projLL(lon,lat,cx,cy,scale,rot,panX,panY);
+  let[x,y]=projLL(lon,lat,cx,cy,scale,rot,panX,panY);
+  // Offset shelf label clear of any airport marker it would sit on
+  // (Class D centroid is the airport itself).
+  const aptXY=mapWpts().filter(p=>p.kind==="APT").map(p=>proj(p,cx,cy,scale,rot));
+  if(aptXY.some(([ax,ay])=>Math.hypot(ax-x,ay-y)<24)){
+   for(const[dx,dy]of[[34,0],[-34,0],[0,-26],[0,26],[34,-20],[-34,20]]){
+    const nx=x+dx,ny=y+dy;
+    if(!aptXY.some(([ax,ay])=>Math.hypot(ax-nx,ay-ny)<24)){x=nx;y=ny;break;} } }
   if(x<clip[0]+26||x>clip[0]+clip[2]-26||y<clip[1]+14||y>clip[1]+clip[3]-14)continue;
   if(placed.some(p=>Math.abs(p[0]-x)<54&&Math.abs(p[1]-y)<26))continue;
-  const col=(AIRSPACE_STYLE[a.cls]||AIRSPACE_STYLE.U).col,px=airspaceTextPx(a.cls);
-  const hund=v=>v==null?"":v===0?"SFC":String(Math.round(v/100));
-  if(a.cls==="B"||a.cls==="C"){
-   txt(c,hund(ar.c),x+1,y-6,px,C.blk,"c");txt(c,hund(ar.c),x,y-7,px,col,"c");
-   LN(c,x-11,y+1,x+11,y+1,col,1);
-   txt(c,hund(ar.f),x+1,y+10,px,C.blk,"c");txt(c,hund(ar.f),x,y+9,px,col,"c");
-  }else if(a.cls==="D"){
-   const s="["+hund(ar.c)+"]";
-   txt(c,s,x+1,y+1,px,C.blk,"c");txt(c,s,x,y,px,col,"c");
-  }else{
-   const s=a.id.toUpperCase();
-   txt(c,s,x+1,y+1,px,C.blk,"c");txt(c,s,x,y,px,col,"c"); }
+  // Defer shelf labels: drawn after map symbols (drawAirspaceLabels)
+  // so airport markers never cover the limits. Obstacle registered
+  // now so waypoint labels still declutter around them.
+  pendingAirspaceLabels.push({x,y,cls:a.cls,id:a.id,c:ar.c,f:ar.f,px:airspaceTextPx(a.cls)});
   placed.push([x,y]);
   mapLabelObstacles.push([x-26,y-14,x+26,y+14]); }
 }
+function drawAirspaceLabels(c){
+ const hund=v=>v==null?"":v===0?"SFC":String(Math.round(v/100));
+ for(const{x,y,cls,id,c:ceil,f:floor,px}of pendingAirspaceLabels){
+  const col=(AIRSPACE_STYLE[cls]||AIRSPACE_STYLE.U).col;
+  if(cls==="B"||cls==="C"){
+   txt(c,hund(ceil),x+1,y-6,px,C.blk,"c");txt(c,hund(ceil),x,y-7,px,col,"c");
+   LN(c,x-11,y+1,x+11,y+1,col,1);
+   txt(c,hund(floor),x+1,y+10,px,C.blk,"c");txt(c,hund(floor),x,y+9,px,col,"c");
+  }else if(cls==="D"){
+   const s="["+hund(ceil)+"]";
+   txt(c,s,x+1,y+1,px,C.blk,"c");txt(c,s,x,y,px,col,"c");
+  }else{
+   const s=id.toUpperCase();
+   txt(c,s,x+1,y+1,px,C.blk,"c");txt(c,s,x,y,px,col,"c"); } }
+ pendingAirspaceLabels=[]; }
 // Obstacles (app/data-obstacles.js, FAA DOF public domain, >=200 ft
 // AGL [guide App. B]): caret symbol, larger at >=1000 ft AGL, rays when
 // lighted [guide App. F Table F-1; px sizes redrawn [U]]. Colour by
@@ -788,6 +803,7 @@ function drawNavMap(c){
  {const qx0=px0+0.7071*r,qy0=py0-0.7071*r,qw0=txtW(c,RANGE_LABELS[S.mfd.rangeIdx]||"",14)+6;
   mapObstacles.push([qx0-qw0/2-2,qy0-13,qx0+qw0/2+2,qy0+13]);}
  drawMapSymbols(c,cx,cy,scale,null,mapObstacles);
+ drawAirspaceLabels(c); // shelf labels above airport markers
  for(const[col,w]of[[C.blk,3],[C.w,1]]){
   c.strokeStyle=col;c.lineWidth=w;c.beginPath();c.arc(px0,py0,r,0,7);c.stroke();
   for(let d=0;d<360;d+=5){const major=d%10===0,ri=major?0.95*r:0.98*r,a=(d+S.magvar-rot-90)*Math.PI/180;
