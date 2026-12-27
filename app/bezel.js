@@ -449,6 +449,12 @@ function openDtoWindow(isPFD,presetId){ // DTO window on the unit whose D-> key
  const sel=presetId?wpt(presetId):pageSel||(S.dtoTyped?dtoMatches(S.dtoTyped)[0]:null)||activeDest();
  S.dtoWin={stage:"edit",id:sel?sel.id:"KTEB",unit:isPFD?"PFD":"MFD"};
  if(!isPFD)S.mfd.cursorOn=true; }
+function tripSetMode(mode){const m=mfdSoftInit();m.tripMode=mode;
+ if(mode==="MANUAL"&&!m.tripManual){const t=tripInputs();m.tripManual={...t};}
+ if(mode==="MANUAL")S.mfd.cursorOn=true; return mode;}
+function chkAdvance(){const m=S.mfd,items=CHECKLIST[m.chkCat][1];
+ if(m.chkItem<items.length)m.chkItem++; // onto GO TO NEXT CHECKLIST? row
+ else if(m.chkCat<CHECKLIST.length-1){m.chkCat++;m.chkItem=0;m.chkEmerg=false;}}
 function openPageMenu(){ if(S.mfd.menu){S.mfd.menu=null;return;}
  if(S.dtoWin){S.dtoWin=null;dtoCancel();return;} // MENU: Cancel Direct-To NAV [guide]
  const p=S.mfd.page; let items,disabled=[];
@@ -476,7 +482,13 @@ function openPageMenu(){ if(S.mfd.menu){S.mfd.menu=null;return;}
    "Invert Flight Plan","Delete Flight Plan","Copy Flight Plan",
    "Edit Flight Plan","New Flight Plan","Show Chart"];} // catalog menu 8 [audit]
  else if(p.startsWith("WPT")||p.startsWith("NRST"))items=["Direct-To","Show Chart","Load Approach"];
- else if(p==="SETUP")items=["Save Profile","Load Profile","Next Profile"];
+ else if(p==="SETUP")items=["Restore Defaults","Save Profile","Load Profile","Next Profile"];
+ else if(p==="TRIP")items=["Auto Mode","Manual Mode","Flight Plan Mode","Waypoints Mode",
+  "Set WPT to Present Position"]; // [guide p.252]
+ else if(p==="UTILITY")items=["Reset Flight Timer","Reset Departure Time",
+  "Reset Trip ODOM/AVG GS","Reset Odometer","Reset Maximum Speed","Reset All"]; // [p.41-42]
+ else if(p==="GPS")items=["Select GPS1","Select GPS2","Set WPT to Present Position"];
+ else if(p==="SYSTEM")items=["Select LRU Window","Select Airframe Window","Select Dbase Window"];
  else if(p==="CHKLIST")items=["Reset Checklist"];
  else items=["No Options"];
  S.mfd.menu={items,idx:Math.max(0,items.findIndex(it=>!disabled.includes(it))),disabled};
@@ -517,6 +529,21 @@ function menuChoose(){ const m=S.mfd.menu; if(!m)return; const it=m.items[m.idx]
  else if(it==="New Flight Plan"){S.mfd.catalog.push({name:"NEW PLAN",legs:[]});}
  else if(it==="Direct-To")openDtoWindow();
  else if(it==="Load Approach"){}
+ else if(it==="Restore Defaults"){S.setup={...SETUP_DEFAULTS};S.pfd.fdFormat="SNGL";}
+ else if(it==="Auto Mode"||it==="Manual Mode")tripSetMode(it==="Auto Mode"?"AUTO":"MANUAL");
+ else if(it==="Flight Plan Mode")mfdSoftInit().tripSel="FPL";
+ else if(it==="Waypoints Mode"||it==="Set WPT to Present Position")mfdSoftInit().tripSel="WPTS";
+ else if(it==="Reset Flight Timer")S.mfd.util.timer=0;
+ else if(it==="Reset Departure Time")S.mfd.util.depTime=Date.now();
+ else if(it==="Reset Trip ODOM/AVG GS"){S.mfd.trip.tripOdo=0;S.mfd.trip.tripTime=0;}
+ else if(it==="Reset Odometer")S.mfd.trip.odo=0;
+ else if(it==="Reset Maximum Speed")S.mfd.trip.maxGs=0;
+ else if(it==="Reset All"){S.mfd.util.timer=0;S.mfd.util.depTime=Date.now();
+  S.mfd.trip={odo:0,tripOdo:0,tripTime:0,maxGs:0};}
+ else if(it==="Select GPS1"||it==="Select GPS2")mfdSoftInit().gpsRx=+it.slice(-1);
+ else if(it==="Select LRU Window"){mfdSoftInit().sysWindow="LRU";S.mfd.cursorOn=true;}
+ else if(it==="Select Airframe Window"){mfdSoftInit().sysWindow="ARFRM";S.mfd.cursorOn=true;}
+ else if(it==="Select Dbase Window"){mfdSoftInit().sysWindow="DB";S.mfd.cursorOn=true;}
  else if(it==="Save Profile")profileSave();
  else if(it==="Load Profile")profileLoad();
  else if(it==="Next Profile")profileNext();
@@ -557,6 +584,8 @@ function clrPress(hold,isPFD){
  const p=S.mfd.page;
  if(mfdSoftInit().wxInfo){mfdSoftInit().wxInfo=null;return;}
  if(S.mfd.menu){S.mfd.menu=null;return;}
+ if(p==="CHKLIST"&&S.mfd.chkDone[S.mfd.chkCat+":"+S.mfd.chkItem]){
+  chkToggle(S.mfd.chkCat,S.mfd.chkItem);return;} // CLR removes check [p.576]
  if(S.actConfirm!=null){S.actConfirm=null;return;} // CLR cancels ACTIVATE? [guide]
  if(S.airwayEdit){S.airwayEdit=null;return;}
  if(S.fplDelConfirm!=null){S.fplDelConfirm=null;return;} // CLR cancels REMOVE? [guide]
@@ -625,7 +654,22 @@ function entPress(){ const p=S.mfd.page;
  else if(p.startsWith("WPT")||p.startsWith("NRST")){ const rows=wptRows(p); const t=rows[clamp(S.wptCursor,0,Math.max(rows.length-1,0))];
   if(t)S.mfd.info=t.id; } // ENT = info window, not DTO [guide]
  else if(p==="SETUP"){ S.mfd.editing=!S.mfd.editing; } // ENT toggles field edit; inner adjusts
- else if(p==="CHKLIST"){ chkToggle(S.mfd.chkCat,S.mfd.chkItem); }
+ else if(p==="CHKLIST"){ const items=CHECKLIST[S.mfd.chkCat][1];
+  if(S.mfd.chkItem>=items.length)chkAdvance(); // GO TO NEXT CHECKLIST? [p.577]
+  else if(!S.mfd.chkDone[S.mfd.chkCat+":"+S.mfd.chkItem]){
+   chkToggle(S.mfd.chkCat,S.mfd.chkItem);chkAdvance();} }
+ else if(p==="UTILITY"){const m=mfdSoftInit(),u=S.mfd.util;
+  if(m.utilCursor===0)S.timer.mode=S.timer.mode==="UP"?"DOWN":"UP";
+  else if(m.utilCursor===1){if(S.timer.running)S.timer.running=false;
+   else if(S.timer.elapsed){S.timer.elapsed=S.timer.preset||0;} // RESET?
+   else S.timer.running=true;} // START?/STOP?/RESET? [guide p.41]
+  else if(m.utilCursor===2)u.flightCrit=u.flightCrit==="PWR-ON"?"IN-AIR":"PWR-ON";
+  else u.depCrit=u.depCrit==="PWR-ON"?"IN-AIR":"PWR-ON";}
+ else if(p==="GPS"){const m=mfdSoftInit();
+  if(m.gpsView==="RAIM")m.raimState=failOn("gps"+m.gpsRx)?"RAIM NOT AVAILABLE":"RAIM AVAILABLE";
+  else m.sbasOn=!m.sbasOn;} // uncheck WAAS box [guide p.28]
+ else if(p==="TRIP"&&mfdSoftInit().tripMode==="MANUAL")
+  mfdSoftInit().tripCursor=(mfdSoftInit().tripCursor+1)%8;
 }
 function wptRows(p){ const kind={WPTAPT:"APT",WPTINT:"FIX",WPTNDB:"NDB",WPTVOR:"VOR",WPTUSR:"USER",
   NRSTAPT:"APT",NRSTINT:"FIX",NRSTNDB:"NDB",NRSTVOR:"VOR",NRSTUSR:"USER"}[p];
@@ -698,8 +742,13 @@ function fmsTurn(d,outer){ const p=S.mfd.page;
    const rows=wptRows(p);S.wptCursor=clamp(S.wptCursor+d,0,Math.max(rows.length-1,0));
    if(p==="NRSTAPT")mfdSoftInit().nrstApr=0; }
   else if(p==="CHKLIST"){ const items=CHECKLIST[S.mfd.chkCat][1];
-   S.mfd.chkItem+=d; if(S.mfd.chkItem>=items.length){S.mfd.chkCat=Math.min(S.mfd.chkCat+1,CHECKLIST.length-1);S.mfd.chkItem=0;}
-   if(S.mfd.chkItem<0){S.mfd.chkCat=Math.max(S.mfd.chkCat-1,0);S.mfd.chkItem=CHECKLIST[S.mfd.chkCat][1].length-1;} }
+   S.mfd.chkItem+=d; // ii==length is the GO TO NEXT CHECKLIST? row
+   if(S.mfd.chkItem>items.length){S.mfd.chkCat=Math.min(S.mfd.chkCat+1,CHECKLIST.length-1);S.mfd.chkItem=0;}
+   if(S.mfd.chkItem<0){S.mfd.chkCat=Math.max(S.mfd.chkCat-1,0);S.mfd.chkItem=CHECKLIST[S.mfd.chkCat][1].length;} }
+  else if(p==="TRIP")mfdSoftInit().tripCursor=clamp(mfdSoftInit().tripCursor+d,0,7);
+  else if(p==="UTILITY")mfdSoftInit().utilCursor=clamp(mfdSoftInit().utilCursor+d,0,3);
+  else if(p==="SYSTEM"){const m=mfdSoftInit();
+   m.sysCursor=clamp(m.sysCursor+d,0,(m.sysWindow==="DB"?5:10)-1);}
   return; }
  // small knob: enter value in highlighted field
  if(p==="FPL"){ if(S.mfd.legAltEdit){const i=S.fplCursor;S.mfd.legAlt[i]=clamp((S.mfd.legAlt[i]??S.altBug)+d*100,0,15000);}
@@ -720,6 +769,10 @@ function fmsTurn(d,outer){ const p=S.mfd.page;
     const tf=view==="DP"?3:2;
     if(m.wptField===tf)m.wptTrans[view]=
      (clamp(m.wptTrans[view]||0,0,sel.p.trans.length-1)+d+sel.p.trans.length)%sel.p.trans.length;}} }
+ else if(p==="TRIP"&&mfdSoftInit().tripMode==="MANUAL"){const m=mfdSoftInit();
+  if(!m.tripManual)tripSetMode("MANUAL");const v=m.tripManual;
+  const adj=[null,["gs",1],["ff",0.1],["fob",1],["cas",1],["alt",100],["baro",0.01],null][m.tripCursor];
+  if(adj)v[adj[0]]=Math.max(0,+(v[adj[0]]+d*adj[1]).toFixed(2));}
  else if(p==="XM")S.mfd.xm.ch=clamp(S.mfd.xm.ch+d,1,200);
  else if(p==="NAVMAP"||p==="WX")S.mfd.panY+=d*14;
 }
@@ -868,12 +921,16 @@ function onSoftkey(unit,i){
    const t=rows[S.wptCursor%Math.max(rows.length,1)];
    if(t&&!t.name.endsWith("(RENAMED)"))t.name+=" (RENAMED)"; } // synthetic rename mark
   // --- chart levels ---
-  else if(lb==="CHRT OPT")S.mfdSoft=21;
-  else if(m.chart&&["CHRT","INFO","DP","STAR","APR","WX","NOTAM"].includes(lb)){
+  else if(lb==="CHRT OPT"){S.mfdSoft=21;m.chartOptAt=S.time;}
+  else if(m.chart&&lb==="CHRT"){m.chart=false;S.mfdSoft=0;
+   setMfdPage("WPTAPT");} // CHRT alternates chart <-> WPT map [guide p.532]
+  else if(m.chart&&["INFO-1","INFO-2","DP","STAR","APR","WX"].includes(lb)){
    m.chartTab=lb;m.chartIdx=0;m.chartZoom=1;m.chartPanX=0;m.chartPanY=0;
-   const l=chartList();m.chartPdf=l.length?l[0].pdf:null;}
-  else if(m.chart&&["ALL","HEADER","PLAN","PROFILE","MINIMUMS"].includes(lb))m.chartOpt=lb;
-  else if(m.chart&&["FIT WDTH","FULL SCN"].includes(lb))m.chartFit=lb;
+   const l=chartList(); // INFO-2 = second info plate, INFO-1 = diagram [p.533]
+   const pick=lb==="INFO-2"?(l[1]||l[0]):l[0];
+   m.chartPdf=pick?pick.pdf:null;}
+  else if(m.chart&&lb==="ALL"){m.chartOpt=lb;m.chartOptAt=S.time;}
+  else if(m.chart&&["FIT WDTH","FULL SCN"].includes(lb)){m.chartFit=lb;m.chartOptAt=S.time;}
   // --- TRAFFIC page ---
   else if(lb==="TIS")m.trafficTis=!m.trafficTis;
   else if(lb==="MUTE"&&page==="TRAFFIC")m.trafficMute=!m.trafficMute;
@@ -881,7 +938,8 @@ function onSoftkey(unit,i){
   else if(lb==="ALT MODE")S.mfdSoft=16;
   else if(["BELOW","NORMAL","ABOVE","UNREST"].includes(lb)){m.trafficAlt=lb;S.mfdSoft=0;}
   else if(lb==="EXIT"&&page==="CHKLIST")setMfdPage("NAVMAP"); // oracle EXIT->MAP
-  else if(page==="WPTAPT"&&lb==="CHRT"){m.chartTab=lb;chartOpen(chartContextApt());}
+  else if(page==="WPTAPT"&&["CHRT","INFO-1","DP","STAR","APR","WX"].includes(lb)){
+   m.chartTab=lb;m.wptTab=lb; if(lb==="CHRT")chartOpen(chartContextApt());}
   // --- STRMSCP page ---
   else if(lb==="MODE")S.mfdSoft=11;
   else if(lb==="VIEW"&&page==="STRMSCP")S.mfdSoft=12;
@@ -922,14 +980,28 @@ function onSoftkey(unit,i){
   else if(/^PS\d+$/.test(lb)){m.xmPresetSel=+lb.slice(2);
    if(m.xmPresets[m.xmPresetSel]!=null)m.xm.ch=m.xmPresets[m.xmPresetSel]; }
   else if(lb==="SET"&&S.mfdSoft===8){if(m.xmPresetSel!=null)m.xmPresets[m.xmPresetSel]=m.xm.ch;}
-  // --- checklist page ---
-  else if(lb==="DONE"){chkToggle(m.chkCat,m.chkItem); // check + advance [guide]
-   const items=CHECKLIST[m.chkCat][1];
-   if(m.chkItem<items.length-1)m.chkItem++;
-   else if(m.chkCat<CHECKLIST.length-1){m.chkCat++;m.chkItem=0;} }
-  else if(lb==="UNDO")chkToggle(m.chkCat,m.chkItem);
+  // --- AUX pages ---
+  else if(page==="TRIP"&&(lb==="AUTO"||lb==="MANUAL"))tripSetMode(lb);
+  else if(page==="TRIP"&&(lb==="FPL"||lb==="WPTS"))m.tripSel=lb;
+  else if(page==="GPS"&&(lb==="GPS1"||lb==="GPS2"))m.gpsRx=+lb[3];
+  else if(page==="GPS"&&(lb==="RAIM"||lb==="SBAS")){m.gpsView=lb;m.cursorOn=true;}
+  else if(page==="SETUP"&&lb==="DFLTS"){S.setup={...SETUP_DEFAULTS};S.pfd.fdFormat="SNGL";}
+  else if(page==="SYSTEM"&&(lb==="LRU"||lb==="ARFRM")){m.sysWindow=lb;m.sysCursor=0;m.cursorOn=true;}
+  else if(page==="SYSTEM"&&/DB$/.test(lb)){ // first press selects the
+   // DATABASE window; repeated presses cycle the display [guide p.40]
+   if(m.sysWindow==="DB"&&m.cursorOn)
+    m.sysDb=m.sysDb==="MFD1 DB"?"PFD1 DB":"MFD1 DB";
+   m.sysWindow="DB";m.cursorOn=true;}
+  else if(lb==="ANN TEST")m.annTestAt=S.time; // tone: silent trainer, flash only
+  // --- checklist page [guide Fig 8-103] ---
+  else if(lb==="CHECK"){if(!m.chkDone[m.chkCat+":"+m.chkItem])
+    chkToggle(m.chkCat,m.chkItem);chkAdvance();}
+  else if(lb==="UNCHECK")chkToggle(m.chkCat,m.chkItem);
+  else if(lb==="RETURN"){m.chkEmerg=false;const pv=m.chkPrev||[0,0];
+   m.chkCat=pv[0];m.chkItem=pv[1];} // back to prior checklist [p.578]
   else if(lb==="EXIT"){m.chkEmerg=false;
    setMfdPage(m.prevPage&&m.prevPage!=="CHKLIST"?m.prevPage:"NAVMAP"); }
-  else if(lb==="EMERGCY"){m.chkEmerg=true;m.chkCat=CHECKLIST.length-1;m.chkItem=0;m.cursorOn=true;}
+  else if(lb==="EMERGCY"){if(!m.chkEmerg)m.chkPrev=[m.chkCat,m.chkItem];
+   m.chkEmerg=true;m.chkCat=CHECKLIST.length-1;m.chkItem=0;m.cursorOn=true;}
  }
 }

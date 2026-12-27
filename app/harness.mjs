@@ -669,11 +669,12 @@ console.log("ALL PASS");
   press(6);A(S.vnv.edit===false&&S.vnv.active===false,"CNCL VNV cancels");
   // Checklist
   reset("CHKLIST");S.mfd.chkCat=0;S.mfd.chkItem=1;S.mfd.chkDone={};S.mfd.prevPage="NAVMAP";
-  A(SK()==="ENGINE|||||DONE|||||EXIT|EMERGCY","CHKLIST ENGINE/DONE6/EXIT11/EMERGCY12");
-  press(5);A(S.mfd.chkDone["0:1"]===true&&S.mfd.chkItem===2,"DONE checks+advances");
-  S.mfd.chkItem=1;A(api.mfdSoftLabels()[5]==="UNDO","UNDO label when checked");
-  press(5);A(!S.mfd.chkDone["0:1"],"UNDO unchecks");
+  A(SK()==="SYSTEM|||||CHECK|||||EXIT|EMERGCY","CHKLIST SYSTEM/CHECK6/EXIT11/EMERGCY12 [guide Fig 8-103]");
+  press(5);A(S.mfd.chkDone["0:1"]===true&&S.mfd.chkItem===2,"CHECK checks+advances");
+  S.mfd.chkItem=1;A(api.mfdSoftLabels()[5]==="UNCHECK","UNCHECK label when checked");
+  press(5);A(!S.mfd.chkDone["0:1"],"UNCHECK unchecks");
   press(11);A(S.mfd.chkEmerg===true&&S.mfd.page==="CHKLIST","EMERGCY jumps emergency");
+  A(api.mfdSoftLabels()[9]==="RETURN","RETURN on emergency checklist [p.578]");
   press(10);A(S.mfd.page==="NAVMAP","EXIT returns prev page");
   // XM main + submenus
   reset("XM");S.mfd.xm.ch=10;S.mfd.xm.vol=5;S.mfd.xm.cat="MUSIC";
@@ -721,18 +722,70 @@ console.log("ALL PASS");
   // Verified-exact pages
   reset("TRAFFIC");A(SK()==="ENGINE||MAP||STANDBY|OPERATE|TEST|ALT MODE||||CHKLIST","TRAFFIC oracle TAS");
   press(7);A(S.mfdSoft===16,"TRAFFIC ALT MODE submenu");press(6);A(S.mfd.trafficAlt==="ABOVE","ALT MODE ABOVE");
-  reset("WPTAPT");A(SK()==="ENGINE||MAP|CHRT|INFO|DP|STAR|APR|WX|NOTAM||CHKLIST","WPTAPT oracle");
+  reset("WPTAPT");A(SK()==="ENGINE||MAP|CHRT|INFO|DP|STAR|APR|WX|NOTAM||CHKLIST","WPTAPT INFO softkey (chart level INFO-1) [Fig 8-50]");
   reset("NRSTVOR");A(SK()==="ENGINE||MAP||||||||SHW CHRT|CHKLIST","NRST SHW CHRT11");
   reset("FPLCAT");A(SK()==="ENGINE||MAP||NEW|ACTIVE|INVERT|EDIT|COPY|DELETE||CHKLIST","FPLCAT exact");
   reset("TERRAIN");A(SK()==="ENGINE||MAP|||||||||CHKLIST","TERRAIN base only");
-  reset("GPS");A(SK()==="ENGINE||MAP|||||||||CHKLIST","AUX base only");
+  reset("GPS");A(SK()==="ENGINE||MAP||GPS1|GPS2|RAIM|SBAS||||CHKLIST","GPS receiver/RAIM/SBAS keys [p.25]");
   reset("WPTUSR");A(api.mfdSoftLabels()[4]==="NEW"&&api.mfdSoftLabels()[10]==="GO BACK","WPTUSR NEW5 GO BACK11");
   // Chart levels via SHW CHRT
   reset("NAVMAP");press(10);
   A(S.mfd.chart===true&&api.mfdSoftLabels()[2]==="CHRT OPT"&&api.mfdSoftLabels()[7]==="APR"&&api.mfdSoftLabels()[10]==="GO BACK","chart selection level");
-  press(2);A(SK()==="||ALL|HEADER|PLAN|PROFILE|MINIMUMS|FIT WDTH|FULL SCN||BACK|CHKLIST","chart options level");
+  press(2);A(SK()==="||ALL|||||FIT WDTH|FULL SCN||BACK|CHKLIST","FliteCharts options ALL/FIT/FULL only [Fig 8-50]");
   press(10);A(S.mfdSoft===20,"chart options BACK");
   press(10);A(S.mfd.chart===false&&S.mfdSoft===0,"GO BACK exits chart");
+  // --- Batch 2 AUX pages [guide 190-00498-08] ---
+  reset("TRIP");A(SK()==="ENGINE||MAP||AUTO|MANUAL|FPL|WPTS||||CHKLIST","TRIP AUTO/MANUAL/FPL/WPTS [p.252]");
+  {S.fpl=["KCDW","DOWDY","KTEB"];S.fplActive=0;S.directTo=null;const t=api.tripCalc();A(t.dis>0&&t.dtk==="---","TRIP FPL REM multi-leg DTK dashed [p.250]");
+   A(Math.abs(t.eff-S.gs/S.engine.ff)<0.01,"TRIP efficiency GS/FF [p.251]");
+   A(Math.abs(t.fuelReq-t.ete*S.engine.ff)<0.01,"TRIP fuel required ETE x FF");}
+  press(7);A(S.mfd.tripSel==="WPTS"&&api.tripCalc().dtk.endsWith("°"),"TRIP WPTS single-leg DTK");
+  press(5);A(S.mfd.tripMode==="MANUAL"&&S.mfd.cursorOn,"TRIP MANUAL cursor on inputs");
+  {const gs0=api.tripInputs().gs;S.mfd.tripCursor=1;api.fmsTurn(5,false);
+   A(Math.abs(api.tripInputs().gs-(gs0+5))<0.01,"TRIP manual GS edit +5");}
+  press(4);A(S.mfd.tripMode==="AUTO","TRIP AUTO softkey");S.mfd.tripManual=null;
+  {const s=api.sunTimes(51.5,-0.12,new Date(Date.UTC(2026,11,21)),0);
+   A(s.sunrise==="08:04"&&s.sunset==="15:53","NOAA sunrise/sunset London solstice "+s.sunrise+"/"+s.sunset);
+   const n=api.sunTimes(40.71,-74,new Date(Date.UTC(2026,5,21)),-4);
+   A(n.sunrise==="05:25","NOAA sunrise NYC Jun21 "+n.sunrise);}
+  reset("UTILITY");S.mfd.cursorOn=true;S.mfd.utilCursor=1;
+  S.timer={running:false,elapsed:0,mode:"UP",preset:0};api.entPress();
+  A(S.timer.running===true,"UTILITY generic START? [p.41]");api.entPress();
+  A(S.timer.running===false,"UTILITY generic STOP?");api.entPress();
+  A(S.timer.elapsed===0,"UTILITY generic RESET?");
+  S.mfd.utilCursor=2;api.entPress();A(S.mfd.util.flightCrit==="IN-AIR","flight timer IN-AIR criterion");
+  api.openPageMenu();A(S.mfd.menu.items.includes("Reset Trip ODOM/AVG GS")&&
+   S.mfd.menu.items.includes("Reset All"),"UTILITY reset menu [p.42]");
+  S.mfd.trip.tripOdo=42;S.mfd.menu.idx=2;api.entPress();
+  A(S.mfd.trip.tripOdo===0,"Reset Trip ODOM/AVG GS zeroes trip odo");
+  reset("GPS");press(5);A(S.mfd.gpsRx===2,"GPS2 receiver select");
+  press(4);A(S.mfd.gpsRx===1,"GPS1 receiver select");
+  press(7);A(S.mfd.gpsView==="SBAS","SBAS view");api.entPress();
+  A(S.mfd.sbasOn===false,"SBAS WAAS uncheck [p.28]");api.entPress();
+  press(6);api.entPress();A(S.mfd.raimState==="RAIM AVAILABLE","RAIM compute [p.27]");
+  reset("SYSTEM");A(SK()==="ENGINE||MAP||LRU|ARFRM|MFD1 DB|ANN TEST||||CHKLIST","SYSTEM LRU/ARFRM/DB/ANN TEST [p.40]");
+  press(6);A(S.mfd.sysDb==="MFD1 DB"&&S.mfd.sysWindow==="DB","DB softkey first press selects DATABASE window [p.40]");
+  press(6);A(S.mfd.sysDb==="PFD1 DB","DB softkey repeat press cycles MFD1->PFD1 [p.40]");
+  press(4);A(S.mfd.sysWindow==="LRU"&&S.mfd.cursorOn,"LRU window select");
+  A(api.lruRows().every(r=>r[1]===false),"LRU green checks when healthy");
+  api.setFail("gia1",true);A(api.lruRows().find(r=>r[0]==="GIA 63W 1")[1]===true,"failed LRU red X");
+  api.setFail("gia1",false);
+  reset("SETUP");A(api.mfdSoftLabels()[10]==="DFLTS","SETUP DFLTS key");
+  A(api.SETUP_FIELDS.some(f=>f.key==="pageNav")&&api.SETUP_FIELDS.some(f=>f.key==="baroTrans"),
+   "SETUP page navigation + baro transition boxes [p.37-38]");
+  S.setup.temp="°F";press(10);A(S.setup.temp==="°C"&&S.setup.cdiSel==="AUTO","DFLTS restores defaults");
+  // Checklist finished / next / CLR uncheck
+  reset("CHKLIST");S.mfd.chkCat=0;S.mfd.chkItem=0;S.mfd.chkDone={};S.mfd.cursorOn=true;
+  api.entPress();A(S.mfd.chkDone["0:0"]&&S.mfd.chkItem===1,"ENT checks+advances [p.576]");
+  S.mfd.chkItem=0;api.clrPress(false,false);
+  A(!S.mfd.chkDone["0:0"],"CLR removes check mark [p.576]");
+  S.mfd.chkItem=api.CHECKLIST[0][1].length;api.entPress();
+  A(S.mfd.chkCat===1&&S.mfd.chkItem===0,"GO TO NEXT CHECKLIST advances [p.577]");
+  // FliteCharts NOTAM dim + CHRT alternates to WPT map
+  reset("NAVMAP");press(10);
+  A(api.mfdSoftState("NOTAM")==="dim","NOTAM subdued/disabled FliteCharts [p.529]");
+  A(api.mfdSoftLabels()[4]==="INFO-1","chart INFO-1 label");
+  press(3);A(S.mfd.chart===false&&S.mfd.page==="WPTAPT","CHRT alternates to WPT map [p.532]");
   console.log("ALL PASS (MFD softkeys)");
 }
 
@@ -1584,11 +1637,11 @@ console.log("ALL PASS (NRST/TMR)");
  A2(S.mfd.menu.items.length===8,"catalog menu 8");S.mfd.menu=null;
  S.mfd.page="TRAFFIC";S.mfdSoft=0;S.mfd.eis=null;
  A2(api.mfdSoftLabels().includes("ALT MODE")&&!api.mfdSoftLabels().includes("TIS"),"oracle TRAFFIC keys");
- S.mfd.page="WPTAPT";A2(api.mfdSoftLabels()[3]==="CHRT"&&api.mfdSoftLabels()[9]==="NOTAM","oracle WPT APT keys");
+ S.mfd.page="WPTAPT";A2(api.mfdSoftLabels()[3]==="CHRT"&&api.mfdSoftLabels()[4]==="INFO"&&api.mfdSoftLabels()[9]==="NOTAM","WPT APT CHRT/INFO-1/NOTAM keys");
  S.mfd.page="PROC";S.proc.view="window";
  A2(api.mfdSoftLabels().every(l=>!l),"oracle PROC softkeys blank");
  S.proc.view="load";A2(api.mfdSoftLabels()[7]==="APR"&&api.mfdSoftLabels()[10]==="GO BACK","oracle PROC loading keys");
- S.mfd.page="CHKLIST";api.onSoftkey("MFD",10);A2(S.mfd.page==="NAVMAP","oracle CHKLIST EXIT->MAP");
+ S.mfd.page="CHKLIST";S.mfd.prevPage="NAVMAP";api.onSoftkey("MFD",10);A2(S.mfd.page==="NAVMAP","CHKLIST EXIT->last page [p.577]");
  // Arc HSI: the outer ends of 13 ticks as measured in guide Fig 2-13, deg from the nose, field px
  const off=[[-64,262.7,657],[-54,291.9,631.5],[-44,321.9,610.8],[-34,352.7,595.3],[-24,384.4,584],[-14,415.7,576.5],[6,479.4,574],
   [16,510.7,577.8],[26,542.4,586],[36,573.2,598.5],[46,603.7,614.8],[56,633.9,636.5],[66,663.2,664]]

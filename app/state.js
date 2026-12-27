@@ -81,13 +81,17 @@ const SETUP_FIELDS=[
  {box:"AIRSPACE ALERTS",label:"RESTRICTED",key:"restr",opts:["ON","OFF"]},{box:"AIRSPACE ALERTS",label:"PROHIBITED",key:"prohib",opts:["ON","OFF"]},
  {box:"AIRSPACE ALERTS",label:"WARNING",key:"warn",opts:["ON","OFF"]},{box:"AIRSPACE ALERTS",label:"ALERT",key:"alertAs",opts:["ON","OFF"]},
  {box:"AIRSPACE ALERTS",label:"TRAINING",key:"train",opts:["ON","OFF"]},
- {box:"ARRIVAL / AUDIO",label:"ARRIVAL ALERT",key:"arvAlert",opts:["ON","OFF"]},{box:"ARRIVAL / AUDIO",label:"VOICE",key:"voice",opts:["ON","OFF"]},
+ {box:"ARRIVAL / AUDIO",label:"ARRIVAL ALERT",key:"arvAlert",opts:["ON","OFF"]},{box:"ARRIVAL / AUDIO",label:"ALERT DISTANCE",key:"arvDist",opts:["1.0NM","2.0NM","5.0NM","10.0NM"]},{box:"ARRIVAL / AUDIO",label:"VOICE",key:"voice",opts:["FEMALE","MALE"]},
  {box:"MFD DATA BAR FIELDS",label:"FIELD 1",key:"db1",opts:DATABAR_OPTS},{box:"MFD DATA BAR FIELDS",label:"FIELD 2",key:"db2",opts:DATABAR_OPTS},
  {box:"MFD DATA BAR FIELDS",label:"FIELD 3",key:"db3",opts:DATABAR_OPTS},{box:"MFD DATA BAR FIELDS",label:"FIELD 4",key:"db4",opts:DATABAR_OPTS},
- {box:"GPS CDI",label:"SELECTED",key:"cdiSel",opts:["0.30NM","1.00NM","2.00NM","AUTO"]},{box:"GPS CDI",label:"SYSTEM CDI",key:"cdiSys",opts:["AUTO","MANUAL"]},
- {box:"FLIGHT DIRECTOR",label:"FD FORMAT",key:"fdFmt",opts:["SINGLE CUE","CROSS POINTER"]},
+ {box:"GPS CDI",label:"SELECTED",key:"cdiSel",opts:["AUTO","2.00NM","1.00NM","0.30NM"]}, // SYSTEM CDI is a readout, not editable [guide p.38]
+ {box:"FLIGHT DIRECTOR",label:"FD FORMAT",key:"fdFmt",opts:["SINGLE CUE"]}, // single cue only, not pilot selectable [guide p.37]
  {box:"COM CONFIG",label:"CHANNEL SPACING",key:"comSpace",opts:["25.0 kHz","8.33 kHz"]},
- {box:"NEAREST APT",label:"RNWY SURFACE",key:"rwySurf",opts:["HARD","ANY"]},{box:"NEAREST APT",label:"MIN LENGTH",key:"minLen",opts:["0FT","2000FT","3000FT","4000FT"]}];
+ {box:"NEAREST APT",label:"RNWY SURFACE",key:"rwySurf",opts:["HARD/SOFT","ANY","HARD ONLY","WATER"]},{box:"NEAREST APT",label:"MIN LENGTH",key:"minLen",opts:["0FT","2000FT","3000FT","4000FT"]},
+ {box:"PAGE NAVIGATION",label:"CHANGE ON 1ST CLICK",key:"pageNav",opts:["OFF","ON"]},
+ {box:"PAGE NAVIGATION",label:"TIMEOUT SECONDS",key:"pageNavTimeout",opts:["2","3","4","5","6","7","8","9","10"]},
+ {box:"BARO TRANSITION ALERT",label:"BARO TRANSITION",key:"baroTrans",opts:["ON","OFF"]}]; // [guide p.37-38]
+const SETUP_DEFAULTS={date:"20-DEC-26",time:"19:06UTC",timeFmt:"UTC",timeOff:"-05:00",navAngle:"MAGNETIC",magVar:"AUTO",disSpd:"NM/KT",altVs:"FT/FPM",temp:"°C",fuelU:"GAL",weight:"LB",posFmt:"LAT/LON",altBuf:"200FT",clsB:"ON",clsC:"ON",clsD:"ON",moa:"ON",restr:"ON",prohib:"ON",warn:"ON",alertAs:"ON",train:"ON",fdFmt:"SINGLE CUE",arvAlert:"ON",arvDist:"1.0NM",voice:"FEMALE",db1:"GS",db2:"DTK",db3:"TRK",db4:"ETE",cdiSel:"AUTO",comSpace:"25.0 kHz",rwySurf:"HARD/SOFT",minLen:"0FT",pageNav:"OFF",pageNavTimeout:"5",baroTrans:"ON"};
 const S={
  lat:40.895,lon:-74.30,hdg:360,trk:360,alt:2500,altTrue:2500,ias:105,tas:108,gs:108,vs:0,pitch:2,roll:0,slip:0, // S.alt = INDICATED alt (baro-driven, drawn by PFD/MFD); altTrue = pressure/geometric alt integrated by the flight model
  magvar:-13, // variation, east positive: New York's
@@ -106,9 +110,9 @@ const S={
   layers:{TRAFFIC:false,TOPO:true,TERRAIN:false,AIRWAYS:false,STRMSCP:false,NEXRAD:false,"XM LTNG":false,RADAR:false},
   autoZoom:false,eis:null,mapSetup:false,fplView:"NARROW",fplCols:"LEG-LEG",atkOfst:0,atkEdit:false,
   catalog:[{name:"KCDW-KTEB",legs:["KCDW","DOWDY","KTEB"]},{name:"KCDW-KHPN",legs:["KCDW","GREKI","KHPN"]}],catCursor:0,
-  legAlt:{},wptTab:"APT",chkCat:0,chkItem:0,chkDone:{},trip:{odo:0},util:{timer:0},xm:{ch:1,vol:5,cat:"MUSIC"},
+  legAlt:{},wptTab:"APT",chkCat:0,chkItem:0,chkDone:{},trip:{odo:0,tripOdo:0,tripTime:0,maxGs:0},util:{timer:0,flightCrit:"PWR-ON",depCrit:"PWR-ON",depTime:null},xm:{ch:1,vol:5,cat:"MUSIC"},
   trafficMode:"OPERATE",strmMode:"CELL",wxMode:"METAR"},
- setup:{date:"20-DEC-26",time:"19:06UTC",timeFmt:"UTC",timeOff:"-05:00",navAngle:"MAGNETIC",magVar:"AUTO",disSpd:"NM/KT",altVs:"FT/FPM",temp:"°C",fuelU:"GAL",weight:"LB",posFmt:"LAT/LON",altBuf:"200FT",clsB:"ON",clsC:"ON",clsD:"ON",moa:"ON",restr:"ON",prohib:"ON",warn:"ON",alertAs:"ON",train:"ON",fdFmt:"SINGLE CUE",arvAlert:"ON",voice:"ON",db1:"GS",db2:"DTK",db3:"TRK",db4:"ETE",cdiSel:"0.30NM",cdiSys:"AUTO",comSpace:"25.0 kHz",rwySurf:"HARD",minLen:"0FT"},
+ setup:{...SETUP_DEFAULTS},
  vnv:{wpt:null,alt:1500,offset:0,fpa:3,edit:false,field:0,active:false},
  profile:{active:"DEFAULT",used:1,slots:{DEFAULT:null}},
  altAlert:{bug:null,phase:"",at:-9},alerts:[],arrivalAnnounced:false,timer:{running:false,elapsed:0,mode:"UP",preset:0},refs:{...AIRCRAFT["182T"].speeds,mins:500,field:0,on:{vglide:true,vr:true,vx:true,vy:true},minsMode:"OFF"},pfdPanel:null,pfdMenu:null,alertMsg:"",
@@ -503,7 +507,12 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
   S.engine.rpm=lvl.rpm*tri; if(lvl.man!=null)S.engine.man=lvl.man*tri;
   S.engine.ff=lvl.ff*triF; S.engine.oilP=clamp(75*triT,0,120); S.engine.cht=clamp(360*triT,100,505); S.engine.egt=clamp(1350*triT,1100,1500);
   if(S.xpdr.ident>0)S.xpdr.ident-=h;
-  if(S.timer.running)S.timer.elapsed+=S.timer.mode==="DOWN"?-h:h; S.mfd.trip.odo+=S.gs*h/3600; S.mfd.util.timer+=h;
+  if(S.timer.running){S.timer.elapsed+=S.timer.mode==="DOWN"?-h:h;
+   if(S.timer.mode==="DOWN"&&S.timer.elapsed<0){S.timer.mode="UP";S.timer.elapsed=-S.timer.elapsed;}} // countdown through zero counts up [guide p.41]
+  {const t=S.mfd.trip,u=S.mfd.util,d=S.gs*h/3600;t.odo+=d;t.tripOdo+=d;t.tripTime+=h;
+   if(S.gs>t.maxGs)t.maxGs=S.gs; // Utility trip statistics [guide p.42]
+   if(u.flightCrit==="PWR-ON"||S.gs>30)u.timer+=h; // IN-AIR: from lift-off (GS>30 proxy)
+   if(u.depTime==null&&(u.depCrit==="PWR-ON"||S.gs>30))u.depTime=Date.now();}
   const dd=activeDest(),ddis=dd?distNm({lat:S.lat,lon:S.lon},dd):99;
   {const L=aprLoaded(); // flight-phase annunciation [guide Table 2-1 / E scaling]
    if(cdiLabel()!=="GPS")S.phase="";
@@ -937,7 +946,7 @@ function checkAlerts(ddis){_alertT+=1/40;if(_alertT<1)return;_alertT=0;
   if(S.setup[key[a.cls]]!=="ON")continue;
   const tag=a.cls+" "+a.id; if(seen.has(tag))continue; seen.add(tag);
   msgs.push("AIRSPACE "+tag+(a.inside?" INSIDE":" "+a.dist.toFixed(1)+"NM"));}
- if(S.setup.arvAlert==="ON"&&ddis<1&&!S.arrivalAnnounced){
+ if(S.setup.arvAlert==="ON"&&ddis<(parseFloat(S.setup.arvDist)||1)&&!S.arrivalAnnounced){
   S.arrivalAnnounced=true;msgs.push("ARRIVAL "+(activeDest()?.id||""));}
  if(ddis>2)S.arrivalAnnounced=false;
  const vc=vnvCalc();
