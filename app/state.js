@@ -204,11 +204,13 @@ function aprLoaded(){ return S.proc.loaded.APR; }
 function fafIdx(){ const L=aprLoaded(); return L?S.fpl.lastIndexOf(L.faf,L.mapIdx):-1; }
 function legRole(k){ const L=aprLoaded(); if(!L||k<L.start)return ""; // [guide Fig 5-102]
  return k===L.mapIdx?"map":k===fafIdx()?"faf":k<fafIdx()&&L.legs===L.all&&S.fpl[k]===iafOf(L.p,L.trans)?"iaf":k===L.missedStart+L.missed.length-1&&k>L.mapIdx?"mahp":""; }
-// The altitude in the database [alt fields of the CIFP], and how it is to be
-// crossed: "+" at or above, "-" at or below, "" at, "B" between.
-function pubAlt(k){ const L=aprLoaded(),id=S.fpl[k]; if(!L||!L.p||k<L.start)return null; const up=k>L.mapIdx&&(wpt(id)||{}).alt;
- const r=up?["+",up]:k>L.mapIdx?(L.p.missedAlt||{})[id]:(L.p.alt||{})[id]||((L.p.transAlt||{})[L.trans]||{})[id];
- return r?{v:altTarget(r),how:r[0]}:null; }
+// The altitude in the database [alt fields of the CIFP], and how it is to be crossed:
+// "+" at or above, "-" at or below, "@" at, or between two [ARINC 424 5.29]
+function pubAlt(k){ const L=aprLoaded(),id=S.fpl[k],is=r=>r?{v:altTarget(r),how:"+HJVC".includes(r[0]||"@")?"+":"-Y".includes(r[0]||"@")?"-":"@"}:null;
+ if(L&&k>=L.start){ if(!L.p)return null; const up=k>L.mapIdx&&(wpt(id)||{}).alt;
+  return is(up?["+",up]:k>L.mapIdx?(L.p.missedAlt||{})[id]:(L.p.alt||{})[id]||((L.p.transAlt||{})[L.trans]||{})[id]); }
+ for(const kind of ["DEP","ARR"]){const R=S.proc.loaded[kind],p=R&&k>=R.start-1&&k<R.start+R.len&&((PROCDB[R.apt]||{})[kind]||[]).find(p=>p.cifp===R.cifp),r=p&&(p.alt||{})[id];if(r&&id!==R.apt)return is(r);}
+ return null; }
 const pubAltAt=k=>(pubAlt(k)||{}).v;
 // The altitude of a flight plan waypoint: the one set there, else the published one
 // (false: not to be used for guidance, only shown)
@@ -1210,7 +1212,7 @@ const planViews=new WeakMap();
 function planView(p){ if(!p)return{rows:[],pts:[],dis:0}; let v=planViews.get(p); if(v)return v;
  v=inPlan(p,()=>{ const at=S.fpl.map(id=>{const w=wpt(id);return w&&{...w};}); let dis=0;
   const rows=fplRows().map(r=>{ if(r.type!=="wpt")return r; const i=r.idx,a=at[i-1],b=at[i]; let d=0; for(let k=r.from??i;k<=i;k++)if(k>0&&at[k-1]&&at[k])d+=distNm(at[k-1],at[k]);
-   const set=S.mfd.legAlt[i],pub=pubAltAt(i); return{...r,role:legRole(i),dtk:a&&b&&!(r.from!=null&&r.from<i)?Math.round(brgTo(a,b)):null,dis:i?d:null,alt:typeof set==="number"?set:pub??null,own:typeof set==="number"}; });
+   const set=S.mfd.legAlt[i],pub=pubAltAt(i); return{...r,role:legRole(i),how:(pubAlt(i)||{}).how,dtk:a&&b&&!(r.from!=null&&r.from<i)?Math.round(brgTo(a,b)):null,dis:i?d:null,alt:typeof set==="number"?set:pub??null,own:typeof set==="number"}; });
   for(let k=1;k<at.length;k++)if(at[k-1]&&at[k])dis+=distNm(at[k-1],at[k]);
   return{rows,pts:at.filter(Boolean),dis,airways:S.airways.map(a=>({id:a.id,pts:at.slice(Math.max(a.start-1,0),a.start+a.len).filter(Boolean)}))}; });
  planViews.set(p,v); return v; }
@@ -1659,7 +1661,7 @@ function vnvShown(i,P=S.vnv.active?vnvPath():[]){ const to=legTo(); if(to>=0&&i<
  const r=P.find(x=>x.i===i)||{},used=r.set??vnvAlt(i),p=pubAltAt(i);
  if(used!=null)return{v:used,small:used===p,used:true,dim:S.vnv.active&&!r.ok&&(!S.vnv.set||P.findIndex(x=>x.i===i)>P.findIndex(x=>x.id===S.vnv.wpt))};
  if(r.calc!=null&&(S.mfd.legAlt[i]===false||p==null))return{v:Math.round(r.calc/100)*100,calc:true};
- return p!=null?{v:p,small:true}:null; }
+ return p!=null?{v:p,small:true,...pubAlt(i)}:null; } // a reference has its bars [guide Fig 5-102]
 // CNCL VNV: guidance disabled until manually re-enabled; V DEV, VS REQ
 // and TIME TO TOD go invalid (dashed), VDI/RVSI are removed [guide 5.7].
 function vnvCancel(){S.vnv.active=false;S.vnv.edit=false;S.vnv.ack=false;

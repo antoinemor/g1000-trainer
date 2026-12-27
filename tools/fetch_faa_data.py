@@ -70,6 +70,14 @@ def leg_alt(l):
     if a1 is None: return None
     return [l[82].strip(),a1]+([a2] if a2 is not None else [])
 
+def leg_alts(rows):
+    """{fix: its altitude restriction}, the first one at each."""
+    out = {}
+    for x in rows:
+        f, a = x[29:34].strip(), leg_alt(x)
+        if f and a: out.setdefault(f, a)
+    return out
+
 def approach_legs(rows):
     """The final approach and missed approach of one CIFP approach (ARINC 424 PF
     records, in order): legs to the missed approach point, which fix is the FAF
@@ -129,7 +137,8 @@ def route_parts(kind, groups):
         elif rt in enroute: trans[name] = f
         elif len(f) > len(common): common = f
     if not any(rwys.values()): rwys = {}  # vectors only
-    return {"legs": common, "rwys": rwys, "trans": sorted(trans), "transLegs": trans}
+    alt = leg_alts([x for _, rows in sorted(groups.items()) for x in rows])
+    return {"legs": common, "rwys": rwys, "trans": sorted(trans), "transLegs": trans, **({"alt": alt} if alt else {})}
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--cycle", default="2026-11-26")

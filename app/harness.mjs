@@ -2131,7 +2131,12 @@ console.log("ALL PASS (NRST/TMR)");
  for(const a of Object.keys(api.PROCDB)){const l=n(a);for(const s of l)A2(/^(ILS|LOC|LDA|SDF|RNAV|GPS|VOR|NDB) (([A-Z] )?\d\d[LRC]?|[A-Z])(GPS( (LPV|LP|L\/VNAV|LNAV|LNAV\+V))?)?$/.test(s),a+" "+s);A2(new Set(l).size===l.length,a+": each once "+l);}
  A2(!n("KJFK").some(s=>/027/.test(s)),"no helicopter approaches");}
  // --- Parallel track, closest point, temperature compensation, published altitudes, turns [guide p. 194, 219-221, 226, 233, 245-247] ---
- {
+ {const key=k=>api.rightKey(k),big=(d,n=1)=>{for(;n--;)api.fmsTurn(d,true);},small=(d,n=1)=>{for(;n--;)api.fmsTurn(d,false);},draw=()=>{const cb=rafCb;rafCb=null;cb(S.time*1000+16);},
+  go=(...ids)=>{api.clearPlan();S.dtoWin=null;S.directTo=null;S.obs=false;S.proc.susp=false;S.cdiSource="GPS";S.fpl=ids;S.fplActive=0;S.mfd.page="FPL";S.mfd.cursorOn=true;S.mfdSoft=0;S.windSpd=0;S.fplHead=null;S.fmsAsk=null;S.fplWin=null;S.comp=null;};
+ // Published altitudes: transitions, arrivals, and how they are crossed
+ {let n=0,at=0,below=0;for(const[apt,e]of Object.entries(api.PROCDB))for(const p of e.ARR||[]){if(!p.alt||n>25)continue;const t=(p.trans||[])[0];go("KCDW",apt);if(!api.procApply("ARR",apt,p,t,false))continue;n++;
+   S.fpl.forEach((id,i)=>{const q=api.pubAlt(i);if(q){A2(q.v===api.altTarget(p.alt[id]),"the arrival's altitude");at+=q.how==="@";below+=q.how==="-";}});draw();}A2(n>5&&at+below>3,"arrivals have altitudes "+[n,at,below]);}
+ {const[apt,p]=Object.entries(api.PROCDB).flatMap(([a,e])=>(e.APR||[]).map(p=>[a,p])).find(([a,p])=>p.transAlt&&/^R/.test(p.cifp)&&!/^H/.test(p.cifp)),t=Object.keys(p.transAlt)[0],id=Object.keys(p.transAlt[t])[0];go("KCDW",apt);api.procApply("APR",apt,p,t,false);S.fmsAsk=null;A2((api.pubAlt(S.fpl.lastIndexOf(id,S.fpl.indexOf(p.faf)))||{}).v===api.altTarget(p.transAlt[t][id]),"a transition's fix has its altitude: "+apt+" "+p.cifp+" "+t+" "+id);draw();}
  // Turns
  {const a=api.wpt("KTEB"),w=api.wpt("SAX"),b=api.wpt("CMK");S.gs=120;const t=api.turnArc(a,w,b);A2(Math.abs(api.distNm(t.pts[0],w)-t.lead)<.05&&Math.abs(api.distNm(t.pts.at(-1),w)-t.lead)<.05,"it begins and ends the same distance away");A2(api.turnArc(a,w,api.destPt(w,api.brgTo(a,w),10))===null,"none straight ahead");}
  api.clearPlan();S.fplWin=null;S.fmsAsk=null;S.mfd.menu=null;S.proc.view="window";S.mfd.cursorOn=false;S.mfd.page="NAVMAP";S.gs=108;}
