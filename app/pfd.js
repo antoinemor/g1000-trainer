@@ -19,24 +19,8 @@ function rect(c,x,y,w,h,fill,stroke){if(fill){c.fillStyle=fill;c.fillRect(x,y,w,
 function LN(c,x1,y1,x2,y2,col,w){c.strokeStyle=col;c.lineWidth=w||2;c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke();}
 function poly(c,pts,fill,stroke,lw){c.beginPath();pts.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));
  c.closePath();if(fill){c.fillStyle=fill;c.fill();}if(stroke){c.strokeStyle=stroke;c.lineWidth=lw||1.5;c.stroke();}}
-function fadeStrip(c,x1,x2,y,half){ // gradient tick: alpha 0->1->0, no solid core
- half=half||2.62; // pitch +-2.62px [E]; tape/VSI ticks 4px strip = +-2 [E]
- const g=c.createLinearGradient(0,y-half,0,y+half);
- g.addColorStop(0,"rgba(255,255,255,0)");g.addColorStop(.5,"#FFFFFF");g.addColorStop(1,"rgba(255,255,255,0)");
- c.fillStyle=g;c.fillRect(x1,y-half,x2-x1,half*2);}
-const _pitchLineCache={};
-function pitchLine(c,x1,x2,y){ // pitch line: vertical fade +-2.62 + end fade 2.6px [E]
- const w=Math.max(1,Math.ceil(x2-x1));let cv=_pitchLineCache[w];
- if(!cv){cv=document.createElement("canvas");cv.width=w;cv.height=6;
-  const g2=cv.getContext("2d"),gr=g2.createLinearGradient(0,0.38,0,5.62);
-  gr.addColorStop(0,"rgba(255,255,255,0)");gr.addColorStop(.5,"#FFFFFF");
-  gr.addColorStop(1,"rgba(255,255,255,0)");g2.fillStyle=gr;g2.fillRect(0,0,w,6);
-  g2.globalCompositeOperation="destination-out";
-  for(const[ex,dir]of[[0,1],[w,-1]]){const eg=g2.createLinearGradient(ex,0,ex+dir*2.6,0);
-   eg.addColorStop(0,"rgba(0,0,0,1)");eg.addColorStop(1,"rgba(0,0,0,0)");
-   g2.fillStyle=eg;g2.fillRect(Math.min(ex,ex+dir*2.6),0,2.6,6);}
-  _pitchLineCache[w]=cv;}
- c.drawImage(cv,x1,y-3);}
+// A tick or a pitch line: solid, 2 px [guide Fig 2-3, 2-4].
+function tick(c,x1,x2,y){rect(c,x1,y-1,x2-x1,2,C.w);}
 //==TOPBAR==
 function drawTopBar(c,unit,title){
  // Radio geometry extracted: NAV standby left (boxed, right-anchor x116),
@@ -118,14 +102,12 @@ function drawAttitude(c){
  // Sky/ground + ladder rotate with roll; pitch offset 389.24*tan(pitch).
  c.save();c.translate(cx,hor);c.rotate(-S.roll*Math.PI/180);
  c.translate(0,389.24*Math.tan(S.pitch*Math.PI/180));
- // Sky [E]: flat #004CFF above hor-157, gradient to #4C66E5 at hor-2.5,
- // white peak at horizon, #54360A at hor+2.5, flat below.
- const g=c.createLinearGradient(0,-157,0,2.5);
- g.addColorStop(0,"#004CFF");g.addColorStop(154.5/159.5,"#4C66E5");
- g.addColorStop(157/159.5,"#FFFFFF");g.addColorStop(1,C.gnd);
- c.fillStyle="#004CFF";c.fillRect(-900,-900,1800,743);
- c.fillStyle=g;c.fillRect(-900,-157,1800,159.5);
- rect(c,-900,2.5,1800,900,C.gnd);
+ // Sky [E]: flat #004CFF above hor-157, gradient to #4C66E5 at the horizon.
+ const g=c.createLinearGradient(0,-157,0,0);
+ g.addColorStop(0,"#004CFF");g.addColorStop(1,"#4C66E5");
+ c.fillStyle="#004CFF";c.fillRect(-900,-900,1800,900); // under the gradient: no seam
+ c.fillStyle=g;c.fillRect(-900,-157,1800,157);
+ rect(c,-900,0,1800,900,C.gnd);
  c.restore();
  // Pitch ladder [E]: y=-389.24*tan(d), half=52.3*factor/cos(d), gradient
  // strips, labels at x+-68/cos(d); scissor clip 260x260 at (330,78) FIELD
@@ -140,39 +122,27 @@ function drawAttitude(c){
   if(y<-320||y>320)continue;
   const factor=(Math.abs(d)%10===0)?1:(Math.abs(d)%5===0)?0.5:0.25;
   const half=52.3*factor/Math.cos(rad);
-  pitchLine(c,-half,half,y);
+  tick(c,-half,half,y);
   if(Math.abs(d)%10===0&&Math.abs(d)<=80){const off=68/Math.cos(rad),w=20.9/Math.cos(rad);
    const V={10:1.0,20:.8867,30:.7734,40:.6602,50:.5469,60:.4336,70:.3203,80:.2070};
    const sy=(1-V[Math.abs(d)])*256;
    for(const sg of[-1,1])texQuad(c,IM.hrznLabels,sg*off-w/2,y-13.1,w,26.2,{sx:0,sy:sy,sw:32,sh:29});}}
  c.restore();
- // Horizon line: full-width gradient band +-5.23, alpha 0->1->0, unclipped.
+ // Horizon line: full width, 2 px [guide Fig 2-4], unclipped.
  c.save();c.translate(cx,hor);c.rotate(-S.roll*Math.PI/180);
  c.translate(0,389.24*Math.tan(S.pitch*Math.PI/180));
- const hg=c.createLinearGradient(0,-5.23,0,5.23);
- hg.addColorStop(0,"rgba(255,255,255,0)");hg.addColorStop(.5,"#FFFFFF");hg.addColorStop(1,"rgba(255,255,255,0)");
- c.fillStyle=hg;c.fillRect(-900,-5.23,1800,10.46);
+ tick(c,-900,900,0);
  c.restore();
- // Roll indicator: arc r188.4 gradient strip r185.3-191.5, ticks +-10/20/45
- // len13.5, +-30/60 len26.9 outward, no 0 tick, gradient +-3.14 tangential.
- // Arc/ticks/outer caret rotate with roll; pointer/slip fixed.
+ // Roll indicator: arc r188.4, ticks +-10/20/45 len13.5, +-30/60 len26.9
+ // outward, no 0 tick, all 2 px [guide Fig 2-4]. Arc/ticks/outer caret
+ // rotate with roll; pointer/slip fixed.
  c.save();c.translate(cx,hor);c.rotate(-S.roll*Math.PI/180);
- const rg=c.createRadialGradient?c.createRadialGradient(0,0,185.3,0,0,191.5):null;
- if(rg&&rg.addColorStop){rg.addColorStop(0,"rgba(255,255,255,0)");
-  rg.addColorStop(.5,"#FFFFFF");rg.addColorStop(1,"rgba(255,255,255,0)");
-  c.strokeStyle=rg;}else c.strokeStyle=C.w;
- c.lineWidth=6.2;c.beginPath();
- c.arc(0,0,188.4,Math.PI*(-150/180),Math.PI*(-30/180));c.stroke();
- for(const[a,L]of[[-60,26.9],[-45,13.5],[-30,26.9],[-20,13.5],[-10,13.5],[10,13.5],[20,13.5],[30,26.9],[45,13.5],[60,26.9]]){
-  const t=(a-90)*Math.PI/180,ux=Math.cos(t),uy=Math.sin(t),px=-uy,py=ux;
-  const mx=ux*(188.4+L/2),my=uy*(188.4+L/2);
-  const gr=c.createLinearGradient(mx-px*3.14,my-py*3.14,mx+px*3.14,my+py*3.14);
-  gr.addColorStop(0,"rgba(255,255,255,0)");gr.addColorStop(.5,"#FFFFFF");
-  gr.addColorStop(1,"rgba(255,255,255,0)");c.fillStyle=gr;c.beginPath();
-  c.moveTo(ux*188.4-px*3.14,uy*188.4-py*3.14);
-  c.lineTo(ux*(188.4+L)-px*3.14,uy*(188.4+L)-py*3.14);
-  c.lineTo(ux*(188.4+L)+px*3.14,uy*(188.4+L)+py*3.14);
-  c.lineTo(ux*188.4+px*3.14,uy*188.4+py*3.14);c.closePath();c.fill();}
+ c.strokeStyle=C.w;c.lineWidth=2;c.lineJoin="round";c.beginPath();
+ const end=[-60,60].map(a=>[Math.sin(a*Math.PI/180)*215.3,-Math.cos(a*Math.PI/180)*215.3]);
+ c.moveTo(...end[0]);c.arc(0,0,188.4,Math.PI*(-150/180),Math.PI*(-30/180));c.lineTo(...end[1]);c.stroke();
+ for(const[a,L]of[[-45,13.5],[-30,26.9],[-20,13.5],[-10,13.5],[10,13.5],[20,13.5],[30,26.9],[45,13.5]]){
+  const ux=Math.sin(a*Math.PI/180),uy=-Math.cos(a*Math.PI/180);
+  LN(c,ux*188.4,uy*188.4,ux*(188.4+L),uy*(188.4+L),C.w,2);}
  // Outer caret (id6 triangle redrawn): 22.4 quad centre hor-199.6, apex down
  texQuad(c,IM.triangle,-11.2,-210.8,22.4,22.4,{flipY:true});
  c.restore();
@@ -245,8 +215,8 @@ function drawTapes(c){
   band(...yellow,229,9,C.yel);band(white[1],green[1],229,9,"#008000");band(...white,229,9,C.w);
   band(green[0],white[1],233.5,4.5,"#008000");if(low)band(...low,229,9,C.yel);band(...red,229,9,C.red);
   for(let v=Math.ceil((S.ias-32)/5)*5;v<=S.ias+32;v+=5){const y=yv(v);if(y<52||y>405)continue;
-   if(v%10===0){fadeStrip(c,221,238,y,2);txt(c,v,213,y,20,"rgba(229,229,229,0.898)","r");}
-   else fadeStrip(c,229,238,y,2);}
+   if(v%10===0){tick(c,221,238,y);txt(c,v,213,y,20,"rgba(229,229,229,0.898)","r");}
+   else tick(c,229,238,y);}
   c.restore();
   // Speed trend [E audit tapes #32]: magenta x240-245 outside right border,
   // white outline, centre -> y(ias+6*accel), gated ias>20.
@@ -285,11 +255,11 @@ function drawTapes(c){
   c.save();c.beginPath();c.rect(704,59,102,338);c.clip();
   for(let v=Math.ceil((S.alt-320)/20)*20;v<=S.alt+320;v+=20){ // minor ticks every 20 ft [guide p. 53]
    const y=yv(v);if(y<52||y>405)continue;
-   if(v%100===0){fadeStrip(c,705,720,y,2);
+   if(v%100===0){tick(c,705,720,y);
     // thousands and hundreds large, last two digits small, right-aligned [guide Fig 2-1]
     const big=Math.trunc(v/100);txt(c,"00",801,y+1,17,"rgba(229,229,229,0.898)","r");
     if(big)txt(c,big,801-txtW(c,"00",17)-1,y,20,"rgba(229,229,229,0.898)","r");}
-   else fadeStrip(c,705,713,y,2);}
+   else tick(c,705,713,y);}
   // Altitude trend [E audit tapes #33]: magenta x704-709, white outline,
   // centre -> y(alt+6s VS).
   if(Math.abs(S.vs)>40){const ty=clamp(yv(S.alt+S.vs/10),59,398);
@@ -312,7 +282,7 @@ function drawTapes(c){
   const vsiBg=[[809.5,70.5],[854.5,70.5],[854.5,202.7],[809.5,228],[854.5,253.3],[854.5,385.5],[809.5,385.5]];
   poly(c,vsiBg,C.tapeBg,C.w,1);
   for(const[v,y,len]of[[2000,89,15],[1500,123.7,10],[1000,158.5,15],[500,193.2,10],[-500,262.8,10],[-1000,297.5,15],[-1500,332.3,10],[-2000,367,15]]){
-   fadeStrip(c,811,811+len,y,2);
+   tick(c,811,811+len,y);
    if(Math.abs(v)%1000===0)txt(c,Math.abs(v)/1000,834,y,17,C.w);}
   // VSI pointer tag (id30 redrawn) x811 w67 h24, pointed left.
   // One long tag out to x878 with or without digits in it [guide Fig 2-1
