@@ -849,7 +849,8 @@ function drawProcedures(c){const P=S.proc;
   PROC_OPTIONS.forEach((o,i)=>winVal(c,o,7,y+36+29*i,{on:i===P.option,col:procOptionDisabled(i)?"#606060":C.cyn}));
   if(P.confirmMissed)txt(c,"ENT AGAIN TO CONFIRM",WIN.x+WIN.w/2,y+208,14,C.yel,"c");return;}
  const kind={APR:"APPROACH",ARR:"ARRIVAL",DEP:"DEPARTURE"}[P.kind],y=pfdWin(c,kind+" LOADING"),p=procSel(),act=P.kind==="APR"&&S.procCursor===1;
- [["AIRPORT",S.procAirport],[kind,p?p.name:"____"],["TRANSITION",p&&p.trans&&p.trans[P.trans]||"____"],
+ [["AIRPORT",S.procAirport],[kind,p?p.name:"____"],
+  ...P.kind==="DEP"?[["RUNWAY",p?procRwy():"____"]]:[],["TRANSITION",procTrans()||"____"],...P.kind==="ARR"?[["RUNWAY",p?procRwy():"____"]]:[],
   ...(P.kind==="APR"?[["MINIMUMS",(P.mins==null?"____":P.mins)+"FT"]]:[])]
   .forEach(([l,v],i)=>{winLab(c,l,7,y+36+32*i);winVal(c,v,118,y+36+32*i,{on:P.stage===i});});
  winButton(c,"LOAD?",4,y+183,113,P.stage===4&&!act);if(P.kind==="APR")winButton(c,"ACTIVATE?",189,y+183,113,P.stage===4&&act);}

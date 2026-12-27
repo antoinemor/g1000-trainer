@@ -1559,6 +1559,18 @@ console.log("ALL PASS (NRST/TMR)");
  go("KCDW","SAX","CMK");mfd("CLR");A(S.fmsAsk.text==="Remove SAX?","CLR: "+S.fmsAsk.text);mfd("CLR");A(ids()==="KCDW,SAX,CMK","CLR again: kept");mfd("CLR");api.fmsTurn(1,false);mfd("ENT");A(ids()==="KCDW,SAX,CMK","CANCEL: kept");mfd("CLR");mfd("ENT");A(ids()==="KCDW,CMK","OK: removed");
  // The leg to the highlighted waypoint, after a question
  go("KCDW","SAX","CMK");S.fplCursor=2;key("ACT LEG");A(S.fmsAsk.text==="SAX \u2192 CMK"&&S.fmsAsk.ok==="ACTIVATE"&&S.fplActive===0,"ACT LEG asks "+S.fmsAsk.text);api.entPress();A(S.fplActive===1,"the leg TO it");
+ // A departure after the departure airport, an arrival before the destination, one of each
+ go("KFRG","CMK","KTEB");const dep=api.procList("KFRG","DEP")[0],D=t=>api.procApply("DEP","KFRG",dep,t,false);D("CANDR");A(ids()==="KFRG,DEEZZ,HEERO,KURNL,CANDR,CMK,KTEB","departure: "+ids());
+ A(rows()[0]==="Departure - KFRG-ALL.DEEZZ6.CANDR"&&rows()[6]==="Enroute",rows().join("|"));D("TOWIN");A(ids()==="KFRG,DEEZZ,HEERO,KURNL,CANDR,TOWIN,CMK,KTEB","another one takes its place: "+ids());
+ S.fplHead="DEP";mfd("CLR");A(/^Remove KFRG-ALL\.DEEZZ6\.TOWIN from flight plan\?$/.test(S.fmsAsk.text),S.fmsAsk.text);api.entPress();A(ids()==="KFRG,CMK,KTEB"&&!S.proc.loaded.DEP,"its fixes go: "+ids());
+ {const ap=Object.keys(api.PROCDB).find(a=>(api.PROCDB[a].ARR||[]).some(p=>Object.keys(p.rwys).length>1)&&api.procList(a,"APR").length),p=api.PROCDB[ap].ARR.find(p=>Object.keys(p.rwys).length>1),[r1,r2]=Object.keys(p.rwys);
+  go("KCDW",ap);api.procApply("ARR",ap,p,p.trans[0],false,r1);const one=ids();A(S.fpl[0]==="KCDW"&&S.fpl.at(-1)===ap&&S.fpl.length>4,ap+" "+p.cifp+" "+one);A(rows()[1]==="Arrival - "+ap+"-"+p.trans[0]+"."+p.cifp+"."+r1,rows()[1]);
+  api.procApply("ARR",ap,p,p.trans[0],false,r2);A(S.fpl.at(-1)===ap&&S.fpl.filter(x=>x===ap).length===1&&S.fpl.length<one.split(",").length+12,"the other runway instead: "+ids());
+  const whole=ids();api.procApply("APR",ap,api.procList(ap,"APR")[0],"VECTORS",false);A(!S.fpl.includes(ap),"with an approach after it the airport isn't listed: "+ids());S.fplHead="APR";mfd("CLR");api.entPress();A(ids()===whole,"and is again without it");
+  api.procRemove("ARR");A(ids()==="KCDW,"+ap,"arrival removed: "+ids());}
+ // The loading page: departure asks for the runway, then the transition
+ go("KFRG","CMK","KTEB");api.procOpen();S.proc.option=5;api.procChooseOption();A(S.procAirport==="KFRG"&&S.proc.kind==="DEP","departures at the first airport");S.mfd.page="PROC";for(let i=0;i<4;i++)api.entPress();A(S.proc.stage===4,"to LOAD?");api.entPress();A(S.fpl[1]==="DEEZZ"&&S.mfd.page==="FPL","loaded: "+ids());
+ A(["DP","STAR","APR"].every(l=>{S.mfd.page="PROC";S.proc.view="load";key(l);return S.proc.kind==={DP:"DEP",STAR:"ARR",APR:"APR"}[l];}),"DP, STAR and APR change the page");
  // Direct-to: typed, highlighted, with a course of one's own, cancelled from its menu
  go("KCDW","SAX","CMK");S.mfd.page="NAVMAP";mfd("D\u2192");A(S.dtoWin.id==="SAX","the active waypoint by default");for(const c of "KHPN")(S.wpe||api.wpeOpen("MFD",1,"DTO"),api.wpeType(c));api.entPress();A(S.dtoWin.id==="KHPN"&&S.dtoWin.stage==="activate","typed: "+S.dtoWin.id);api.entPress();A(S.directTo==="KHPN","direct to KHPN");
  mfd("D\u2192");A(S.dtoWin.id==="KHPN"&&!S.wpe,"no leftover of the last one typed");mfd("MENU");A(S.mfd.menu.items[0]==="Cancel Direct-To NAV","its menu");api.entPress();A(!S.directTo&&!S.dtoWin,"cancelled");
@@ -1567,6 +1579,8 @@ console.log("ALL PASS (NRST/TMR)");
  // Hold window on the PFD: the course into the waypoint by default
  go("KCDW","SAX","CMK");pfd("FPL");S.fplCursor=2;S.pfdMenu={items:["Hold At Wpt"],idx:0};pfd("ENT");A(S.holdEdit.unit==="PFD"&&S.holdEdit.course===api.legStats(1).dtk&&S.mfd.page==="FPL","PFD hold, course "+S.holdEdit.course);for(let i=0;i<7;i++)pfd("ENT");A(S.hold&&S.hold.fix==="CMK"&&rows().join()==="KCDW,SAX,CMK,HOLD,_","HOLD row: "+rows());
  S.fplHead=null;S.fplCursor=2;api.fplTurn(1);pfd("CLR");A(S.fmsAsk.text==="Remove Holding Pattern?",S.fmsAsk.text);pfd("ENT");A(!S.hold,"removed");pfd("FPL");
+ // LD APR from a nearest airport is about that airport
+ S.mfd.page="NRSTAPT";S.mfdSoft=0;const k=api.nearestApt().findIndex((a,i)=>i&&api.procList(a.id,"APR").length);S.wptCursor=k;key("LD APR");A(S.procAirport===api.nearestApt()[k].id&&S.proc.kind==="APR","LD APR for "+S.procAirport);
  // Altitudes entered in the plan give the vertical guidance, along the plan
  go("KCDW","SAX","CMK");S.alt=S.altTrue=6000;S.vnv.set=false;S.vnv.active=true;A(api.vnvCalc()===null,"no altitude: no vertical guidance");S.fplCursor=2;S.fplAlt=true;S.fplAltEdit=3000;api.entPress();
  {const x=api.vnvCalc();A(x.wpt==="CMK"&&x.alt===3000&&x.dis>api.distNm(S,api.wpt("CMK"))-.01&&x.vsReq<0,"3000 FT at CMK, "+x.dis.toFixed(1)+" NM along the plan");S.obs=true;A(api.vnvCalc()===null,"none in OBS mode [guide p. 230]");S.obs=false;}

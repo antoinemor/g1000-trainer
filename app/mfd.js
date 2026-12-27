@@ -1352,28 +1352,28 @@ function drawPROC(c){
   txt(c,"view the previous page",148,652,14,C.w,"c");
  } else {
   const kindName={APR:"APPROACH",ARR:"ARRIVAL",DEP:"DEPARTURE"}[P.kind];
-  const p=procSel(),trans=p&&p.trans?p.trans[P.trans]:null;
-  const legs=procLegs(p,trans,P.kind);
+  const p=procSel(),trans=procTrans(),rwy=procRwy();
+  const legs=p?P.kind==="APR"?procLegs(p,trans,P.kind):routeLegs(P.kind,p,trans,rwy):[];
   const at=id=>p&&p.rw&&id===p.map?{lat:p.rw[0],lon:p.rw[1],kind:"RWY"}:wpt(id); // its runway may not be a waypoint yet
   procMapPreview(c,0,0,588,686,legs.map(at));
   const hl=(stage,x,y,w)=>{if(P.stage===stage)rect(c,x,y-20,w,26,"rgba(0,255,255,0.22)");};
   gbox(c,597,24,270,104,"AIRPORT");hl(0,601,54,262);
   val(c,S.procAirport,604,54);
   lab(c,(wpt(S.procAirport)||{}).name||"",604,84);
-  lab(c,"CHANNEL ____",604,104); if(p&&p.freq)lab(c,"PRIMARY FREQ "+p.freq,604,122);
+  if(p&&P.kind==="APR"&&p.freq&&!/^[HPR]/.test(p.cifp||""))lab(c,"PRIMARY FREQ "+(+p.freq).toFixed(2),604,118);
   gbox(c,597,152,270,44,kindName);hl(1,601,182,262);
   val(c,p?p.name:"NONE",604,182);
   gbox(c,597,220,270,44,P.kind==="DEP"?"RUNWAY":"TRANSITION");hl(2,601,250,262);
-  val(c,P.kind==="DEP"?(p?"RWY "+p.rwy:"—"):(trans||"—"),604,250);
+  val(c,P.kind==="DEP"?(p?rwy:"____"):(trans||"____"),604,250);
   gbox(c,597,288,270,44,P.kind==="APR"?"MINIMUMS":P.kind==="ARR"?"RUNWAY":"TRANSITION");
   hl(3,601,318,262);
   val(c,P.kind==="APR"?(P.mins==null?"BARO ____":"BARO "+P.mins+"FT"):
-        P.kind==="ARR"?(p?"RWY "+p.rwy:"—"):(trans||"—"),604,318);
+        P.kind==="ARR"?(p?rwy:"____"):(trans||"____"),604,318);
   gbox(c,597,356,270,194,"SEQUENCE");
-  legs.forEach((id,i)=>{const y=386+30*i;if(y>540)return;
-   val(c,id,604,y);const q=at(id);
-   if(q)lab(c,q.kind,700,y);});
-  if(p&&p.missed)lab(c,"MISSED: "+p.missed.join(" "),604,386+30*legs.length);
+  const seq=P.kind==="APR"&&p?[...legs,...(p.climb?[p.climb[0]+"FT"]:[]),...p.missed||[]]:legs,sh=Math.min(30,Math.max(20,166/Math.max(seq.length,1)));
+  seq.slice(0,8).forEach((id,i)=>{const y=384+sh*i,a=i&&at(seq[i-1]),q=at(id); // course and distance [guide Fig 5-102]
+   txt(c,id,604,y-6,sh<24?14:17,C.cyn);const role=p.faf===id&&P.kind==="APR"?"faf":p.map===id?"map":"";if(role)txt(c,role,610+txtW(c,id,sh<24?14:17),y-5,12,C.w);
+   if(a&&q&&a.lat!=null&&q.lat!=null){txt(c,ang3(dispAngle(brgTo(a,q))),775,y-6,14,C.cyn,"r");txt(c,U.dis(distNm(a,q)),860,y-6,14,C.cyn,"r");}});
   rect(c,599,555,261,126,C.blk,C.w);
   const choice=(t,i,y)=>{if(P.stage===4&&S.procCursor===i)rect(c,603,y-20,253,26,"rgba(0,255,255,0.22)");
    txt(c,t,610,y-8,17,C.cyn);};

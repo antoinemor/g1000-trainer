@@ -785,7 +785,9 @@ function fplSplice(at,del,...ids){
  if(ids.length){step(ids.length);S.fpl.splice(at,0,...ids);}
  S.airways=S.airways.filter(a=>a.len>0);
  if(L){L.legs=S.fpl.slice(L.start,L.missedStart);if(whole)L.all=L.legs;L.missed=S.fpl.slice(L.missedStart);}
- S.fplActive=clamp(S.fplActive,0,Math.max(S.fpl.length-2,0)); S.fplCursor=clamp(S.fplCursor,0,S.fpl.length); S.fplHead=null; gpsCrs(); }
+ S.fplActive=clamp(S.fplActive,0,Math.max(S.fpl.length-2,0)); S.fplCursor=clamp(S.fplCursor,0,S.fpl.length); S.fplHead=null;
+ for(const k of ["DEP","ARR"])if(S.proc.loaded[k]&&!S.proc.loaded[k].len)S.proc.loaded[k]=null;
+ gpsCrs(); }
 function fmsNote(text){ S.fmsAsk={text,note:true,unit:S.fmsUnit}; return false; }
 // A window with two answers, "OK or CANCEL", the first one highlighted [guide p. 213-216]
 function fmsConfirm(text,act,ok="OK"){ S.fmsAsk={text,act,ok,no:false,unit:S.fmsUnit}; return true; }
@@ -933,25 +935,41 @@ function procService(p){ return p.level==="LNAV"&&p.gp?"LNAV+V":p.level||(/RNAV|
 // ACTIVATE goes direct to the first approach fix (IAF/transition).
 function procRemoveApproach(){ const L=aprLoaded(); if(!L)return false;
  for(const k in S.mfd.legAlt)if(+k>=L.start)delete S.mfd.legAlt[k];
- S.fpl.splice(L.start); aprWpts(L.apt,L.p,false); S.proc.loaded.APR=null; S.proc.active=false;
+ S.fpl.splice(L.start); if(S.fpl[S.fpl.length-1]!==L.apt)S.fpl.push(L.apt); aprWpts(L.apt,L.p,false); S.fplHead=null; if(S.hold&&S.hold.idx>=S.fpl.length)S.hold=null; S.proc.loaded.APR=null; S.proc.active=false;
  S.proc.susp=false; S.proc.vtf=false; S.proc.missedActive=false; S.proc.notGps=false;
  if(S.directTo&&S.dtoIndex!=null&&S.dtoIndex>=L.start){S.directTo=null;S.dtoFrom=null;S.dtoIndex=null;S.dtoCourse=null;}
  S.fplActive=clamp(S.fplActive,0,Math.max(S.fpl.length-2,0));
  S.fplCursor=clamp(S.fplCursor,0,Math.max(S.fpl.length-1,0)); return true; }
-function procApply(kind,apt,p,trans,activate){
+const rwysOf=p=>{const r=Object.keys(p&&p.rwys||{});return r.length?r:["ALL"];};
+// Two parts of a route put end to end: a fix they share is there once
+function joinLegs(...parts){ return parts.reduce((a,b)=>{const i=b.lastIndexOf(a[a.length-1]);return [...a,...i>=0?b.slice(i+1):b];}); }
+// All the fixes of a departure or an arrival [guide p. 206-209, 236-240]
+function routeLegs(kind,p,trans,rwy){ const own=(p.rwys||{})[rwy]||[],tl=(p.transLegs||{})[trans]||[];
+ return joinLegs(...(kind==="DEP"?[own,p.legs,tl]:[tl,p.legs,own]).filter(x=>x.length),[]).filter(id=>PROCDB[id]===undefined); } // some end on the airport itself, which is listed anyway
+// The destination airport ends an arrival; with an approach loaded after it, the approach does [guide Fig 5-94, 5-102]
+function syncDest(){ const L=aprLoaded(),A=S.proc.loaded.ARR; if(!L)return; const i=L.start-1,there=S.fpl[i]===L.apt;
+ if(A&&there&&i===A.start+A.len)fplSplice(i,1);
+ else if(!A&&!there)fplSplice(L.start,0,L.apt); }
+function procRemove(kind){ if(kind==="APR")return procRemoveApproach();
+ const R=S.proc.loaded[kind]; if(!R)return false; fplSplice(R.start,R.len); S.proc.loaded[kind]=null; if(kind==="ARR")syncDest(); return true; }
+function procApply(kind,apt,p,trans,activate,rwy){
  if(!p)return false;
- if(kind!=="APR"){ const legs=procLegs(p,trans,kind); // ARR/DEP: append (existing behaviour)
-  const start=S.fpl.length&&S.fpl[S.fpl.length-1]===legs[0]?S.fpl.length-1:S.fpl.length;
-  legs.forEach((id,i)=>{ if(!(i===0&&start<S.fpl.length))S.fpl.push(id); });
-  S.proc.loaded[kind]={apt,name:p.name,trans:trans||null,legs,missed:p.missed||null,rwy:p.rwy||null,start};
-  if(activate){ S.fplActive=Math.min(start,S.fpl.length-2); S.directTo=null;S.dtoFrom=null;S.dtoIndex=null;S.dtoCourse=null;
-   S.seqSuspended=false; gpsCrs(); }
+ if(kind!=="APR"){ procRemove(kind); rwy=rwy||rwysOf(p)[0]; const legs=routeLegs(kind,p,trans,rwy),L=aprLoaded(); let start,fixes=legs;
+  if(S.fpl.length+legs.length+1>99)return fmsNote("Flight plan is full. Remove unnecessary waypoints.");
+  if(kind==="DEP"){ if(S.fpl[0]!==apt)fplSplice(0,0,apt); start=1;
+   if(S.fpl[1]===legs[legs.length-1]&&!(S.airways.length&&S.airways[0].start===1))fplSplice(1,1); }
+  else{ const end=L?L.start:S.fpl.length; if(S.fpl[end-1]===apt&&end>1)start=end-1; else{start=end;if(!L){fplSplice(end,0,apt);}}
+   if(S.fpl[start-1]===legs[0])fixes=legs.slice(1); }
+  if(fixes.length)fplSplice(start,0,...fixes);
+  S.proc.loaded[kind]={apt,name:p.name,cifp:p.cifp,trans:trans||null,rwy,legs,start,len:fixes.length}; syncDest();
+  if(activate)activateLeg(Math.max(start-1,0));
   return true; }
  procRemoveApproach(); // replace previous approach region
  if(S.fpl[S.fpl.length-1]!==apt)S.fpl.push(apt); // approach hangs below destination
  const legs=procLegs(p,trans,kind);
  aprWpts(apt,p,true);
  const missed=[...p.climb?[p.climb[0]+"FT"]:[],...(p.missed||[]).filter(id=>wpt(id))];
+ {const A=S.proc.loaded.ARR;if(A&&A.start+A.len===S.fpl.length-1)fplSplice(S.fpl.length-1,1);}
  const start=S.fpl.length;
  S.fpl.push(...legs,...missed);
  S.proc.loaded.APR={apt,name:p.name,trans:trans||null,legs,all:legs,alt:{},missed,p,rwy:p.rwy||null,
@@ -980,13 +998,7 @@ function procOpen(){ S.proc.view="window"; S.proc.confirmMissed=false;
  S.proc.option=aprLoaded()&&!S.proc.active?1:3; } // oracle default SELECT APPROACH
 function procChooseOption(){ const o=PROC_OPTIONS[S.proc.option];
  if(procOptionDisabled(S.proc.option))return false;
- if(o.startsWith("SELECT")){ S.proc.kind=o.includes("APPROACH")?"APR":o.includes("ARRIVAL")?"ARR":"DEP";
-  // default airport: destination for APR/ARR (enroute dest, above approach
-  // region), departure (FPL origin) for DEP
-  const L=aprLoaded();
-  const apt=S.proc.kind==="DEP"?S.fpl[0]:(L?L.apt:S.fpl[S.fpl.length-1]);
-  if(apt&&PROCDB[apt])S.procAirport=apt;
-  S.proc.view="load"; S.proc.stage=0; S.proc.idx=0; S.proc.trans=0; return "load"; }
+ if(o.startsWith("SELECT")){ procKind(o.includes("APPROACH")?"APR":o.includes("ARRIVAL")?"ARR":"DEP"); return "load"; }
  if(o==="ACTIVATE APPROACH")return procActivateApproach()?"active":false;
  if(o==="ACTIVATE VECTOR-TO-FINAL")return procVectorToFinal()?"vtf":false;
  if(o==="ACTIVATE MISSED APPROACH"){ // confirmation window [guide]
@@ -1048,13 +1060,18 @@ function holdEntry(h,hdg){ const inb=holdInbound(h);
 // FPL display rows: enroute, approach header, approach legs, missed header,
 // missed legs [guide header line]. idx = S.fpl index or null for headers.
 const holdTime=m=>String(Math.floor(m)).padStart(2,"0")+":"+String(Math.round(m%1*60)).padStart(2,"0"); // a timed leg
-// The rows of the flight plan as the unit lists them: a white title over the
-// approach [guide Fig 5-88, 5-102], and an empty row to add to at the end.
+// The rows of the flight plan as the unit lists them: white titles over the
+// departure, the enroute part, the arrival and the approach
+// [guide Fig 5-66 to 5-73, 5-88, 5-102], and an empty row to add to at the end.
 const aprTitle=L=>"Approach - "+L.apt+"-"+L.name.replace(/ OR LOC/,"").replace(/\((.*?)\) RWY (\S+)/,"$2 $1").replace(/ RWY /," ")+(L.service?" "+L.service:"");
-function fplRows(){ const L=aprLoaded(),rows=[],title=(kind,label,key)=>rows.push({type:"header",kind,label,idx:null,key:key||kind,sel:true});
+function fplRows(){ const L=aprLoaded(),{DEP,ARR}=S.proc.loaded,rows=[],title=(kind,label,key)=>rows.push({type:"header",kind,label,idx:null,key:key||kind,sel:kind!=="ENR"});
  const hold=(h,i,o)=>rows.push({type:"hold",idx:null,label:"HOLD",course:holdInbound(h),mode:h.mode,len:h.len,key:"HOLD"+i,of:i,sel:true,...o});
+ let titled=false;
  S.fpl.forEach((id,i)=>{ const inApr=L&&i>=L.start;
-  if(L&&i===L.start)title("APR",aprTitle(L));
+  if(DEP&&i===DEP.start-1){title("DEP","Departure - "+[DEP.apt+"-"+DEP.rwy,DEP.cifp,DEP.trans||DEP.legs[DEP.legs.length-1]].join("."));titled=true;}
+  else if(L&&i===L.start)title("APR",aprTitle(L));
+  else if(ARR&&i===ARR.start)title("ARR","Arrival - "+[ARR.apt+"-"+(ARR.trans||ARR.legs[0]),ARR.cifp,ARR.rwy].join("."));
+  else if(titled&&!inApr&&!(ARR&&i>ARR.start)&&DEP&&i===DEP.start+DEP.len)title("ENR","Enroute");
   rows.push({type:"wpt",idx:i,id,key:i,sel:true,ind:inApr?1:0,region:L?(i>=L.missedStart?"missed":i>=L.start?"approach":"enroute"):"enroute"});
   if(S.hold&&S.hold.idx===i&&!S.hold.once)hold(S.hold,i,{});
   else if(i===reversalIdx())hold({...L.reversal,dir:"INBOUND"},i,{});
@@ -1080,7 +1097,7 @@ function fplClear(){ const r=fplRows()[fplAt()]; if(!r||r.type==="blank")return 
  if(S.fplAlt&&r.type==="wpt"){ if(S.mfd.legAlt[r.idx]==null)return false; return fmsConfirm("Remove VNV altitude constraint?",()=>{delete S.mfd.legAlt[r.idx];}); }
  if(r.type==="wpt")return fmsConfirm("Remove "+r.id+"?",()=>fplDelete(r.idx));
  if(r.type==="hold")return fmsConfirm("Remove Holding Pattern?",()=>{const L=aprLoaded(); if(S.hold&&S.hold.idx===r.of)removeHold(); else if(L&&r.of===reversalIdx())L.reversal=null; else if(L)L.hold=null;});
- return fmsConfirm("Remove "+r.label.replace(/^\w+ - /,"")+" from flight plan?",()=>procRemoveApproach()); }
+ return fmsConfirm("Remove "+r.label.replace(/^\w+ - /,"")+" from flight plan?",()=>procRemove(r.kind)); }
 // ENT on a waypoint, or ACT LEG: the leg TO it [guide p. 222]
 function askLeg(i){ if(!(i>0)||i>=S.fpl.length)return false; return fmsConfirm(S.fpl[i-1]+" \u2192 "+S.fpl[i],()=>activateLeg(i-1),"ACTIVATE"); }
 // --- Entering an identifier with the knobs [guide p. 190-191, 202] ---
@@ -1106,27 +1123,34 @@ function wpeEnt(){ const w=wpeMatch(),u=S.wpe.use; if(!w)return false; S.wpe=nul
 function turnPrompt(){ const h=holdFor(legTo()),t=!h&&S.cdiSource==="GPS"&&turnAhead(); if(!t||t.secs>10||S.hold&&S.hold.active)return "";
  const crs=ang3(dispAngle(t.crs)),n=Math.max(0,Math.ceil(t.secs)),big=Math.abs(t.turn)>=10;
  return (big?"Turn "+(t.turn>0?"right":"left")+" to "+crs:"Next DTK "+crs)+(n<1?" now":" in "+n+" seconds"); }
-// Loading-page stage machine: 0 airport,1 procedure,2 transition/runway,
-// 3 minimums (APR) / runway, 4 LOAD?/ACTIVATE choice (procCursor 0/1)
-function procStageCount(){ return 5; }
+// Loading page: 0 airport, 1 procedure, then transition and minimums (approach),
+// transition and runway (arrival) or runway and transition (departure)
+// [guide p. 237-243], 4 LOAD? or ACTIVATE?
+const procField=(kind,stage)=>stage===2?(kind==="DEP"?"rwy":"trans"):stage===3?{APR:"mins",ARR:"rwy",DEP:"trans"}[kind]:"";
+const procRwy=()=>rwysOf(procSel())[S.proc.rwy||0]||"ALL",procTrans=()=>{const p=procSel();return p&&p.trans?p.trans[S.proc.trans]??null:null;};
+function procKind(kind){ const L=aprLoaded(),{ARR}=S.proc.loaded; Object.assign(S.proc,{kind,view:"load",stage:0,idx:0,trans:0,rwy:0});
+ const apt=kind==="DEP"?S.fpl[0]:L?L.apt:ARR?ARR.apt:S.fpl[S.fpl.length-1]; if(apt&&PROCDB[apt])S.procAirport=apt; }
 function procTurn(d){ const P=S.proc;
  if(P.view==="window"){ let i=P.option; // skip greyed options [guide]
   do{i=clamp(i+d,0,PROC_OPTIONS.length-1);}
   while(procOptionDisabled(i)&&i>0&&i<PROC_OPTIONS.length-1);
   if(!procOptionDisabled(i))P.option=i; return; }
- if(P.stage===0){ procCycleAirport(d); P.idx=0; P.trans=0; }
+ if(P.stage===0){ procCycleAirport(d); P.idx=P.trans=P.rwy=0; }
  else if(P.stage===1){ const n=procList(S.procAirport,P.kind).length;
-  P.idx=clamp(P.idx+d,0,Math.max(n-1,0)); P.trans=0; }
- else if(P.stage===2){ const p=procSel(),n=p?(p.trans||[]).length:0;
+  P.idx=clamp(P.idx+d,0,Math.max(n-1,0)); P.trans=P.rwy=0; }
+ else if(procField(P.kind,P.stage)==="rwy")P.rwy=clamp((P.rwy||0)+d,0,rwysOf(procSel()).length-1);
+ else if(procField(P.kind,P.stage)==="trans"){ const p=procSel(),n=p?(p.trans||[]).length:0;
   P.trans=clamp(P.trans+d,0,Math.max(n-1,0)); }
  else if(P.stage===3&&P.kind==="APR"){ P.mins=clamp((P.mins==null?500:P.mins)+d*50,0,5000); }
  else if(P.stage===4){ S.procCursor=clamp(S.procCursor+d,0,P.kind==="APR"?1:0); } }
 function procEnt(){ const P=S.proc;
  if(P.view==="window")return procChooseOption();
- if(P.stage<4){ P.stage++; if(P.stage===4)S.procCursor=0; return "stage"; }
+ if(P.stage===0&&!procList(S.procAirport,P.kind).length)return "stage"; // none here
+ if(P.stage<4){ const p=procSel(); do P.stage++; while(procField(P.kind,P.stage)==="trans"&&p&&!(p.trans||[]).length); // nothing to choose
+  if(P.stage===4)S.procCursor=0; return "stage"; }
  const p=procSel(); if(!p)return false;
  const trans=p.trans?p.trans[P.trans]:null;
- const ok=procApply(P.kind,S.procAirport,p,trans,P.kind==="APR"&&S.procCursor===1);
+ const ok=procApply(P.kind,S.procAirport,p,trans,P.kind==="APR"&&S.procCursor===1,procRwy());
  P.view="window"; return ok?"loaded":false; }
 function setupCycle(i,dir){ const f=SETUP_FIELDS[i]; if(!f)return false; const cur=f.opts.indexOf(S.setup[f.key]); S.setup[f.key]=f.opts[(cur+dir+f.opts.length)%f.opts.length]; // effects: units / CDI / data-bar take effect immediately where feasible
  if(f.key==="fdFmt")S.pfd.fdFormat=S.setup.fdFmt==="CROSS POINTER"?"XPOINTR":"SNGL"; return true; }

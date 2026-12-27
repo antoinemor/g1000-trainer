@@ -690,6 +690,10 @@ function openPageMenu(){ if(S.mfd.mapSetup){mapSetupClose();S.mfd.cursorOn=false
  else items=["No Options"];
  S.mfd.menu={items,idx:Math.max(0,items.findIndex(it=>!disabled.includes(it))),disabled};
  S.mfd.cursorOn=true; }
+function loadAprAt(id,k){ // on the approach highlighted on the page before, its transition next [guide p. 244]
+ setMfdPage("PROC"); procOpen(); procKind("APR"); if(id&&PROCDB[id])S.procAirport=id;
+ if(k!=null&&procList(S.procAirport,"APR").length)Object.assign(S.proc,{stage:2,idx:clamp(k,0,procList(S.procAirport,"APR").length-1),trans:0});
+ S.mfd.cursorOn=true; }
 function menuChoose(){ const m=S.mfd.menu; if(!m)return; const it=m.items[m.idx];
  if(m.disabled&&m.disabled.includes(it))return; S.mfd.menu=null;
  if(it==="Map Setup")mapSetupOpen(); // MENU -> Map Setup window [guide Fig 5-4]
@@ -1076,6 +1080,13 @@ function onSoftkey(unit,i){
   else if(lb==="EDIT"){const c=m.catalog[m.catCursor];if(c){m.editCat=m.catCursor;m.savedActive=[...S.fpl];S.fpl=[...c.legs];setMfdPage("FPL");m.cursorOn=true;}} // stored page, active untouched
   else if(lb==="COPY"){const c=m.catalog[m.catCursor];if(c)catDo("COPY",()=>m.catalog.push({name:c.name+" COPY",legs:[...c.legs]}));}
   else if(lb==="DELETE"&&page==="FPLCAT"){catDo("DELETE",()=>{m.catalog.splice(m.catCursor,1);m.catCursor=0;});}
+  else if(lb==="NEW"&&page==="FPLCAT"){m.catalog.push({name:"NEW PLAN",legs:[...S.fpl]});}
+  else if(lb==="ACTIVE"){const c=m.catalog[m.catCursor];if(c){S.fpl=[...c.legs];setMfdPage("FPL");}}
+  else if(lb==="INVERT"){const c=m.catalog[m.catCursor];if(c)c.legs.reverse();}
+  else if(lb==="EDIT"){const c=m.catalog[m.catCursor];if(c){S.fpl=[...c.legs];setMfdPage("FPL");m.cursorOn=true;}}
+  else if(lb==="COPY"){const c=m.catalog[m.catCursor];if(c)m.catalog.push({name:c.name+" COPY",legs:[...c.legs]});}
+  else if(lb==="DELETE"&&page==="FPLCAT"){m.catalog.splice(m.catCursor,1);m.catCursor=0;}
+  else if(page==="PROC"&&["DP","STAR","APR"].includes(lb))procKind({DP:"DEP",STAR:"ARR",APR:"APR"}[lb]); // [guide Fig 5-95]
   // --- WPT/NRST ---
   else if(page==="WPTAPT"&&["INFO","DP","STAR","APR","WX"].includes(lb)){
    if(lb==="INFO"&&m.wptView==="INFO")m.wptInfo=(m.wptInfo+1)%3; // INFO/INFO-1/INFO-2 [p.167-168]
@@ -1083,14 +1094,8 @@ function onSoftkey(unit,i){
    m.wptField=1;m.chartTab=lb; }
   else if(lb==="APT"||lb==="RNWY"||lb==="FREQ"||(lb==="APR"&&!m.chart)){
    m.wptTab=lb;m.nrstField=lb;m.cursorOn=true; } // cursor into box [p.172]
-  else if(lb==="LD APR"){ // Approach Loading Page, transition
-   // highlighted [guide p.244], for the selected airport/approach
-   const rows=wptRows(page);
-   const t=rows[clamp(S.wptCursor,0,Math.max(rows.length-1,0))];
-   if(t&&procList(t.id,"APR").length){S.procAirport=t.id;
-    setMfdPage("PROC");S.proc.view="load";S.proc.kind="APR";
-    S.proc.stage=2;S.proc.idx=clamp(m.nrstApr||0,0,
-     procList(t.id,"APR").length-1);S.proc.trans=0;m.cursorOn=true;}}
+  else if(lb==="LD APR"){const r=wptRows(page),t=r[clamp(S.wptCursor,0,Math.max(r.length-1,0))];
+   loadAprAt(t&&t.id,m.nrstApr);}
   else if(lb==="NEW"&&page==="WPTUSR"){ let n=1; while(wpt("USR"+n))n++;
    WPTS.push({id:"USR"+n,name:"USER WAYPOINT "+n,kind:"USER",lat:S.lat,lon:S.lon}); }
   else if(lb==="DELETE"&&page==="WPTUSR"){const rows=wptRows(page);
