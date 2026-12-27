@@ -62,7 +62,7 @@ const AIRCRAFT={
    rangeRow:{kind:"row",label:"RANGE NM",value:"rangeNm"},
    voltsRow:{kind:"row",label:"VOLTS",value:"volts",digits:1},
    ampsRow:{kind:"row",label:"AMPS",value:"amps",digits:1,signed:true},
-   fuel:{kind:"tank",label:"FUEL QTY",values:["fuelL","fuelR"],scale:[0,25],bands:[[0,1,"red"],[1,25,"green"]],every:5,deadZone:[16,19]}}, // main caps 16, aux <3 unindicated: 16-19/side reads 16 (AFM 2.5/4A)
+   fuel:{kind:"tank",label:"FUEL QTY",values:["fuelL","fuelR"],scale:[0,24],bands:[[0,3,"yellow"],[3,16,"green"],[19,24,"green"]],every:5,deadZone:[16,19]}}, // AFMS: yellow 0-3, break 16-19, max indicated 24 // main caps 16, aux <3 unindicated: 16-19/side reads 16 (AFM 2.5/4A)
   eis:{ // DA40 guide 190-00592-02 sec.3: single VOLTS/AMPS, no EGT bar
    ENGINE:[["man",67],["rpm",180],["ff",273],["cht",321],["oilP",369],["oilT",417],["fuel",465],["voltsRow",544],["ampsRow",574]],
    LEAN:[["man",67],["rpm",180],["ffRow",243],["egtGraph",271,376],["egtRow",407],["peakRow",430],["chtGraph",457,546],["chtRow",576]],
@@ -85,12 +85,12 @@ const AIRCRAFT={
    egt:{kind:"bar",label:"EGT",value:"egts",ticks:7,scale:[1100,1500],bands:[]},
    egtGraph:{kind:"columns",value:"egts",peak:"leanPeak",scale:[1100,1500]},
    hoursRow:{kind:"row",label:"ENG HRS",value:"engHrs",digits:1},
-   vac:{kind:"bar",label:"VAC",value:"vac",scale:[0,7],bands:[[4.5,5.5,"green"]]},
-   fuel:{kind:"tank",label:"FUEL QTY",values:["fuelL","fuelR"],scale:[0,40],bands:[[0,1,"red"],[1,8,"yellow"],[8,35,"green"]]}},
-  eis:{ // guide, figures 3-5, 3-8 and 3-10
-   ENGINE:[["man",67],["rpm",180],["ff",273],["oilP",318],["oilT",366],["cht",414],["egt",462],["fuel",510],["electrical",565],["volts",611],["amps",667]],
-   LEAN:[["man",67],["rpm",180],["ffRow",243],["egtGraph",271,376],["egtRow",407],["peakRow",430],["chtGraph",457,546],["chtRow",576],["fuel",641]],
-   SYSTEM:[["man",67],["rpm",180],["oilPRow",244],["oilTRow",274],["hoursRow",305],["vac",358],["fuelCalc",373],["ffRow",397],["usedRow",427],["remRow",458],["fuel",510],["electrical",565],["volts",611],["amps",667]]},
+   vac:{kind:"bar",label:"VAC",value:"vac",digits:1,number:"right",ticks:3,scale:[0,7],bands:[[4.5,5.5,"green"]]},
+   fuel:{kind:"tank",label:"FUEL QTY",values:["fuelL","fuelR"],scale:[0,35],bands:[[0,8,"yellow"],[8,35,"green"]]}}, // red line at 0, full 35/side [POH]
+  eis:{ // stream layout [E]
+   ENGINE:[["man",6],["rpm",129],["ff",273],["oilP",328],["oilT",374],["cht",420],["egt",466],["fuel",510],["electrical",568],["volts",622],["amps",676]],
+   LEAN:[["man",6],["rpm",129],["ffRow",271],["egtGraph",290,395],["egtRow",439],["peakRow",463],["chtGraph",485,570],["chtRow",604],["fuel",640]],
+   SYSTEM:[["man",6],["rpm",129],["oilPRow",271],["oilTRow",301],["hoursRow",331],["vac",361],["ffRow",423],["usedRow",450],["remRow",480],["fuel",510],["electrical",568],["volts",622],["amps",676]]},
   performance:{ // fig. 5-9 sheet 3: 2000 ft, 2400 RPM, standard temperature
    power:[[0,9,1000,2,10], // idle [U]: comes down about 9:1 at best glide
     [0.60,122,2400,10.7,20],[0.65,126,2400,11.4,21],[0.69,131,2400,12.1,22],
@@ -107,13 +107,13 @@ const AIRCRAFT={
    ff:{kind:"bar",label:"FFLOW GPH",value:"ff",ends:true,ticks:10,scale:[0,20],bands:[[0,12,"green"]]},
    egt:{kind:"bar",label:"EGT",value:"egts",ticks:7,scale:[1000,1600],bands:[]},
    egtGraph:{kind:"columns",value:"egts",peak:"leanPeak",scale:[1000,1600]},
-   vac:{kind:"bar",label:"VAC",value:"vac",digits:1,ticks:3,scale:[0,7],bands:[[4.5,5.5,"green"]]},
-   hours:{kind:"row",label:"ENG HRS",value:"engHrs",digits:1},
-   fuel:{kind:"tank",label:"FUEL QTY",values:["fuelL","fuelR"],scale:[0,30],bands:[[0,1,"red"],[1,5,"yellow"],[5,24,"green"]]}},
-  eis:{ // guide, figures 3-5, 3-8 and 3-10
-   ENGINE:[["rpm",67],["ff",172],["oilP",230],["oilT",290],["vac",350],["egt",410],["fuel",473],["hours",531],["electrical",565],["volts",611],["amps",667]],
-   LEAN:[["rpm",67],["egtGraph",178,253],["egtRow",284],["peakRow",314],["chtGraph",376,466],["chtRow",497],["ffRow",556],["fuel",636]],
-   SYSTEM:[["rpm",67],["oilPRow",195],["oilTRow",235],["fuelCalc",286],["ffRow",323],["usedRow",370],["remRow",415],["fuel",486],["electrical",565],["volts",611],["amps",667]]},
+   vac:{kind:"bar",label:"VAC",value:"vac",digits:1,number:"right",ticks:3,scale:[0,7],bands:[[4.5,5.5,"green"]]},
+   hours:{kind:"row",label:"ENG HRS",value:"engHrs",digits:1,x:[8,148]},
+   fuel:{kind:"tank",label:"FUEL QTY",values:["fuelL","fuelR"],scale:[0,24],bands:[[0,5,"yellow"],[5,24,"green"]]}}, // red line at 0, sensor max 24/side [POH]
+  eis:{ // stream layout [E]
+   ENGINE:[["rpm",6],["ff",168],["oilP",229],["oilT",281],["vac",333],["egt",385],["fuel",452],["hours",541],["electrical",568],["volts",622],["amps",676]],
+   LEAN:[["rpm",6],["egtGraph",172,272],["egtRow",321],["peakRow",345],["chtGraph",400,470],["chtRow",519],["ffRow",569],["fuel",625]],
+   SYSTEM:[["rpm",6],["oilPRow",212],["oilTRow",252],["ffRow",323],["usedRow",365],["remRow",411],["fuel",461],["electrical",568],["volts",622],["amps",676]]},
   performance:{ // fig. 5-8 sheet 1: 2000 ft, standard temperature
    power:[[0,9,1000,1.5], // idle [U]: comes down about 9:1 at best glide
     [0.44,90,2100,6.6],[0.50,97,2200,7.3],[0.57,104,2300,8.1],[0.64,110,2400,9.0],
