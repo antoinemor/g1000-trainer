@@ -207,7 +207,7 @@ function mfdSoftState(lb){ const p=S.mfd.page,m=mfdSoftInit();
  if(m.chart&&["FIT WDTH","FULL SCN"].includes(lb))return m.chartFit===lb?"sel":"";
  if(lb==="WIDE"||lb==="NARROW")return m.fplView===lb?"sel":"";
  if(lb==="LEG-LEG"||lb==="CUM")return m.fplCols===lb?"sel":"";
- if(lb==="VNV PROF")return S.vnv.edit?"sel":S.vnv.active?"":"dim";
+ if(lb==="VNV PROF")return S.vnv.edit?"sel":""; // opens profile window, never dim
  if(lb==="VNV \u2192")return S.vnv.active?"":"dim";
  if(lb==="LD WPT")return S.mfd.cursorOn?"":"dim";
  if(lb==="ACT LEG")return S.mfd.cursorOn&&S.fplCursor>0?"":"dim";
@@ -931,6 +931,9 @@ function drawFPL(c){
   if(off+vis<rows.length)txt(c,"▼",bx+bw-14,129+30*vis-6,12,C.w,"r");}
  if(wide)txt(c,"*WIND extension - live winds aloft, not legacy G1000",bx+14,440,12,"#C0C0C0");
  if(S.fplEdit)val(c,"EDIT: "+S.fplEdit+"▮",bx+26,129+30*(S.fpl.length+1));
+ if(S.actConfirm!=null){rect(c,bx+bw/2-150,180,300,64,C.boxBg,C.w);
+  txt(c,"ACTIVATE LEG TO",bx+bw/2,206,16,C.w,"c");
+  txt(c,(S.fpl[S.actConfirm+1]||"")+"?  ENT / CLR",bx+bw/2,232,16,C.cyn,"c");}
  if(S.mfd.atkEdit||S.mfd.atkOfst)lab(c,"ATK OFST "+S.mfd.atkOfst.toFixed(1)+"NM",bx+14,430);
  gbox(c,bx,471,bw,134,"CURRENT VNV PROFILE"+(S.vnv.edit?" - EDIT":""));
  const vc=vnvCalc(),vf=S.vnv.edit?S.vnv.field:-1;

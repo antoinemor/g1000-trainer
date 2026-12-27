@@ -439,7 +439,7 @@ function menuChoose(){ const m=S.mfd.menu; if(!m)return; const it=m.items[m.idx]
  else if(it==="Measure Bearing/Distance"){S.mfd.cursorOn=true;}
  else if(it.startsWith("Clear Stormscope")){mfdSoftInit().strmCleared=true;}
  else if(it==="Show Chart")chartOpen(chartContextApt());
- else if(it==="Activate Leg")activateLeg(Math.min(S.fplCursor-1,S.fpl.length-2));
+ else if(it==="Activate Leg"&&S.fplCursor>0)S.actConfirm=S.fplCursor-1;
  else if(it==="Activate Flight Plan"){S.fplActive=0;}
  else if(it==="Store Flight Plan"){S.mfd.catalog.push({name:S.fpl[0]+"-"+S.fpl[S.fpl.length-1],legs:[...S.fpl]});}
  else if(it==="Invert Flight Plan"&&!aprLoaded()){S.fpl.reverse();S.fplActive=0;S.fplCursor=1;}
@@ -505,6 +505,7 @@ function clrPress(hold,isPFD){
  const p=S.mfd.page;
  if(mfdSoftInit().wxInfo){mfdSoftInit().wxInfo=null;return;}
  if(S.mfd.menu){S.mfd.menu=null;return;}
+ if(S.actConfirm!=null){S.actConfirm=null;return;} // CLR cancels ACTIVATE? [guide]
  if(S.dtoWin){ if(S.dtoWin.stage==="activate")S.dtoWin.stage="edit"; else S.dtoWin=null; return; }
  if(S.mfdSoft===3){S.mfdSoft=2;return;} // GAL REM -> SYSTEM level
  if(S.mfdSoft===21){S.mfdSoft=20;return;}
@@ -530,6 +531,7 @@ function chartContextApt(){ const p=S.mfd.page;
   if(w&&w.kind==="APT")return w.id;}
  return null;} // generic: chartDefaultApt() destination/FPL airport
 function entPress(){ const p=S.mfd.page;
+ if(S.actConfirm!=null){activateLeg(S.actConfirm);S.actConfirm=null;return;}
  if(S.mfd.chart){const m=mfdSoftInit(),l=chartList();
   if(l[m.chartIdx]){m.chartPdf=l[m.chartIdx].pdf;m.chartZoom=1;m.chartPanX=0;m.chartPanY=0;}
   else{const ids=chartAptIds(); // NOT AVAILABLE chooser
@@ -630,7 +632,7 @@ function onSoftkey(unit,i){
   if((S.pfdSoft===3||S.pfdSoft===4)&&S.xpdrSoftAt!=null&&S.time-S.xpdrSoftAt>45){
    S.pfdSoft=0;S.xpdr.entry=null;S.xpdrSoftAt=null;} // 45s inactivity -> top [guide]
   let labels=pfdSoftLabels();
-  const lb=labels[i]; if(!lb)return;
+  const lb=labels[i]; if(!lb||softState("PFD",lb)==="dim")return; // dim = not available [guide]
   if(S.pfdSoft===3||S.pfdSoft===4||lb==="XPDR")S.xpdrSoftAt=S.time;
   if(["CDI","IDENT","TMR/REF","NRST","ALERTS","ADVISORY"].includes(lb))
    S.pfdFlash={lb,until:S.time+0.4}; // momentary black-on-grey [guide]
@@ -683,7 +685,7 @@ function onSoftkey(unit,i){
     else if(lb==="DFLTS"){S.pfd.fdFormat="SNGL";S.pfd.windMode=0;S.pfd.inset=false; // DFLTS: wind+inset+metric OFF [guide]
    S.pfd.hsiFormat="360";S.pfd.meters=false;S.pfd.baroUnit="IN";S.pfd.altUnit="IN";}
   else if(lb==="STD BARO")setBaro(29.92);
- } else { const labels=mfdSoftLabels(); const lb=labels[i]; if(!lb)return;
+ } else { const labels=mfdSoftLabels(); const lb=labels[i]; if(!lb||mfdSoftState(lb)==="dim")return; // dim = not available [guide]
   const page=S.mfd.page,m=mfdSoftInit();
   // --- level navigation (BACK returns one level [guide]) ---
   if(lb==="ENGINE"||lb==="LEAN"||lb==="SYSTEM"){m.eis=lb;S.mfdSoft=2;}
@@ -721,7 +723,7 @@ function onSoftkey(unit,i){
    else {S.vnv.edit=true;S.vnv.active=true;m.cursorOn=true;if(!S.vnv.wpt)S.vnv.wpt=activeDest()?.id;} }
   else if(lb==="CNCL VNV")vnvCancel();
   else if(lb==="ATK OFST")m.atkEdit=!m.atkEdit;
-  else if(lb==="ACT LEG")activateLeg(Math.min(S.fplCursor,S.fpl.length-2));
+  else if(lb==="ACT LEG"&&S.fplCursor>0)S.actConfirm=S.fplCursor-1; // ACTIVATE? confirmation [guide p.221]
   else if(lb==="LD WPT"){const id=S.fpl[S.fplCursor];const w=wpt(id);
    if(w){setMfdPage({APT:"WPTAPT",FIX:"WPTINT",NDB:"WPTNDB",VOR:"WPTVOR",USER:"WPTUSR"}[w.kind]||"WPTAPT");m.info=id;}}
   // --- FPL catalog ---
