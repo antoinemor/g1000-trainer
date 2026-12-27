@@ -443,7 +443,7 @@ function openPageMenu(){ if(S.mfd.menu){S.mfd.menu=null;return;}
    "Remove Approach","Closest Point of FPL","Parallel Track",
    "Load Waypoint","VNV Profile","Cancel VNV","Direct-To VNV",
    "ATK Offset","Load Approach","Load Arrival","Load Departure",
-   "Hold At Waypoint","Hold At Present Position","Remove Hold"];
+   "Hold At Waypoint","Hold At Present Position"];
   disabled=["SAR","Closest Point of FPL","Parallel Track"];
   const awFix=S.fpl[S.fplCursor];
   if(!(typeof FAA_AIRWAYS!=="undefined"&&FAA_AIRWAYS.some(a=>a.f.includes(awFix))))
@@ -453,7 +453,7 @@ function openPageMenu(){ if(S.mfd.menu){S.mfd.menu=null;return;}
   if(!S.proc.loaded.DEP)disabled.push("Remove Departure");
   if(!S.proc.loaded.ARR)disabled.push("Remove Arrival");
   if(!S.vnv.active&&!S.vnv.edit)disabled.push("Cancel VNV","Direct-To VNV");
-  if(!S.hold)disabled.push("Remove Hold");}
+}
  else if(p==="FPLCAT"){items=["Activate Flight Plan","Store Flight Plan",
    "Invert Flight Plan","Delete Flight Plan","Copy Flight Plan",
    "Edit Flight Plan","New Flight Plan","Show Chart"];} // catalog menu 8 [audit]
@@ -491,7 +491,6 @@ function menuChoose(){ const m=S.mfd.menu; if(!m)return; const it=m.items[m.idx]
   const fix=it==="Hold At Present Position"?"HOLD":(S.fpl[S.fplCursor]||activeDest()?.id);
   S.holdEdit={fix,field:0,course:Math.round(dtkLeg())||360,dir:"INBOUND",
    mode:"TIME",len:1,turn:"RIGHT",efc:""}; }
- else if(it==="Remove Hold")removeHold();
  else if(it==="Load Approach"||it==="Load Arrival"||it==="Load Departure"){
   setMfdPage("PROC");procOpen();
   S.proc.option=it==="Load Approach"?3:it==="Load Arrival"?4:5;procChooseOption();}
