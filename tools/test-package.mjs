@@ -214,6 +214,24 @@ A(true, "softkey/key/afcs/step do not throw");
   A(error instanceof TypeError, "unknown font is refused");
 }
 
+// PFD windows [guide Fig 2-5, 4-8, 4-29, 5-52, 5-57]: each opens in the same corner, with its
+// title over a rule inside the frame and black text where the cursor is.
+{
+  const drawn = [];
+  const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => { drawn.push([k, t.fillStyle, ...args]); }) });
+  const x = createG1000(), draw = () => { drawn.length = 0; x.drawPFD(ctx); };
+  const fill = (col, f) => drawn.some(([k, c, ...at]) => k === "fillRect" && c === col && f(...at));
+  const inWin = (bx, by) => bx >= 708 && bx < 1014 && by >= 434 && by < 655;
+  const cursor = () => fill("#00FFFF", (bx, by, w, h) => inWin(bx, by) && h === 19) && fill("#000000", (bx, by, w, h) => inWin(bx, by) && h === 1);
+  x.setFlightPlan(["KCDW", "DOWDY", "KTEB"]);
+  for (const [name, open, top] of [["REFERENCES", () => x.softkey("PFD", 9), 460], ["NEAREST AIRPORTS", () => x.softkey("PFD", 10), 434],
+    ["DME TUNING", () => x.softkey("PFD", 6), 434], ["FLIGHT PLAN", () => x.key("PFD", "FPL"), 434],
+    ["PROCEDURES", () => x.key("PFD", "PROC"), 434], ["DIRECT TO", () => x.key("PFD", "D→"), 434]]) {
+    open(); draw();
+    A(fill("#000000", (...at) => at.join() === [708, top, 306, 655 - top].join()) && fill("#FFFFFF", (bx, by, w) => by === top + 18 && w === 300) && cursor(), name + " window");
+  }
+}
+
 // Softkeys: selected black on gray, not selected white, gray letters only for
 // a function that is not available [guide p. 17, 515].
 {

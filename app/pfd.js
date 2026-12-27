@@ -618,6 +618,116 @@ function drawSoftkeys(c,labels,unit){
   if(i<11)LN(c,86+85*i+.5,741,86+85*i+.5,768,"#808080",1);
   if(lb)txt(c,lb,x+42.5,754.5,14,st==="sel"?C.blk:st==="dim"?"#707070":C.w,"c");});
 }
+// PFD windows, lower right corner [guide Fig 2-5, 4-8, 4-29, 5-52, 5-57]: a small cyan
+// title over a rule, white labels, cyan values with small units, and the field the
+// cursor is on in black on cyan. Rows and columns are the figures' own.
+const WIN={x:708,w:306,h:221,bottom:655};
+function pfdWin(c,title,h){const{x,w}=WIN,y=WIN.bottom-(h||WIN.h);
+ rect(c,x,y,w,WIN.bottom-y,C.blk,C.w);rect(c,x+1,y+1,w-2,WIN.bottom-y-2,null,C.w);
+ txt(c,title,x+w/2,y+9.5,14,C.cyn,"c");winRule(c,y+18);return y;}
+function winRule(c,y,col){rect(c,WIN.x+3,y,WIN.w-6,1,col||C.w);}
+function winLab(c,s,x,y,align){txt(c,s,WIN.x+x,y+1.5,14,C.w,align);} // on the values' baseline
+// A value; its unit is set small. on = the cursor is on it, w = the cursor's width.
+function winVal(c,s,x,y,o){o=o||{};s=String(s);
+ const m=/^(.*[\d_])(KT|KPH|NM|KM|FT|M)(\*?)$/.exec(s),a=m?m[1]:s,u=m?m[2]:"",z=m?m[3]:"";
+ const wa=txtW(c,a,17),wu=u?txtW(c,u,14):0,w=wa+wu+(z?txtW(c,z,17):0);
+ const x0=WIN.x+x-(o.align==="r"?w:0),col=o.on?C.blk:o.col||C.cyn;
+ if(o.on)rect(c,x0-2,y-9,(o.w||w+2)+1,19,C.cyn);
+ txt(c,a,x0,y,17,col);if(u)txt(c,u,x0+wa,y+1.5,14,col);if(z)txt(c,z,x0+wa+wu,y,17,col);}
+// Arrowheads beside a choice: green on the side that still has another one
+function winArrow(c,x,y,dir,more){x+=WIN.x;
+ poly(c,[[x+dir*3.5,y],[x-dir*3.5,y-6.5],[x-dir*3.5,y+6.5]],more?C.grn:"#505050");}
+function winButton(c,s,x,y,w,on){x+=WIN.x;rect(c,x,y,w,33,C.blk,"#808080");
+ rect(c,x,y,w-1,2,C.w);rect(c,x,y,2,32,C.w);
+ if(on)rect(c,x+w/2-txtW(c,s,17)/2-2,y+7,txtW(c,s,17)+4,19,C.cyn);
+ txt(c,s,x+w/2,y+16,17,on?C.blk:C.w,"c");}
+function winScroll(c,y0,y1,first,shown,all){if(all<=shown)return;const x=WIN.x+293,h=y1-y0;
+ poly(c,[[x+2.5,y0-5],[x+5,y0-1],[x,y0-1]],"#808080");poly(c,[[x+2.5,y1+5],[x+5,y1+1],[x,y1+1]],"#808080");
+ rect(c,x,y0,5,h,"#A0A0A0");
+ const t=Math.max(12,h*shown/all);rect(c,x,y0+(h-t)*first/(all-shown),5,t,C.blk,C.w);}
+// Raised gray panel: page menus and lists of choices [guide Fig 2-5, 4-29]
+function raised(c,x,y,w,h){rect(c,x,y,w,h,"#404040");
+ poly(c,[[x,y],[x+w,y],[x+w-6,y+6],[x+6,y+6],[x+6,y+h-6],[x,y+h]],"#808080");
+ poly(c,[[x+w,y+h],[x+w,y],[x+w-6,y+6],[x+w-6,y+h-6],[x+6,y+h-6],[x,y+h]],"#202020");}
+function winList(c,x,y,items,on){x+=WIN.x;raised(c,x,y,69,26+20*items.length);
+ rect(c,x+7,y+7,55,12+20*items.length,C.blk);rect(c,x+10,y+10,49,6+20*items.length,null,C.w);
+ items.forEach((s,i)=>winVal(c,s,x-WIN.x+16,y+23+20*i,{on:s===on,w:40}));}
+
+function drawReferences(c){const y=pfdWin(c,"REFERENCES",195),R=S.refs,e=S.timer.elapsed,two=n=>String(Math.floor(n)).padStart(2,"0");
+ winLab(c,"TIMER",7,y+33);winVal(c,two(e/3600)+":"+two(e/60%60)+":"+two(e%60),70,y+33);winVal(c,"UP",172,y+33);
+ winVal(c,S.timer.running?"STOP?":e>0?"RESET?":"START?",222,y+33,{on:R.field===0});winRule(c,y+47);
+ [["GLIDE","vglide"],["Vr","vr"],["Vx","vx"],["Vy","vy"]].forEach(([l,k],i)=>{const yy=y+61+22*i,on=!!(R.on&&R.on[k]);
+  winLab(c,l,7,yy);winVal(c,R[k]+"KT"+(R[k]!==acft().speeds[k]?"*":""),117,yy,{on:R.field===i+1}); // * = not the default [guide p. 51]
+  winArrow(c,234,yy,-1,on);txt(c,on?"ON":"OFF",WIN.x+261,yy,17,C.cyn,"c");winArrow(c,288,yy,1,!on);});
+ winRule(c,y+163);
+ const off=(R.minsMode||"BARO")==="OFF";winLab(c,"MINIMUMS",7,y+178);
+ winArrow(c,99,y+178,-1,!off);winVal(c,R.minsMode||"BARO",109,y+178);winArrow(c,193,y+178,1,off);
+ winVal(c,R.mins+"FT",288,y+178,{align:"r",on:R.field===5});}
+
+// The best approach at an airport, VFR without one [guide Fig 5-35]
+function approachAt(id){const l=((PROCDB[id]||{}).APR||[]).map(p=>p.name);
+ for(const[t,re]of[["ILS",/ILS/],["LOC",/LOC/],["GPS",/RNAV|RNP|GPS/],["VOR",/VOR/],["NDB",/NDB/]])if(l.some(n=>re.test(n)))return t;
+ return "VFR";}
+function drawNearest(c){const y=pfdWin(c,"NEAREST AIRPORTS"),rows=nearestApt().slice(0,25);
+ if(!rows.length)return winVal(c,"NONE WITHIN 200NM",7,y+33);
+ const idx=clamp(S.pfd.nrstIdx||0,0,rows.length-1),first=clamp(idx-1,0,Math.max(rows.length-3,0));
+ rows.slice(first,first+3).forEach((a,i)=>{const yy=y+33+63*i;
+  winVal(c,a.id,7,yy,{on:first+i===idx});drawMapSymbol(c,a,WIN.x+70,yy,.85);
+  winVal(c,dispAngle(a.brg)+"°",126,yy,{align:"r"});winVal(c,U.dis(a.dist),209,yy,{align:"r"});
+  winVal(c,approachAt(a.id),287,yy,{align:"r"});
+  winLab(c,a.towered?"TOWER":"CTAF",8,yy+24);winVal(c,a.freq?(+a.freq).toFixed(3):"_______",153,yy+24,{align:"r"});
+  winLab(c,"RNWY",166,yy+24);winVal(c,((a.rwy||"").match(/(\d+)FT/)?.[1]||"____")+"FT",287,yy+24,{align:"r"});
+  rect(c,WIN.x+8,yy+41,282,1,"#808080");});
+ winScroll(c,y+26,y+206,first,3,rows.length);}
+
+function drawFlightPlan(c){const y=pfdWin(c,"FLIGHT PLAN"),L=aprLoaded(),rows=fplRows(),n=5,at=i=>y+75+29*i;
+ winVal(c,(S.fpl[0]||"")+" / "+(L?L.apt:S.fpl[S.fpl.length-1]||""),47,y+33);winRule(c,y+44);
+ txt(c,"DTK",WIN.x+204,y+56.5,14,C.w,"r");txt(c,"DIS",WIN.x+284,y+56.5,14,C.w,"r");
+ const cur=rows.findIndex(r=>r.idx===S.fplCursor),first=clamp(cur-n+2,0,Math.max(rows.length-n,0));
+ rows.slice(first,first+n).forEach((r,i)=>{const yy=at(i);
+  if(r.type!=="wpt")return winVal(c,r.label.slice(0,27),17,yy,{col:C.w}); // section titles white
+  const st=r.idx>0?legStats(r.idx-1):null;
+  winVal(c,r.id,r.region==="enroute"?27:37,yy,{on:S.pfd.fplCursorOn&&r.idx===S.fplCursor,w:r.region==="enroute"?120:110});
+  winVal(c,(st?dispAngle(st.dtk):"___")+"°",205,yy,{align:"r"});winVal(c,st?U.dis(st.dis):"____NM",284,yy,{align:"r"});});
+ // Active leg: an arrow from the last waypoint to the next; direct-to has no start
+ const row=id=>rows.findIndex(r=>r.idx===id)-first,to=S.directTo?S.fpl.indexOf(S.directTo):S.fplActive+1,x=WIN.x+5;
+ if(to>0||S.directTo&&to===0){const a=S.directTo?row(to):row(S.fplActive),b=row(to);
+  c.save();c.beginPath();c.rect(WIN.x+3,y+62,24,146);c.clip();
+  if(!S.directTo){rect(c,x,at(a)-2,16,5,C.mag);rect(c,x,at(a)-2,5,at(b)-at(a)+5,C.mag);}
+  rect(c,x,at(b)-2,10,5,C.mag);poly(c,[[x+16,at(b)+.5],[x+9,at(b)-6],[x+9,at(b)+7]],C.mag);c.restore();}
+ winScroll(c,y+72,y+192,first,n,rows.length);
+ if(S.pfd.actConfirm){raised(c,WIN.x+53,y+96,200,86);txt(c,"ACTIVATE LEG?",WIN.x+153,y+118,17,C.w,"c");
+  winVal(c,"ACTIVATE",71,y+152,{on:true});txt(c,"CANCEL",WIN.x+203,y+152,17,C.w,"c");}}
+
+function drawProcedures(c){const P=S.proc;
+ if(P.view==="window"){const y=pfdWin(c,"PROCEDURES");
+  PROC_OPTIONS.forEach((o,i)=>winVal(c,o,7,y+36+29*i,{on:i===P.option,col:procOptionDisabled(i)?"#606060":C.cyn}));
+  if(P.confirmMissed)txt(c,"ENT AGAIN TO CONFIRM",WIN.x+WIN.w/2,y+208,14,C.yel,"c");return;}
+ const kind={APR:"APPROACH",ARR:"ARRIVAL",DEP:"DEPARTURE"}[P.kind],y=pfdWin(c,kind+" LOADING"),p=procSel(),act=P.kind==="APR"&&S.procCursor===1;
+ [["AIRPORT",S.procAirport],[kind,p?p.name:"____"],["TRANSITION",p&&p.trans&&p.trans[P.trans]||"____"],
+  ...(P.kind==="APR"?[["MINIMUMS",(P.mins==null?"____":P.mins)+"FT"]]:[])]
+  .forEach(([l,v],i)=>{winLab(c,l,7,y+36+32*i);winVal(c,v,118,y+36+32*i,{on:P.stage===i});});
+ winButton(c,"LOAD?",4,y+183,113,P.stage===4&&!act);if(P.kind==="APR")winButton(c,"ACTIVATE?",189,y+183,113,P.stage===4&&act);}
+
+function drawDirectTo(c){const w=wpt(S.dtoWin.id);if(!w)return;
+ const y=pfdWin(c,"DIRECT TO"),me={lat:S.lat,lon:S.lon},act=S.dtoWin.stage==="activate",brg=dispAngle(brgTo(me,w))+"°";
+ winVal(c,(S.dtoTyped||w.id).slice(0,5),7,y+33,{on:!act,w:60});drawMapSymbol(c,w,WIN.x+88,y+33,.85);
+ winVal(c,(w.name||"").toUpperCase().slice(0,28),7,y+62);winRule(c,y+76); // facility; the data has no city [U]
+ winLab(c,"ALT",7,y+90);winVal(c,"_____FT",43,y+90);winLab(c,"OFFSET",173,y+90);winVal(c,"+0NM",287,y+90,{align:"r"});winRule(c,y+105);
+ winLab(c,"BRG",7,y+120);winVal(c,brg,43,y+120);winLab(c,"DIS",173,y+120);winVal(c,U.dis(distNm(me,w)),217,y+120);
+ winLab(c,"CRS",7,y+149);winVal(c,brg,43,y+149);
+ winButton(c,"ACTIVATE?",4,y+185,110,act&&!S.dtoWin.hold);winButton(c,"HOLD?",232,y+185,70,act&&!!S.dtoWin.hold);}
+
+function drawDmeTuning(c){const y=pfdWin(c,"DME TUNING"),dw=S.pfd.dmeWin;
+ winLab(c,"DME",7,y+31);winLab(c,"MODE",67,y+31);winVal(c,dw.src,118,y+31,{on:true});
+ if(dw.pick)winList(c,119,y+48,DME_MODES,dw.pick);}
+
+const PFD_WINDOWS={TMR:drawReferences,NRST:drawNearest,FPL:drawFlightPlan,PROC:drawProcedures,DTO:drawDirectTo,DME:drawDmeTuning};
+function drawPageMenu(c,x,y,items,on){const h=9+31*items.length;
+ raised(c,x,y,296,h+63);txt(c,"PAGE MENU",x+148,y+19.5,14,C.w,"c");
+ rect(c,x+19,y+43,257,h,C.blk,C.w);rect(c,x+36,y+35,74,17,C.blk,C.w);rect(c,x+36,y+34,74,3,"#404040");
+ txt(c,"OPTIONS",x+73,y+43.5,14,C.w,"c");
+ items.forEach((s,i)=>winVal(c,s,x-WIN.x+26,y+70+31*i,{on:i===on,w:240}));}
 function drawPFD(c){
  if((S.pfdSoft===3||S.pfdSoft===4)&&S.xpdrSoftAt!=null&&S.time-S.xpdrSoftAt>45){
   S.pfdSoft=0;S.xpdr.entry=null;S.xpdrSoftAt=null;} // 45s XPDR softkey inactivity -> top [guide]
@@ -640,137 +750,9 @@ function drawPFD(c){
   const h=Math.max(rows.length,1)*19+8,y=410-h;
   rect(c,876,y,148,h,"rgba(0,0,0,0.88)",C.w);
   rows.forEach((m,i)=>txt(c,m,880,y+14+i*19,12,m==="NO ALERTS"?C.w:C.yel));}
- // TMR/REF: REFERENCES window lower-right slot x706-1014, abs y492-711 (field y436)
- // (69-99% x 64.1-92.6% [M VISUAL-SPEC]; guide Fig 2-5 content/order:
- // TIMER hh:mm:ss UP START?, GLIDE/VR/VX/VY value + ON/OFF, MINIMUMS
- // BARO/OFF + value). Labels pix14, values pix14/17 — no invented title.
- if(S.pfdPanel==="TMR"){const e=S.timer.elapsed,x=706,y=436,w=308;
-  rect(c,x,y,w,219,C.blk,C.w);
-  const tw=txtW(c,"REFERENCES",14);rect(c,x+w/2-tw/2-5,y-9,tw+10,18,C.blk);
-  txt(c,"REFERENCES",x+w/2,y,14,C.w,"c");
-  const row=(i,yy)=>{if(S.refs.field===i)rect(c,x+6,yy-14,w-12,28,"rgba(0,255,255,0.18)");};
-  row(0,y+34);txt(c,"TIMER",x+14,y+34,14,C.w);
-  txt(c,String(Math.floor(e/3600)).padStart(2,"0")+":"+
-    String(Math.floor(e/60)%60).padStart(2,"0")+":"+
-    String(Math.floor(e%60)).padStart(2,"0"),x+92,y+34,17,C.w);
-  txt(c,"UP",x+196,y+34,14,C.w);
-  txt(c,S.timer.running?"STOP?":e>0?"RESET?":"START?",x+292,y+34,14,C.cyn,"r");
-  [["GLIDE","vglide"],["VR","vr"],["VX","vx"],["VY","vy"]].forEach(([l,k],i)=>{
-   const yy=y+72+i*32;row(i+1,yy);
-   txt(c,l,x+14,yy,14,C.w);
-   txt(c,S.refs[k]+"KT",x+150,yy,14,C.cyn,"r");
-   txt(c,"< "+((S.refs.on&&S.refs.on[k])?"ON":"OFF")+" >",x+292,yy,14,
-     (S.refs.on&&S.refs.on[k])?C.w:"#808080","r");});
-  const yy=y+72+4*32;row(5,yy);
-  txt(c,"MINIMUMS",x+14,yy,14,C.w);
-  txt(c,"< "+(S.refs.minsMode||"BARO")+" >",x+196,yy,14,C.cyn,"c");
-  txt(c,S.refs.mins+"FT",x+292,yy,14,C.cyn,"r");}
- // NRST PFD: Nearest Airports Window, same lower-right slot [guide
- // Fig 4-8]: title, 2-line rows ID/BRG/DIS/type + freq-type/RWY length,
- // 25-airport list scrolled with FMS, ENT loads COM standby.
- if(S.pfd.nrstWindow){const x=706,y=436,w=308,rows=nearestApt().slice(0,25);
-  const idx=clamp(S.pfd.nrstIdx||0,0,Math.max(rows.length-1,0));
-  rect(c,x,y,w,219,C.blk,C.w);
-  const tw=txtW(c,"NEAREST AIRPORTS",14);rect(c,x+w/2-tw/2-5,y-9,tw+10,18,C.blk);
-  txt(c,"NEAREST AIRPORTS",x+w/2,y,14,C.w,"c");
-  const start=clamp(idx-1,0,Math.max(rows.length-4,0));
-  rows.slice(start,start+4).forEach((a,i)=>{const yy=y+32+i*46;
-   if(start+i===idx)rect(c,x+6,yy-15,w-12,44,"rgba(0,255,255,0.18)");
-   txt(c,a.id,x+14,yy,17,C.w);
-   txt(c,dispAngle(a.brg)+"°",x+150,yy,14,C.cyn,"r");
-   txt(c,U.dis(a.dist),x+232,yy,14,C.cyn,"r");
-   txt(c,a.towered?"TWR":"VFR",x+292,yy,14,C.w,"r");
-   txt(c,(a.towered?"TWR ":"CTAF ")+(a.freq||"---"),x+14,yy+22,14,"#C0C0C0");
-   txt(c,"RWY "+((a.rwy||"").match(/(\d+)FT/)?.[1]||"----")+"FT",x+292,yy+22,14,"#C0C0C0","r");});}
-
- // Flight Plan Window (PFD) [guide Fig 5-57]: lower-right slot, title,
- // active leg magenta bracket, waypoint list DTK/DIS, approach region
- // header + indented legs, cursor highlight. MENU = Activate Leg etc.
- if(S.pfd.fplWindow){const x=706,y=436,w=308,L=aprLoaded(),rows=fplRows(),vis=6;
-  rect(c,x,y,w,219,C.blk,C.w);
-  const tw=txtW(c,"ACTIVE FLIGHT PLAN",14);rect(c,x+w/2-tw/2-5,y-9,tw+10,18,C.blk);
-  txt(c,"ACTIVE FLIGHT PLAN",x+w/2,y,14,C.w,"c");
-  txt(c,(S.fpl[0]||"")+"/ "+(L?L.apt:(S.fpl[S.fpl.length-1]||"")),x+14,y+24,14,C.cyn);
-  txt(c,"DTK",x+196,y+24,14,C.w,"c");txt(c,"DIS",x+262,y+24,14,C.w,"c");
-  LN(c,x+8,y+34,x+w-8,y+34,C.w,1);
-  let off=0;const focus=rows.findIndex(r=>r.idx===S.fplCursor);
-  if(rows.length>vis&&focus>=vis)off=Math.min(focus-vis+2,rows.length-vis);
-  rows.slice(off,off+vis).forEach((r,ri)=>{const yy=y+56+ri*26;
-   if(r.type!=="wpt"){txt(c,r.label.slice(0,26),x+26,yy,14,r.type==="missed"?"#C0C0C0":C.mag);
-    if(r.type==="header"&&S.proc.active)txt(c,S.proc.susp?"SUSP":"ACTIVE",x+w-14,yy,14,C.mag,"r");return;}
-   const i=r.idx,st=i>0?legStats(i-1):null,ind=r.region==="enroute"?0:18;
-   if(S.pfd.fplCursorOn&&i===S.fplCursor)rect(c,x+8,yy-16,w-16,24,"rgba(0,255,255,0.18)");
-   if(i===S.fplActive){c.strokeStyle=C.mag;c.lineWidth=3;c.beginPath();
-    c.moveTo(x+19,yy-13);c.lineTo(x+12,yy-13);c.lineTo(x+12,yy+13);c.lineTo(x+19,yy+13);c.stroke();}
-   txt(c,r.id,x+26+ind,yy,17,C.w);
-   if(st){txt(c,dispAngle(st.dtk)+"°",x+196,yy,14,C.cyn,"c");
-    txt(c,U.dis(st.dis),x+262,yy,14,C.cyn,"c");}});
-  if(off>0)txt(c,"^",x+w-14,y+48,12,C.w,"r");
-  if(off+vis<rows.length)txt(c,"v",x+w-14,y+56+vis*26-8,12,C.w,"r");
-  if(S.pfd.actConfirm){rect(c,x+64,y+150,180,44,"#404040",C.w);
-   txt(c,"ACTIVATE LEG?",x+w/2,y+166,14,C.w,"c");
-   rect(c,x+84,y+176,64,14,C.cyn);txt(c,"ACTIVATE",x+116,y+183,12,C.blk,"c");
-   txt(c,"CANCEL",x+196,y+183,12,C.w,"c");}}
- // Procedures Window (PFD) [guide]: options, then loading fields compact
- if(S.pfd.procWindow){const x=706,y=436,w=308,P=S.proc;
-  rect(c,x,y,w,219,C.blk,C.w);
-  const ttl=P.view==="load"?"PROC - "+({APR:"APPROACH",ARR:"ARRIVAL",DEP:"DEPARTURE"}[P.kind])+" LOADING":"PROCEDURES";
-  const tw=txtW(c,ttl,14);rect(c,x+w/2-tw/2-5,y-9,tw+10,18,C.blk);
-  txt(c,ttl,x+w/2,y,14,C.w,"c");
-  if(P.view==="window"){
-   txt(c,"OPTIONS",x+14,y+26,14,C.w);
-   PROC_OPTIONS.forEach((o,i)=>{const yy=y+52+i*26,sel=i===P.option,dis=procOptionDisabled(i);
-    if(sel)rect(c,x+8,yy-16,w-16,24,C.cyn);
-    txt(c,o,x+16,yy,14,sel?C.blk:dis?"#808080":C.w);});
-   if(P.confirmMissed)txt(c,"ENT AGAIN TO CONFIRM",x+w/2,y+212,12,C.yel,"c");
-  } else {const p=procSel(),st=P.stage;
-   const fld=(lab,v,yy,sel)=>{txt(c,lab,x+14,yy,14,C.w);
-    if(sel)rect(c,x+118,yy-16,w-132,24,"rgba(0,255,255,0.18)");
-    txt(c,String(v).slice(0,18),x+124,yy,14,C.cyn);};
-   fld("AIRPORT",S.procAirport,y+40,st===0);
-   fld(P.kind==="APR"?"APPROACH":P.kind==="ARR"?"ARRIVAL":"DEPARTURE",p?p.name:"----",y+72,st===1);
-   fld("TRANSITION",p&&p.trans?(p.trans[P.trans]||"----"):"----",y+104,st===2);
-   fld("MINIMUMS",P.kind==="APR"?(P.mins==null?"_____":P.mins+"FT"):"----",y+136,st===3);
-   if(st===4){const act=P.kind==="APR"&&S.procCursor===1;
-    rect(c,x+34,y+164,110,28,act?null:C.cyn,C.w);txt(c,"LOAD?",x+89,y+178,14,act?C.w:C.blk,"c");
-    if(P.kind==="APR"){rect(c,x+164,y+164,110,28,act?C.cyn:null,C.w);
-     txt(c,"ACTIVATE?",x+219,y+178,14,act?C.blk:C.w,"c");}}
-   else txt(c,"ENT = NEXT FIELD",x+w/2,y+178,12,"#C0C0C0","c");}}
- // DIRECT TO window (PFD) [guide Fig 5-50]: lower-right slot, ident
- // highlighted cyan while editing, ACTIVATE? boxed bottom-right and
- // highlighted after first ENT; second ENT activates.
- if(S.dtoWin&&S.dtoWin.unit==="PFD"){const w=wpt(S.dtoWin.id);
-  if(w){const x=706,y=436,wd=308,dis=distNm({lat:S.lat,lon:S.lon},w),
-   brg=brgTo({lat:S.lat,lon:S.lon},w),act=S.dtoWin.stage==="activate";
-  rect(c,x,y,wd,219,C.blk,C.w);
-  txt(c,"DIRECT TO",x+wd/2,y+16,17,C.cyn,"c");
-  rect(c,x+8,y+28,wd-16,60,null,C.w);
-  if(!act)rect(c,x+12,y+34,86,24,C.cyn);
-  txt(c,(S.dtoTyped||w.id).slice(0,5),x+16,y+46,17,act?C.cyn:C.blk);
-  drawMapSymbol(c,w,x+122,y+46,0.8);
-  txt(c,(w.name||"").toUpperCase().slice(0,13),x+142,y+46,14,C.cyn);
-  txt(c,(w.name||"").toUpperCase().slice(0,26),x+14,y+74,14,C.cyn);
-  rect(c,x+8,y+94,wd-16,30,null,C.w);
-  txt(c,"ALT",x+14,y+109,14,C.w);txt(c,"_____FT",x+62,y+109,14,C.cyn);
-  txt(c,"OFFSET",x+176,y+109,14,C.w);txt(c,"+0NM",x+292,y+109,14,C.cyn,"r");
-  rect(c,x+8,y+130,wd-16,52,null,C.w);
-  txt(c,"BRG",x+14,y+146,14,C.w);txt(c,dispAngle(brg)+"\u00b0",x+62,y+146,17,C.cyn);
-  txt(c,"DIS",x+176,y+146,14,C.w);txt(c,U.dis(dis),x+292,y+146,17,C.cyn,"r");
-  txt(c,"CRS",x+14,y+170,14,C.w);txt(c,dispAngle(brg)+"\u00b0",x+62,y+170,17,C.cyn);
-  rect(c,x+wd-128,y+188,120,24,act?C.cyn:null,C.w);
-  txt(c,"ACTIVATE?",x+wd-68,y+200,14,act?C.blk:C.w,"c");}}
+ // Lower-right window, one at a time
+ {const w=PFD_WINDOWS[pfdWindow()];if(w)w(c);}
  // ENGINE/LEAN/SYSTEM softkeys control MFD EIS strip only; no EIS on PFD [Guy Dec 21]
- if(S.pfd.dmeWin&&S.pfd.dmeWin.open){const dw=S.pfd.dmeWin,x=706,y=500,w=308;
-  rect(c,x,y,w,155,C.blk,C.w);
-  txt(c,"DME TUNING",x+w/2,y+24,17,C.w,"c");
-  txt(c,"DME MODE",x+14,y+58,14,C.w);
-  ["NAV1","NAV2","HOLD"].forEach((m,i)=>{const yy=y+86+i*28;
-   if(dw.src===m)rect(c,x+8,yy-18,w-16,26,C.cyn);
-   txt(c,m,x+16,yy,14,dw.src===m?C.blk:C.w);
-   const st=m==="HOLD"?null:navStation(i);
-   txt(c,m==="HOLD"?(dw.heldDist!=null?dw.heldDist.toFixed(1)+"NM":"-.--NM"):
-    st?st.id+" "+S.nav[i].a.toFixed(2)+" "+distNm({lat:S.lat,lon:S.lon},st).toFixed(1)+"NM":"-.--NM",
-    x+w-14,yy,14,dw.src===m?C.blk:C.cyn,"r");});}
  if(S.demoOverlayUntil&&S.time<S.demoOverlayUntil){const x=640,y=80,w=360;
   rect(c,x,y,w,300,"rgba(0,0,0,0.92)",C.w);
   txt(c,"DEMO MODE",x+w/2,y+28,17,C.cyn,"c");
@@ -783,14 +765,7 @@ function drawPFD(c){
    ["WIND",S.windDir+"/"+S.windSpd]];
   rows.forEach((r,i)=>{txt(c,r[0],x+14,y+62+i*30,14,C.w);
    txt(c,r[1],x+w-14,y+62+i*30,14,C.cyn,"r");});}
- if(S.pfdMenu){const items=S.pfdMenu.items,bh=14+30*items.length,h=47+bh+84;
-  rect(c,728,0,296,h,"#404040",C.w);txt(c,"PAGE MENU",876,28,17,C.w,"c");
-  rect(c,747,47,256,bh,C.blk,C.w);txt(c,"OPTIONS",757,47,14,C.w);
-  items.forEach((it,i)=>{const y=77+i*30,sel=i===S.pfdMenu.idx;
-   if(sel)rect(c,751,y-20,248,26,C.cyn);
-   txt(c,it,754,y-8,14,sel?C.blk:C.w);});
-  txt(c,"Press the FMS CRSR knob to",876,47+bh+36,14,C.w,"c");
-  txt(c,"return to base page",876,47+bh+59,14,C.w,"c");}
+ if(S.pfdMenu)drawPageMenu(c,728,0,S.pfdMenu.items,S.pfdMenu.idx);
  c.restore();
  drawTopBar(c,"PFD");
  drawSoftkeys(c,pfdSoftLabels(),"PFD");
