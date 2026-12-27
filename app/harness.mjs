@@ -580,6 +580,12 @@ api.entPress();A(!!S.mfd.info&&!S.directTo,"WPT ENT info window, not DTO");api.c
  api.onSoftkey("MFD",8);A(m.wptView==="WX","WX softkey -> Weather Information");
  api.onSoftkey("MFD",4);A(m.wptView==="INFO"&&m.wptInfo===0,"INFO returns to Airport Information");
  const cb=rafCb;rafCb=null;if(cb)cb(5000);A(true,"WPT INFO/DP/STAR/APR/WX render");}
+{S.mfd.page="WPTINT";S.wptCursor=0;const fix=api.wptRows("WPTINT")[0];
+ const nv=api.nearestOfKind(fix,"VOR");
+ A(nv&&nv.kind==="VOR","WPT INT nearest VOR "+(nv&&nv.id));
+ for(const pg of ["WPTINT","WPTNDB","WPTVOR","WPTUSR"]){S.mfd.page=pg;S.wptCursor=0;
+  const cb=rafCb;rafCb=null;if(cb)cb(5100);}
+ A(true,"WPT INT/NDB/VOR/USR information pages render");}
 S.mfd.page="NAVMAP";api.onSoftkey("MFD",0);A(S.mfd.eis==="ENGINE","ENGINE EIS strip subpage");
 api.onSoftkey("MFD",1);A(S.mfd.eis==="LEAN","LEAN strip subpage");
 api.onSoftkey("MFD",4);A(S.engine.cyl===1,"CYL SLCT");

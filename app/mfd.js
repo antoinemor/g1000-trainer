@@ -1367,11 +1367,72 @@ function drawWptApt(c,sel){
  if(view==="APR"&&proc.p&&proc.p.freq)
   lab(c,"Primary frequency "+proc.p.freq,X+7,614);
 }
+// WPT Intersection/NDB/VOR/User Information Pages [guide pp.174-180,
+// Figs 5-39/41/43/45]. Region, VOR class/magnetic variation, city and
+// user-waypoint comment/reference definition are not in the dataset
+// and are dashed or derived from position only [U].
+function nearestOfKind(from,kind){let best=null;
+ for(const w of WPTS){if(w.kind!==kind||w.id===from.id)continue;
+  const d=distNm(from,w);if(!best||d<best.dist)best={...w,dist:d,
+   brg:brgTo(from,w)};}
+ return best;}
+function drawWptInfo(c,page,sel){
+ procMapPreview(c,0,0,588,686,[sel.id]);
+ const X=597,W=270;
+ const kindName={WPTINT:"INTERSECTION",WPTNDB:"NDB",WPTVOR:"VOR",
+  WPTUSR:"USER WAYPOINT"}[page];
+ gbox(c,X,24,W,104,kindName);
+ val(c,sel.id,X+7,56);
+ lab(c,sel.name.slice(0,26),X+7,86);
+ lab(c,"Bearing "+dispAngle(brgTo({lat:S.lat,lon:S.lon},sel))+"°  "+
+  U.dis(distNm({lat:S.lat,lon:S.lon},sel)),X+7,112);
+ gbox(c,X,144,W,150,"INFORMATION");
+ lab(c,"Type "+(page==="WPTINT"?"Intersection":
+   page==="WPTUSR"?"User waypoint":sel.kind),X+7,178);
+ lab(c,"Region ----",X+7,208);
+ lab(c,fmtLatLon(sel),X+7,238);
+ if(page==="WPTVOR")lab(c,"Class ----  Mag var ----",X+7,268);
+ if(page==="WPTUSR")lab(c,"Comment ----",X+7,268);
+ if(page==="WPTINT"){ // NEAREST VOR [Fig 5-39]: nearest, not defining
+  const v=nearestOfKind(sel,"VOR");
+  gbox(c,X,310,W,170,"NEAREST VOR");
+  if(v){val(c,v.id+"  "+v.name.slice(0,18),X+7,344);
+   lab(c,"Frequency "+v.freq,X+7,374);
+   lab(c,"Radial "+dispAngle(brgTo(v,sel))+"°  "+U.dis(v.dist),X+7,404);
+   lab(c,"Bearing to VOR "+dispAngle(v.brg)+"°",X+7,434);}
+  else lab(c,"NO VOR DATA",X+7,344);
+  return;}
+ if(page==="WPTUSR"){ // reference + list + count [Fig 5-45]
+  const r=nearestOfKind(sel,"APT");
+  gbox(c,X,310,W,140,"REFERENCE WAYPOINT");
+  if(r){val(c,r.id,X+7,344);
+   lab(c,"Radial "+dispAngle(brgTo(r,sel))+"°  "+U.dis(r.dist),X+7,374);
+   lab(c,"Nearest airport (derived)",X+7,404);}
+  const users=wptRows("WPTUSR");
+  gbox(c,X,466,W,196,"USER WAYPOINTS");
+  users.slice(0,4).forEach((w,i)=>{const y=500+i*28;
+   if(w.id===sel.id)txt(c,"▶",X+7,y-6,14,C.w);
+   val(c,w.id,X+28,y);lab(c,w.name.slice(0,16),X+110,y);});
+  lab(c,users.length+" OF 1000 USED",X+7,640);
+  return;}
+ // NDB / VOR: FREQUENCY + NEAREST AIRPORT [Figs 5-41/43]
+ gbox(c,X,310,W,88,"FREQUENCY");
+ val(c,sel.freq!=null?String(sel.freq):"----",X+7,344);
+ lab(c,page==="WPTNDB"?"kHz":"MHz",X+150,344);
+ const a=nearestOfKind(sel,"APT");
+ gbox(c,X,414,W,170,"NEAREST AIRPORT");
+ if(a){val(c,a.id+"  "+a.name.slice(0,18),X+7,448);
+  lab(c,"Bearing "+dispAngle(a.brg)+"°  "+U.dis(a.dist),X+7,478);
+  lab(c,aptUsage(a),X+7,508);
+  if(a.freq)lab(c,(a.towered?"Tower ":"CTAF ")+a.freq,X+7,538);}
+ else lab(c,"NO AIRPORT DATA",X+7,448);
+}
 // WPT/NRST template 2: map 588 + panel x597 w270, ML box titles [E geometry]
 function drawWPTNRST(c,page){
  c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");
  const rows=wptRows(page),sel=rows[clamp(S.wptCursor,0,Math.max(rows.length-1,0))];
  if(page==="WPTAPT"&&sel){drawWptApt(c,sel);c.restore();return;}
+ if(page.startsWith("WPT")&&sel){drawWptInfo(c,page,sel);c.restore();return;}
  if(page==="NRSTAPT"){ // stream 0xfc5e8 boxes [E]: NEAREST AIRPORTS
   // (597,24) INFORMATION (597,212) RUNWAYS (597,310) FREQUENCIES
   // (597,408) APPROACHES (597,536), panel w270; labels pix14 values pix17
