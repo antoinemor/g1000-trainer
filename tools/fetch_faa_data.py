@@ -212,6 +212,19 @@ def main():
                 return cn
         return f"{TYPE.get(typ, typ)} RWY {rwy}{suf}" + (f" {var}" if var else "")
 
+    def leg_alt(l):
+        """ARINC 424 altitude restriction: description col 83, Altitude 1
+        cols 85-89, Altitude 2 cols 90-94 (1-based). '+' at-or-above,
+        '-' at-or-below, 'B' between (alt1 upper, alt2 lower), 'V'/'G'
+        glideslope-intercept variants, blank = at. FLnnn = flight level."""
+        def ft(v):
+            v=v.strip()
+            if not v: return None
+            return int(v[2:])*100 if v.startswith("FL") else int(v)
+        a1,a2=ft(l[84:89]),ft(l[89:94])
+        if a1 is None: return None
+        return [l[82].strip(),a1]+([a2] if a2 is not None else [])
+
     def leg_fix(l):
         fid = l[29:34].strip(); sec = l[35:37]
         if fid.startswith("RW"): return None  # runway threshold -> airport
@@ -228,16 +241,20 @@ def main():
             fixes = [leg_fix(x) for x in legs]
             if rt == "A":
                 by_pid[pid]["trans"][trans] = [f for i,f in enumerate(fixes) if f and (i==0 or f!=fixes[i-1])]
+                ta={f:leg_alt(x) for x,f in zip(legs,fixes) if f and leg_alt(x)}
+                if ta: by_pid[pid].setdefault("transAlt",{})[trans]=ta
             else:
                 # final + missed: waypoint desc col 40 'M' = missed approach point onward
-                seq, missed, in_missed = [], [], False
+                seq, missed, in_missed, alts = [], [], False, {}
                 for x, f in zip(legs, fixes):
                     raw = x[29:34].strip()
                     if raw.startswith("RW"): in_missed = True; continue  # MAP at threshold
+                    if f and leg_alt(x): alts[f]=leg_alt(x)
                     if in_missed:
                         if f and (not missed or missed[-1] != f): missed.append(f)
                     elif f and (not seq or seq[-1] != f): seq.append(f)
                 by_pid[pid]["final"], by_pid[pid]["missed"] = seq, missed
+                if alts: by_pid[pid]["alt"]=alts
                 by_pid[pid]["nav"] = final_navaid(legs)
         for pid, p in sorted(by_pid.items()):
             if not p["final"]: continue
@@ -248,7 +265,9 @@ def main():
             # store full transition sequence in transLegs for fidelity
             entry["APR"].append({"name": apr_name(apt, pid), "legs": legs,
                 "trans": trans + ["VECTORS"], "transLegs": p["trans"], "rwy": rwy,
-                "freq": approach_freq(pid, p.get("nav"), ils_freq.get((apt, rwy)), nav_all), "missed": p["missed"], "cifp": pid})
+                "freq": approach_freq(pid, p.get("nav"), ils_freq.get((apt, rwy)), nav_all), "missed": p["missed"], "cifp": pid,
+                **({"alt": p["alt"]} if p.get("alt") else {}),
+                **({"transAlt": p["transAlt"]} if p.get("transAlt") else {})})
             referenced.update(legs); referenced.update(p["missed"])
             for v in p["trans"].values(): referenced.update(v)
         # SID/STAR: route types: 1/4 transition, 2/3/5/6 common/runway
