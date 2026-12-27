@@ -317,10 +317,14 @@ function drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,opts){
  const panX=opts.panX??S.mfd.panX,panY=opts.panY??S.mfd.panY;
  rect(c,mx,my,mw,mh,topo||terrain?"#0B2440":"#000000"); // water / topo-off black [guide]
  if(typeof MAP_DATA==="undefined")return;
+ if(!topo&&!terrain)return; // TOPO off removes all cartographic data [guide]
  const G=MAP_DATA.geo,vb=viewBox(cx,cy,scale,mx,my,mw,mh,panX,panY);
  const vis=r=>{const b=ringBox(r);return b[2]>=vb[0]&&b[0]<=vb[2]&&b[3]>=vb[1]&&b[1]<=vb[3];};
  // land (TOPO/TERRAIN shading; black when topo removed [guide p.148])
- c.fillStyle=terrain?"#3E6B1E":topo?"#1E4028":"#101010";c.beginPath();
+ // TERRAIN: red <=100ft below, yellow 100-1000, black >1000 [guide].
+ // No DEM in bundle: land treated as ~sea level [U], so colour keys
+ // off aircraft height above sea level.
+ c.fillStyle=terrain?(S.altTrue<=100?"#C00000":S.altTrue<=1000?"#C0A000":"#000000"):topo?"#1E4028":"#101010";c.beginPath();
  for(const r of G.land)if(vis(r))traceRing(c,r,cx,cy,scale,rot,panX,panY,true);
  c.fill();
  if(decl===0&&rangeNm<=300){ // urban areas: land data, declutter-1 removes [Table 5-3 roads/cities]
@@ -335,7 +339,7 @@ function drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,opts){
   c.strokeStyle="#2E7FC2";c.lineWidth=rangeNm<=50?2:1;c.beginPath();
   for(const rv of G.rivers)if(vis(rv.p))traceRing(c,rv.p,cx,cy,scale,rot,panX,panY,false);
   c.stroke(); }
- if(S.mfd.latLon!==false&&opts.grid!==false&&decl<=1){ // lat/lon grid [Table 5-1]
+ if(S.mfd.latLon===true&&opts.grid!==false&&decl<=1){ // lat/lon grid, default Off [Table 5-1]
   const step=rangeNm>200?5:rangeNm>80?2:rangeNm>30?1:rangeNm>12?0.5:0.25;
   c.strokeStyle="rgba(160,180,200,0.35)";c.lineWidth=1;c.beginPath();
   for(let lon=Math.ceil(vb[0]/step)*step;lon<=vb[2];lon+=step){
@@ -400,13 +404,13 @@ function drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,opts){
 }
 function drawTerrain(c,mx,my,mw,mh,cx,cy,scale,rot){ // compat wrapper
  drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,
-  {rangeNm:mh/Math.max(scale,0.01)/4,topo:S.mfd.layers.TOPO,terrain:S.mfd.layers.TERRAIN}); }
+  {rangeNm:mh/Math.max(scale,0.01),topo:S.mfd.layers.TOPO,terrain:S.mfd.layers.TERRAIN}); }
 const AIRSPACE_STYLE={ // Appendix F line symbols
  B:{col:"#3080FF",w:2,dash:[]},C:{col:"#C000C0",w:2,dash:[]},
- D:{col:"#3080FF",w:1.6,dash:[7,5]},M:{col:"#C000C0",w:3,dash:[1,5]},
- R:{col:"#3080FF",w:3,dash:[1,5]},P:{col:"#3080FF",w:3,dash:[1,5]},
- W:{col:"#3080FF",w:3,dash:[1,5]},A:{col:"#3080FF",w:3,dash:[1,5]},
- U:{col:"#3080FF",w:3,dash:[1,5]}};
+ D:{col:"#3080FF",w:1.6,dash:[7,5]},M:{col:"#C000C0",w:1.6,dash:[],sua:true},
+ R:{col:"#3080FF",w:1.6,dash:[],sua:true},P:{col:"#3080FF",w:1.6,dash:[],sua:true},
+ W:{col:"#3080FF",w:1.6,dash:[],sua:true},A:{col:"#3080FF",w:1.6,dash:[],sua:true},
+ U:{col:"#3080FF",w:1.6,dash:[],sua:true}}; // SUA: consecutive parallel lines [App F]
 function airspaceVisible(cls,rangeNm){ // Tables 5-2 default ranges + 5-3 declutter
  const decl=S.declutterLevel;
  if(cls==="B"||cls==="C")return decl<=1&&rangeNm<=200;
@@ -415,7 +419,7 @@ function airspaceVisible(cls,rangeNm){ // Tables 5-2 default ranges + 5-3 declut
  return decl<=1&&rangeNm<=200; }
 function drawAirspace(c,cx,cy,scale,rot,clip,rangeNm,panX,panY){
  if(typeof MAP_DATA==="undefined")return;
- rangeNm=rangeNm||clip[3]/Math.max(scale,0.01)/4; // labelled range
+ rangeNm=rangeNm||clip[3]/Math.max(scale,0.01); // range = top-to-bottom [guide Table 5-1/5-2]
  panX=panX??S.mfd.panX;panY=panY??S.mfd.panY;
  const vb=viewBox(cx,cy,scale,clip[0],clip[1],clip[2],clip[3],panX,panY);
  const labels=[];
@@ -427,6 +431,12 @@ function drawAirspace(c,cx,cy,scale,rot,clip,rangeNm,panX,panY){
    if(b[2]<vb[0]||b[0]>vb[2]||b[3]<vb[1]||b[1]>vb[3])continue;
    c.strokeStyle=st.col;c.lineWidth=st.w;c.setLineDash(st.dash);c.beginPath();
    traceRing(c,ar.r,cx,cy,scale,rot,panX,panY,true);c.stroke();c.setLineDash([]);
+   if(st.sua){ // second parallel line offset inward ~3px
+    const pts=[];for(let i=0;i<ar.r.length;i+=2)pts.push(projLL(ar.r[i],ar.r[i+1],cx,cy,scale,rot,panX,panY));
+    const gx=pts.reduce((a,q)=>a+q[0],0)/pts.length,gy=pts.reduce((a,q)=>a+q[1],0)/pts.length;
+    c.beginPath();pts.forEach(([x,y],i)=>{const d=Math.hypot(gx-x,gy-y)||1;
+     const ox=x+(gx-x)/d*3,oy=y+(gy-y)/d*3;i?c.lineTo(ox,oy):c.moveTo(ox,oy);});
+    c.closePath();c.stroke();}
    if(rangeNm<=100&&S.declutterLevel<=1)labels.push({a,ar,b}); } }
  // shelf labels: ceiling/floor hundreds (B/C), ceiling (D), name (SUA)
  const placed=[];
@@ -484,19 +494,17 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
   .map(p=>proj(p,cx,cy,scale,rot));
  // Supplementary points are range/declutter gated so wide ranges stay
  // readable (base WPTS keep declutterVisible() behaviour untouched):
- // extra non-towered APT hidden >50NM (and >20NM at declutter 0),
- // extra FIX/NDB hidden >50NM, extra VOR hidden >125NM.
+ // Table 5-2 default ranges, full top-to-bottom range basis.
  const rangeNm=mh/Math.max(scale,0.01);
  pts.forEach(p=>{if(!declutterVisible(p)&&!S.fpl.includes(p.id)&&p.id!==S.directTo)return;
   if(itemNm){if(!S.fpl.includes(p.id)&&p.id!==S.directTo&&itemNm>(p.kind==="APT"?p.towered?150:50:ITEM_NM[p.kind]||15))return;}
   else if(p.kind==="APT"&&!S.fpl.includes(p.id)&&p.id!==S.directTo){
-   const labRange=rangeNm/4;
-   if(!p.towered&&labRange>50)return;
-   if(p.towered&&labRange>150)return;}
+   if(!p.towered&&rangeNm>50)return; // Small APT 50 [Table 5-2]
+   if(p.towered&&rangeNm>150)return;} // Medium APT 150 (no size data for Large 250)
   if(p.extra&&!itemNm){
-   if(p.kind==="APT"&&!p.towered&&(rangeNm>50||(S.declutterLevel>=2&&rangeNm>20)))return;
-   if((p.kind==="FIX"||p.kind==="NDB")&&rangeNm>50)return;
-   if(p.kind==="VOR"&&rangeNm>125)return;}
+   if(p.kind==="APT"&&!p.towered&&rangeNm>50)return;
+   if((p.kind==="FIX"||p.kind==="NDB")&&rangeNm>15)return; // INT/NDB 15 [Table 5-2]
+   if(p.kind==="VOR"&&rangeNm>150)return;} // VOR 150 [Table 5-2]
   const[x,y]=proj(p,cx,cy,scale,rot);
   if(!itemNm&&p.kind==="VOR"&&p.sub!=="DME"&&rangeNm>=2&&rangeNm<=80&&
      x>mx-160&&x<mx+mw+160&&y>my-160&&y<my+mh+160){
@@ -520,7 +528,7 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
   if(x<mx-14||x>mx+mw+14||y<my-14||y>my+mh+14)return;
   if(p.kind==="FIX"&&!S.fpl.includes(p.id)&&p.id!==S.directTo&&
      aptPts.some(([ax,ay])=>Math.hypot(ax-x,ay-y)<14))return;
-  if(!itemNm&&p.kind==="APT"&&p.rwyTrue!=null&&rangeNm<=40&&S.fpl.includes(p.id)){
+  if(!itemNm&&S.mfd.rwyExt===true&&p.kind==="APT"&&p.rwyTrue!=null&&rangeNm<=100&&S.fpl.includes(p.id)){ // default Off, max 100 [Table 5-2]
    // Runway extension, FPL airports only: centreline dashes
    // beyond both thresholds of longest runway, 1.5 NM each end.
    const a=(p.rwyTrue-rot-90)*Math.PI/180,ux=Math.cos(a),uy=Math.sin(a);
@@ -688,8 +696,9 @@ function drawNavMap(c){
  // synthetic layer overlays (values labelled synthetic in PROGRESS)
  if(S.mfd.layers.TRAFFIC){drawTraffic(c,cx,cy,scale,rot,[mx,my,mw,mh]);drawTrafficIcon(c,mx+mw-34,my+mh-52);}
  if(S.mfd.layers.STRMSCP)for(let i=0;i<4;i++){c.strokeStyle=C.yel;c.beginPath();c.arc(cx,cy,60+i*35,Math.PI*1.05,Math.PI*1.55);c.stroke();}
- {const prods=[];if(S.mfd.layers.NEXRAD)prods.push("NEXRAD");
-  if(S.mfd.layers["XM LTNG"])prods.push("LTNG");
+ {const prods=[]; // NEXRAD/XM LTNG: No/1/2 declutter only [Table 5-3]
+  if(S.declutterLevel<3&&S.mfd.layers.NEXRAD)prods.push("NEXRAD");
+  if(S.declutterLevel<3&&S.mfd.layers["XM LTNG"])prods.push("LTNG");
   if(S.mfd.page==="WX"){for(const k in mfdSoftInit().wxProd)
     if(mfdSoftInit().wxProd[k]&&k!=="LEGEND"&&!prods.includes(k))prods.push(k);
    if(mfdSoftInit().wxWind!=="OFF")prods.push("WIND");
@@ -1016,6 +1025,7 @@ function drawFPLCat(c){ // FLIGHT PLAN CATALOG stream fa520 approx
   if(S.mfd.cursorOn&&i===S.mfd.catCursor)rect(c,40,y-22,790,34,"rgba(0,255,255,0.16)");
   val(c,cat.name,60,y);lab(c,cat.legs.join(" - "),320,y);});
  if(!S.mfd.catalog.length)lab(c,"NO STORED FLIGHT PLANS",60,90);
+ if(S.mfd.catConfirm)lab(c,S.mfd.catConfirm+"? Press again to confirm (OK), CLR cancels",60,540);
  c.restore();}
 // DTO left-panel window [ML f71f8]: boxes IDENT/FACILITY/CITY/VNV/
 // LOCATION/COURSE, ACTIVATE? two-step, MENU cancels. No ACTIVATE softkey.
@@ -1413,7 +1423,7 @@ function drawOverlays(c){
   gbox(c,19,47,257,224,"HOLDING PATTERN");
   const rows=[["COURSE",String(h.course).padStart(3,"0")+"\u00b0"],["DIRECTION",h.dir],
    ["LEG MODE",h.mode],["LEG LENGTH",h.mode==="TIME"?h.len.toFixed(2)+" MIN":h.len.toFixed(1)+" NM"],
-   ["TURN",h.turn],["EFC TIME",h.efc||"----"],["LOAD?","ENT"]];
+   ["TURN",h.turn],["EFC TIME",h.efc||"----"],[h.fix==="HOLD"?"ACTIVATE?":"LOAD?","ENT"]] // present-position ACTIVATE? [guide];
   rows.forEach((r,i)=>{const y=77+i*30;
    if(i===h.field)rect(c,23,y-20,249,26,C.cyn);
    txt(c,r[0],26,y-8,14,i===h.field?C.blk:C.w);
