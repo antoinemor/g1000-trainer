@@ -80,8 +80,17 @@ export interface G1000StatePatch {
   time?: number;
   /** EIS values. Those left out keep their current value. */
   engine?: Partial<G1000Engine>;
+  /** Failure modes to set/clear; see fail(). */
+  fail?: Partial<Record<FailureName, boolean>>;
   [key: string]: unknown;
 }
+
+/** A fail-able component (Pilot's Guide App A). */
+export type FailureName = "ahrs" | "magnetometer" | "adc" | "oat" |
+  "gia1" | "gia2" | "com1" | "com2" | "nav1" | "nav2" | "gs1" | "gs2" |
+  "gps1" | "gps2" | "xpdr" | "gea" | "oilP" | "oilT" | "cht" | "egt" |
+  "ff" | "rpm" | "man" | "fuelL" | "fuelR" | "vac" | "volts" | "amps" |
+  "afcsPitch" | "afcsRoll" | "pfdDisplay" | "mfdDisplay";
 
 /** An airplane that comes with the trainer. */
 export type AircraftId = "172S" | "182T" | "DA40";
@@ -184,6 +193,9 @@ export interface G1000Instance {
   ): void;
   /** AFCS keys: FD, AP, YD, HDG, NAV, APR, BC, ALT, VS, FLC, VNV, UP, DN. */
   afcs(label: string): void;
+  /** Fail/restore a component; AHRS/ADC/AFCS failures disconnect the AP. */
+  fail(name: FailureName, on?: boolean): boolean;
+  failures(): Partial<Record<FailureName, boolean>>;
   /** Advance the built-in flight model by dt seconds. */
   step(dt: number): void;
   /** Pass the g1000-trainer/charts module. Returns chart airport ids. */

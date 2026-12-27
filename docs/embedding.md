@@ -149,6 +149,14 @@ its `width`/`height` before mounting, to a whole multiple of
   `key("MENU"|"CLR"|"ENT"|"D→"|"FPL"|"PROC", unit?)`,
   `knob("HDG"|"ALT"|"CRS"|"BARO"|"FMS"|"RANGE"|"NAV"|"COM", delta, {outer, unit, radio})`,
   `afcs("FD"|"AP"|"YD"|"HDG"|"NAV"|"APR"|"BC"|"ALT"|"VS"|"FLC"|"VNV"|"UP"|"DN")`.
+- `fail(name, on=true)` / `setState({fail:{ahrs:true}})` — failure
+  modes per Pilot's Guide App A: `ahrs, magnetometer, adc, oat, gia1,
+  gia2, com1, com2, nav1, nav2, gs1, gs2, gps1, gps2, xpdr, gea, oilP,
+  oilT, cht, egt, ff, rpm, man, fuelL, fuelR, vac, volts, amps,
+  afcsPitch, afcsRoll, pfdDisplay, mfdDisplay`. Red-X invalid data,
+  alerts window entries, AP disconnect on AHRS/ADC/AFCS failure,
+  display reversion on PFD/MFD display failure. `failures()` reads
+  the current map.
 - `step(dtSeconds)` — advance the built-in flight model (demo/AP
   servo) instead of feeding external data.
 - `start({sim})` / `stop()` — optional `requestAnimationFrame` loop.

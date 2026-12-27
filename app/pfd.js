@@ -19,6 +19,10 @@ function rect(c,x,y,w,h,fill,stroke){if(fill){c.fillStyle=fill;c.fillRect(x,y,w,
 function LN(c,x1,y1,x2,y2,col,w){c.strokeStyle=col;c.lineWidth=w||2;c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke();}
 function poly(c,pts,fill,stroke,lw){c.beginPath();pts.forEach((p,i)=>i?c.lineTo(p[0],p[1]):c.moveTo(p[0],p[1]));
  c.closePath();if(fill){c.fillStyle=fill;c.fill();}if(stroke){c.strokeStyle=stroke;c.lineWidth=lw||1.5;c.stroke();}}
+// Invalid-data red X across a field [App A]: corner to corner.
+function redX(c,x,y,w,h){LN(c,x,y,x+w,y+h,C.red,3);LN(c,x+w,y,x,y+h,C.red,3);}
+function failBox(c,x,y,w,h,label){rect(c,x,y,w,h,C.blk,C.w);
+ if(label)txt(c,label,x+w/2,y+h/2,17,C.yel,"c");redX(c,x,y,w,h);}
 // A tick or a pitch line: solid, 2 px [guide Fig 2-3, 2-4].
 function tick(c,x1,x2,y){rect(c,x1,y-1,x2-x1,2,C.w);}
 //==TOPBAR==
@@ -122,6 +126,10 @@ function drawTopBar(c,unit,title){
 //==ATTITUDE==
 function drawAttitude(c){
  const cx=460,hor=228;
+ if(failOn("ahrs")){ // sky/ground removed, red X + AHRS FAILURE [App A]
+  rect(c,150,20,620,420,C.blk);
+  txt(c,"AHRS",cx,hor-16,25,C.yel,"c");txt(c,"FAILURE",cx,hor+16,25,C.yel,"c");
+  redX(c,240,40,440,380);return;}
  c.save();c.beginPath();c.rect(0,0,1024,686);c.clip();
  // Sky/ground + ladder rotate with roll; pitch offset 389.24*tan(pitch).
  c.save();c.translate(cx,hor);c.rotate(-S.roll*Math.PI/180);
@@ -280,6 +288,8 @@ function drawTapes(c){
    tapeBug(c,160,43,7,7,1,4,164);valKt(c,S.iasBug,227,43.5,C.cyn);}
   rect(c,153,400,87,27,C.boxBg,C.w);
   txt(c,"TAS",155,413.5,14,C.w);valKt(c,Math.round(S.tas),239,413.5,C.w); // label cap12=pix14, value cap15=pix17
+  if(failOn("adc"))redX(c,153,57,87,343);
+  if(failOn("adc")||failOn("oat"))redX(c,153,400,87,27); // TAS invalid [App A]
  })();
  // ALT x703-809 span600ft/343px + VSI hexagon + GS scale
  (function(){const yv=v=>cyT-(v-S.alt)*0.57167;
@@ -361,6 +371,7 @@ function drawTapes(c){
     texQuad(c,tinted("diamond",vd.kind==="GP"?"#FF00FF":"#00FF00"),691.5-8.625,gy-10.85,17.25,21.7);}
    else for(const[l,dy]of[["N",-46],["O",-22],["G",22],["S",46]])txt(c,l,691.5,228.5+dy,17,C.w,"c");
   }
+  if(failOn("adc")){redX(c,703,57,106,343);redX(c,809.5,70.5,45,315);} // ALT+VSI [App A]
  })();
 }
 //==HSI==
@@ -426,8 +437,10 @@ function drawArcHSI(c){
  // Current heading, on the same slope: wide, low digits
  poly(c,[[417.5,538],[503.5,538],[505.5,565],[415.5,565]],C.blk,"#808080",1);
  {const hd=String(Math.round(wrap360(S.hdg))||360).padStart(3,"0");
-  [...hd].forEach((ch,i)=>{c.save();c.translate(436.5+i*21.5,551);arcGlyph(c,ch,25,45,26);c.restore();});
-  c.save();c.translate(496,546);arcGlyph(c,"°",14,40,28);c.restore();}
+  if(failOn("ahrs"))txt(c,"HDG",460,551,20,C.yel,"c");
+  else if(failOn("magnetometer"))redX(c,417.5,538,86,27);
+  else{[...hd].forEach((ch,i)=>{c.save();c.translate(436.5+i*21.5,551);arcGlyph(c,ch,25,45,26);c.restore();});
+  c.save();c.translate(496,546);arcGlyph(c,"°",14,40,28);c.restore();}}
  // Source, phase; OBS or SUSP under the phase
  txt(c,cdiLabel(),428.5,629,17,col,"c");if(S.phase)txt(c,S.phase,507,629,17,C.mag,"c");
  if(S.proc.susp||S.obs)txt(c,S.proc.susp?"SUSP":"OBS",494,650,17,C.mag,"c");
@@ -508,10 +521,12 @@ function drawHSI(c){
  hsiQuad(c,IM.hdgTag,423.39,343.57,73.22,43.93,0,0,64,32,false,true);
  rect(c,424.5,344.9,71,33,null,C.w);
  {const hd=String(Math.round(wrap360(S.hdg))||360).padStart(3,"0");
-  txt(c,hd,cx,361.1,25,C.w,"c");
+  if(failOn("ahrs"))txt(c,"HDG",cx,361.1,20,C.yel,"c"); // HDG yellow, digits removed [App A]
+  else if(failOn("magnetometer"))redX(c,424.5,344.9,71,33);
+  else txt(c,hd,cx,361.1,25,C.w,"c");
   // degree from a smaller font (pix25 atlas has no degree glyph; prototype
   // falls back cap-top aligned) — superscript at digit right edge
-  txt(c,"°",cx+txtW(c,hd,25)/2+1,361.1-7,14,C.w);}
+  if(!failOn("ahrs")&&!failOn("magnetometer"))txt(c,"°",cx+txtW(c,hd,25)/2+1,361.1-7,14,C.w);}
  // Ownship id16 raster +-0.14r
  hsiQuad(c,IM.plane,cx-0.14*r,cy-0.14*r,0.28*r,0.28*r,2,0,60,64);
  for(const[ux,uy]of[[1,0],[-1,0],[.707,.707],[.707,-.707],[-.707,.707],[-.707,-.707]])
@@ -769,9 +784,10 @@ function drawPFD(c){
  if(S.pfd.inset)drawInsetMap(c,11,435,220,220);
  // Discrete bottom boxes field y662 h24 — no full-width strip
  rect(c,0,662,87,24,C.blk,C.w);txt(c,"OAT "+U.temp(S.oat),3,674,14,C.w);
+ if(failOn("adc")||failOn("oat"))redX(c,0,662,87,24);
  rect(c,720,662,176,24,C.blk);txt(c,"XPDR",723,674,17,C.w);
  // CODE entry shown in the XPDR box itself [guide]
- txt(c,S.xpdr.entry!=null?(S.xpdr.entry+"____").slice(0,4):String(S.xpdr.code).padStart(4,"0")+" "+S.xpdr.mode+(S.xpdr.ident>0?" IDENT":S.xpdr.reply>0&&S.xpdr.mode!=="STBY"?" R":""),800,674,17,S.xpdr.mode==="STBY"?C.w:C.grn); // white in standby [guide Fig 4-32]
+ txt(c,S.xpdr.entry!=null?(S.xpdr.entry+"____").slice(0,4):String(S.xpdr.code).padStart(4,"0")+" "+(failOn("adc")?"A":S.xpdr.mode)+(S.xpdr.ident>0?" IDENT":S.xpdr.reply>0&&S.xpdr.mode!=="STBY"?" R":""),800,674,17,S.xpdr.mode==="STBY"?C.w:C.grn); // white in standby [guide Fig 4-32]
  rect(c,901,662,123,24,C.blk,C.w);
  txt(c,clockStrings().time,904,674,14,C.w);
  // Alert window: right field x876-1024, bottom anchor y410, grows up [E audit-pfd]
@@ -779,7 +795,8 @@ function drawPFD(c){
   const rows=(S.alerts.length?S.alerts:["NO ALERTS"]).slice(0,14);
   const h=Math.max(rows.length,1)*19+8,y=410-h;
   rect(c,876,y,148,h,"rgba(0,0,0,0.88)",C.w);
-  rows.forEach((m,i)=>txt(c,m,880,y+14+i*19,12,m==="NO ALERTS"?C.w:C.yel));}
+  rows.forEach((m,i)=>{const d=Object.values(FAIL_DEFS).find(v=>v[1]===m);
+   txt(c,m,880,y+14+i*19,12,m==="NO ALERTS"?C.w:d&&d[0]==="WARNING"?C.red:d&&d[0]==="MESSAGE"?C.w:C.yel);});}
  // Lower-right window, one at a time
  {const w=PFD_WINDOWS[pfdWindow()];if(w)w(c);}
  // ENGINE/LEAN/SYSTEM softkeys control MFD EIS strip only; no EIS on PFD [Guy Dec 21]

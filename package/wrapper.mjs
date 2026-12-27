@@ -71,6 +71,10 @@ export function createG1000(options = {}) {
     // Merge, so a host can send only the values it has: replacing the
     // object left the EIS without the rest, and it threw.
     if (p.engine) p.engine = { ...S.engine, ...p.engine };
+    if (p.fail) { const f = p.fail; delete p.fail;
+      Object.assign(S, p);
+      for (const [n, on] of Object.entries(f)) setFail(n, on);
+      return S; }
     Object.assign(S, p);
     return S;
   }
@@ -147,6 +151,8 @@ export function createG1000(options = {}) {
     key: (label, unit = "MFD") => rightKey(label, String(unit).toUpperCase() === "PFD"),
     knob,
     afcs: label => afcsPress(label),
+    fail: (name, on = true) => setFail(name, on),
+    failures: () => ({ ...S.fail }),
     step: dt => stepSim(dt),
     registerCharts(data) {
       const d = data && data.default ? data.default : data;
