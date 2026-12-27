@@ -238,6 +238,9 @@ S.setup.cdiSel="AUTO";S.phase="ENR";A(api.cdiFullScale()===2,"CDI AUTO ENR 2.0")
 S.phase="APPR";A(api.cdiFullScale()===0.3,"CDI AUTO APPR 0.3");S.setup.cdiSel="0.30NM";
 S.setup.comSpace="8.33 kHz";S.com[0].s=118.0;api.stepFreq("COM1",false,1);
 A(Math.abs(S.com[0].s-118.00833)<1e-9,"COM 8.33 spacing step "+S.com[0].s);
+{const turn=(kind,o,from,dir)=>{const was=o.s;o.s=from;api.stepFreq(kind,true,dir);const to=o.s;o.s=was;return to;};
+ A(turn("NAV1",S.nav[0],110.3,1)===111.3&&turn("NAV1",S.nav[0],116.5,1)===117.5&&turn("NAV1",S.nav[0],117.5,1)===117.5&&turn("NAV1",S.nav[0],108.4,-1)===108.4
+  &&turn("COM1",S.com[0],135.975,1)===136.975&&turn("COM1",S.com[0],118.1,-1)===118.1&&turn("COM1",S.com[0],118.00833,1)===119.00833,"large knob: MHz only, also at the ends of the band");}
 S.setup.comSpace="25.0 kHz";api.stepFreq("COM1",false,1);
 A(Math.abs(S.com[0].s-118.033)<1e-9,"COM 25k spacing step");
 S.setup.minLen="4000FT";A(api.nearestApt().every(w=>parseInt(w.rwy.match(/(\d+)FT/)[1])>=4000),"NRST min length filter");

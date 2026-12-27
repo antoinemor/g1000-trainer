@@ -537,7 +537,8 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
 }
 function swapFreq(kind){ const o=kind.startsWith("COM")?S.com[+kind.slice(3)-1]:S.nav[+kind.slice(3)-1]; [o.a,o.s]=[o.s,o.a]; }
 function stepFreq(kind,outer,dir){ const o=kind.startsWith("COM")?S.com[+kind.slice(3)-1]:S.nav[+kind.slice(3)-1]; const com=kind.startsWith("COM");
- if(outer)o.s=clamp(+(o.s+dir).toFixed(3),com?118:108,com?136:117); else o.s=+(o.s+dir*(com?(S.setup.comSpace==="8.33 kHz"?0.00833:0.025):0.05)).toFixed(com&&S.setup.comSpace==="8.33 kHz"?5:3);
+ if(outer){const mhz=Math.floor(o.s);o.s=+(o.s-mhz+clamp(mhz+dir,com?118:108,com?136:117)).toFixed(5);} // the kHz stay as they are
+ else o.s=+(o.s+dir*(com?(S.setup.comSpace==="8.33 kHz"?0.00833:0.025):0.05)).toFixed(com&&S.setup.comSpace==="8.33 kHz"?5:3);
  if(com)o.s=clamp(o.s,118,136.975); else o.s=clamp(+o.s.toFixed(2),108,117.95); }
 // --- Phase 2 FMS operations (pure state, harness-testable) ---
 function nearest(kind){ const o={lat:S.lat,lon:S.lon}; return WPTS.filter(w=>!kind||w.kind===kind).map(w=>({...w,dist:distNm(o,w),brg:Math.round(brgTo(o,w))})).sort((a,b)=>a.dist-b.dist); }
