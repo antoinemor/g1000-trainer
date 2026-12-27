@@ -220,17 +220,17 @@ function buildUnit(unit,isPFD){
   ()=>{const i=(S.tuneCom||"COM1")==="COM2"?1:0; S.comSq[i]=!S.comSq[i];});
  makeKey(unit,1271,136,"⇄",()=>swapFreq(S.tuneCom||"COM1"),47,27,"swap");
  // Left knob is HDG on BOTH units (identical GDU bezels, guide Fig 1-3;
- // CRS is the right CRS/BARO outer ring). Guy Dec 20: MFD was mislabelled CRS.
+ // CRS is the right CRS/BARO inner disc). Guy Dec 20: MFD was mislabelled CRS.
  makeKnob(unit,102,366,86,"HDG — click pushes HDG SYNC",d=>{S.hdgBug=wrap360(S.hdgBug+d);},()=>{S.hdgBug=Math.round(S.hdg);});
  // ALT knob (55,678) is in the shared frame artwork on both units
  makeKnob(unit,102,848,86,"ALT",d=>setAltBug(S.altBug+d*100),()=>{});
  // AFCS grid 158: cols centres 34/78 -> x19/63, rows centres 449+34k
  AFCS158.forEach((row,r)=>row.forEach((lab,ci)=>{ const b=makeKey(unit,ci?106:32,452+r*53,lab,()=>afcsPress(lab==="NOSE UP"?"UP":lab==="NOSE DN"?"DN":lab)); if(lab.startsWith("NOSE")&&b.style)b.style.fontSize="11px";b.style.lineHeight="1.05"; }));
  // right CRS/BARO + RANGE + keys + FMS (both units, per bezel inventory)
- // CRS/BARO: outer ring CRS, inner disc BARO; push = CRS CTR (baked label),
+ // CRS/BARO: outer ring BARO, inner disc CRS [guide p. 8]; push = CRS CTR (baked label),
  // double-click centre = BARO STD.
- makeKnob(unit,1338,366,78,"CRS/BARO — outer ring CRS, inner disc BARO, double-click centre BARO STD",
-  (d,outer)=>{ if(outer)turnCrs(d); else setBaro(S.baro+d*0.01); },
+ makeKnob(unit,1338,366,78,"CRS/BARO — outer ring BARO, inner disc CRS, double-click centre BARO STD",
+  (d,outer)=>{ if(outer)setBaro(S.baro+d*0.01); else turnCrs(d); },
   ()=>centerCrs(),53,
   {dblFn:()=>setBaro(29.92)});
  // RANGE/PAN: pan-arrow ring (r≈32) is the artwork around this knob, so no

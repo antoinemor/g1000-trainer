@@ -169,24 +169,24 @@ S.tuneCom="COM1"; S.com[0].s=124.85;
 wheel(comKnob,68,37); A(Math.abs(S.com[0].s-125.85)<1e-9,"COM outer ring MHz step ("+S.com[0].s+")");
 wheel(comKnob,37,37); A(Math.abs(S.com[0].s-125.875)<1e-9,"COM inner disc kHz step ("+S.com[0].s+")");
 S.com[0].s=124.85;
-// CRS/BARO radius semantics: outer CRS, inner BARO, push CRS CTR, dbl BARO STD
+// CRS/BARO radius semantics: outer BARO, inner CRS [guide p. 8], push CRS CTR, dbl BARO STD
 S.cdiSource="VOR1"; S.crs=360; S.baro=29.92; // CRS knob: VOR/LOC/OBS only [guide]
-wheel(crsKnob,72,39); A(S.crs===1&&S.baro===29.92,"CRS/BARO outer ring steps CRS only (crs="+S.crs+")");
-wheel(crsKnob,39,39); A(S.crs===1&&Math.abs(S.baro-29.93)<1e-9,"CRS/BARO inner disc steps BARO only (baro="+S.baro+")");
+wheel(crsKnob,39,39); A(S.crs===1&&S.baro===29.92,"CRS/BARO inner disc steps CRS only (crs="+S.crs+")");
+wheel(crsKnob,72,39); A(S.crs===1&&Math.abs(S.baro-29.93)<1e-9,"CRS/BARO outer ring steps BARO only (baro="+S.baro+")");
 fire(crsKnob,"click",{offsetX:39,offsetY:39}); A(S.crs!==1&&Math.abs(S.baro-29.93)<1e-9,"CRS/BARO click centre pushes CRS CTR, BARO untouched");
 fire(crsKnob,"dblclick",{offsetX:39,offsetY:39}); A(S.baro===29.92,"CRS/BARO double-click centre BARO STD");
 // wheel sensitivity: trackpad micro-deltas accumulate, 100px = 1 detent
 S.crs=10;
-for(let i=0;i<4;i++)fire(crsKnob,"wheel",{offsetX:72,offsetY:39,deltaY:-20});
+for(let i=0;i<4;i++)fire(crsKnob,"wheel",{offsetX:39,offsetY:39,deltaY:-20});
 A(S.crs===10,"wheel 4x20px micro-deltas = no detent yet (crs="+S.crs+")");
-fire(crsKnob,"wheel",{offsetX:72,offsetY:39,deltaY:-20});
+fire(crsKnob,"wheel",{offsetX:39,offsetY:39,deltaY:-20});
 A(S.crs===11,"wheel accumulated 100px = 1 detent (crs="+S.crs+")");
-fire(crsKnob,"wheel",{offsetX:72,offsetY:39,deltaY:-100});
+fire(crsKnob,"wheel",{offsetX:39,offsetY:39,deltaY:-100});
 A(S.crs===12,"wheel one notch deltaY100 = 1 detent (crs="+S.crs+")");
-fire(crsKnob,"wheel",{offsetX:72,offsetY:39,deltaY:-3,deltaMode:1});
+fire(crsKnob,"wheel",{offsetX:39,offsetY:39,deltaY:-3,deltaMode:1});
 A(S.crs===13,"wheel line-mode 3 lines = 1 detent (crs="+S.crs+")");
-S.cdiSource="GPS"; S.obs=false; {const c0=S.crs; wheel(crsKnob,72,39); A(S.crs===c0,"CRS knob leaves the GPS DTK alone");
- S.obs=true; wheel(crsKnob,72,39); A(S.crs===c0+1,"CRS knob sets the OBS course"); S.obs=false;}
+S.cdiSource="GPS"; S.obs=false; {const c0=S.crs; wheel(crsKnob,39,39); A(S.crs===c0,"CRS knob leaves the GPS DTK alone");
+ S.obs=true; wheel(crsKnob,39,39); A(S.crs===c0+1,"CRS knob sets the OBS course"); S.obs=false;}
 // --- Bezel geometry vs Guy photo measurement (DOM boxes = hit areas) ---
 const kids=byId.mfdUnit.children;
 const skeys=kids.filter(e=>e.className==="skey");
