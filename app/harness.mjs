@@ -1089,6 +1089,25 @@ console.log("ALL PASS (NRST/TMR)");
  A(api.cdiLabel()==="GPS","and stays on GPS until the final approach course");
  load("GPS",[110.3,115.7],[108.4,112.9]);[S.nav[0].s,S.nav[0].a]=[110.3,115.7];
  A(api.procVectorToFinal()&&nav()==="115.7/109.35 108.4/112.9"&&api.cdiLabel()==="LOC1","VECTOR-TO-FINAL tunes and switches to LOC1, "+api.cdiLabel());
+ // Loading sets the Selected Course to the final approach course, seen as soon as a NAV source is on the CDI
+ const final=()=>Math.round(api.finalCourse()),cdiTo=to=>{for(let i=0;i<3&&S.cdiSource!==to;i++)api.cdiCycle();};
+ for(const cdi of ["GPS","VOR1","VOR2"]){S.cdiSource="VOR1";S.crs=360;cdiTo(cdi);load(cdi,[110.3,115.7],[108.4,112.9]);
+  if(cdi==="GPS")cdiTo("VOR1");A(S.crs===final()&&S.crs!==360,"loaded with "+cdi+" on the CDI: CRS "+S.crs);}
+ {cdiTo("GPS");S.crsKept=77;api.procRemoveApproach();api.procLoad("KCDW",api.procList("KCDW","APR").findIndex(p=>/^RNAV/.test(p.name)));A(S.crsKept===77,"RNAV approach leaves CRS alone");}
+ // VECTOR-TO-FINAL puts the localizer on the CDI, whatever was there [guide p. 63]
+ for(const [cdi,want,n] of [["VOR1","LOC1","115.7/109.35 108.4/112.9"],["VOR2","LOC2","110.3/115.7 112.9/109.35"]]){
+  load(cdi,[110.3,115.7],[108.4,112.9]);api.procVectorToFinal();A(api.cdiLabel()===want&&nav()===n&&S.crs===final(),cdi+" on the CDI: VECTOR-TO-FINAL gives "+api.cdiLabel()+", "+nav());}
+ // and leaves only the fixes on the final approach course in the flight plan
+ {load("GPS",[110.3,115.7],[108.4,112.9]);const all=S.fpl.join(","),m=S.fpl.length-1;S.mfd.legAlt={[m]:3000,[m-2]:1700};
+  const ids=()=>S.fpl.map((id,i)=>S.mfd.legAlt[i]?id+S.mfd.legAlt[i]:id).join(","),before=ids();
+  api.procVectorToFinal();const L=api.aprLoaded();
+  A(ids()==="KMMU,SAX,KCDW,DOWDY,FAAIR,KOLLI1700,KCDW,SBJ3000","VECTOR-TO-FINAL flight plan "+ids());
+  A(S.fpl[L.mapIdx-1]===L.faf&&S.fpl[S.fplActive+1]===L.faf&&S.fpl[L.missedStart]==="SBJ"&&api.fplRows().find(r=>r.type==="header").label==="LOC RWY 22 (VECTORS)","the leg to the FAF is active");
+  // on the extended course the needle is centered, and a mile beside it reads a mile
+  const f=api.wpt(L.faf),m0=api.wpt(S.fpl[L.mapIdx]),off=n=>{const q=Math.cos(f.lat*Math.PI/180),c=Math.atan2((f.lon-m0.lon)*q,f.lat-m0.lat);
+   S.lat=f.lat+(8*Math.cos(c)-n*Math.sin(c))/60;S.lon=f.lon+(8*Math.sin(c)+n*Math.cos(c))/60/q;return api.xtkNm();};
+  A(Math.abs(off(0))<.05&&Math.abs(Math.abs(off(1))-1)<.05&&Math.abs(off(1)+off(-1))<.05,"VECTOR-TO-FINAL cross-track "+off(0).toFixed(2)+" "+off(1).toFixed(2));
+  api.procActivateApproach();A(ids()===before&&S.fpl.join(",")===all&&!S.proc.vtf,"ACTIVATE APPROACH brings the other fixes back");S.mfd.legAlt={};}
  // RNAV rows that carry an ILS frequency in the data do not tune
  const j=api.procList("KJFK","APR").findIndex(p=>/^R/.test(p.cifp)&&p.freq);
  if(j>=0){ load("GPS",[110.3,115.7],[108.4,112.9]);api.procLoad("KJFK",j);A(S.nav[0].a===109.35,"RNAV approach leaves NAV1 alone, "+nav()); }

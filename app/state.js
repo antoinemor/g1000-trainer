@@ -136,7 +136,7 @@ function finalCourse(){ const L=aprLoaded(); if(!L)return S.crs;
 function activeDest(){ if(S.directTo)return wpt(S.directTo);
  if(S.proc.vtf&&aprLoaded())return wpt(aprLoaded().faf); // VTF: FAF is active-to, guidance is final course line
  const id=S.fpl[S.fplActive+1]||S.fpl[S.fplActive]; return wpt(id); }
-function xtkNm(){ const from=S.directTo?(S.dtoFrom||{lat:S.lat,lon:S.lon}):(wpt(S.fpl[S.fplActive])||{lat:S.lat,lon:S.lon}); const to=activeDest(); if(!to)return 0; // DTO leg origin is position at activation, else XTK is identically 0
+function xtkNm(){ const from=S.directTo?(S.dtoFrom||{lat:S.lat,lon:S.lon}):(legFrom()||{lat:S.lat,lon:S.lon}); const to=activeDest(); if(!to)return 0; // DTO leg origin is position at activation, else XTK is identically 0
  const d13=distNm(from,{lat:S.lat,lon:S.lon})/3440, th13=brgTo(from,{lat:S.lat,lon:S.lon})*Math.PI/180, th12=brgTo(from,to)*Math.PI/180;
  return Math.asin(Math.sin(d13)*Math.sin(th13-th12))*3440; }
 function cdiFullScale(){ if(S.setup.cdiSel==="0.30NM")return 0.3; if(S.setup.cdiSel==="1.00NM")return 1.0; if(S.setup.cdiSel==="2.00NM")return 2.0;
@@ -526,8 +526,20 @@ function dtoActivate(id,idx){ if(!wpt(id))return false; S.directTo=id; S.dtoFrom
  gpsCrs(); return true; } // no AFCS auto-arm [guide]
 function procList(apt,kind){ const d=PROCDB[apt]; return d?(d[kind||"APR"]||[]):[]; }
 function procSel(){ return procList(S.procAirport,S.proc.kind)[S.proc.idx]||null; }
+// Vectors to final: from the FAF back, the fixes in line with the final
+// approach course. The 15 degrees are ours: the data's final ends at the
+// airport's reference point, up to 9 degrees beside the runway's [I].
+function onFinal(legs){ let i=Math.max(legs.length-2,0); const f=wpt(legs[i]),m=wpt(legs[i+1]);
+ while(f&&m&&i>0&&wpt(legs[i-1])&&Math.abs(angDiff(brgTo(wpt(legs[i-1]),f),brgTo(f,m)))<=15)i--;
+ return legs.slice(i); }
+// Shows these legs of the loaded approach; their altitudes stay with their fixes.
+function setAprLegs(legs){ const L=aprLoaded(),alt=S.mfd.legAlt,d=legs.length-L.legs.length,next={}; if(!d)return;
+ for(const k in alt){const i=+k; if(i>=L.start&&i<L.missedStart)L.alt[S.fpl[i]]=alt[k]; else next[i<L.start?i:i+d]=alt[k];}
+ S.fpl.splice(L.start,L.legs.length,...legs);
+ legs.forEach((id,i)=>{if(L.alt[id]!=null)next[L.start+i]=L.alt[id];}); S.mfd.legAlt=next;
+ L.legs=legs; L.mapIdx+=d; L.missedStart+=d; S.fplCursor=clamp(S.fplCursor,0,S.fpl.length-1); }
 function procLegs(p,trans,kind){ if(!p)return[]; let legs=[...p.legs];
- if(trans==="VECTORS")return legs.slice(-2); // FAF + MAP only; guidance = final course
+ if(trans==="VECTORS")return onFinal(legs);
  const tl=p.transLegs&&p.transLegs[trans];
  if(tl&&tl.length){ // real CIFP transition sequence
    legs=kind==="DEP"?[...legs,...tl.filter(id=>!legs.includes(id))]
@@ -561,7 +573,7 @@ function procApply(kind,apt,p,trans,activate){
  const missed=(p.missed||[]).filter(id=>wpt(id));
  const start=S.fpl.length;
  S.fpl.push(...legs,...missed);
- S.proc.loaded.APR={apt,name:p.name,trans:trans||null,legs,missed,rwy:p.rwy||null,
+ S.proc.loaded.APR={apt,name:p.name,trans:trans||null,legs,all:legs,alt:{},missed,rwy:p.rwy||null,
   freq:/^[HPR]/.test(p.cifp||"")?null:p.freq||null, // RNAV rows of a runway with an ILS carry its frequency
   start,mapIdx:start+legs.length-1,missedStart:start+legs.length,
   faf:legs[legs.length-2],service:procService(p),hold:p.hold||null};
@@ -603,10 +615,14 @@ function procChooseOption(){ const o=PROC_OPTIONS[S.proc.option];
 // GPS on the CDI = NAV1 active, the old frequency to standby (or the two
 // swapped); NAV1 or NAV2 on the CDI = standby of that radio.
 function procTune(){ const L=aprLoaded(),f=L&&+L.freq; if(!f)return;
+ // and sets the Selected Course; with GPS on the CDI it shows with the next NAV source
+ S[S.cdiSource==="GPS"?"crsKept":"crs"]=Math.round(finalCourse());
  const gps=S.cdiSource==="GPS",n=S.nav[gps?0:navIdx(S.cdiSource)];
  if(Math.abs(n.a-f)<0.005)return;
  if(gps)[n.s,n.a]=[n.a,f]; else n.s=f; }
 function procActivateApproach(){ const L=aprLoaded(); if(!L)return false;
+ if(L.trans==="VECTORS")return procVectorToFinal();
+ setAprLegs(L.all);
  procTune();
  // Activating overrides enroute portion: direct to first approach fix
  // (transition/IAF), then sequences through approach [guide/Guy check: yes]
@@ -619,12 +635,13 @@ function procVectorToFinal(){ const L=aprLoaded(); if(!L||!L.faf)return false;
  // course line (extended), NOT direct-to FAF [guide]
  S.proc.active=true; S.proc.vtf=true; S.proc.susp=false; S.proc.missedActive=false;
  S.directTo=null; S.dtoFrom=null; S.dtoIndex=null; S.seqSuspended=false; S.obs=false;
- S.fplActive=L.mapIdx-1;
- if(L.freq&&isLocFreq(+L.freq)&&Math.abs(S.nav[0].a-(+L.freq))<0.005)
-  cdiToLoc(); // VTF forces GPS->LOC switch when LOC tuned [guide]
+ setAprLegs(onFinal(L.all)); S.fplActive=L.mapIdx-2;
+ if(L.freq&&isLocFreq(+L.freq)){ // VTF puts LOC on the CDI [guide p. 63], so its frequency is made active
+  const i=S.cdiSource==="VOR2"?1:0,n=S.nav[i],f=+L.freq; if(Math.abs(n.a-f)>=0.005)[n.s,n.a]=[n.a,f];
+  cdiToLoc(i); }
  else setCdi("GPS");
  return true; }
-function cdiToLoc(){ setCdi("VOR1"); S.crs=Math.round(finalCourse()); }
+function cdiToLoc(i=0){ setCdi("VOR"+(i+1)); S.crs=Math.round(finalCourse()); }
 function procMissed(){ const L=aprLoaded(); if(!L||!L.missed.length)return false;
  // Sequence to missed approach holding point; legs already in FPL region
  S.proc.active=true; S.proc.susp=false; S.proc.vtf=false; S.proc.missedActive=true;
@@ -650,7 +667,7 @@ function holdEntry(h,hdg){ const inb=holdInbound(h);
 function fplRows(){ const L=aprLoaded(),rows=[];
  S.fpl.forEach((id,i)=>{
   if(L&&i===L.start)rows.push({type:"header",idx:null,
-   label:L.name+(L.trans?" ("+L.trans+")":"")});
+   label:L.name+(L.trans?" ("+(L.legs===L.all?L.trans:"VECTORS")+")":"")});
   if(L&&i===L.missedStart&&L.missed.length)rows.push({type:"missed",idx:null,label:"MISSED APPROACH"});
   rows.push({type:"wpt",idx:i,id,
    region:L?(i>=L.missedStart?"missed":i>=L.start?"approach":"enroute"):"enroute"}); });
