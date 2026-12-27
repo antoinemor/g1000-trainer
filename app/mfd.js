@@ -342,8 +342,10 @@ function rotForOrient(){return S.mfd.orient==="N-UP"?0:(S.mfd.orient==="TRK-UP"?
 // Appendix F line symbols: Class B solid blue, Class C solid magenta,
 // Class D dashed blue, MOA dotted magenta, Restricted/Prohibited/Warning/
 // Alert/other dotted blue, state border dashed white. Shelf labels are
-// ceiling over floor in hundreds (D: ceiling only); exact label placement
-// is not in the guide [U] — centroid of each shelf area, declutter-gated.
+// ceiling over floor in hundreds (B/C); Class D is the ceiling only, a
+// plain bold number with no brackets [oracle]; exact label placement is
+// not in the guide [U] — centroid of each shelf area, declutter-gated,
+// offset above-left when that centroid sits on an airport marker [oracle].
 // Basemap land/water fills are runtime style records in the trainer [U]
 // (spec/audit-mfd s1-2); dark land/water follows guide Fig 5-46.
 const _ringBox=new WeakMap();
@@ -517,10 +519,11 @@ function drawAirspace(c,cx,cy,scale,rot,clip,rangeNm,panX,panY){
   if(typeof ringContains==="function"&&!ringContains(ar.r,lat,lon)){lon=(b[0]+b[2])/2;lat=(b[1]+b[3])/2;}
   let[x,y]=projLL(lon,lat,cx,cy,scale,rot,panX,panY);
   // Offset shelf label clear of any airport marker it would sit on
-  // (Class D centroid is the airport itself).
+  // (Class D centroid is the airport itself), preferring above-left
+  // of the marker [oracle].
   const aptXY=mapWpts().filter(p=>p.kind==="APT").map(p=>proj(p,cx,cy,scale,rot));
   if(aptXY.some(([ax,ay])=>Math.hypot(ax-x,ay-y)<24)){
-   for(const[dx,dy]of[[34,0],[-34,0],[0,-26],[0,26],[34,-20],[-34,20]]){
+   for(const[dx,dy]of[[-22,-18],[22,-18],[-22,18],[34,0],[-34,0],[0,-26],[0,26],[34,-20],[-34,20]]){
     const nx=x+dx,ny=y+dy;
     if(!aptXY.some(([ax,ay])=>Math.hypot(ax-nx,ay-ny)<24)){x=nx;y=ny;break;} } }
   if(x<clip[0]+26||x>clip[0]+clip[2]-26||y<clip[1]+14||y>clip[1]+clip[3]-14)continue;
@@ -540,9 +543,9 @@ function drawAirspaceLabels(c){
    txt(c,hund(ceil),x+1,y-6,px,C.blk,"c");txt(c,hund(ceil),x,y-7,px,col,"c");
    LN(c,x-11,y+1,x+11,y+1,col,1);
    txt(c,hund(floor),x+1,y+10,px,C.blk,"c");txt(c,hund(floor),x,y+9,px,col,"c");
-  }else if(cls==="D"){
-   const s="["+hund(ceil)+"]";
-   txt(c,s,x+1,y+1,px,C.blk,"c");txt(c,s,x,y,px,col,"c");
+  }else if(cls==="D"){ // plain bold ceiling, no brackets [oracle]
+   const s=hund(ceil);
+   txt(c,s,x+1,y+1,px,C.blk,"c",true);txt(c,s,x,y,px,col,"c",true);
   }else{
    const s=id.toUpperCase();
    txt(c,s,x+1,y+1,px,C.blk,"c");txt(c,s,x,y,px,col,"c"); } }

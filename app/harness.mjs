@@ -297,6 +297,12 @@ S.setup.clsD="ON";S.setup.clsB="ON";S.lat=40.895;S.lon=-74.30;S.alt=2500;
  S.declutterLevel=3;A(!api.airspaceVisible("M",20),"declutter-3: MOA off");
  S.declutterLevel=0;A(!api.airspaceVisible("D",200)&&api.airspaceVisible("B",200),"range gates D150 B200");
  S.declutterLevel=0;
+ // Class D shelf label: plain bold ceiling, no brackets, offset
+ // above-left of the airport marker first [oracle]
+ {const mfd=fs.readFileSync("app/mfd.js","utf8");
+  A(!mfd.includes('"["+hund'),"class D label has no brackets");
+  A(mfd.includes('txt(c,s,x,y,px,col,"c",true)'),"class D label bold");
+  A(mfd.includes("of[[-22,-18]"),"shelf label prefers above-left offset");}
  // Map label placement: coincident airport + RNAV waypoint + fix must
  // not stack labels; FPL waypoint label always placed; host-added
  // coordinate waypoints are in the live map list.
