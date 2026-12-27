@@ -1138,11 +1138,12 @@ function awyEnt(){ const w=S.awy; if(w.field<2){w.field++;return true;}
 // first: the FPL, NRST, RECENT, USER and AIRWAY lists.
 const WPE_CHARS="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 function wpeTabs(){ const a=S.airways.find(a=>{const t=legTo();return t>=a.start&&t<a.start+a.len;});
- const l=[["FPL",[...new Set(S.fpl)].filter(id=>(wpt(id)||{}).kind!=="ALT")],["NRST",nearestApt().slice(0,15).map(a=>a.id)],["RECENT",S.recent],["USER",WPTS.filter(w=>w.kind==="USER").map(w=>w.id)],...a?[["AIRWAY",S.fpl.slice(a.start,a.start+a.len)]]:[]];
+ const l=[...a?[["AIRWAY",S.fpl.slice(a.start,a.start+a.len)]]:[],["FPL",[...new Set(S.fpl)].filter(id=>(wpt(id)||{}).kind!=="ALT")],["NRST",nearestApt().slice(0,15).map(a=>a.id)],["RECENT",S.recent],["USER",WPTS.filter(w=>w.kind==="USER").map(w=>w.id)]].filter(([t,x])=>t!=="USER"||x.length);
  return S.wpe&&S.wpe.use==="PROC"?l.map(([t,ids])=>[t,ids.filter(id=>PROCDB[id])]).filter(([t])=>t!=="USER"&&t!=="AIRWAY"):l; }
-function wpeOpen(unit,d,use){ S.wpe={unit,use,text:"",pos:0,tab:d<0?0:null,row:0}; }
+// The cursor is on the list's name (row -1) until the large knob takes it into the list
+function wpeOpen(unit,d,use){ S.wpe={unit,use,text:"",pos:0,tab:null,row:-1}; if(d<0)S.wpe.tab=wpeTabs().findIndex(([t])=>t==="FPL"); }
 function wpeTurn(d,outer){ const e=S.wpe;
- if(e.tab!=null){ const tabs=wpeTabs(); if(outer)e.row=clamp(e.row+d,0,Math.max(tabs[e.tab][1].length-1,0)); else{e.tab=clamp(e.tab+d,0,tabs.length-1);e.row=0;} return; }
+ if(e.tab!=null){ const tabs=wpeTabs(); if(outer)e.row=clamp(e.row+d,-1,tabs[e.tab][1].length-1); else{e.tab=clamp(e.tab+d,0,tabs.length-1);e.row=-1;} return; }
  if(outer){ if(d>0&&e.pos>=e.text.length){const w=wpeMatch();if(w)e.text=w.id.slice(0,e.pos+1);} e.pos=clamp(e.pos+Math.sign(d),0,Math.min(e.text.length,5)); return; }
  const i=WPE_CHARS.indexOf(e.text[e.pos]),n=WPE_CHARS.length,k=i<0?(d>0?0:n-1):(i+d+n)%n; e.text=e.text.slice(0,e.pos)+WPE_CHARS[k]; }
 function wpeType(ch){ const e=S.wpe; if(e.tab!=null)Object.assign(e,{tab:null,text:"",pos:0}); if(e.text.length<6){e.text+=ch;e.pos=Math.min(e.text.length,5);} }
@@ -1151,7 +1152,8 @@ function wpeBack(){ const e=S.wpe; e.text=e.text.slice(0,-1); e.pos=e.text.lengt
 function wpeMatch(){ const e=S.wpe; if(!e)return null; if(e.tab!=null)return wpt((wpeTabs()[e.tab]||[0,[]])[1][e.row])||null;
  if(e.use==="PROC"&&e.text){const own={lat:S.lat,lon:S.lon};return WPTS.filter(w=>w.kind==="APT"&&w.id.startsWith(e.text)).sort((a,b)=>(b.id===e.text)-(a.id===e.text)||distNm(own,a)-distNm(own,b))[0]||null;}
  return e.text?wpt(e.text)||dtoMatches(e.text)[0]||null:null; }
-function wpeEnt(){ const w=wpeMatch(),u=S.wpe.use; if(!w||u==="PROC"&&!PROCDB[w.id])return false; S.wpe=null;
+function wpeEnt(){ if(S.wpe.tab!=null&&S.wpe.row<0){wpeTurn(1,true);return true;} // from the list's name into the list [I]
+ const w=wpeMatch(),u=S.wpe.use; if(!w||u==="PROC"&&!PROCDB[w.id])return false; S.wpe=null;
  if(u==="PROC"){Object.assign(S.proc,{idx:0,trans:0,rwy:0});S.procAirport=w.id;recall(w.id);if(procList(w.id,S.proc.kind).length)S.proc.stage=1;return true;}
  if(u==="DTO"){const same=S.dtoWin.id===w.id;Object.assign(S.dtoWin,{id:w.id,stage:"activate",hold:false,...same?{}:{idx:null,crs:null}});return true;}
  if(u==="CAT"){recall(w.id);catSplice(S.mfd.catRow,0,w.id);S.mfd.catRow++;return true;}

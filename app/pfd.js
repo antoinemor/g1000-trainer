@@ -754,7 +754,7 @@ function winButton(c,s,x,y,w,on){x+=WIN.x;rect(c,x,y,w,33,C.blk,"#808080");
  rect(c,x,y,w-1,2,C.w);rect(c,x,y,2,32,C.w);
  if(on)rect(c,x+w/2-txtW(c,s,17)/2-2,y+7,txtW(c,s,17)+4,19,C.cyn);
  txt(c,s,x+w/2,y+16,17,on?C.blk:C.w,"c");}
-function winScroll(c,y0,y1,first,shown,all){if(all<=shown)return;const x=WIN.x+293,h=y1-y0;
+function winScroll(c,y0,y1,first,shown,all,x=WIN.x+293){if(all<=shown)return;const h=y1-y0;
  poly(c,[[x+2.5,y0-5],[x+5,y0-1],[x,y0-1]],"#808080");poly(c,[[x+2.5,y1+5],[x+5,y1+1],[x,y1+1]],"#808080");
  rect(c,x,y0,5,h,"#A0A0A0");
  const t=Math.max(12,h*shown/all);rect(c,x,y0+(h-t)*first/(all-shown),5,t,C.blk,C.w);}
@@ -833,7 +833,8 @@ function drawFlightPlan(c){const y=pfdWin(c,"FLIGHT PLAN"),L=aprLoaded(),rows=fp
  winScroll(c,y+72,y+192,first,n,rows.length);}
 // The FMS windows on the PFD, over the flight plan's place
 function drawPfdWptEntry(c){const e=S.wpe,q=wpeMatch(),own={lat:S.lat,lon:S.lon},y=pfdWin(c,"WAYPOINT INFORMATION");
- wpeText(c,e,q,WIN.x+7,y+33,17);if(e.tab!=null)return wpeList(c,e,WIN.x+40,y-20);
+ if(e.tab!=null&&e.use==="DTO"){drawDirectTo(c,q);return wpeList(c,e,WIN.x+7,y+50);}
+ wpeText(c,e,q,WIN.x+7,y+33,17);if(e.tab!=null)return wpeList(c,e,WIN.x+7,y+50);
  if(!q)return;drawMapSymbol(c,q,WIN.x+88,y+33,.85);winVal(c,(q.name||"").toUpperCase().slice(0,28),7,y+62);winRule(c,y+76);
  winLab(c,"BRG",7,y+100);winVal(c,ang3(dispAngle(brgTo(own,q))),43,y+100);winLab(c,"DIS",173,y+100);winVal(c,U.dis(distNm(own,q)),217,y+100);
  txt(c,'Press "ENT" to accept',WIN.x+WIN.w/2,y+196,14,C.w,"c");}
@@ -860,7 +861,7 @@ function drawProcedures(c){const P=S.proc;
   .forEach(([l,v],i)=>{winLab(c,l,7,y+36+32*i);winVal(c,v,118,y+36+32*i,{on:P.stage===i});});
  winButton(c,"LOAD?",4,y+183,113,P.stage===4&&!act);if(P.kind==="APR")winButton(c,"ACTIVATE?",189,y+183,113,P.stage===4&&act);}
 
-function drawDirectTo(c){const D=S.dtoWin,w=wpt(D.id),act=D.stage==="activate",f=s=>({on:D.stage===s});
+function drawDirectTo(c,q){const D=S.dtoWin,w=q||wpt(D.id),act=D.stage==="activate",f=s=>({on:D.stage===s});
  const y=pfdWin(c,"DIRECT TO"),me={lat:S.lat,lon:S.lon},b=w?brgTo(me,w):0,brg=w?ang3(dispAngle(b)):"___°";
  winVal(c,w?w.id:"_____",7,y+33,{...f("edit"),w:60});if(w){drawMapSymbol(c,w,WIN.x+88,y+33,.85);
  winVal(c,(w.name||"").toUpperCase().slice(0,28),7,y+62);}winRule(c,y+76); // facility; the data has no city [U]

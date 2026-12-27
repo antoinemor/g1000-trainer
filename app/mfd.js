@@ -1278,6 +1278,7 @@ function drawAirwayPage(c){ const w=S.awy,seq=airwayFixes(w.list[w.ai],w.entry,w
  c.restore();}
 // Waypoint Information window [guide Fig 5-113] and its lists [Fig 5-53]
 function drawWptEntry(c){ const e=S.wpe,q=wpeMatch();
+ if(e.tab!=null&&e.use==="DTO"){drawDtoWindow(c,q);c.save();c.translate(151+577,56);wpeList(c,e,26,86);c.restore();return;}
  c.save();c.translate(151+577,56);rect(c,0,0,296,686,"#404040",C.w);txt(c,"WAYPOINT INFORMATION",148,18,14,C.w,"c");
  gbox(c,19,47,256,100,"IDENT, FACILITY, CITY");wpeText(c,e,q,26,69,17);
  if(q){drawMapSymbol(c,q,250,69,.85);val(c,(q.name||"").toUpperCase().slice(0,22),26,108);}
@@ -1286,7 +1287,7 @@ function drawWptEntry(c){ const e=S.wpe,q=wpeMatch();
  if(q){const own={lat:S.lat,lon:S.lon};lab(c,"BRG",26,528);val(c,ang3(dispAngle(brgTo(own,q))),70,528);lab(c,"DIS",26,562);val(c,U.dis(distNm(own,q)),70,562);
   val(c,dm(q.lat,"N","S",2),268,528,"r");val(c,dm(q.lon,"E","W",3),268,562,"r");}
  txt(c,'Press "ENT" to accept',148,612,14,C.w,"c");
- if(e.tab!=null)wpeList(c,e,26,84);
+ if(e.tab!=null)wpeList(c,e,26,86);
  c.restore();}
 const dm=(v,p,n,w)=>{const m=Math.round(Math.abs(v)*6000);return (v<0?n:p)+String(Math.floor(m/6000)).padStart(w,"0")+"°"+(m%6000/100).toFixed(2).padStart(5,"0")+"'";};
 const holdSide=h=>["NORTH","NORTHEAST","EAST","SOUTHEAST","SOUTH","SOUTHWEST","WEST","NORTHWEST"][Math.round(wrap360(holdInbound(h)+180)/45)%8];
@@ -1306,10 +1307,12 @@ function drawHoldAt(c){ // HOLD AT window [guide Fig 5-89, 5-90]
 // The identifier as entered so far: the place being changed highlighted, the rest filled in by the unit
 function wpeText(c,e,q,x,y,pix){ const s=((q&&q.id)||e.text).padEnd(6,"_").slice(0,6);let px=x;
  [...s].forEach((ch,i)=>{const cw=txtW(c,"0",pix),on=e.tab==null&&i===e.pos;if(on)rect(c,px-1,y-10,cw+1,20,C.cyn);txt(c,ch,px,y,pix,on?C.blk:C.cyn);px+=cw;});}
-function wpeList(c,e,x,y){ const tabs=wpeTabs(),l=tabs[e.tab][1],vis=8,off=clamp(e.row-4,0,Math.max(l.length-vis,0)),wd=226,h=34+22*vis+16;
- raised(c,x,y,wd,h);let tx=x+12;tabs.forEach(([t],i)=>{const w=txtW(c,t,14);if(i===e.tab)rect(c,tx-3,y+10,w+6,18,C.cyn);txt(c,t,tx,y+19,14,i===e.tab?C.blk:C.w);tx+=w+10;});
- rect(c,x+8,y+34,wd-16,22*vis+8,C.blk,C.w);if(!l.length)txt(c,"NONE",x+16,y+50,14,C.w);
- l.slice(off,off+vis).forEach((id,k)=>{const on=off+k===e.row,yy=y+49+22*k,w=wpt(id);if(on)rect(c,x+12,yy-10,wd-24,20,C.cyn);txt(c,id,x+16,yy,17,on?C.blk:C.cyn);if(w)drawMapSymbol(c,w,x+wd-26,yy,.8);});}
+function wpeList(c,e,x,y){ const tabs=wpeTabs(),[name,l]=tabs[e.tab],vis=4,off=clamp(e.row-vis+1,0,Math.max(l.length-vis,0)),wd=133,h=167,m=x+wd/2;
+ raised(c,x,y,wd,h);rect(c,x+8,y+8,wd-16,h-16,C.blk);rect(c,x+11,y+11,wd-22,h-22,null,C.w);
+ for(const d of [-1,1])poly(c,[[m+d*46,y+31],[m+d*38,y+23],[m+d*38,y+39]],tabs[e.tab+d]?C.grn:"#505050");
+ if(e.row<0)rect(c,m-34,y+21,68,20,C.cyn);txt(c,name,m,y+31,17,e.row<0?C.blk:C.cyn,"c");rect(c,x+16,y+49,wd-32,1.5,C.w);
+ l.slice(off,off+vis).forEach((id,k)=>{const on=off+k===e.row,yy=y+70+22*k;if(on)rect(c,x+15,yy-10,txtW(c,id,17)+4,20,C.cyn);txt(c,id,x+17,yy,17,on?C.blk:C.cyn);});
+ winScroll(c,y+66,y+140,off,vis,l.length,x+wd-24);}
 // A question or a notice over the page [guide p. 214-216, 222]
 function drawFmsAsk(c,x,y,w){ const q=S.fmsAsk,lines=[];let l="";
  for(const t of q.text.split(" ")){if(l&&txtW(c,l+" "+t,17)>w-36){lines.push(l);l="";}l=l?l+" "+t:t;} lines.push(l);
@@ -1319,7 +1322,7 @@ function drawFmsAsk(c,x,y,w){ const q=S.fmsAsk,lines=[];let l="";
  LN(c,x+16,by-17,x+w-16,by-17,"#808080",1);
  [[q.ok,.27,!q.no],["CANCEL",.75,q.no]].forEach(([s,f,on])=>{const cx=x+w*f,tw=txtW(c,s,17);if(on)rect(c,cx-tw/2-3,by-10,tw+6,20,C.cyn);txt(c,s,cx,by,17,on?C.blk:C.w,"c");});
  txt(c,"or",x+w*.51,by,14,C.w,"c");}
-function drawDtoWindow(c){ const w=wpt(S.dtoWin.id)||{id:"_____",name:"",none:true},D=S.dtoWin; if(S.wpe&&S.wpe.use==="DTO"&&S.wpe.unit==="MFD")return;
+function drawDtoWindow(c,q){ const w=q||wpt(S.dtoWin.id)||{id:"_____",name:"",none:true},D=S.dtoWin;
  // Right-side panel canvas abs x728 w296 [E navmap-geometry s6 panel
  // canvas 0x100a6e70(page,728,0,296,686); guide Fig 5-49 DTO window
  // right, full height]. Stream coords are window-local, NOT left panel.
@@ -2194,7 +2197,7 @@ function drawOverlays(c){
   txt(c,"return to the previous page.",148,47+bh+59,14,C.w,"c");
   c.restore();}
  if(S.holdEdit&&S.holdEdit.unit!=="PFD")drawHoldAt(c);
- if(S.dtoWin&&S.dtoWin.unit!=="PFD"&&!S.mfd.menu)drawDtoWindow(c);
+ if(S.dtoWin&&S.dtoWin.unit!=="PFD"&&!S.mfd.menu&&fmsWin("MFD")!=="WPE")drawDtoWindow(c);
  if(S.wpe&&S.wpe.unit==="MFD")drawWptEntry(c);
  if(S.fmsAsk&&S.fmsAsk.unit!=="PFD")drawFmsAsk(c,630,330,330);
 }

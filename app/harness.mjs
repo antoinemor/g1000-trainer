@@ -418,7 +418,7 @@ api.entPress(); A(S.proc.view==="load"&&S.proc.kind==="APR","SELECT APPROACH -> 
 A(S.procAirport==="KTEB","APR defaults destination airport "+S.procAirport);
 api.fmsTurn(1,false);A(S.wpe&&S.wpe.use==="PROC","small knob on the airport: its identifier [guide p. 237]");S.wpe.text="";for(const c of "KC")api.wpeType(c);
 A(api.wpeMatch().id==="KCDW","the nearest airport that begins that way "+api.wpeMatch().id);api.entPress(); A(S.procAirport==="KCDW"&&S.proc.stage===1,"ENT -> approach list stage");
-api.fmsTurn(-1,true);A(S.proc.stage===0,"large knob: back to the airport");api.fmsTurn(-1,false);A(S.wpe.tab===0&&api.wpeMatch().id==="KCDW","from the flight plan's airports");api.entPress();
+api.fmsTurn(-1,true);A(S.proc.stage===0,"large knob: back to the airport");api.fmsTurn(-1,false);A(api.wpeTabs()[S.wpe.tab][0]==="FPL"&&!api.wpeMatch(),"the flight plan's airports");api.fmsTurn(1,true);A(api.wpeMatch().id==="KCDW","the large knob goes into the list");api.entPress();
 api.fmsTurn(1,false); A(S.proc.idx===1,"FMS selects approach "+api.procSel().name);
 api.fmsTurn(-1,false); api.entPress(); A(S.proc.stage===2,"ENT -> transition stage");
 api.fmsTurn(1,false); A(api.procSel().trans[S.proc.trans]==="WELDD","transition WELDD selected");
@@ -1552,7 +1552,7 @@ console.log("ALL PASS (NRST/TMR)");
  // An identifier by the knobs, in front of the highlighted waypoint
  go("KCDW","CMK");spell("SAX");A(api.wpeMatch().id==="SAX","letters by knob: "+S.wpe.text);api.drawMfd&&api.drawMfd();api.entPress();A(ids()==="KCDW,SAX,CMK"&&S.fpl[S.fplCursor]==="CMK","entered in front of CMK: "+ids());
  for(const ch of "ZZZZ")(S.wpe||api.wpeOpen("MFD",1,"FPL"),api.wpeType(ch));api.entPress();A(S.wpe&&ids()==="KCDW,SAX,CMK","an unknown identifier isn't replaced by another");mfd("CLR");A(!S.wpe,"CLR closes it");
- api.fmsTurn(-1,false);A(S.wpe.tab===0,"counter-clockwise first: the lists");api.fmsTurn(1,false);const near=api.wpeMatch().id;A(near===api.nearestApt()[0].id,"nearest: "+near);api.entPress();A(S.fpl[2]===near,"chosen from a list: "+ids());
+ api.fmsTurn(-1,false);A(api.wpeTabs()[S.wpe.tab][0]==="FPL","counter-clockwise first: the lists");api.fmsTurn(1,false);A(api.wpeTabs()[S.wpe.tab][0]==="NRST"&&api.wpeTabs().some(([t])=>t==="USER")===api.WPTS.some(w=>w.kind==="USER"),"then the nearest; no user list without user waypoints [guide Fig 5-53]");api.fmsTurn(1,true);const near=api.wpeMatch().id;A(near===api.nearestApt()[0].id,"nearest: "+near);api.entPress();A(S.fpl[2]===near,"chosen from a list: "+ids());
  // The end of the plan takes one too
  go("KCDW","SAX");S.fplCursor=2;api.wpeOpen("MFD",1,"FPL");for(const c of "CMK")api.wpeType(c);api.entPress();A(ids()==="KCDW,SAX,CMK","added at the empty row");
  // Removing asks; the FAF is refused
@@ -2417,7 +2417,7 @@ console.log("ALL PASS (NRST/TMR)");
  api.fmsTurn(1,false);A(api.wpeTabs()[S.wpe.tab][0]==="NRST","small knob cycles submenu lists");
  api.fmsTurn(1,false);A(api.wpeTabs()[S.wpe.tab][0]==="RECENT","RECENT list present");
  api.clrPress();A(!S.wpe&&!!S.dtoWin,"CLR removes submenu, window stays");
- api.fmsTurn(-1,false);api.fmsTurn(1,true); // FPL list, second waypoint
+ api.fmsTurn(-1,false);api.fmsTurn(1,true);api.fmsTurn(1,true); // FPL list, second waypoint
  api.entPress();
  A(S.dtoWin.stage==="activate"&&S.dtoWin.id==="DOWDY","submenu selection highlights ACTIVATE?");
  // FPL insertion via Waypoint Information Window
