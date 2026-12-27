@@ -1227,7 +1227,7 @@ console.log("ALL PASS (NRST/TMR)");
  // APR with GPS already coupled arms GP only, no duplicate roll arm
  S.afcs.rollCoupled="GPS";S.afcs.rollArmed="";S.afcs.pitchArmed2="";
  api.afcsPress("APR");
- A(!S.afcs.rollArmed&&S.afcs.pitchArmed2==="GP","APR coupled GPS -> GP armed only");
+ A(!S.afcs.rollArmed&&!S.afcs.pitchArmed2,"APR enroute GPS: GP not armed without approach");
  api.afcsPress("APR");
  A(!S.afcs.pitchArmed2,"APR again disarms GP");
  // APR with NAV armed arms the approach instead of cancelling both [guide p. 465]
