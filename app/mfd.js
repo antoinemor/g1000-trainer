@@ -407,10 +407,10 @@ function drawTerrain(c,mx,my,mw,mh,cx,cy,scale,rot){ // compat wrapper
   {rangeNm:mh/Math.max(scale,0.01),topo:S.mfd.layers.TOPO,terrain:S.mfd.layers.TERRAIN}); }
 const AIRSPACE_STYLE={ // Appendix F line symbols
  B:{col:"#3080FF",w:2,dash:[]},C:{col:"#C000C0",w:2,dash:[]},
- D:{col:"#3080FF",w:1.6,dash:[7,5]},M:{col:"#C000C0",w:3,dash:[1,5]},
- R:{col:"#3080FF",w:3,dash:[1,5]},P:{col:"#3080FF",w:3,dash:[1,5]},
- W:{col:"#3080FF",w:3,dash:[1,5]},A:{col:"#3080FF",w:3,dash:[1,5]},
- U:{col:"#3080FF",w:3,dash:[1,5]}};
+ D:{col:"#3080FF",w:1.6,dash:[7,5]},M:{col:"#C000C0",w:1.6,dash:[],sua:true},
+ R:{col:"#3080FF",w:1.6,dash:[],sua:true},P:{col:"#3080FF",w:1.6,dash:[],sua:true},
+ W:{col:"#3080FF",w:1.6,dash:[],sua:true},A:{col:"#3080FF",w:1.6,dash:[],sua:true},
+ U:{col:"#3080FF",w:1.6,dash:[],sua:true}}; // SUA: consecutive parallel lines [App F]
 function airspaceVisible(cls,rangeNm){ // Tables 5-2 default ranges + 5-3 declutter
  const decl=S.declutterLevel;
  if(cls==="B"||cls==="C")return decl<=1&&rangeNm<=200;
@@ -431,6 +431,12 @@ function drawAirspace(c,cx,cy,scale,rot,clip,rangeNm,panX,panY){
    if(b[2]<vb[0]||b[0]>vb[2]||b[3]<vb[1]||b[1]>vb[3])continue;
    c.strokeStyle=st.col;c.lineWidth=st.w;c.setLineDash(st.dash);c.beginPath();
    traceRing(c,ar.r,cx,cy,scale,rot,panX,panY,true);c.stroke();c.setLineDash([]);
+   if(st.sua){ // second parallel line offset inward ~3px
+    const pts=[];for(let i=0;i<ar.r.length;i+=2)pts.push(projLL(ar.r[i],ar.r[i+1],cx,cy,scale,rot,panX,panY));
+    const gx=pts.reduce((a,q)=>a+q[0],0)/pts.length,gy=pts.reduce((a,q)=>a+q[1],0)/pts.length;
+    c.beginPath();pts.forEach(([x,y],i)=>{const d=Math.hypot(gx-x,gy-y)||1;
+     const ox=x+(gx-x)/d*3,oy=y+(gy-y)/d*3;i?c.lineTo(ox,oy):c.moveTo(ox,oy);});
+    c.closePath();c.stroke();}
    if(rangeNm<=100&&S.declutterLevel<=1)labels.push({a,ar,b}); } }
  // shelf labels: ceiling/floor hundreds (B/C), ceiling (D), name (SUA)
  const placed=[];
