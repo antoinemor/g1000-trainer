@@ -479,6 +479,27 @@ A(true, "global build instance renders");
   A(top(740, 766) < top(767, 788), "Selected Altitude: last two digits smaller");
 }
 
+// Tape bugs: notched toward the pointer. The speed and vertical speed references
+// show only with FLC and VS [guide p. 448-449, Fig 7-8, 7-9].
+{
+  const x = createG1000();
+  const notches = (st) => { // where the notch of each cyan bug points
+    const out = []; let cur = [];
+    const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => {
+      if (k === "beginPath") cur = [];
+      if (k === "moveTo" || k === "lineTo") cur.push(args);
+      if (k === "fill" && t.fillStyle === "#00FFFF" && cur.length === 7) out.push(cur[5][0]);
+    }) });
+    x.setState(st); x.drawPFD(ctx); return out;
+  };
+  const st = { ias: 100, iasBug: 100, alt: 3000, altBug: 3000, vs: 500 };
+  const none = notches({ ...st, afcs: { pitchCoupled: "PIT" } });
+  A(none.includes(708), "altitude bug: notch at the pointer's tip");
+  A(!none.includes(236) && !none.includes(812.5), "no speed or vertical speed bug without FLC or VS");
+  A(notches({ ...st, afcs: { pitchCoupled: "FLC" } }).includes(236), "speed bug with FLC");
+  A(notches({ ...st, afcs: { pitchCoupled: "VS", vsRef: 500 } }).includes(812.5), "vertical speed bug with VS");
+}
+
 a.destroy(); b.destroy(); c.destroy(); g.destroy();
 A(pfdCanvas.removed === true, "destroy removes created canvases");
 console.log("ALL PACKAGE TESTS PASS");

@@ -213,10 +213,12 @@ function rollDigits(c,digits,size,right,y,lineH,x,top,w,h){
  c.save();c.beginPath();c.rect(x,top,w,h);c.clip();
  for(const[t,at]of digits)txt(c,t,right,y-at*lineH,size,C.w,"r");c.restore();}
 //==TAPES==
-function bugTex(c,cx,cy,w,h,deg){ // id5 desired_bug raster, cyan tint, rotated
- const im=tinted("desiredBug","#00FFFF");
- c.save();c.translate(cx,cy);c.rotate(deg*Math.PI/180);
- c.imageSmoothingEnabled=true;c.drawImage(im,-w/2,-h/2,w,h);c.restore();}
+// Tape bug: a cyan block from x to x+w, notched on the side the pointer comes
+// from (d=1 left, -1 right), so the pointer's tip sits in it [guide Fig 2-1, 7-8, 7-9].
+function tapeBug(c,x,y,w,h,d,n,tip){const a=d>0?x:x+w,b=d>0?x+w:x;
+ poly(c,[[a,y-h],[b,y-h],[b,y+h],[a,y+h],[a,y+n],[tip,y],[a,y-n]],C.cyn);}
+// A speed with its unit on a smaller letter, same baseline, right edge at x.
+function valKt(c,v,x,y,col){txt(c,"KT",x,y+1.5,14,col,"r");txt(c,v,x-txtW(c,"KT",14)-1,y,17,col,"r");}
 let _prevIas=null,_prevT=0,_iasAccel=0; // ASI trend accel estimate (kt/s)
 function drawTapes(c){
  const cyT=228.5;
@@ -237,6 +239,8 @@ function drawTapes(c){
   for(let v=Math.ceil((S.ias-32)/5)*5;v<=S.ias+32;v+=5){const y=yv(v);if(y<52||y>405)continue;
    if(v%10===0){tick(c,221,238,y);txt(c,v,213,y,20,"rgba(229,229,229,0.898)","r");}
    else tick(c,229,238,y);}
+  const flc=S.afcs.pitchCoupled==="FLC"; // Airspeed Reference: with FLC only [guide p. 449]
+  if(flc)tapeBug(c,229,clamp(yv(S.iasBug),59,397),11,10,1,6,236);
   c.restore();
   // Speed trend [E audit tapes #32]: magenta x240-245 outside right border,
   // white outline, centre -> y(ias+6*accel), gated ias>20.
@@ -256,18 +260,15 @@ function drawTapes(c){
    rollDigits(c,d.hundreds,25,189,cyT,30,159,209,30,39);
    rollDigits(c,d.tens,25,206,cyT,30,189,209,16,39);
    rollDigits(c,d.ones,25,223,cyT,30,205,199,22,58);}
-  bugTex(c,232.5,clamp(yv(S.iasBug),59,395),23,15,90);
   [["R",S.refs.vr,"vr"],["X",S.refs.vx,"vx"],["Y",S.refs.vy,"vy"],["G",S.refs.vglide,"vglide"]]
    .filter(([l,v,k])=>!S.refs.on||S.refs.on[k]).forEach(([l,v])=>{ // flags ON only [guide]
    const y=clamp(yv(v),59,395); // tag pointing at the tape [guide Fig 2-3]
    poly(c,[[243,y],[249,y-8.5],[265,y-8.5],[265,y+8.5],[249,y+8.5]],C.blk);txt(c,l,256.5,y,14,C.cyn,"c");});
-  // Selected-speed box (153,30) 87x27 + cyan tag fans + value
-  rect(c,153,30,87,27,C.boxBg,C.w);
-  poly(c,[[167,36.5],[167,46.5],[160,39.5],[160,36.5]],C.cyn);
-  poly(c,[[167,50.5],[167,40.5],[160,47.5],[160,50.5]],C.cyn);
-  txt(c,S.iasBug+"KT",202.5,43.5,17,C.cyn,"c");
+  // Airspeed Reference (153,30) 87x27: bug, value, small KT [guide Fig 7-9]
+  if(flc){rect(c,153,30,87,27,C.boxBg,C.w);
+   tapeBug(c,160,43,7,7,1,4,164);valKt(c,S.iasBug,227,43.5,C.cyn);}
   rect(c,153,400,87,27,C.boxBg,C.w);
-  txt(c,"TAS",155,413.5,14,C.w);txt(c,Math.round(S.tas)+"KT",238,413.5,17,C.w,"r"); // label cap12=pix14, value cap15=pix17
+  txt(c,"TAS",155,413.5,14,C.w);valKt(c,Math.round(S.tas),239,413.5,C.w); // label cap12=pix14, value cap15=pix17
  })();
  // ALT x703-809 span600ft/343px + VSI hexagon + GS scale
  (function(){const yv=v=>cyT-(v-S.alt)*0.57167;
@@ -284,6 +285,7 @@ function drawTapes(c){
   // centre -> y(alt+6s VS).
   if(Math.abs(S.vs)>40){const ty=clamp(yv(S.alt+S.vs/10),59,398);
    rect(c,704,Math.min(cyT,ty),5,Math.abs(ty-cyT),C.mag,C.w);}
+  tapeBug(c,704,clamp(yv(S.altBug),59,397),12.5,14,-1,7,708);
   c.restore();
   // Readout window: x717-804 y208-249, taller (y195-262) over the last two
   // digits, which are smaller; tip (708,228.5) [guide Fig 2-1, 2-11].
@@ -292,7 +294,6 @@ function drawTapes(c){
    rollDigits(c,d.thousands,25,754,cyT,30,718,209,36,39);
    rollDigits(c,d.hundreds,25,771,cyT,30,754,209,17,39);
    rollDigits(c,d.feet,20,802,cyT,28,771,199,33,58);}
-  bugTex(c,710.5,clamp(yv(S.altBug),59,397),30,15,-90);
   {const my=clamp(yv(S.refs.mins),59,397);LN(c,703,my,720,my,C.w,3);txt(c,"M",712,my-12,10,C.w,"c");} // minimums bug
   // Selected Altitude: the bug beside it, last two digits small [guide p. 53, Fig 2-1]
   {const m=S.pfd.meters??S.pfd.altUnit==="METERS",v=String(m?Math.round(S.altBug*0.3048)+"M":S.altBug),
@@ -307,6 +308,11 @@ function drawTapes(c){
   for(const[v,y,len]of[[2000,89,15],[1500,123.7,10],[1000,158.5,15],[500,193.2,10],[-500,262.8,10],[-1000,297.5,15],[-1500,332.3,10],[-2000,367,15]]){
    tick(c,811,811+len,y);
    if(Math.abs(v)%1000===0)txt(c,Math.abs(v)/1000,834,y,17,C.w);}
+  // Vertical Speed Reference: with VS only. Bug on the scale, value above it,
+  // or below it for a descent [guide p. 448, Fig 7-8].
+  if(S.afcs.pitchCoupled==="VS"){const v=S.afcs.vsRef,by=v<0?385.5:44.5;
+   tapeBug(c,811.5,clamp(228-v*0.06952,82,374),7,9,-1,5,812.5);
+   rect(c,809.5,by,55,26,C.boxBg,C.w);txt(c,String(v),837.5,by+13,17,C.cyn,"c");}
   // VSI pointer tag (id30 redrawn) x811 w67 h24, pointed left.
   // One long tag out to x878 with or without digits in it [guide Fig 2-1
   // and 2-11 show it empty].
