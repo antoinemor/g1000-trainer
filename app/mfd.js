@@ -655,9 +655,9 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
 function dataBarValue(k){const d=activeDest(),dis=d?distNm({lat:S.lat,lon:S.lon},d):0,
  brg=d?brgTo({lat:S.lat,lon:S.lon},d):0,ete=S.gs>5&&d?dis/S.gs:0;
  const eta=new Date(Date.now()+ete*3600e3);
- const m={GS:U.spd(S.gs),DTK:d?dispAngle(dtkLeg())+"°":"---", // DTK = leg course
- TRK:dispAngle(S.trk)+"°",ETE:Math.floor(ete)+":"+String(Math.round((ete%1)*60)).padStart(2,"0"),
- DIS:U.dis(dis),BRG:dispAngle(brg)+"°",XTK:xtkNm().toFixed(2),TAS:U.spd(S.tas),
+ const m={GS:U.spd(S.gs),DTK:d?ang3(dispAngle(dtkLeg())):"---", // DTK = leg course
+ TRK:ang3(dispAngle(S.trk)),ETE:Math.floor(ete)+":"+String(Math.round((ete%1)*60)).padStart(2,"0"),
+ DIS:U.dis(dis),BRG:ang3(dispAngle(brg)),XTK:xtkNm().toFixed(2),TAS:U.spd(S.tas),
  ESA:U.alt(3200),MSA:U.alt(2700), // synthetic enroute/min safe alt [labelled]
  TKE:Math.round(angDiff(S.trk,dtkLeg()))+"°",
  VSR:(ete>0?Math.round((S.alt-(d?(d.elev||0)+1000:0))/(ete*60)):0)+"FPM",
@@ -1059,14 +1059,14 @@ function drawFPL(c){
     c.moveTo(bx+19,y-15);c.lineTo(bx+12,y-15);c.lineTo(bx+12,y+15);c.lineTo(bx+19,y+15);c.stroke();}
    const ind=r.region==="enroute"?0:18; // approach/missed legs indented under header
    val(c,id,bx+26+ind,y);
-   if(st){val(c,dispAngle(st.dtk)+"°",cxD,y,"c");
+   if(st){val(c,ang3(dispAngle(st.dtk)),cxD,y,"c");
     val(c,U.dis(S.mfd.fplCols==="CUM"?st.cum:st.dis),cxDis,y,"c");
     if(wide){const lw=legWind(i-1),ete=S.gs>5?st.dis/S.gs:0;
      val(c,U.fuel(Math.max(0,(S.engine.galRem??60)-ete*S.engine.ff)),cxFuel,y,"c");
      val(c,Math.floor(ete)+":"+String(Math.round((ete%1)*60)).padStart(2,"0"),cxEte,y,"c");
      const eta=new Date(Date.now()+ete*3600000);
      val(c,String(eta.getUTCHours()).padStart(2,"0")+":"+String(eta.getUTCMinutes()).padStart(2,"0"),cxEta,y,"c");
-     val(c,dispAngle(brgTo({lat:S.lat,lon:S.lon},wpt(id)))+"°",cxBrg,y,"c");
+     val(c,ang3(dispAngle(brgTo({lat:S.lat,lon:S.lon},wpt(id)))),cxBrg,y,"c");
      if(lw)val(c,String(lw.dir).padStart(3,"0")+"°/"+lw.kt+
        (lw.head>0?" H"+lw.head:lw.head<0?" T"+(-lw.head):""),cxWnd,y,"r");}}
    const la=S.mfd.legAlt[i];
@@ -1127,7 +1127,7 @@ function drawDtoWindow(c){ const w=wpt(S.dtoWin.id); if(!w)return;
  box("MAP",345,40,["NORTH UP 15NM"]);
  box("LOCATION",395,64,[w.lat.toFixed(4),w.lon.toFixed(4)]);
  const dis=distNm({lat:S.lat,lon:S.lon},w),brg=brgTo({lat:S.lat,lon:S.lon},w);
- box("COURSE",469,92,[dispAngle(brg)+"°  "+U.dis(dis),"ETE "+(S.gs>5?Math.round(dis/S.gs*60):0)+" MIN"]);
+ box("COURSE",469,92,[ang3(dispAngle(brg))+"  "+U.dis(dis),"ETE "+(S.gs>5?Math.round(dis/S.gs*60):0)+" MIN"]);
  if(S.dtoWin.stage==="activate"){rect(c,19,575,256,44,"rgba(0,255,255,0.22)",C.w);
   txt(c,"ACTIVATE?",148,597,17,C.cyn,"c");
 }
@@ -1232,7 +1232,7 @@ function drawWPTNRST(c,page){
    if(S.mfd.cursorOn&&sel&&w.id===sel.id)rect(c,601,y-19,262,26,"rgba(0,255,255,0.18)");
    val(c,w.id,604,y);
    if(WX.metars[w.id])drawMetarFlag(c,688,y+2,WX.metars[w.id].cat);
-   val(c,dispAngle(w.brg)+"°",782,y,"r");val(c,U.dis(w.dist),860,y,"r");});
+   val(c,ang3(dispAngle(w.brg)),782,y,"r");val(c,U.dis(w.dist),860,y,"r");});
   if(sel){
    gbox(c,597,212,270,74,"INFORMATION");
    val(c,sel.id+"  "+sel.name.slice(0,20),604,244);
@@ -1243,7 +1243,7 @@ function drawWPTNRST(c,page){
    if(mm)txt(c,"METAR "+mm.cat+" "+mm.vis+"SM",604,370,13,WX_CAT_COL[mm.cat]||C.w);
    gbox(c,597,408,270,104,"FREQUENCIES");
    val(c,(sel.towered?"TWR ":"CTAF ")+(sel.freq||"---"),604,440);
-   lab(c,"BRG "+dispAngle(brgTo({lat:S.lat,lon:S.lon},sel))+"°  DIS "+
+   lab(c,"BRG "+ang3(dispAngle(brgTo({lat:S.lat,lon:S.lon},sel)))+"  DIS "+
      U.dis(distNm({lat:S.lat,lon:S.lon},sel)),604,470);
    gbox(c,597,536,270,126,"APPROACHES");
    const aprs=procList(sel.id,"APR");
@@ -1266,7 +1266,7 @@ function drawWPTNRST(c,page){
   val(c,w.id,604,y);
   if(WX.metars[w.id])drawMetarFlag(c,688,y+2,WX.metars[w.id].cat);
   if(page==="NRSTFREQ")val(c,String(w.freq||"—"),720,y);
-  else if(w.dist!=null){val(c,dispAngle(w.brg)+"°",790,y,"r");val(c,U.dis(w.dist),860,y,"r");}
+  else if(w.dist!=null){val(c,ang3(dispAngle(w.brg)),790,y,"r");val(c,U.dis(w.dist),860,y,"r");}
   else lab(c,w.name.slice(0,16),680,y);});
  if(page==="NRSTAIRSPACE"){gbox(c,597,396,270,180,"AIRSPACE");
   airspaceNear(S.lat,S.lon,S.alt,1e9).filter((a,i,arr)=>arr.findIndex(x=>x.cls+x.id===a.cls+a.id)===i)
@@ -1285,7 +1285,7 @@ function drawWPTNRST(c,page){
    const mm=WX.metars[sel.id];
    if(mm)txt(c,"METAR "+mm.cat+" "+(mm.wdir==null?"VRB":String(mm.wdir).padStart(3,"0"))+
      "/"+mm.wspd+"KT "+mm.vis+"SM",604,578,13,WX_CAT_COL[mm.cat]||C.w);}
-  txt(c,"DIST "+U.dis(distNm({lat:S.lat,lon:S.lon},sel))+" BRG "+dispAngle(brgTo({lat:S.lat,lon:S.lon},sel))+"°",604,590,14,C.mag);}
+  txt(c,"DIST "+U.dis(distNm({lat:S.lat,lon:S.lon},sel))+" BRG "+ang3(dispAngle(brgTo({lat:S.lat,lon:S.lon},sel))),604,590,14,C.mag);}
  c.restore();
 }
 function drawSETUP(c){
@@ -1333,7 +1333,7 @@ function drawAux(c,page){const d=activeDest(),dis=d?distNm({lat:S.lat,lon:S.lon}
  else if(page==="GPS")auxPage(c,[["SATELLITE STATUS",26,24,256,[
    ["EPU","12FT"],["HDOP","0.8"],["HFOM","15FT"],["VFOM","22FT"]]],
   ["POSITION",308,24,256,[["LAT",S.lat.toFixed(4)],["LON",S.lon.toFixed(4)],
-   ["ALTITUDE",U.alt(S.alt)],["GROUND SPEED",U.spd(S.gs)],["TRACK",dispAngle(S.trk)+"°"]]],
+   ["ALTITUDE",U.alt(S.alt)],["GROUND SPEED",U.spd(S.gs)],["TRACK",ang3(dispAngle(S.trk))]]],
   ["GPS STATUS",590,24,256,[["ACTIVE GPS","GPS1"],["GPS SOLUTION","3D"],["SBAS","WAAS"],
    ["RAIM PREDICTION","AVAILABLE"],["WAYPOINT",d?d.id:"---"]]],
   ["GPS SIGNAL STRENGTH",26,220,538,[["SAT 1","▮▮▮▮▮"],["SAT 2","▮▮▮▮"],["SAT 3","▮▮▮▮▮"],["SAT 4","▮▮▮"]]]]);

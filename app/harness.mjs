@@ -230,6 +230,7 @@ S.setup.disSpd="NM/KT";S.setup.temp="°F";A(api.U.temp(12)==="54°F","units temp
 S.setup.fuelU="L";A(api.U.fuel(10)==="38L","units fuel L");S.setup.fuelU="GAL";
 S.setup.pressure="HPA";A(api.U.press(29.92)==="1013HPA","units pressure hPa");S.setup.pressure="IN HG";
 S.setup.navAngle="TRUE";A(api.dispAngle(360)===347,"nav angle TRUE magvar");
+S.setup.navAngle="MAGNETIC";A(/^0?\d\d\d°$/.test(api.dataBarValue("TRK"))&&api.dataBarValue("TRK").length===4,"TRK has three digits "+api.dataBarValue("TRK"));S.setup.navAngle="TRUE";
 S.setup.navAngle="MAGNETIC";
 {const c=api.wpt("KCDW"),t=api.brgTo(c,api.wpt("DOWDY")),q=api.destPt(c,t,api.distNm(c,api.wpt("DOWDY"))),d=api.wpt("DOWDY");
  A(Math.abs(t-43)<1.5,"courses are magnetic: KCDW to DOWDY "+t.toFixed(0)); // the LOC 22 final, 222 outbound the other way
