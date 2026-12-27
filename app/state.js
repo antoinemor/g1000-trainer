@@ -168,7 +168,8 @@ function refreshFailAlerts(){
 let _baroSeen=29.92,_altIndSeen=2500,_hdgBugSeen=360,_altBugSeen=3000;
 const baroOffset=()=>(S.baro-29.92)*1000;
 function setBaro(v){ v=clamp(+v.toFixed(2),28.1,31); S.alt+=(v-S.baro)*1000; S.baro=v;
- _baroSeen=v; _altIndSeen=S.alt; return S.baro; }
+ _baroSeen=v; _altIndSeen=S.alt; S.baroStd=false; return S.baro; }
+function stdBaro(){setBaro(29.92);S.baroStd=true;} // the box reads STD BARO until it is set again [guide Fig 2-9]
 function setAltBug(v){ S.altBug=clamp(Math.round(v),0,15000); S.demoAlt=S.altBug; _altBugSeen=S.altBug; S.afcs.altLeft=S.afcs.wasAlt=false;
  if(S.afcs.pitchCoupled==="ALTS"){S.afcs.pitchCoupled="PIT";S.afcs.pitchAuto="";armAlts();} // back to PIT, ALTS armed [guide p446]
  return S.altBug; } // Selected Altitude only: the ALT reference stays [guide p447]

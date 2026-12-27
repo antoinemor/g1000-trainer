@@ -266,7 +266,7 @@ function buildUnit(unit,isPFD){
  makeKnob(unit,1338,366,78,"CRS/BARO — outer ring BARO, inner disc CRS, double-click centre BARO STD",
   (d,outer)=>{ if(outer)setBaro(S.baro+d*0.01); else turnCrs(d); },
   ()=>centerCrs(),53,
-  {dblFn:()=>setBaro(29.92),shape:"triangle"});
+  {dblFn:stdBaro,shape:"triangle"});
  // RANGE/PAN: pan-arrow ring (r≈32) is the artwork around this knob, so no
  // extra rotation arrows on top of it.
  makeKnob(unit,1338,516,66,"RANGE — push toggles PAN cursor; pan wheel=X, Shift+wheel=Y, I/J/K/L also pan",
@@ -744,7 +744,7 @@ function onSoftkey(unit,i){
    S.brgSrc[j]=o[(o.indexOf(S.brgSrc[j])+1)%o.length];}
     else if(lb==="DFLTS"){S.pfd.fdFormat="SNGL";S.pfd.windMode=0;S.pfd.inset=false; // DFLTS: wind+inset+metric OFF [guide]
    S.pfd.hsiFormat="360";S.pfd.meters=false;S.pfd.baroUnit="IN";S.pfd.altUnit="IN";}
-  else if(lb==="STD BARO")setBaro(29.92);
+  else if(lb==="STD BARO")stdBaro();
  } else { const labels=mfdSoftLabels(); const lb=labels[i]; if(!lb||mfdSoftState(lb)==="dim")return; // dim = not available [guide]
   const page=S.mfd.page,m=mfdSoftInit();
   // --- level navigation (BACK returns one level [guide]) ---
