@@ -197,42 +197,43 @@ function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
  return L({1:"ENGINE",3:"MAP",12:"CHKLIST"}); }
 function mfdSoftState(lb){ const p=S.mfd.page,m=mfdSoftInit();
  if(S.mfdSoft===1&&["TRAFFIC","TOPO","TERRAIN","STRMSCP","NEXRAD","XM LTNG","RADAR"].includes(lb))
-  return m.layers[lb]?"sel":"dim";
- if(S.mfdSoft===1&&(lb==="AIRWAYS"||lb.startsWith("AIRWY")))return m.airwy?"sel":"dim";
+  return m.layers[lb]?"sel":"";
+ if(S.mfdSoft===1&&(lb==="AIRWAYS"||lb.startsWith("AIRWY")))return m.airwy?"sel":"";
  if(lb==="ENGINE"||lb==="LEAN"||lb==="SYSTEM")return m.eis===lb?"sel":"";
  if(m.chart&&["CHRT","INFO","DP","STAR","APR","WX","NOTAM"].includes(lb))
-  return m.chartTab===lb?"sel":"dim";
+  return m.chartTab===lb?"sel":chartList(lb).length?"":"dim"; // no such chart: not available
  if(m.chart&&["ALL","HEADER","PLAN","PROFILE","MINIMUMS"].includes(lb))
-  return m.chartOpt===lb?"sel":"dim";
- if(m.chart&&["FIT WDTH","FULL SCN"].includes(lb))return m.chartFit===lb?"sel":"dim";
- if(lb==="WIDE"||lb==="NARROW")return m.fplView===lb?"sel":"dim";
- if(lb==="LEG-LEG"||lb==="CUM")return m.fplCols===lb?"sel":"dim";
+  return m.chartOpt===lb?"sel":"";
+ if(m.chart&&["FIT WDTH","FULL SCN"].includes(lb))return m.chartFit===lb?"sel":"";
+ if(lb==="WIDE"||lb==="NARROW")return m.fplView===lb?"sel":"";
+ if(lb==="LEG-LEG"||lb==="CUM")return m.fplCols===lb?"sel":"";
  if(lb==="VNV PROF")return S.vnv.edit?"sel":S.vnv.active?"":"dim";
  if(lb==="VNV \u2192")return S.vnv.active?"":"dim";
  if(lb==="LD WPT")return S.mfd.cursorOn?"":"dim";
  if(lb==="ACT LEG")return S.mfd.cursorOn&&S.fplCursor>0?"":"dim";
  if(lb==="NOTAM")return "dim";
  if((lb==="APR"||lb==="LD APR")&&p==="NRSTAPT"){const r=wptRows(p),t=r[S.wptCursor%Math.max(r.length,1)];return t&&procList(t.id,"APR").length?"":"dim";}
- if(["BELOW","NORMAL","ABOVE","UNREST"].includes(lb))return (m.trafficAlt||"UNREST")===lb?"sel":"dim";
+ if(["BELOW","NORMAL","ABOVE","UNREST"].includes(lb))return (m.trafficAlt||"UNREST")===lb?"sel":"";
  if(lb==="DONE")return S.mfd.cursorOn?"":"dim";
  if(lb==="CNCL VNV")return ""; // oracle not grey
  if(lb==="ATK OFST")return m.atkEdit?"sel":m.atkOfst?"":"dim";
  if(lb==="SHW CHRT")return m.chart?"sel":"";
- if(["APT","RNWY","FREQ","APR"].includes(lb))return m.wptTab===lb?"sel":"dim";
- if(lb==="TIS")return m.trafficTis?"sel":"dim";
- if(lb==="MUTE"&&p==="TRAFFIC")return m.trafficMute?"sel":"dim";
- if(["STANDBY","OPERATE","TEST"].includes(lb))return m.trafficMode===lb?"sel":"dim";
- if(lb==="CELL"||lb==="STRIKE")return m.strmMode===lb?"sel":"dim";
- if(lb==="360"||lb==="ARC")return m.strmView===lb?"sel":"dim";
+ if(["APT","RNWY","FREQ","APR"].includes(lb))return m.wptTab===lb?"sel":"";
+ if(lb==="TIS")return m.trafficTis?"sel":"";
+ if(lb==="MUTE"&&p==="TRAFFIC")return m.trafficMute?"sel":"";
+ if(["STANDBY","OPERATE","TEST"].includes(lb))return m.trafficMode===lb?"sel":"";
+ if(lb==="CELL"||lb==="STRIKE")return m.strmMode===lb?"sel":"";
+ if(lb==="360"||lb==="ARC")return m.strmView===lb?"sel":"";
  if(p==="WX"&&["NEXRAD","ECHO TOP","CLD TOP","LTNG","CELL MOV","SIG/AIR","METAR",
-   "LEGEND","FRZ LVL","COUNTY","CYCLONE"].includes(lb))return m.wxProd[lb]?"sel":"dim";
+   "LEGEND","FRZ LVL","COUNTY","CYCLONE"].includes(lb))return m.wxProd[lb]?"sel":
+   lb==="LEGEND"&&!Object.keys(m.wxProd).some(k=>m.wxProd[k])?"dim":""; // LEGEND needs a product [guide p. 332]
  if(p==="WX"&&S.mfdSoft===14&&["OFF","CURRENT","12 HR","24 HR","36 HR","48 HR"].includes(lb))
-  return m.wxSfc===lb?"sel":"dim";
+  return m.wxSfc===lb?"sel":"";
  if(p==="WX"&&S.mfdSoft===15&&lb!=="PREV"&&lb!=="NEXT"&&lb!=="LEGEND"&&lb!=="BACK"&&lb!=="CHKLIST")
-  return m.wxWind===lb?"sel":"dim";
- if(lb==="RADIO"||lb==="INFO"||lb==="LOCK")return m.xm.mode===lb?"sel":"dim";
- if(lb==="MUTE"&&p==="XM")return m.xmMute?"sel":"dim";
- if(/^PS\d+$/.test(lb))return m.xmPresetSel===+lb.slice(2)?"sel":"dim";
+  return m.wxWind===lb?"sel":"";
+ if(lb==="RADIO"||lb==="INFO"||lb==="LOCK")return m.xm.mode===lb?"sel":"";
+ if(lb==="MUTE"&&p==="XM")return m.xmMute?"sel":"";
+ if(/^PS\d+$/.test(lb))return m.xmPresetSel===+lb.slice(2)?"sel":"";
  return ""; }
 const MFD_TITLES={NAVMAP:"MAP - NAVIGATION MAP",TRAFFIC:"MAP - TRAFFIC MAP",STRMSCP:"MAP - STORMSCOPE",
  WX:"MAP - WEATHER DATA LINK",TERRAIN:"MAP - TERRAIN",WPTAPT:"WPT - AIRPORT INFORMATION",WPTINT:"WPT - INTERSECTION INFORMATION",
@@ -1292,9 +1293,8 @@ function drawChecklist(c){ // extracted panel hierarchy, check-off persisted
   y+=8;});
  c.restore();}
 const _chartImgs={};
-function chartList(){const m=mfdSoftInit();
+function chartList(tab=mfdSoftInit().chartTab){const m=mfdSoftInit();
  if(typeof CHARTS==="undefined"||!m.chartApt||!CHARTS[m.chartApt])return[];
- const tab=m.chartTab;
  if(tab==="WX"||tab==="NOTAM")return[];
  return CHARTS[m.chartApt].filter(ch=>tab==="CHRT"||ch.tab===tab);}
 function chartNormApt(id){ // CDW -> KCDW, case/space tolerant
