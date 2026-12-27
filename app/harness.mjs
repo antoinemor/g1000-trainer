@@ -722,7 +722,7 @@ console.log("ALL PASS");
   // Verified-exact pages
   reset("TRAFFIC");A(SK()==="ENGINE||MAP||STANDBY|OPERATE|TEST|ALT MODE||||CHKLIST","TRAFFIC oracle TAS");
   press(7);A(S.mfdSoft===16,"TRAFFIC ALT MODE submenu");press(6);A(S.mfd.trafficAlt==="ABOVE","ALT MODE ABOVE");
-  reset("WPTAPT");A(SK()==="ENGINE||MAP|CHRT|INFO-1|DP|STAR|APR|WX|NOTAM||CHKLIST","WPTAPT INFO-1 FliteCharts [Fig 8-50]");
+  reset("WPTAPT");A(SK()==="ENGINE||MAP|CHRT|INFO|DP|STAR|APR|WX|NOTAM||CHKLIST","WPTAPT INFO softkey (chart level INFO-1) [Fig 8-50]");
   reset("NRSTVOR");A(SK()==="ENGINE||MAP||||||||SHW CHRT|CHKLIST","NRST SHW CHRT11");
   reset("FPLCAT");A(SK()==="ENGINE||MAP||NEW|ACTIVE|INVERT|EDIT|COPY|DELETE||CHKLIST","FPLCAT exact");
   reset("TERRAIN");A(SK()==="ENGINE||MAP|||||||||CHKLIST","TERRAIN base only");
@@ -1637,7 +1637,7 @@ console.log("ALL PASS (NRST/TMR)");
  A2(S.mfd.menu.items.length===8,"catalog menu 8");S.mfd.menu=null;
  S.mfd.page="TRAFFIC";S.mfdSoft=0;S.mfd.eis=null;
  A2(api.mfdSoftLabels().includes("ALT MODE")&&!api.mfdSoftLabels().includes("TIS"),"oracle TRAFFIC keys");
- S.mfd.page="WPTAPT";A2(api.mfdSoftLabels()[3]==="CHRT"&&api.mfdSoftLabels()[4]==="INFO-1"&&api.mfdSoftLabels()[9]==="NOTAM","WPT APT CHRT/INFO-1/NOTAM keys");
+ S.mfd.page="WPTAPT";A2(api.mfdSoftLabels()[3]==="CHRT"&&api.mfdSoftLabels()[4]==="INFO"&&api.mfdSoftLabels()[9]==="NOTAM","WPT APT CHRT/INFO-1/NOTAM keys");
  S.mfd.page="PROC";S.proc.view="window";
  A2(api.mfdSoftLabels().every(l=>!l),"oracle PROC softkeys blank");
  S.proc.view="load";A2(api.mfdSoftLabels()[7]==="APR"&&api.mfdSoftLabels()[10]==="GO BACK","oracle PROC loading keys");

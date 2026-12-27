@@ -130,7 +130,7 @@ function mfdSoftInit(){ const m=S.mfd; // lazy state (state.js untouched)
  m.trafficTis??=true; m.trafficMute??=false; m.chkEmerg??=false;
  m.wptView??="INFO"; m.wptInfo??=0; m.wptField??=0;
  m.wptProc??={DP:0,STAR:0,APR:0}; m.wptTrans??={DP:0,STAR:0,APR:0};
- m.nrstField??="APT"; m.nrstApr??=0; return m; }
+ m.nrstField??="APT"; m.nrstApr??=0;
  m.tripMode??="AUTO"; m.tripSel??="FPL"; m.tripManual??=null; m.tripCursor??=0;
  m.utilCursor??=0; m.gpsRx??=1; m.gpsView??="RAIM"; m.sbasOn??=true; m.raimState??="COMPUTE RAIM?";
  m.sysWindow??="LRU"; m.sysDb??="MFD1 DB"; m.sysCursor??=0; m.annTestAt??=-9;
@@ -191,8 +191,8 @@ function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
   8:"VNV \u2192",9:"ATK OFST",10:"ACT LEG",11:"SHW CHRT",12:"CHKLIST"}); // oracle FPL
  if(p==="FPLCAT")return L({1:"ENGINE",3:"MAP",5:"NEW",6:"ACTIVE",7:"INVERT",8:"EDIT",
   9:"COPY",10:"DELETE",12:"CHKLIST"});
- if(p==="WPTAPT")return L({1:"ENGINE",3:"MAP",4:"CHRT",5:"INFO-1",6:"DP",7:"STAR",8:"APR",
-  9:"WX",10:"NOTAM",12:"CHKLIST"}); // guide Fig 8-50 (INFO-1 FliteCharts)
+ if(p==="WPTAPT")return L({1:"ENGINE",3:"MAP",4:"CHRT",5:"INFO",6:"DP",7:"STAR",8:"APR",
+  9:"WX",10:"NOTAM",12:"CHKLIST"}); // oracle WPT APT; INFO cycles INFO/INFO-1/INFO-2
  if(p==="NRSTAPT")return L({1:"ENGINE",3:"MAP",5:"APT",6:"RNWY",7:"FREQ",
   8:"APR",10:"LD APR",11:"SHW CHRT",12:"CHKLIST"}); // oracle NRST APT
  if(p==="WPTUSR")return L({1:"ENGINE",3:"MAP",5:"NEW",8:"DELETE",9:"RENAME",11:"GO BACK",12:"CHKLIST"}); // tree25
@@ -1742,7 +1742,7 @@ function drawUtility(c){const m=mfdSoftInit(),u=S.mfd.util,t=S.mfd.trip;
  c.restore();}
 const GPS_SATS=[[7,40,62,5],[11,95,38,4],[14,150,70,5],[18,205,30,3],
  [22,250,55,4],[26,300,42,5],[29,335,75,4],[138,180,34,3]]; // synthetic PRN/az/el/SNR
-function fmtLatLon(v,lat){const h=lat?(v>=0?"N":"S"):(v>=0?"E":"W"),a=Math.abs(v);
+function fmtLatLonVal(v,lat){const h=lat?(v>=0?"N":"S"):(v>=0?"E":"W"),a=Math.abs(v);
  const d=Math.floor(a),mn=(a-d)*60;
  return h+d+"°"+mn.toFixed(2).padStart(5,"0")+"'";}
 function drawGPS(c){const m=mfdSoftInit(),rx=m.gpsRx,failed=failOn("gps"+rx);
@@ -1763,7 +1763,7 @@ function drawGPS(c){const m=mfdSoftInit(),rx=m.gpsRx,failed=failOn("gps"+rx);
  auxBoxes(c,[["SATELLITE SIGNAL INFO",346,24,240,[
    ["EPU",failed?dash:"12FT"],["DOP",failed?dash:"0.8"],
    ["HFOM",failed?dash:"15FT"],["VFOM",failed?dash:"22FT"],
-   ["LAT",fmtLatLon(S.lat,true)],["LON",fmtLatLon(S.lon,false)],
+   ["LAT",fmtLatLonVal(S.lat,true)],["LON",fmtLatLonVal(S.lon,false)],
    ["TIME",clockStrings().time],["ALTITUDE",U.alt(S.alt)],
    ["GROUND SPEED",U.spd(S.gs)],["TRACK",dispAngle(S.trk)+"°"]]],
   ["GPS STATUS",606,24,240,[["RECEIVER","GPS"+rx],
