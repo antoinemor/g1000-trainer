@@ -18,7 +18,9 @@ function glyphText(c,s,x,y,size,col,align,bold){
  const w=glyphTextWidth(s,size);
  let x0=x;if(align==="c"||align==="center")x0=x-w/2;
  else if(align==="r"||align==="right")x0=x-w;
- const y0=y-((f.pix+1)/2)*sc;
+ // On whole pixels: in between, a letter is gray and its rows show.
+ x0=Math.round(x0);
+ const y0=Math.round(y-((f.pix+1)/2)*sc);
  c.save();c.fillStyle=col;c.strokeStyle=col;
  let gx=x0;
  for(const chx of s){

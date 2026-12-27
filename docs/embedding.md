@@ -108,12 +108,11 @@ export function G1000Panels({ sample }) {
 
 Each display is natively 1024×768 (4:3). The created canvas gets CSS
 `width: 100%`, so size the container and the panel follows; keep the
-container at a 4:3 aspect ratio to avoid distortion. For small
-panels, keep the 1024×768 backing store and let CSS scale it down —
-the bitmap font is drawn at native pixel sizes and stays crisp.
-Enlarging the backing store beyond 1024×768 scales the drawing up
-(it will not add detail). If you supply your own canvas, set its
-`width`/`height` before mounting.
+container at a 4:3 aspect ratio to avoid distortion. Its backing
+store follows the screen: 1024×768 times 1, 2 or 3, so lines stay
+sharp on high-density displays. If you supply your own canvas, set
+its `width`/`height` before mounting, to a whole multiple of
+1024×768; the drawing scales to fit.
 
 ## API
 

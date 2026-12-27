@@ -4,13 +4,15 @@
    quad sizes, crop rectangles and symbol roles — not copied bitmap
    art. Each symbol is rendered once into an offscreen canvas with the
    same pixel dimensions the PFD draw code crops from, so call sites
-   (texQuad/hsiQuad/tinted) are unchanged. White symbols are tinted at
+   (texQuad/hsiQuad/tinted) are unchanged; the canvas has TEX_SCALE times
+   as many pixels each way, for screens sharper than the display (cv.k). White symbols are tinted at
    draw time by tinted(). No extracted PNGs ship on this branch. */
+const TEX_SCALE=2;
 function mkTex(w,h,draw){
  const cv=(typeof document!=="undefined"&&document.createElement)
   ?document.createElement("canvas"):{};
- cv.width=w;cv.height=h;cv.naturalWidth=w;cv.naturalHeight=h;
- if(cv.getContext)draw(cv.getContext("2d"),w,h);
+ cv.k=TEX_SCALE;cv.width=w*cv.k;cv.height=h*cv.k;cv.naturalWidth=cv.width;cv.naturalHeight=cv.height;
+ if(cv.getContext){const c=cv.getContext("2d");c.scale(cv.k,cv.k);draw(c,w,h);}
  return cv;
 }
 function polyPath(c,pts){c.beginPath();pts.forEach((p,i)=>
@@ -109,8 +111,9 @@ IM.compassDark=mkTex(256,256,c=>{
   const d=i*30,t=(d-90)*Math.PI/180;
   c.save();c.translate(128+Math.cos(t)*100,128+Math.sin(t)*100);
   c.rotate(d*Math.PI/180);
+  // Turned as a picture: turned pixel by pixel, a letter's rows show.
   if(typeof glyphText==="function")
-   glyphText(c,s,0,0,20,"#FFFFFF","c");
+   c.drawImage(mkTex(32,24,g=>glyphText(g,s,16,12,20,"#FFFFFF","c")),-16,-12,32,24);
   c.restore();});
 });
 
@@ -213,12 +216,13 @@ function texQuad(c,img,x,y,w,h,o){if(!img||!(img.naturalWidth||img.width))return
  c.imageSmoothingEnabled=o.smooth!==false;
  if(o.flipX||o.flipY){c.translate(x+(o.flipX?w:0),y+(o.flipY?h:0));
   c.scale(o.flipX?-1:1,o.flipY?-1:1);x=0;y=0;}
- if(o.sw!=null)c.drawImage(img,o.sx||0,o.sy||0,o.sw,o.sh,x,y,w,h);
+ const k=img.k||1;
+ if(o.sw!=null)c.drawImage(img,(o.sx||0)*k,(o.sy||0)*k,o.sw*k,o.sh*k,x,y,w,h);
  else c.drawImage(img,x,y,w,h);c.restore();}
 function hsiQuad(c,im,x,y,w,h,sx,sy,sw,sh,flipX,flipY){
  if(!im||!(im.naturalWidth||im.width))return;c.save();c.imageSmoothingEnabled=true;
  c.translate(x+w/2,y+h/2);c.scale(flipX?-1:1,flipY?-1:1);
- c.drawImage(im,sx,sy,sw,sh,-w/2,-h/2,w,h);c.restore();}
+ const k=im.k||1;c.drawImage(im,sx*k,sy*k,sw*k,sh*k,-w/2,-h/2,w,h);c.restore();}
 const _tintCache={};
 function tinted(name,colour){
  if(!colour||colour==="#FFFFFF")return IM[name];
@@ -226,7 +230,7 @@ function tinted(name,colour){
  const im=IM[name];if(!im||!(im.naturalWidth||im.width))return im;
  cv=document.createElement("canvas");
  cv.width=im.naturalWidth||im.width;cv.height=im.naturalHeight||im.height;
- cv.naturalWidth=cv.width;cv.naturalHeight=cv.height;
+ cv.naturalWidth=cv.width;cv.naturalHeight=cv.height;cv.k=im.k;
  const g=cv.getContext("2d");g.drawImage(im,0,0);
  g.globalCompositeOperation="multiply";g.fillStyle=colour;g.fillRect(0,0,cv.width,cv.height);
  g.globalCompositeOperation="destination-in";g.drawImage(im,0,0);
