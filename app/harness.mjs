@@ -682,7 +682,13 @@ api.onSoftkey("MFD",10);A(!S.mfd.eis,"EIS BACK");
  api.onSoftkey("MFD",5);A(S.mfd.eis==="LEAN","DA40 LEAN full page");
  api.onSoftkey("MFD",0);A(!S.mfd.eis&&S.mfdSoft===0,"DA40 ENGINE again returns to default");
  api.setFail("oilP",true);A(api.eisReadings().oilP===null&&api.eisReadings().oilT!=null,"DA40 dual needle fails per side");
- api.setFail("oilP",false);api.setAircraft(keep);S.mfd.eis=null;S.mfdSoft=0;}
+ api.setFail("oilP",false);api.setAircraft(keep);S.mfd.eis=null;S.mfdSoft=0;
+ // Geometry: dual digitals inside dial rim; lean indicia no overlap.
+ {const rad=98,dy=rad*api.EIS_DUAL.digY,chord=Math.sqrt(rad*rad-dy*dy)-12; // inside bands
+  for(const t of["194","75.0","12.2","25.0","___"])
+   A(rad*api.EIS_DUAL.off+api.txtW(null,t,api.EIS_DUAL.digSize)/2<chord,"DA40 dual digital "+t+" inside dial");
+  A(372-17>128&&api.LEAN_DY-14>381&&api.LEAN_DY+4<426,"DA40 lean marker/delta rows clear of cyl numbers and CHT label");
+  A(520+api.txtW(null,"Δ PEAK",14)<592,"DA40 delta-peak label clear of value");}}
 S.mfd.page="CHKLIST";S.mfd.cursorOn=true;S.mfd.chkCat=0;S.mfd.chkItem=0;
 api.entPress();A(S.mfd.chkDone["0:0"]===true,"Checklist check-off");
 A(api.dataBarValue("ESA").length>0&&api.dataBarValue("TKE").includes("°"),"data bar ESA/TKE");

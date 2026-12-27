@@ -32,6 +32,9 @@ const eisNum=(g,v)=>!eisHas(v)?"___":(g.signed&&v>=0?"+":"")+
 // Centered or right aligned letters, on whole pixels.
 const eisTxt=(c,s,x,y,size,col,al)=>{const w=txtW(c,s,size);txt(c,s,Math.round(al==="c"?x-w/2:al==="r"?x-w:x),y,size,col);};
 
+// Dual-dial digital placement [Cockpit Ref p.6 figure]: inset from the
+// rim bands, clear of the circle at that height (harness-asserted).
+const EIS_DUAL={off:.36,unitY:.24,digY:.58,digSize:19};
 const EIS_KINDS={
  // A round one, its number under the name. start: the angle of its low end;
  // it goes 225 degrees round from there.
@@ -139,7 +142,7 @@ const EIS_KINDS={
   g.needles.forEach((n,i)=>{const dir=i?1:-1,at=f=>270+dir*180*f,v=r[n.value];
    for(const[lo,hi,col]of n.bands)eisRing(c,cx,cy,rad-7,at(eisAt(n,lo)),at(eisAt(n,hi)),EIS_COLOR[col],7);
    if(eisHas(v))eisNeedle(c,cx,cy,rad,at(clamp(eisAt(n,v),0,1)));
-   eisTxt(c,n.unit,cx+dir*rad*.42,cy+rad*.26,14,C.w,"c");
-   eisTxt(c,eisNum(n,v),cx+dir*rad*.42,cy+rad*.62,24,C.w,"c");});
+   eisTxt(c,n.unit,cx+dir*rad*EIS_DUAL.off,cy+rad*EIS_DUAL.unitY,14,C.w,"c");
+   eisTxt(c,eisNum(n,v),cx+dir*rad*EIS_DUAL.off,cy+rad*EIS_DUAL.digY,EIS_DUAL.digSize,C.w,"c");});
   eisTxt(c,g.label,cx,cy-rad*.62,14,C.w,"c");},
 };

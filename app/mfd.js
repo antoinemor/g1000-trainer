@@ -339,6 +339,7 @@ function drawEIS(c){
 // fuel calculator / total time at right. LEAN adds peak markers and
 // delta-peak for the first/last cylinder to peak.
 function eisFullActive(){return !!acft().eisFull&&(S.mfd.eis==="ENGINE"||S.mfd.eis==="LEAN");}
+const LEAN_DY=408; // delta-peak row: below cyl numbers (381), above CHT label (426)
 function drawEisFull(c){
  const{gauges}=acft(),r=eisReadings(),lean=S.mfd.eis==="LEAN";
  rect(c,0,56,1024,686,C.blk);
@@ -361,10 +362,14 @@ function drawEisFull(c){
   EIS_KINDS.columns(c,g,r,top,bottom,564,128);
   vals.forEach((v,i)=>txt(c,v==null?"___":String(Math.round(v)),564+128*(i+.5)/vals.length,top-8,12,C.w,"c"));};
  temp("EGT °F","egtGraph",r.egts,128,372,[1300,1400,1500,1600,1700]);
- if(lean){const pk=r.egts.findIndex(v=>v!=null&&r.leanPeak!=null&&v>=r.leanPeak);
-  txt(c,"Δ PEAK",520,404,14,C.w);
-  txt(c,r.belowPeak==null?"___":String(Math.round(r.belowPeak)),640,404,16,C.cyn,"r");
-  if(pk>=0)txt(c,pk===r.egts.length-1?"Last":"1st",564+128*(pk+.5)/r.egts.length,392,13,C.cyn,"c");}
+ if(lean){const pk=r.leanPeak!=null?r.cyl:-1; // peaked cylinder, even once below peak
+  // Marker at the peaked column's base [Ref p.8]; delta row clear below
+  // the cylinder numbers, value beside its label (no indicia overlap).
+  if(pk>=0){const mx=564+128*(pk+.5)/r.egts.length;
+   rect(c,Math.round(mx)-14,372-17,28,15,C.cyn);
+   txt(c,pk===r.egts.length-1?"Last":"1st",mx,372-5,12,C.blk,"c");}
+  txt(c,"Δ PEAK",520,LEAN_DY,14,C.w);
+  txt(c,r.belowPeak==null?"___":String(Math.round(r.belowPeak)),592,LEAN_DY,16,C.cyn);}
  temp("CHT °F","chtGraph",r.chts,452,688,[100,200,300,400,500]);
  // Right column boxes.
  const box=(y,h,title)=>{rect(c,714,y,296,h,null,C.w);
