@@ -1829,6 +1829,7 @@ console.log("ALL PASS (NRST/TMR)");
  af.ap=false;af.cws=false;af.fd=true;af.rollCoupled="ROL";af.pitchCoupled="PIT";
  af.apDiscUntil=0;S.proc.missedActive=false;S.displayBackup=false;
  console.log("ALL PASS (audio panel + GA/CWS/AP DISC)");
+}
 // --- Map Setup + Auto Zoom [guide sec.5.2, Tables 5-1/5-2/5-3] ---
 { const cfg=api.mapCfg();
  const keep={lat:S.lat,lon:S.lon,gs:S.gs,orient:S.mfd.orient,decl:S.declutterLevel,
