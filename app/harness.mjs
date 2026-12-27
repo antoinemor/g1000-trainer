@@ -771,7 +771,7 @@ console.log("ALL PASS");
    "MP/RPM stable fixed throttle rpmRange="+(rpmMx-rpmMn).toFixed(0)+" manRange="+(manMx-manMn).toFixed(2));
  resetSim(); S.pitch=10; S.afcs.ap=true; S.afcs.pitchCoupled="PIT"; S.afcs.pitRef=10; const iasP0=S.ias; step(200);
  A(S.ias<iasP0-3,"pitch up bleeds IAS "+iasP0.toFixed(0)+"->"+S.ias.toFixed(0));
- S.pitch=-5; const iasD0=S.ias; step(200);
+ S.pitch=-5; S.afcs.pitRef=-5; const iasD0=S.ias; step(200);
  A(S.ias>iasD0+3,"descent gains IAS "+iasD0.toFixed(0)+"->"+S.ias.toFixed(0));
 
  // Extended-run freeze guards: level cruise tapes wander slightly,
