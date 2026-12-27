@@ -765,8 +765,9 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
    // Auto GPS->LOC CDI switch [guide p. 63, E 15 NM]: LOC/ILS approach active,
    // FAF active-to (or VTF) and ahead, valid LOC freq tuned in NAV1, <15 NM to
    // FAF, GPS CDI under 1.2 times full scale. Once: GPS can be selected again.
-   const own={lat:S.lat,lon:S.lon},faf=L&&wpt(L.faf);
-   const onLoc=!!(L&&S.proc.active&&L.freq&&isLocFreq(+L.freq)&&faf&&
+   // A hold in lieu of a procedure turn at the FAF is flown first: not before it is inbound in it [I].
+   const own={lat:S.lat,lon:S.lon},faf=L&&wpt(L.faf),h=S.hold&&S.hold.active?S.hold:null;
+   const onLoc=!!(L&&(h?h.once&&h.part==="IN"&&Math.abs(angDiff(S.trk,holdInbound(h)))<45:!holdFor(legTo()))&&S.proc.active&&L.freq&&isLocFreq(+L.freq)&&faf&&
       Math.abs(S.nav[0].a-(+L.freq))<0.005&&
       legTo()===fafIdx()&&
       distNm(own,faf)<15&&Math.abs(angDiff(brgTo(own,faf),S.trk))<90&&

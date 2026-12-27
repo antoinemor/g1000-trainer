@@ -1995,6 +1995,13 @@ console.log("ALL PASS (NRST/TMR)");
  api.clearPlan();S.fpl=["KTEB","KHPN"];S.refs.minsMode="OFF";S.refs.mins=500;S.afcs.rollArmed=S.afcs.pitchArmed2="";
  load("KHPN",p=>p.cifp==="I16","CZIMR");
  A2(S.fpl.slice(2,4).join()==="CZIMR,RW16","KHPN ILS 16 via CZIMR: its hold is flown once, then on: "+S.fpl.join());
+ // Flown: the localizer waits until the airplane is inbound in the hold, and the hold ends at the runway's leg
+ {const keep=structuredClone(S),fix=api.wpt("CZIMR"),d=api.brgTo(fix,api.wpt("KTEB"));let early=false,held=0,s=0;
+ S.nav[0].a=+S.proc.loaded.APR.freq;api.dtoActivate("CZIMR",2);Object.assign(S,api.destPt(fix,d,2),{hdg:(d+180)%360,trk:(d+180)%360,alt:3000,altTrue:3000,altBug:3000,ias:110,gs:110,windSpd:0,demoMode:"MANUAL"});
+ Object.assign(S.afcs,{ap:true,fd:true,rollCoupled:"GPS",rollArmed:"",pitchCoupled:"ALT",pitchArmed:""});
+ for(;s<4000&&!(held&&!S.hold);s++){api.stepSim(1);if(S.hold&&S.hold.active){held++;if(S.hold.part==="OUT"&&S.cdiSource!=="GPS")early=true;}}
+ A2(held>400&&!S.hold&&S.fplActive===2&&S.cdiSource==="VOR1"&&!early,"the hold at CZIMR flown, then on to RW16 on the localizer: "+[held,S.fplActive,S.cdiSource,early]);
+ for(const k in S)delete S[k];Object.assign(S,keep);}
  // Minimums on the loading page [guide p. 242]
  key("PROC");S.proc.option=3;api.entPress();api.entPress();api.entPress();
  A2(S.proc.stage===3&&S.refs.minsMode==="OFF","minimums, OFF");
