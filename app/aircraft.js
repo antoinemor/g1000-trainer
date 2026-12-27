@@ -7,34 +7,59 @@
 // asi     colored ranges of the airspeed tape. Where white and green
 //         overlap they share its width; above yellow is the barber pole.
 // fuel    usable gallons in both tanks: filled to the tabs, and full.
-// gauges  EIS scales [min,max], and their colors [from,to,color].
+// gauges  by name: the kind (app/eis.js), its label, the reading it shows
+//         (value, a field of S.engine), scale [min,max] and the colors on
+//         it, bands [from,to,color]. ticks, digits, step: as drawn.
+//         deadZone [from,to]: fuel the tank can't measure, shown as from.
 // eis     what each EIS page shows and where: [name, y] or, for the
-//         cylinder graphs, [name, top, bottom]. Names are in drawEIS.
+//         cylinder graphs, [name, top, bottom].
 // performance
 //   power  level flight: [power 0-1, KTAS, RPM, GPH, manifold inHg]. The
 //          throttle picks the power and the rest is interpolated.
 //   climb  best rate of climb at sea level with full power, FPM at Vy.
 //          With the top speed it gives what a climb costs in speed.
 //   stall  KIAS, flaps up.
+
+// The same on both airplanes.
+const EIS_COMMON={
+ oilP:{kind:"bar",label:"OIL PRES",value:"oilP",scale:[0,120],bands:[[0,20,"red"],[50,90,"green"],[115,120,"red"]]},
+ oilT:{kind:"bar",label:"OIL TEMP",value:"oilT",scale:[75,250],bands:[[100,245,"green"],[245,250,"red"]]},
+ cht:{kind:"bar",label:"CHT",value:"cht",scale:[100,505],bands:[[200,500,"green"],[500,505,"red"]]},
+ chtGraph:{kind:"columns",value:"chts",scale:[100,500],warn:400},
+ egtRow:{kind:"row",label:"EGT °F",value:"egts"},
+ chtRow:{kind:"row",label:"CHT °F",value:"chts"},
+ peakRow:{kind:"row",label:"ΔPEAK",value:"belowPeak"},
+ oilPRow:{kind:"row",label:"OIL PSI",value:"oilP"},
+ oilTRow:{kind:"row",label:"OIL °F",value:"oilT"},
+ ffRow:{kind:"row",label:"FFLOW GPH",value:"ff",digits:1},
+ usedRow:{kind:"row",label:"GAL USED",value:"fuelUsed",digits:1},
+ remRow:{kind:"row",label:"GAL REM",value:"galRem",digits:1},
+ // Club electrical six-line block (club wins; guide M/E BUS, M/S BATT)
+ electrical:{kind:"title",label:"- ELECTRICAL -"},
+ volts:{kind:"numbers",label:"VOLTS",heading:["M","BUS","E"],values:["volts","essVolts"],digits:1},
+ amps:{kind:"numbers",label:"AMPS",heading:["M","BATT","S"],values:["amps","sbyAmps"],digits:1,signed:true,caution:0},
+};
 const AIRCRAFT={
  "DA40":{ // Diamond DA 40 AFM Doc. 6.01.01-E Rev. 8/9 (IO-360 XLS, as N949KC)
   speeds:{vr:59,vx:64,vy:66,vglide:73}, // lift-off/climb-out/glide at 1150kg; vx [U]
   asi:{red:[0,49],low:[49,52],white:[49,91],green:[52,129],yellow:[129,178]},
   cylinders:4,
   fuel:{tabs:34,full:50}, // long-range 2x25.5 total, 0.5/side unusable (AFM 2.12)
-  gauges:{
-   man:{scale:[10,35],bands:[[13,30,"green"]]},
-   rpm:{scale:[0,2700],bands:[[500,2400,"green"],[2400,2700,"yellow"]]},
-   ff:{scale:[0,20],bands:[[1,20,"green"]]},
-   oilP:{scale:[0,120],bands:[[0,25,"red"],[25,55,"yellow"],[56,95,"green"],[96,97,"yellow"]]},
-   oilT:{scale:[75,250],bands:[[149,230,"green"],[231,245,"yellow"]]},
-   cht:{scale:[100,500],bands:[[150,475,"green"],[476,500,"yellow"]]},
-   egt:{scale:[1000,1600],bands:[]},
-   fuel:{scale:[0,25],bands:[[0,1,"red"],[1,25,"green"]],deadZone:[16,19]}}, // main caps 16, aux <3 unindicated: 16-19/side reads 16 (AFM 2.5/4A),
-  eis:{ // layout as 182T [U]
-   ENGINE:[["man",6],["rpm",129],["ff",273],["oilP",328],["oilT",374],["cht",420],["egt",466],["fuel",510],["electrical"]],
+  gauges:{...EIS_COMMON,
+   man:{kind:"arc",label:"MAN IN",value:"man",digits:1,ticks:11,scale:[10,35],bands:[[13,30,"green"]]},
+   rpm:{kind:"arc",label:"RPM",value:"rpm",step:10,ticks:10,scale:[0,2700],bands:[[500,2400,"green"],[2400,2700,"yellow"]]},
+   ff:{kind:"bar",label:"FFLOW GPH",value:"ff",digits:1,number:"label",ends:true,ticks:10,scale:[0,20],bands:[[1,20,"green"]]},
+   oilP:{...EIS_COMMON.oilP,bands:[[0,25,"red"],[25,55,"yellow"],[56,95,"green"],[96,97,"yellow"]]},
+   oilT:{...EIS_COMMON.oilT,bands:[[149,230,"green"],[231,245,"yellow"]]},
+   cht:{...EIS_COMMON.cht,scale:[100,500],bands:[[150,475,"green"],[476,500,"yellow"]]},
+   egt:{kind:"bar",label:"EGT",value:"egt",ticks:7,scale:[1000,1600],bands:[]},
+   egtGraph:{kind:"columns",value:"egts",peak:"leanPeak",scale:[1000,1600]},
+   hoursRow:{kind:"row",label:"ENG HRS",value:"engHrs",digits:1},
+   fuel:{kind:"tank",label:"FUEL QTY",values:["fuelL","fuelR"],scale:[0,25],bands:[[0,1,"red"],[1,25,"green"]],deadZone:[16,19]}}, // main caps 16, aux <3 unindicated: 16-19/side reads 16 (AFM 2.5/4A)
+  eis:{ // layout as 182T [U], without the vacuum gauge
+   ENGINE:[["man",6],["rpm",129],["ff",273],["oilP",328],["oilT",374],["cht",420],["egt",466],["fuel",510],["electrical",568],["volts",622],["amps",676]],
    LEAN:[["man",6],["rpm",129],["ffRow",271],["egtGraph",290,395],["egtRow",439],["peakRow",463],["chtGraph",485,570],["chtRow",604],["fuel",640]],
-   SYSTEM:[["man",6],["rpm",129],["oilPRow",271],["oilTRow",301],["hoursRow",331],["vac",361],["ffRow",423],["usedRow",450],["remRow",480],["fuel",510],["electrical"]]},
+   SYSTEM:[["man",6],["rpm",129],["oilPRow",271],["oilTRow",301],["hoursRow",331],["ffRow",423],["usedRow",450],["remRow",480],["fuel",510],["electrical",568],["volts",622],["amps",676]]},
   performance:{ // AFM 5.3.2 best-economy FF/MP at MSL; TAS from 5.3.9 example + Diamond specs [U]
    power:[[0,10,1000,1.5,10],
     [0.45,105,2200,6.3,20.2],[0.55,118,2200,7.2,22.4],
@@ -46,20 +71,19 @@ const AIRCRAFT={
   asi:{red:[0,50],low:[50,60],white:[60,85],green:[75,129],yellow:[129,163]}, // placeholders [U]
   cylinders:6,
   fuel:{tabs:64,full:87},
-  gauges:{
-   man:{scale:[10,35],bands:[[10,15,"white"],[15,23,"green"],[23,35,"white"]]},
-   rpm:{scale:[0,2700],bands:[[0,2000,"white"],[2000,2400,"green"],[2400,2700,"red"]]},
-   ff:{scale:[0,22],bands:[[0,15,"green"]]},
-   oilP:{scale:[0,120],bands:[[0,20,"red"],[50,90,"green"],[115,120,"red"]]},
-   oilT:{scale:[75,250],bands:[[100,245,"green"],[245,250,"red"]]},
-   cht:{scale:[100,505],bands:[[200,500,"green"],[500,505,"red"]]},
-   egt:{scale:[1100,1500],bands:[]},
-   vac:{scale:[0,7],bands:[[4.5,5.5,"green"]]},
-   fuel:{scale:[0,40],bands:[[0,1,"red"],[1,8,"yellow"],[8,35,"green"]]}},
+  gauges:{...EIS_COMMON,
+   man:{kind:"arc",label:"MAN IN",value:"man",digits:1,ticks:11,scale:[10,35],bands:[[10,15,"white"],[15,23,"green"],[23,35,"white"]]},
+   rpm:{kind:"arc",label:"RPM",value:"rpm",step:10,ticks:10,scale:[0,2700],bands:[[0,2000,"white"],[2000,2400,"green"],[2400,2700,"red"]]},
+   ff:{kind:"bar",label:"FFLOW GPH",value:"ff",digits:1,number:"label",ends:true,ticks:10,scale:[0,22],bands:[[0,15,"green"]]},
+   egt:{kind:"bar",label:"EGT",value:"egt",ticks:7,scale:[1100,1500],bands:[]},
+   egtGraph:{kind:"columns",value:"egts",peak:"leanPeak",scale:[1100,1500]},
+   hoursRow:{kind:"row",label:"ENG HRS",value:"engHrs",digits:1},
+   vac:{kind:"bar",label:"VAC",value:"vac",digits:1,number:"right",ticks:3,scale:[0,7],bands:[[4.5,5.5,"green"]]},
+   fuel:{kind:"tank",label:"FUEL QTY",values:["fuelL","fuelR"],scale:[0,40],bands:[[0,1,"red"],[1,8,"yellow"],[8,35,"green"]]}},
   eis:{ // stream layout [E]
-   ENGINE:[["man",6],["rpm",129],["ff",273],["oilP",328],["oilT",374],["cht",420],["egt",466],["fuel",510],["electrical"]],
+   ENGINE:[["man",6],["rpm",129],["ff",273],["oilP",328],["oilT",374],["cht",420],["egt",466],["fuel",510],["electrical",568],["volts",622],["amps",676]],
    LEAN:[["man",6],["rpm",129],["ffRow",271],["egtGraph",290,395],["egtRow",439],["peakRow",463],["chtGraph",485,570],["chtRow",604],["fuel",640]],
-   SYSTEM:[["man",6],["rpm",129],["oilPRow",271],["oilTRow",301],["hoursRow",331],["vac",361],["ffRow",423],["usedRow",450],["remRow",480],["fuel",510],["electrical"]]},
+   SYSTEM:[["man",6],["rpm",129],["oilPRow",271],["oilTRow",301],["hoursRow",331],["vac",361],["ffRow",423],["usedRow",450],["remRow",480],["fuel",510],["electrical",568],["volts",622],["amps",676]]},
   performance:{ // fig. 5-9 sheet 3: 2000 ft, 2400 RPM, standard temperature
    power:[[0,9,1000,2,10], // idle [U]: comes down about 9:1 at best glide
     [0.60,122,2400,10.7,20],[0.65,126,2400,11.4,21],[0.69,131,2400,12.1,22],
@@ -71,18 +95,17 @@ const AIRCRAFT={
   asi:{red:[0,50],low:[50,60],white:[60,85],green:[75,129],yellow:[129,163]}, // placeholders [U]
   cylinders:4,
   fuel:{tabs:35,full:53},
-  gauges:{
-   rpm:{scale:[0,3000],bands:[[0,2100,"white"],[2100,2700,"green"],[2700,3000,"red"]]},
-   ff:{scale:[0,18],bands:[[0,15,"green"]]},
-   oilP:{scale:[0,120],bands:[[0,20,"red"],[50,90,"green"],[115,120,"red"]]},
-   oilT:{scale:[75,250],bands:[[100,245,"green"],[245,250,"red"]]},
-   cht:{scale:[100,505],bands:[[200,500,"green"],[500,505,"red"]]},
-   egt:{scale:[1000,1600],bands:[]},
-   fuel:{scale:[0,30],bands:[[0,1,"red"],[1,5,"yellow"],[5,24,"green"]]}},
+  gauges:{...EIS_COMMON,
+   rpm:{kind:"arc",label:"RPM",value:"rpm",step:10,ticks:10,scale:[0,3000],bands:[[0,2100,"white"],[2100,2700,"green"],[2700,3000,"red"]]},
+   ff:{kind:"bar",label:"FFLOW GPH",value:"ff",digits:1,number:"label",ends:true,ticks:10,scale:[0,18],bands:[[0,15,"green"]]},
+   egt:{kind:"bar",label:"EGT",value:"egt",ticks:7,scale:[1000,1600],bands:[]},
+   egtGraph:{kind:"columns",value:"egts",peak:"leanPeak",scale:[1000,1600]},
+   hours:{kind:"row",label:"ENG HRS",value:"engHrs",digits:1,x:[8,148]},
+   fuel:{kind:"tank",label:"FUEL QTY",values:["fuelL","fuelR"],scale:[0,30],bands:[[0,1,"red"],[1,5,"yellow"],[5,24,"green"]]}},
   eis:{ // stream layout [E]
-   ENGINE:[["rpm",6],["ff",168],["oilP",229],["oilT",281],["cht",333],["egt",385],["fuel",452],["hours",541],["electrical"]],
+   ENGINE:[["rpm",6],["ff",168],["oilP",229],["oilT",281],["cht",333],["egt",385],["fuel",452],["hours",541],["electrical",568],["volts",622],["amps",676]],
    LEAN:[["rpm",6],["egtGraph",172,272],["egtRow",321],["peakRow",345],["chtGraph",400,470],["chtRow",519],["ffRow",569],["fuel",625]],
-   SYSTEM:[["rpm",6],["oilPRow",212],["oilTRow",252],["ffRow",323],["usedRow",365],["remRow",411],["fuel",461],["electrical"]]},
+   SYSTEM:[["rpm",6],["oilPRow",212],["oilTRow",252],["ffRow",323],["usedRow",365],["remRow",411],["fuel",461],["electrical",568],["volts",622],["amps",676]]},
   performance:{ // fig. 5-8 sheet 1: 2000 ft, standard temperature
    power:[[0,9,1000,1.5], // idle [U]: comes down about 9:1 at best glide
     [0.44,90,2100,6.6],[0.50,97,2200,7.3],[0.57,104,2300,8.1],[0.64,110,2400,9.0],
@@ -92,10 +115,6 @@ const AIRCRAFT={
 };
 const acft=()=>AIRCRAFT[S.aircraft];
 
-// What drawEIS can show, and the gauge each one takes its scale from.
-const EIS_PARTS={man:"man",rpm:"rpm",ff:"ff",oilP:"oilP",oilT:"oilT",cht:"cht",egt:"egt",vac:"vac",fuel:"fuel",
- egtGraph:"egt",chtGraph:null,egtRow:null,chtRow:null,peakRow:null,ffRow:null,oilPRow:null,oilTRow:null,
- hours:null,hoursRow:null,usedRow:null,remRow:null,electrical:null};
 // Adds an airplane, or says what is missing from it.
 function addAircraft(a){
  const need=(ok,what)=>{if(!ok)throw new TypeError(`aircraft ${a?.id||"config"}: ${what}`);};
@@ -108,9 +127,10 @@ function addAircraft(a){
  need(range(a.gauges?.fuel?.scale),"gauges.fuel.scale must be [min, max]");
  need(Array.isArray(a.eis?.ENGINE),"eis.ENGINE must list what the page shows");
  for(const page of Object.values(a.eis))for(const[name]of page){
-  need(Object.hasOwn(EIS_PARTS,name),"eis: nothing is called "+name);
-  const g=EIS_PARTS[name];
-  need(!g||range(a.gauges[g]?.scale)&&Array.isArray(a.gauges[g].bands),`gauges.${g} needs a scale and bands`); }
+  const g=Object.hasOwn(a.gauges,name)?a.gauges[name]:null;
+  need(g,"eis: no gauge is called "+name);
+  need(Object.hasOwn(EIS_KINDS,g.kind),`gauges.${name}: no kind is called ${g.kind}`);
+  if(["arc","bar","tank","columns"].includes(g.kind))need(range(g.scale)&&(g.kind==="columns"||Array.isArray(g.bands)),`gauges.${name} needs a scale and bands`); }
  const p=a.performance?.power;
  need(Array.isArray(p)&&p.length>1&&p[0][0]===0&&p[p.length-1][0]===1&&p.every((r,i)=>r.slice(0,4).every(num)&&r.length>3&&(!i||r[0]>p[i-1][0])),
   "performance.power must run from 0 to 1, each row [power, KTAS, RPM, GPH]");
