@@ -56,6 +56,24 @@ a.setState({ cdiSource: "VOR1" }); a.knob("CRS", 5);
 A(a.state.crs === 205, "CRS knob sets the VOR course");
 a.setState({ cdiSource: "GPS" });
 
+// The airplane on the maps: high wing for the Cessnas, low for the DA40, its
+// nose at the position [Nav III guide p. 384; DA42 NG guide Fig 6-173].
+{
+  const outline = (aircraft) => {
+    let cur = [], found = null;
+    const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => {
+      if (k === "beginPath") cur = [];
+      if (k === "moveTo" || k === "lineTo") cur.push(args);
+      if (k === "fill" && cur.length > 25 && Math.abs(cur[0][0]) < 1 && Math.abs(cur[0][1]) < 2) found = cur;
+    }) });
+    createG1000({ aircraft }).drawMFD(ctx); return found;
+  };
+  const span = (pts) => Math.max(...pts.map(p => p[0])) - Math.min(...pts.map(p => p[0]));
+  const high = outline("172S"), low = outline("DA40");
+  A(high && span(high) === 32, "map airplane: high wing on the Cessnas");
+  A(low && span(low) === 33, "map airplane: low wing on the DA40");
+}
+
 // Aircraft symbol [guide Fig 2-1]: short outboard bars well clear of the
 // wings, the wings 120 px to each side, the command bars wider than them.
 {

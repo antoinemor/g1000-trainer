@@ -663,9 +663,17 @@ function dataBarValue(k){const d=activeDest(),dis=d?distNm({lat:S.lat,lon:S.lon}
  VSR:(ete>0?Math.round((S.alt-(d?(d.elev||0)+1000:0))/(ete*60)):0)+"FPM",
  ETA:String(eta.getUTCHours()).padStart(2,"0")+":"+String(eta.getUTCMinutes()).padStart(2,"0")};
  return m[k]||"---";}
-function drawOwnshipMap(c,x,y,deg){
- c.save();c.translate(x,y);c.rotate(deg*Math.PI/180);c.scale(1.15,1.15);
- poly(c,[[0,-15],[3,-4],[15,5],[15,9],[3,5],[3,12],[6,15],[6,17],[0,15],[-6,17],[-6,15],[-3,12],[-3,5],[-15,9],[-15,5],[-3,-4]],"#E8E8E8",C.blk,1);
+// Ownship on the maps, x,y at its nose: right halves, nose up, at the
+// unit's own size [Nav III guide p. 384; DA42 NG guide Fig 6-173].
+const OWNSHIP={
+ high:[[0,1],[2,1],[2,5],[9,5],[9,6],[16,6],[16,10],[15,11],[8,11],[8,12],[1.5,12],[1.5,20],[5,20],[5,22],[4,23],[1.5,23],[0,24]],
+ low:[[0,1.5],[1.5,5],[2.5,8.5],[4.5,10.8],[11,13.3],[16,15.5],[16.5,16.8],[16.5,17.6],[16,18.2],[4,18.2],[3.2,23],[2,27],[6.5,27.6],[7.7,29],[6.5,30.2],[1.2,30.5],[0.8,33],[0,33]]};
+function drawOwnshipMap(c,x,y,deg){const low=acft().symbol==="low",half=OWNSHIP[low?"low":"high"];
+ const pts=[...half,...half.slice(1,-1).reverse().map(([a,b])=>[-a,b])];
+ c.save();c.translate(x,y);c.rotate(deg*Math.PI/180);
+ if(!low)LN(c,-4.5,0.5,4.5,0.5,C.blk,2); // propeller
+ poly(c,pts,null,C.blk,2);poly(c,pts,low?"#D5DCEB":C.w);
+ if(low){LN(c,-2.5,11.5,-1.5,9.5,C.blk,1);LN(c,-1.5,9.5,1.5,9.5,C.blk,1);LN(c,1.5,9.5,2.5,11.5,C.blk,1);} // canopy
  c.restore();}
 /* ---- Traffic [guide p. 410-420, Table 6-28]: TA yellow, PA solid white,
    other traffic hollow. An arrowhead with a line along the track when it
