@@ -116,7 +116,7 @@ const S={
  mfd:{page:"NAVMAP",prevPage:"NAVMAP",range:20,rangeIdx:16,orient:"N-UP",panX:0,panY:0,ptr:[0,0],fplPtr:false,cursorOn:false,menu:null,info:null,chart:false,
   layers:{TRAFFIC:false,TOPO:true,TERRAIN:false,AIRWAYS:false,STRMSCP:false,NEXRAD:false,"XM LTNG":false,RADAR:false},
   autoZoom:false,eis:null,mapSetup:false,fplView:"NARROW",fplCols:"LEG-LEG",atkOfst:0,atkEdit:false,
-  catalog:[{name:"KCDW-KTEB",legs:["KCDW","DOWDY","KTEB"]},{name:"KCDW-KHPN",legs:["KCDW","GREKI","KHPN"]}],catCursor:0,
+  catalog:[{legs:["KCDW","DOWDY","KTEB"]},{legs:["KCDW","GREKI","KHPN"]}],catCursor:0,
   legAlt:{},wptTab:"APT",chkCat:0,chkItem:0,chkDone:{},trip:{odo:0,tripOdo:0,tripTime:0,maxGs:0},util:{timer:0,flightCrit:"PWR-ON",depCrit:"PWR-ON",depTime:null},xm:{ch:1,vol:5,cat:"MUSIC"},
   trafficMode:"OPERATE",strmMode:"CELL",wxMode:"METAR"},
  setup:{...SETUP_DEFAULTS},
@@ -1161,6 +1161,27 @@ function planSave(){ const L=aprLoaded(),{DEP,ARR}=S.proc.loaded,copy=o=>o&&{...
 function planLoad(p){ clearPlan(); S.fplName=p.name||""; for(const w of p.atk||[])if(!wpt(w.id))WPTS.push({...w}); S.fpl=[...p.legs]; S.airways=(p.airways||[]).map(a=>({...a})); for(const k of ["DEP","ARR"])S.proc.loaded[k]=p[k]?{...p[k]}:null; S.fplCursor=Math.min(1,S.fpl.length);
  if(p.APR)procApply("APR",p.APR.apt,procList(p.APR.apt,"APR").find(x=>x.cifp===p.APR.cifp),p.APR.trans); S.mfd.legAlt={...p.alt}; S.holds=(p.holds||[]).filter(h=>h.idx<S.fpl.length).map(h=>({...h})); gpsCrs(); return true; }
 const planName=p=>p&&p.name||[p&&p.legs[0],p&&p.legs.length>1&&p.legs[p.legs.length-1]].map(id=>id||"_____").join(" / ");
+// The Flight Plan Catalog: 99 places, a deleted plan leaves its own empty [guide p. 194, 212]
+const catUsed=()=>S.mfd.catalog.filter(Boolean).length;
+function catPut(p){ const l=S.mfd.catalog; let i=0; while(l[i])i++; l[i]=p; catKeep(); return i; } // in the first empty one [guide p. 212]
+function catDrop(i){ const l=S.mfd.catalog; l[i]=null; while(l.length&&!l[l.length-1])l.pop(); catKeep(); }
+function catKeep(){ try{ if(typeof localStorage!=="undefined")localStorage.setItem("g1000fpl",JSON.stringify(S.mfd.catalog)); }catch(e){} }
+try{ if(typeof localStorage!=="undefined"){const v=JSON.parse(localStorage.getItem("g1000fpl")||"null"); if(Array.isArray(v))S.mfd.catalog=v.map(p=>p&&Array.isArray(p.legs)?p:null);} }catch(e){}
+// Garmin's published flight plan file (FlightPlan v1): waypoints and their order, no
+// procedures and no airways [guide p. 199]
+const FPL_TYPES={APT:"AIRPORT",VOR:"VOR",NDB:"NDB",FIX:"INT"};
+function fplXml(p){ const V=planView(p).pts.filter(w=>w.kind!=="ALT"&&w.kind!=="ATK"&&w.kind!=="RWY"),esc=s=>String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"),type=w=>FPL_TYPES[w.kind]||"USER WAYPOINT",seen=new Set();
+ return `<?xml version="1.0" encoding="utf-8"?>\n<flight-plan xmlns="http://www8.garmin.com/xmlschemas/FlightPlan/v1">\n  <created>${new Date().toISOString().slice(0,19)}Z</created>\n  <waypoint-table>\n${V.filter(w=>!seen.has(w.id)&&seen.add(w.id)).map(w=>`    <waypoint><identifier>${esc(w.id)}</identifier><type>${type(w)}</type><country-code></country-code><lat>${w.lat.toFixed(6)}</lat><lon>${w.lon.toFixed(6)}</lon><comment></comment></waypoint>`).join("\n")}\n  </waypoint-table>\n  <route>\n    <route-name>${esc(planName(p).replace(/ \/ /g," ").replace(/_/g,"").slice(0,25))}</route-name>\n    <flight-plan-index>1</flight-plan-index>\n${V.map(w=>`    <route-point><waypoint-identifier>${esc(w.id)}</waypoint-identifier><waypoint-type>${type(w)}</waypoint-type><waypoint-country-code></waypoint-country-code></route-point>`).join("\n")}\n  </route>\n</flight-plan>\n`; }
+// A waypoint this data doesn't have comes in with its own place; one of the same name
+// somewhere else is renamed [guide p. 199]
+function fplParse(xml){ const un=s=>s.replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&amp;/g,"&").trim(),tag=(s,t)=>{const m=new RegExp("<"+t+"[^>]*>([^<]*)</"+t+">").exec(s);return m?un(m[1]):"";},map={};
+ if(!/<flight-plan[\s>]/.test(xml))return null;
+ for(const s of xml.match(/<waypoint>[\s\S]*?<\/waypoint>/g)||[]){ const id=tag(s,"identifier").toUpperCase(),lat=parseFloat(tag(s,"lat")),lon=parseFloat(tag(s,"lon")),at={lat,lon},own=wpt(id);
+  if(!/^[A-Z0-9]{1,12}$/.test(id)||!(Math.abs(lat)<=90&&Math.abs(lon)<=180))continue; let to=id;
+  if(own&&distNm(own,at)>1){let n=1;while(wpt(to=id.slice(0,5)+n)&&distNm(wpt(to),at)>1)n++;}
+  if(!wpt(to))WPTS.push({id:to,name:tag(s,"comment").slice(0,25),lat,lon,kind:"USER",freq:null}); map[id]=to; }
+ const legs=(xml.match(/<route-point>[\s\S]*?<\/route-point>/g)||[]).map(s=>map[tag(s,"waypoint-identifier").toUpperCase()]).filter(Boolean).slice(0,99);
+ return legs.length?{legs}:null; }
 // Work on a plan that is not the one being flown: it takes that one's place for the time
 // of `fn`, so everything that edits or reads the active plan does for a stored one too
 function inPlan(p,fn){ const keep={},mfd={},was={proc:{...S.proc},vnv:{...S.vnv},refs:{...S.refs},com:JSON.stringify(S.nav||null)},w=[...WPTS];
@@ -1180,7 +1201,7 @@ function planView(p){ if(!p)return{rows:[],pts:[],dis:0}; let v=planViews.get(p)
 // Change stored plan `i`; a question asked on the way is answered in that plan too
 function planEdit(i,fn){ const p=S.mfd.catalog[i],ask0=S.fmsAsk; if(!p)return false; let out;
  S.mfd.catalog[i]=inPlan(p,()=>{out=fn();return planSave();}); const q=S.fmsAsk;
- if(q&&q!==ask0&&q.act){const act=q.act;q.act=()=>planEdit(i,act);} return out; }
+ if(q&&q!==ask0&&q.act){const act=q.act;q.act=()=>planEdit(i,act);} catKeep(); return out; }
 // --- Select Airway [guide p. 202-204, 259] ---
 const AWY_ORDER=id=>/^[VT]/.test(id)?0:/^[JQ]/.test(id)?2:1; // low, all altitudes, high
 function airwaysAt(id){ if(typeof FAA_AIRWAYS==="undefined"||!id)return[];

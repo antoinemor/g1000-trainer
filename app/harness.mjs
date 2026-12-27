@@ -586,9 +586,9 @@ S.mfd.page="FPL";S.mfdSoft=0;api.onSoftkey("MFD",4);A(S.mfdSoft===4,"FPL VIEW su
 api.onSoftkey("MFD",4);A(S.mfd.fplView==="WIDE","VIEW WIDE stateful");
 api.onSoftkey("MFD",8);A(S.mfd.fplCols==="CUM","VIEW CUM columns");
 api.onSoftkey("MFD",10);A(S.mfdSoft===0,"VIEW BACK");
-S.mfd.page="FPLCAT";S.mfd.cursorOn=true;const catN=S.mfd.catalog.length;
-api.onSoftkey("MFD",8);A(S.mfd.catalog.length===catN,"COPY asks first");api.entPress();A(S.mfd.catalog.length===catN+1,"Catalog COPY");
-api.onSoftkey("MFD",9);api.entPress();A(S.mfd.catalog.length===catN,"Catalog DELETE");
+S.mfd.page="FPLCAT";S.mfd.cursorOn=true;const catN=api.catUsed();
+api.onSoftkey("MFD",7);A(api.catUsed()===catN,"COPY asks first");api.entPress();A(api.catUsed()===catN+1,"Catalog COPY");
+S.mfd.catCursor=catN;api.onSoftkey("MFD",8);api.entPress();A(api.catUsed()===catN&&!S.mfd.catalog[catN],"Catalog DELETE");S.mfd.catCursor=0;
 S.mfd.page="WPTAPT";S.mfd.cursorOn=true;S.wptCursor=0;S.directTo=null;
 api.entPress();A(!!S.mfd.info&&!S.directTo,"WPT ENT info window, not DTO");api.clrPress();
 // WPT Airport INFO/DP/STAR/APR/WX [guide pp.167-168,237-244,514]
@@ -790,7 +790,7 @@ console.log("ALL PASS");
   press(7);A(S.mfdSoft===16,"TRAFFIC ALT MODE submenu");press(6);A(S.mfd.trafficAlt==="ABOVE","ALT MODE ABOVE");
   reset("WPTAPT");A(SK()==="ENGINE||MAP|CHRT|INFO|DP|STAR|APR|WX|NOTAM||CHKLIST","WPTAPT INFO softkey (chart level INFO-1) [Fig 8-50]");
   reset("NRSTVOR");A(SK()==="ENGINE||MAP||||||||SHW CHRT|CHKLIST","NRST SHW CHRT11");
-  reset("FPLCAT");A(SK()==="ENGINE||MAP||NEW|ACTIVE|INVERT|EDIT|COPY|DELETE||CHKLIST","FPLCAT exact");
+  reset("FPLCAT");A(SK()==="ENGINE||MAP|NEW|ACTIVE|INVERT|EDIT|COPY|DELETE|IMPORT|EXPORT|CHKLIST","FPLCAT exact");
   reset("TERRAIN");A(SK()==="ENGINE||MAP|||||||||CHKLIST","TERRAIN base only");
   reset("GPS");A(SK()==="ENGINE||MAP||GPS1|GPS2|RAIM|SBAS||||CHKLIST","GPS receiver/RAIM/SBAS keys [p.25]");
   reset("WPTUSR");A(api.mfdSoftLabels()[4]==="NEW"&&api.mfdSoftLabels()[10]==="GO BACK","WPTUSR NEW5 GO BACK11");
@@ -1959,7 +1959,7 @@ console.log("ALL PASS (NRST/TMR)");
  S.mfd.page="FPL";api.openPageMenu(); // toggles closed first
  api.openPageMenu();A2(S.mfd.menu.items.length===24,"FPL menu 24 items "+S.mfd.menu.items.length);
  S.mfd.menu=null;S.mfd.page="FPLCAT";api.openPageMenu();
- A2(S.mfd.menu.items.length===8,"catalog menu 8");S.mfd.menu=null;
+ A2(S.mfd.menu.items.length===10,"catalog menu 10");S.mfd.menu=null;
  S.mfd.page="TRAFFIC";S.mfdSoft=0;S.mfd.eis=null;
  A2(api.mfdSoftLabels().includes("ALT MODE")&&!api.mfdSoftLabels().includes("TIS"),"oracle TRAFFIC keys");
  S.mfd.page="WPTAPT";A2(api.mfdSoftLabels()[3]==="CHRT"&&api.mfdSoftLabels()[4]==="INFO"&&api.mfdSoftLabels()[9]==="NOTAM","WPT APT CHRT/INFO-1/NOTAM keys");
@@ -2096,7 +2096,10 @@ console.log("ALL PASS (NRST/TMR)");
   go=(...ids)=>{api.clearPlan();S.dtoWin=null;S.directTo=null;S.obs=false;S.proc.susp=false;S.cdiSource="GPS";S.fpl=ids;S.fplActive=0;S.mfd.page="FPL";S.mfd.cursorOn=true;S.mfd.fplPtr=false;S.mfdSoft=0;S.windSpd=0;S.fplHead=null;S.fmsAsk=null;},
   live=()=>JSON.stringify([S.fpl,S.fplActive,S.fplCursor,S.airways,S.mfd.legAlt,S.crs,S.crsKept,S.nav,S.com,S.vnv,S.refs,S.holds,S.fplName]),rows=()=>api.planView(S.mfd.catalog[S.mfd.catCursor]).rows;
  S.mfd.catalog=[{legs:["KCDW","DOWDY","KTEB"]},{legs:["KCDW","GREKI","KHPN"]}];go("SAX","CMK","IGN");S.mfd.legAlt={1:5000};
- S.mfd.page="FPLCAT";S.mfd.cursorOn=true;
+ // 99 places: a deleted plan leaves its own empty, the next one stored goes there
+ S.mfd.page="FPLCAT";S.mfd.catCursor=0;S.mfd.catEdit=false;A2(api.planName(S.mfd.catalog[0])==="KCDW / KTEB","named after its ends");soft("DELETE");key("ENT");A2(!S.mfd.catalog[0]&&S.mfd.catalog[1].legs[1]==="GREKI"&&api.catUsed()===1,"the others stay where they are");
+ S.mfd.page="FPL";api.fplDo("Store Flight Plan","MFD");key("ENT");A2(S.mfd.catalog[0].legs[2]==="IGN"&&S.mfd.catalog[0].alt[1]===5000,"in the first empty place, with its altitudes");
+ S.mfd.page="FPLCAT";S.mfd.cursorOn=true;S.mfd.catCursor=0;small(1,4);A2(S.mfd.catCursor===4,"empty places can be chosen too");key("ENT");A2(!S.fmsAsk,"there is nothing to activate there");
  // Procedures in a stored plan leave the one being flown alone
  {S.mfd.catCursor=1;const was=live(),n=api.wpt("KHPN")&&1;soft("EDIT");soft("LD APR");A2(S.mfd.page==="PROC"&&S.procAirport==="KHPN"&&S.proc.into===1,"the loading page for its destination: "+S.procAirport);
   S.proc.idx=api.procList("KHPN","APR").findIndex(p=>p.cifp==="I16");S.proc.stage=4;key("ENT");A2(S.mfd.page==="FPLCAT"&&S.mfd.catEdit&&S.proc.into==null,"and back to the stored plan");if(S.fmsAsk)key("ENT");
@@ -2110,6 +2113,9 @@ console.log("ALL PASS (NRST/TMR)");
  // Comments [guide p. 217]
  S.mfd.catRow=0;big(-1);A2(S.mfd.catRow===-1,"above the first row");small(1);A2(S.num&&S.num.key==="name","letter by letter");for(const c of "HOME")api.numType(c);S.num.ch.fill(" ",4);key("ENT");A2(api.planName(S.mfd.catalog[1])==="HOME",api.planName(S.mfd.catalog[1]));S.mfd.catEdit=false;
  go("SAX","CMK");S.fplCursor=0;S.fplAlt=false;big(-1);A2(S.fplHead==="NAME","the active plan's too");small(1);for(const c of "AB")api.numType(c);S.num.ch.fill(" ",2);key("ENT");A2(api.fplTitle()==="AB",api.fplTitle());api.fplDo("Store Flight Plan","MFD");key("ENT");A2(S.mfd.catalog.some(p=>p&&p.name==="AB"),"stored under it");key("CLR");A2(api.fplTitle()==="SAX / CMK","CLR takes it away");big(1);A2(S.fplHead==null&&S.fplCursor===0,"down to the first row");
+ // The flight plan file [guide p. 198-199]
+ {const x=api.fplXml({legs:["KCDW","SAX","KTEB"]});A2(/<route-point>[\s\S]*SAX/.test(x)&&/<type>VOR<\/type>/.test(x),"a file");A2(api.fplParse(x).legs.join()==="KCDW,SAX,KTEB","and back");A2(api.fplParse("<gpx/>")===null&&api.fplParse("")===null,"not one");
+  const y=x.replace(/<lat>[\d.]+<\/lat>/,"<lat>10.5</lat>");A2(api.fplParse(y).legs[0]==="KCDW1"&&api.wpt("KCDW1").lat===10.5,"the same name somewhere else is renamed");S.mfd.catCursor=6;A2(api.catTake(6,x)&&S.mfd.catalog[6].legs.length===3&&S.fmsAsk.note,"taken into place 7");S.fmsAsk=null;A2(api.catTake(5,"no")===false&&!S.mfd.catalog[5],"not a plan");S.fmsAsk=null;}
  // Hold At: digits [guide p. 226]
  go("SAX","CMK","IGN");S.fplCursor=1;api.fplDo("Hold At Wpt","MFD");small(1);A2(S.num&&S.num.key==="hcrs","course");key("ENT");A2(S.holdEdit.field===1,"next field");S.holdEdit.field=3;small(1);A2(S.num.ch.join("")==="01:00","one minute");big(1,2);small(1,3);key("ENT");A2(S.holdEdit.len===1.5,"1:30 "+S.holdEdit.len);
  S.holdEdit.field=5;small(1);for(const c of "1845")api.numType(c);key("ENT");A2(S.holdEdit.efc==="1845","EFC "+S.holdEdit.efc);S.holdEdit=null;
@@ -2117,7 +2123,7 @@ console.log("ALL PASS (NRST/TMR)");
  // Time to go
  go("SAX","CMK");{const w=api.wpt("CMK");Object.assign(S,api.destPt(w,270,20),{gs:120});A2(/^(09|10):\d\d$/.test(api.dataBarValue("ETE")),"minutes and seconds: "+api.dataBarValue("ETE"));S.gs=10;A2(/^2:0\d$|^1:5\d$/.test(api.dataBarValue("ETE")),"hours and minutes: "+api.dataBarValue("ETE"));S.gs=108;}
  // All of it draws
- for(const f of [()=>{S.mfd.fplView="WIDE";S.mfd.fplCols="CUM";},()=>{S.mfd.fplView="NARROW";S.mfd.page="FPLCAT";S.mfd.catCursor=1;},()=>{S.mfd.catEdit=true;S.mfd.catRow=-1;},()=>{S.mfd.page="NAVMAP";api.openDtoWindow(false,"SAX");},()=>api.wpeOpen("MFD",1,"DTO"),()=>{S.wpe=null;S.dtoWin=null;S.mfd.page="FPL";S.fplCursor=1;api.fplDo("Hold At Wpt","MFD");}]){f();const cb=rafCb;rafCb=null;cb(S.time*1000+16);}
+ for(const f of [()=>{S.mfd.fplView="WIDE";S.mfd.fplCols="CUM";},()=>{S.mfd.fplView="NARROW";S.mfd.page="FPLCAT";S.mfd.catCursor=1;},()=>{S.mfd.catEdit=true;S.mfd.catRow=-1;},()=>{S.mfd.catCursor=40;S.mfd.catEdit=false;},()=>{S.mfd.page="NAVMAP";api.openDtoWindow(false,"SAX");},()=>api.wpeOpen("MFD",1,"DTO"),()=>{S.wpe=null;S.dtoWin=null;S.mfd.page="FPL";S.fplCursor=1;api.fplDo("Hold At Wpt","MFD");}]){f();const cb=rafCb;rafCb=null;cb(S.time*1000+16);}
  S.holdEdit=null;S.mfd.catalog=cat0;S.mfd.catCursor=0;api.clearPlan();S.mfd.cursorOn=false;S.fmsAsk=null;S.mfd.page="NAVMAP";S.mfd.fplCols="LEG-LEG";}
  S.mfd.page="NAVMAP";
  // Failure modes core [App A]

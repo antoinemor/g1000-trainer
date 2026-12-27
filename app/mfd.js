@@ -196,8 +196,8 @@ function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
   7:S.vnv.active?"CNCL VNV":"ENBL VNV", // same slot, by state [guide Fig 5-85]
   8:"VNV \u2192",9:"ATK OFST",10:"ACT LEG",11:"SHW CHRT",12:"CHKLIST"}); // oracle FPL
  if(p==="FPLCAT"&&S.mfd.catEdit)return S.wpe?L({1:"ENGINE",3:"MAP",5:"LD AIRWY",12:"CHKLIST"}):L({1:"ENGINE",3:"MAP",6:"LD DP",7:"LD STAR",8:"LD APR",10:"ACTIVE",12:"CHKLIST"}); // [guide Fig 5-61]
- if(p==="FPLCAT")return L({1:"ENGINE",3:"MAP",5:"NEW",6:"ACTIVE",7:"INVERT",8:"EDIT",
-  9:"COPY",10:"DELETE",12:"CHKLIST"});
+ if(p==="FPLCAT")return L({1:"ENGINE",3:"MAP",4:"NEW",5:"ACTIVE",6:"INVERT",7:"EDIT",
+  8:"COPY",9:"DELETE",10:"IMPORT",11:"EXPORT",12:"CHKLIST"}); // [guide Fig 5-58, 5-77]
  if(p==="WPTAPT")return L({1:"ENGINE",3:"MAP",4:"CHRT",5:"INFO",6:"DP",7:"STAR",8:"APR",
   9:"WX",10:"NOTAM",12:"CHKLIST"}); // oracle WPT APT; INFO cycles INFO/INFO-1/INFO-2
  if(p==="NRSTAPT")return L({1:"ENGINE",3:"MAP",5:"APT",6:"RNWY",7:"FREQ",
@@ -241,7 +241,7 @@ function mfdSoftState(lb){ const p=S.mfd.page,m=mfdSoftInit();
  if(lb==="ATK OFST")return S.mfd.cursorOn&&S.fplHead==null&&(atkRoom(S.fplCursor,true)||atkRoom(S.fplCursor,false))?"":"dim";
  if(lb==="ACT LEG")return S.mfd.cursorOn&&S.fplHead==null&&S.fplCursor>0&&S.fplCursor<S.fpl.length?"":"dim";
  if(lb==="LD AIRWY"){if(p!=="FPLCAT")return airwayEntry()?"":"dim";const r=catRowAt();return r&&r.idx>0&&airwaysAt(catPlan().legs[r.idx-1]).length?"":"dim";}
- if(p==="FPLCAT"&&["ACTIVE","INVERT","EDIT","COPY","DELETE"].includes(lb))return catPlan()?"":"dim";
+ if(p==="FPLCAT"&&["ACTIVE","INVERT","EDIT","COPY","DELETE","EXPORT"].includes(lb))return catPlan()?"":"dim";
  if(lb==="NOTAM")return "dim";
  if(p==="WPTAPT"&&!m.chart&&["INFO","DP","STAR","APR","WX"].includes(lb)){
   if(lb===m.wptView)return "sel";
@@ -1248,7 +1248,7 @@ function drawFPL(c){ if(S.awy&&S.awy.unit==="MFD")return drawAirwayPage(c);
  c.restore();
 }
 const fplFoot=c=>txt(c,'Press the "FPL" key to view the previous page',657,675,14,C.w,"c");
-// Flight Plan Catalog and Stored Flight Plan pages [guide Fig 5-67, 5-77]
+// Flight Plan Catalog and Stored Flight Plan pages [guide Fig 5-58, 5-61, 5-77]
 function drawFPLCat(c){ const m=S.mfd,p=catPlan(),V=planView(p);
  c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");
  procMapPreview(c,0,0,440,686,V.pts,null,{airways:V.airways});
@@ -1262,14 +1262,15 @@ function drawFPLCat(c){ const m=S.mfd,p=catPlan(),V=planView(p);
    if(r.idx){txt(c,r.dtk!=null?ang3(dispAngle(r.dtk)):"___°",674,y,17,C.cyn,"c");txt(c,U.dis(r.dis),783,y,17,C.cyn,"r");}
    if(r.alt!=null)txt(c,altShown(r.alt),855,y,r.own?17:14,r.own?C.cyn:C.w,"r");else if(r.idx)txt(c,"_____FT",855,y,17,C.cyn,"r");});
   winScroll(c,118,412,off,vis,rows.length,860); }
- else{ gbox(c,447,24,420,330,"FLIGHT PLAN LIST");
-  const n=10,off=clamp(m.catCursor-n+2,0,Math.max(m.catalog.length-n,0));
-  m.catalog.slice(off,off+n).forEach((x,k)=>{const i=off+k,y=54+30*k,on=m.cursorOn&&i===m.catCursor;
-   if(on)rect(c,493,y-10,364,20,C.cyn);txt(c,String(i+1).padStart(2,"0"),461,y,17,C.w);txt(c,planName(x),496,y,17,on?C.blk:C.cyn);});
-  if(!m.catalog.length)lab(c,"NO STORED FLIGHT PLANS",461,66);
-  gbox(c,447,380,420,130,"FLIGHT PLAN INFO");
-  [["DEPARTURE",p&&p.legs[0]],["DESTINATION",p&&p.legs.length>1&&p.legs[p.legs.length-1]],["TOTAL DISTANCE",V.pts.length>1?U.dis(V.dis):"____NM"]] // no enroute safe altitude in the data [U]
-   .forEach(([l,v],i)=>{lab(c,l,461,416+32*i);val(c,v||"_____",853,416+32*i,"r");}); }
+ else{ gbox(c,447,24,420,44,"FLIGHT PLAN CATALOG");lab(c,"USED",459,54);txt(c,String(catUsed()),524,48,17,C.cyn);lab(c,"EMPTY",656,54);txt(c,String(99-catUsed()),728,48,17,C.cyn);
+  gbox(c,447,92,420,376,"FLIGHT PLAN LIST");
+  const n=12,off=clamp(m.catCursor-n+2,0,99-n);
+  for(let k=0;k<n;k++){const i=off+k,x=m.catalog[i],y=116+30*k,on=m.cursorOn&&i===m.catCursor;
+   if(on)rect(c,497,y-10,200,20,C.cyn);txt(c,String(i+1),460,y,17,C.cyn);txt(c,x?planName(x):"_____ / _____",500,y,17,on?C.blk:C.cyn);}
+  winScroll(c,106,454,off,n,99,859);
+  gbox(c,447,492,420,136,"FLIGHT PLAN INFO");
+  [["DEPARTURE",p&&p.legs[0]||"_____"],["DESTINATION",p&&(p.APR?p.APR.apt:p.legs.length>1&&p.legs[p.legs.length-1])||"_____"],["TOTAL DISTANCE",V.pts.length>1?U.dis(V.dis):"____NM"],["ENROUTE SAFE ALT","_____FT"]] // no terrain in the data to work the last one out [U]
+   .forEach(([l,v],i)=>{lab(c,l,460,520+30*i);txt(c,v,648,514+30*i,17,C.cyn);}); }
  fplFoot(c);c.restore();}
 // Select Airway Page [guide Fig 5-64, 5-65, 5-115]
 // A framed prompt: LOAD?, ACTIVATE?, HOLD? [guide Fig 5-51, 5-89]
