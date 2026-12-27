@@ -86,6 +86,17 @@ const before = drawCalls;
 a.render();
 A(drawCalls > before, "render draws both displays (" + (drawCalls - before) + " calls)");
 
+// Minimums alerting [guide p. 76-77].
+{
+  const m = createG1000(), R = m.state.refs, at = alt => { m.setState({ alt, vs: 0 }); m.step(0.05); return R.alert; };
+  R.mins = 2000; A(at(2300) === "", "minimums are off by default");
+  R.minsMode = "BARO"; A(at(2100) === "", "not armed until 150 ft above");
+  A(at(4600) === "", "nothing 2600 ft above");
+  A(at(4400) === "SHOWN" && at(2090) === "NEAR" && at(1995) === "REACHED", "within 2500 ft, within 100 ft, reached");
+  A(at(2030) === "REACHED" && at(2060) === "" && at(2300) === "", "off after a climb of 50 ft");
+  R.mins = 1800; A(at(2300) === "SHOWN", "a new altitude starts it again");
+}
+
 // The wind window, as in the guide's Fig 2-30.
 {
   const drawn = [];
