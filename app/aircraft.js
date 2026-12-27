@@ -90,7 +90,7 @@ const AIRCRAFT={
   eis:{ // stream layout [E]
    ENGINE:[["man",6],["rpm",129],["ff",273],["oilP",328],["oilT",374],["cht",420],["egt",466],["fuel",510],["electrical",568],["volts",622],["amps",676]],
    LEAN:[["man",6],["rpm",129],["ffRow",271],["egtGraph",290,395],["egtRow",439],["peakRow",463],["chtGraph",485,570],["chtRow",604],["fuel",640]],
-   SYSTEM:[["man",6],["rpm",129],["oilPRow",271],["oilTRow",301],["hoursRow",331],["vac",361],["ffRow",423],["usedRow",450],["remRow",480],["fuel",510],["electrical",568],["volts",622],["amps",676]]},
+   SYSTEM:[["man",6],["rpm",129],["oilPRow",271],["oilTRow",301],["hoursRow",331],["vac",385],["ffRow",423],["usedRow",450],["remRow",480],["fuel",510],["electrical",568],["volts",622],["amps",676]]},
   performance:{ // fig. 5-9 sheet 3: 2000 ft, 2400 RPM, standard temperature
    power:[[0,9,1000,2,10], // idle [U]: comes down about 9:1 at best glide
     [0.60,122,2400,10.7,20],[0.65,126,2400,11.4,21],[0.69,131,2400,12.1,22],
