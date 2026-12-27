@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0 — 2026-12-27
+
+Failure modes: AHRS/magnetometer (HSI Track Mode)/ADC/OAT,
+GIA/COM/NAV/GS/GPS/XPDR/AFCS, per-sensor and per-cylinder
+engine red-X, per-wing fuel quantity, display reversion,
+instructor Failures panel, package fail() API. Checklist
+scrolls within its box. DCO CI check fixed.
+
 ## 0.4.0 — 2026-12-27
 
 Antoine Moreau PRs #29-#43 (magnetic courses, VTF, VOR approach
