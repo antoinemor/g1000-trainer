@@ -1276,12 +1276,23 @@ function drawAux(c,page){const d=activeDest(),dis=d?distNm({lat:S.lat,lon:S.lon}
 function drawChecklist(c){ // extracted panel hierarchy, check-off persisted
  c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");
  gbox(c,72,35,730,600,"GROUP - "+(S.mfd.chkEmerg?"EMERGENCY PROCEDURES":CHECKLIST[S.mfd.chkCat][0])+" "+S.aircraft);
+ // Scroll window: rows are 28px, box interior y 62..635 fits 19 rows;
+ // keep the cursor row visible, clip everything to the box.
+ const rows=[];CHECKLIST.forEach(([cat,items],ci)=>{rows.push({cat,ci});
+  items.forEach((it,ii)=>rows.push({it,ci,ii}));});
+ const cur=rows.findIndex(r=>r.ci===S.mfd.chkCat&&r.ii===S.mfd.chkItem);
+ const vis=19,off=Math.max(0,Math.min(cur-vis+3,rows.length-vis));
+ c.save();c.beginPath();c.rect(74,60,726,572);c.clip();
  let y=82;
- CHECKLIST.forEach(([cat,items],ci)=>{txt(c,cat,100,y,17,C.cyn);y+=28;
-  items.forEach((it,ii)=>{const done=S.mfd.chkDone[ci+":"+ii];
-   if(S.mfd.cursorOn&&ci===S.mfd.chkCat&&ii===S.mfd.chkItem)rect(c,96,y-20,680,28,"rgba(0,255,255,0.18)");
-   txt(c,(done?"[X] ":"[ ] ")+checklistText(it),110,y,17,done?"#808080":C.w);y+=28;});
-  y+=8;});
+ rows.slice(off,off+vis).forEach(r=>{
+  if(r.cat!==undefined)txt(c,r.cat,100,y,17,C.cyn);
+  else{const done=S.mfd.chkDone[r.ci+":"+r.ii];
+   if(S.mfd.cursorOn&&r.ci===S.mfd.chkCat&&r.ii===S.mfd.chkItem)rect(c,96,y-20,680,28,"rgba(0,255,255,0.18)");
+   txt(c,(done?"[X] ":"[ ] ")+checklistText(r.it),110,y,17,done?"#808080":C.w);}
+  y+=28;});
+ c.restore();
+ if(off>0)txt(c,"^",790,82,17,C.cyn,"c");
+ if(off+vis<rows.length)txt(c,"v",790,82+(vis-1)*28,17,C.cyn,"c");
  c.restore();}
 const _chartImgs={};
 function chartList(tab=mfdSoftInit().chartTab){const m=mfdSoftInit();
