@@ -249,6 +249,8 @@ api.profileSave("DEFAULT");S.setup.temp="°C";api.profileLoad("DEFAULT");
 A(S.setup.temp==="°F","pilot profile save/load restores temp");S.setup.temp="°C";
 const ck=api.clockStrings(new Date(Date.UTC(2026,11,20,19,6)));
 S.setup.timeFmt="UTC";A(api.clockStrings(new Date(Date.UTC(2026,11,20,19,6))).time==="19:06UTC","clock UTC");
+{const at=new Date(Date.UTC(2026,11,20,0,7,33)),box=f=>{S.setup.timeFmt=f;const k=api.clockStrings(at);return k.zone+" "+k.hms;};
+ A(["UTC","LOCAL 24H","LOCAL 12H"].map(box).join()==="UTC 00:07:33,LCL 19:07:33,LCL 7:07:33PM","System Time Box: zone and seconds [guide Fig 4-32]");}
 S.setup.timeFmt="LOCAL 12H";S.setup.timeOff="-05:00";
 A(api.clockStrings(new Date(Date.UTC(2026,11,20,19,6))).time==="2:06PM","clock LOCAL 12H offset");
 S.setup.timeFmt="UTC";

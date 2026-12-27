@@ -938,8 +938,10 @@ function clockStrings(now){now=now||new Date();
  else if(S.setup.timeFmt==="LOCAL 24H")time=fmt(loc,"");
  else{let h=loc.getUTCHours(),ap=h>=12?"PM":"AM";h=h%12||12;
   time=h+":"+String(loc.getUTCMinutes()).padStart(2,"0")+ap;}
+ const sec=String(utc.getUTCSeconds()).padStart(2,"0");
  const date=String(utc.getUTCDate()).padStart(2,"0")+"-"+mon[utc.getUTCMonth()]+"-"+String(utc.getUTCFullYear()).slice(2);
- return{date,time};}
+ // PFD System Time Box: with seconds, and which time it is [guide Fig 4-32]
+ return{date,time,zone:S.setup.timeFmt==="UTC"?"UTC":"LCL",hms:time.replace(/^\d+:\d+/,m=>m+":"+sec).replace("UTC","")};}
 
 // Checklist hierarchy [extracted panel]: categories -> items, check-off
 // persisted to localStorage where available (synthetic item text labelled)

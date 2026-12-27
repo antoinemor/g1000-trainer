@@ -513,6 +513,15 @@ A(true, "global build instance renders");
 }
 
 
+// Transponder: a code being entered is black on green, in a green frame [guide Fig 4-37].
+{
+  const drawn = [];
+  const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => { drawn.push([k, t.fillStyle, ...args]); }) });
+  const x = createG1000();
+  const field = () => { drawn.length = 0; x.drawPFD(ctx); return drawn.filter(([k, col, bx, by, , h]) => k === "fillRect" && col === "#00FF00" && bx === 772 && by === 664 && h === 19).length; };
+  A(field() === 0, "transponder: no entry field"); x.state.xpdr.entry = "645"; A(field() === 1, "transponder: code entry field");
+}
+
 // Selected Altitude: the bug beside it, and the last two digits on a smaller letter [guide Fig 2-1].
 {
   const drawn = [];
