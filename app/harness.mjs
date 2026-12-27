@@ -2062,7 +2062,14 @@ console.log("ALL PASS (NRST/TMR)");
  }
  // --- Direct-to, offsets, plans [guide p. 188-226] ---
  {const key=k=>api.rightKey(k),big=(d,n=1)=>{for(;n--;)api.fmsTurn(d,true);},
-  go=(...ids)=>{api.clearPlan();S.dtoWin=null;S.directTo=null;S.obs=false;S.proc.susp=false;S.cdiSource="GPS";S.fpl=ids;S.fplActive=0;S.mfd.page="FPL";S.mfd.cursorOn=true;S.mfd.fplPtr=false;S.mfdSoft=0;S.windSpd=0;S.fplHead=null;};
+  go=(...ids)=>{api.clearPlan();S.dtoWin=null;S.directTo=null;S.obs=false;S.proc.susp=false;S.cdiSource="GPS";S.fpl=ids;S.fplActive=0;S.mfd.page="FPL";S.mfd.cursorOn=true;S.mfd.fplPtr=false;S.mfdSoft=0;S.windSpd=0;S.fplHead=null;},
+  put=(id,nm,to,alt,gs=120)=>{const w=api.wpt(id),b=api.brgTo(api.wpt(to),w);Object.assign(S,api.destPt(w,b+180,nm),{alt,altTrue:alt,gs,trk:b,hdg:b});};
+ // Only identifiers that start with what is typed
+ A2(!api.dtoMatches("ORD").some(w=>/KORD/.test(w.id)),"KORD needs its K");
+ // Along track offsets
+ go("SAX","CMK","IGN");put("CMK",30,"SAX",7000);A2(api.atkAdd(1,-10)===1&&S.fpl.join()==="SAX,CMK-10NM,CMK,IGN","10 NM before CMK");A2(Math.abs(api.distNm(api.wpt("CMK-10NM"),api.wpt("CMK"))-10)<.05,"is 10 NM from it");A2(api.idParts("CMK-10NM").join()==="CMK,-10NM","shown in two parts");
+ A2(api.atkAdd(2,-900)===false&&!!S.fmsAsk,"never longer than the leg");S.fmsAsk=null;A2(api.atkAdd(2,7)===3&&S.fpl[3]==="CMK+7NM","7 NM after it");api.clearPlan();A2(!api.wpt("CMK-10NM")&&!api.wpt("CMK+7NM"),"they go with the plan");
+ go("KTEB","KHPN");{const p=api.procList("KHPN","APR").find(p=>p.cifp==="I16");api.procApply("APR","KHPN",p,api.transOf(p).find(Boolean));const f=api.fafIdx();A2(!!api.atkRoom(f,true)&&!api.atkRoom(f,false)&&!api.atkRoom(f+1,true),"none past the final approach fix");}
  // Not approved for GPS: a message as it loads, on no page
  go("KTEB","KCDW");api.procKind("APR");S.procAirport="KCDW";{const i=api.procList("KCDW","APR").findIndex(p=>/^L22/.test(p.cifp));S.proc.view="load";S.proc.idx=i;S.proc.stage=4;S.procCursor=0;S.mfd.page="PROC";S.fmsUnit="MFD";key("ENT");A2(i>=0&&S.fmsAsk&&S.fmsAsk.text==="NOT APPROVED FOR GPS"&&S.fmsAsk.note,"LOC 22 says so once");key("ENT");A2(!S.fmsAsk,"and ENT closes it");
   A2(api.procTitle("APR",api.aprLoaded())==="KCDW-LOC 22","its name in the Procedures window: "+api.procTitle("APR",api.aprLoaded()));}

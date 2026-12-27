@@ -520,9 +520,9 @@ function fplMenu(unit){ const r=fplRows()[fplAt()]||{},{DEP,ARR}=S.proc.loaded,o
  const items=["Activate Leg",...unit==="MFD"?["Activate Flight Plan","SAR","Show Chart"]:[],
   "Store Flight Plan","Invert Flight Plan","Delete Flight Plan",
   "Load Airway",S.airways.some(a=>a.collapsed)?"Expand Airways":"Collapse Airways","Remove Departure","Remove Arrival","Remove Approach",
-  ...unit==="MFD"?["Closest Point of FPL","Parallel Track","Load Waypoint","Select VNV Profile Window",S.vnv.active?"Cancel VNV":"Enable VNV","VNV Direct-To","Create ATK Offset Waypoint"]:[],
+  ...unit==="MFD"?["Closest Point of FPL","Parallel Track","Load Waypoint","Select VNV Profile Window",S.vnv.active?"Cancel VNV":"Enable VNV","VNV Direct-To"]:[],"Create ATK Offset Waypoint",
   "Load Approach","Load Arrival","Load Departure","Hold At Wpt","Hold At Present Position"];
- const disabled=["SAR","Closest Point of FPL","Parallel Track","Create ATK Offset Waypoint",...[[!ptrOn(),"Load Waypoint"],
+ const disabled=["SAR","Closest Point of FPL","Parallel Track",...[[!ptrOn(),"Load Waypoint"],[!on||!(r.idx>=0)||r.type!=="wpt"||!(atkRoom(r.idx,true)||atkRoom(r.idx,false)),"Create ATK Offset Waypoint"],
   [!on||!(r.idx>0)||r.type!=="wpt","Activate Leg"],[S.fpl.length<2,"Invert Flight Plan"],[!on||!airwayEntry(),"Load Airway"],[!S.airways.length,"Collapse Airways"],
   [!DEP,"Remove Departure"],[!ARR,"Remove Arrival"],[!aprLoaded(),"Remove Approach"],[!vnvConstraint(),"VNV Direct-To"],
   [!on||r.type!=="wpt","Hold At Wpt"]].filter(x=>x[0]).map(x=>x[1])];
@@ -546,6 +546,7 @@ function fplDo(it,unit){ const r=fplRows()[fplAt()]||{},ask=(k,what)=>{const R=S
  else if(it==="Delete Flight Plan")fmsConfirm("Delete all waypoints in flight plan?",clearPlan);
  else if(it==="Load Airway")awyOpen(unit);
  else if(it==="Load Waypoint")loadWpt();
+ else if(it==="Create ATK Offset Waypoint")atkOpen(unit,r.idx);
  else if(it==="Collapse Airways")S.airways.forEach(a=>{a.collapsed=true;});
  else if(it==="Expand Airways")S.airways.forEach(a=>{a.collapsed=false;});
  else if(it==="Remove Departure")ask("DEP");
@@ -1070,6 +1071,7 @@ function onSoftkey(unit,i){
   else if(lb==="VNV \u2192"){S.fmsUnit="MFD";vnvDirectTo();}
   else if(lb==="ACT LEG"){S.fmsUnit="MFD";if(S.fplHead==null)askLeg(S.fplCursor);}
   else if(lb==="LD WPT"){S.fmsUnit="MFD";loadWpt();}
+  else if(lb==="ATK OFST"){S.fmsUnit="MFD";if(S.fplHead==null&&S.fpl[S.fplCursor])atkOpen("MFD",S.fplCursor);}
   // --- FPL catalog ---
   else if(page==="FPLCAT"&&["NEW","ACTIVE","INVERT","EDIT","COPY","DELETE"].includes(lb))catDo(lb);
   else if(page==="PROC"&&["DP","STAR","APR"].includes(lb))procKind({DP:"DEP",STAR:"ARR",APR:"APR"}[lb]); // [guide Fig 5-95]
