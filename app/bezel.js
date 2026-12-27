@@ -554,6 +554,8 @@ function clrPress(hold,isPFD){
  if(S.mfd.mapSetup){S.mfd.mapSetup=false;return;}
  if(S.mfd.eis){S.mfd.eis=null;S.mfdSoft=0;return;}
  if(S.mfdSoft){S.mfdSoft=0;return;} // submenu -> page top level
+ if(p==="FPL"&&S.holdRemoveConfirm){S.holdRemoveConfirm=false;return;} // CLR cancels removal
+ if(p==="FPL"&&S.mfd.cursorOn&&S.fpl[S.fplCursor]==="HOLD"&&S.hold){S.holdRemoveConfirm=true;return;}
  if(p==="FPL"&&S.fplEdit){S.fplEdit="";return;}
  if(p==="PROC"&&S.proc.view==="load"){S.proc.view="window";return;}
  if(S.mfd.cursorOn){S.mfd.cursorOn=false;return;} // tap backs out one level
@@ -583,6 +585,8 @@ function entPress(){ const p=S.mfd.page;
   if(ids.length)mfdSoftInit().wxInfo=ids[0].id; return;}
  if(S.mfdSoft===10){const m=mfdSoftInit(); // DIR CH: ENT activates channel [guide]
   if(m.xmDir)m.xm.ch=clamp(parseInt(m.xmDir,10),1,200); S.mfdSoft=5; return;}
+ if(S.holdRemoveConfirm){S.holdRemoveConfirm=false;removeHold();
+  const i=S.fpl.indexOf("HOLD");if(i>=0)S.fpl.splice(i,1);return;} // ENT confirms [guide]
  if(S.holdEdit){const h=S.holdEdit;
   if(h.field<6)h.field++;
   else{ if(h.fix==="HOLD")holdAtPresentPosition(h); else loadHold(h.fix,h);
