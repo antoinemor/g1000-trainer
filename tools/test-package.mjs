@@ -56,6 +56,21 @@ a.setState({ cdiSource: "VOR1" }); a.knob("CRS", 5);
 A(a.state.crs === 205, "CRS knob sets the VOR course");
 a.setState({ cdiSource: "GPS" });
 
+// A host's own letters: here every character is one made-up 3 x 2 block.
+{
+  const drawn = [];
+  const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => { if (k === "fillRect" && args[2] === 1 && args[3] === 1) drawn.push(args); }) });
+  const face = (pix) => ({ pix, line: pix + 2, g: { "0": [6, 0, 0, 28, 28], "?": [6, 0, 0, 28, 28] } });
+  const letters = (faces) => { const x = createG1000({ font: faces }); drawn.length = 0; x.drawPFD(ctx); return drawn.map(d => d.slice(0, 2).join()).join(";"); };
+  const own = letters([face(14), face(20)]);
+  A(drawn.length > 600 && drawn.length % 6 === 0, "own font: only the host's letters are drawn");
+  A(letters([face(20), face(14)]) === own, "own font: faces in any order");
+  const said = (font) => { try { createG1000({ font }); return ""; } catch (e) { return e instanceof TypeError ? e.message : ""; } };
+  A([[], [{ pix: 14, line: 16, g: { A: [6] } }], "courier"].every(f => said(f).startsWith("font:")), "own font: a wrong one is refused");
+  const first = createG1000({ font: [face(14), face(20)] }); createG1000(); drawn.length = 0; first.drawPFD(ctx);
+  A(drawn.map(d => d.slice(0, 2).join()).join(";") === own, "own font: each instance has its own");
+}
+
 // The airplane on the maps: high wing for the Cessnas, low for the DA40, its
 // nose at the position [Nav III guide p. 384; DA42 NG guide Fig 6-173].
 {

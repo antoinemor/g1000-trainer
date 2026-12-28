@@ -118,7 +118,7 @@ its `width`/`height` before mounting, to a whole multiple of
 
 - `createG1000(options?)` — `aircraft` (`"172S" | "182T"`), `font`
   (`"inconsolata"`, the default: thinner, even strokes, or `"noto"`, same
-  layout), `charts` (the `/charts` module), `flightPlan`, `state`, `deriveTrack`.
+  layout, or [your own](#lettering)), `charts` (the `/charts` module), `flightPlan`, `state`, `deriveTrack`.
 - `createG1000(options?)` — `aircraft` (`"172S" | "182T"`, or a config
   of your own, see [Airplanes](#airplanes)), `charts`
   (the `/charts` module), `flightPlan`, `state`, `deriveTrack`.
@@ -207,6 +207,26 @@ CDI/vertical deviation are computed from the active leg geometry and
 your position, like the real unit. If your host already knows the
 deviation, feed position + leg and it will match; there is no
 direct needle override in 0.1.x — open an issue if you need one.
+
+### Lettering
+
+`font` also takes your own bitmap faces, one for each height, so letters
+you have the rights to can stay in your app:
+
+```js
+const faces = [
+  // height 14, up to 16 rows; g: character -> [advance, ...rows from the top]
+  { pix: 14, line: 16, g: { "0": [10, 0, 0, 120, 252, /* … */], "?": [10, /* … */] } },
+  // …
+];
+createG1000({ font: faces });
+```
+
+A row is a number, its leftmost pixel the highest of `advance` bits. A
+capital is `pix - 2` high under two empty rows. The nearest height is
+drawn, never scaled. Each face needs `0` and `?`, which is drawn for a
+character it lacks. `app/font-inconsolata.js` has the same form, with
+the heights and advances the layout is made for.
 
 ### Charts (opt-in)
 
