@@ -18,7 +18,7 @@ const FMS_GROUPS=[["MAP",["NAVMAP","TRAFFIC","STRMSCP","WX","TERRAIN"]],
  ["AUX",["TRIP","UTILITY","GPS","XM","SETUP","SYSTEM"]],
  ["NRST",["NRSTAPT","NRSTINT","NRSTNDB","NRSTVOR","NRSTUSR","NRSTFREQ","NRSTAIRSPACE"]]];
 function fmsPageGroup(page){ const g=FMS_GROUPS.find(([,pages])=>pages.includes(page)); return g?g[0]:null; }
-function setMfdPage(page){ if(page!=="PROC")S.proc.into=S.proc.chan=null; if(S.num&&S.num.unit==="MFD")S.num=null; // per-page WPT/NRST cursor: switching pages
+function setMfdPage(page){ if(page!=="PROC")S.proc.into=S.proc.chan=null; fmsDrop("MFD",true); if(S.dtoWin&&S.dtoWin.unit!=="PFD")S.dtoWin=null; S.mfd.catEdit=S.mfd.mapSetup=false; // per-page WPT/NRST cursor: switching pages
  // must not carry a list index into a different list
  const m0=mfdSoftInit();m0.wptCursors??={};
  if(S.mfd.page.startsWith("WPT")||S.mfd.page.startsWith("NRST"))
@@ -301,7 +301,10 @@ function buildUnit(unit,isPFD){
    else if(S.pfdPanel==="TMR"){ // large/outer highlights, small/inner enters [guide]
     refsTurn(d,outer); }
    else turnRange(true,d); } else fmsTurn(d,outer); },
-  ()=>{ if(S.num&&S.num.unit===(isPFD?"PFD":"MFD"))S.num=null;
+  ()=>{ const w=fmsWin(unitName(isPFD));
+   if(w)S[FMS_WINS[w]]=null; // cancels what is being entered, and nothing else [guide p. 122, 219; I for the others]
+   else if(S.dtoWin&&S.dtoWin.unit===unitName(isPFD))S.dtoWin=null; // [I]
+   else if(!isPFD&&S.mfd.page==="PROC"&&S.proc.chan)Object.assign(S.proc,{chan:null,stage:0}); // as CLR does [I]
    else if((isPFD?S.pfd.procWindow:S.mfd.page==="PROC")&&procChoices())S.proc.shut=true; // leaves the list [guide p. 242]
    else if(isPFD){ if(S.pfdPanel==="TMR")S.refs.cursor=true;
     else if(pfdWindow()==="DME")S.pfd.dmeWin.pick=null;
@@ -466,6 +469,9 @@ function buildCentrePanel(unit){
 
 // A window for the FMS on this unit takes the keys first: questions, identifier entry, holds, airways
 function fmsWin(unit){ return S.fmsAsk&&S.fmsAsk.unit===unit?"ASK":S.num&&S.num.unit===unit?"NUM":S.wpe&&S.wpe.unit===unit?"WPE":S.fplWin&&S.fplWin.unit===unit?"FPLWIN":S.holdEdit&&(S.holdEdit.unit||"MFD")===unit?"HOLD":S.awy&&S.awy.unit===unit?"AWY":""; }
+const FMS_WINS={ASK:"fmsAsk",NUM:"num",WPE:"wpe",FPLWIN:"fplWin",HOLD:"holdEdit",AWY:"awy"},unitName=isPFD=>isPFD?"PFD":"MFD";
+// Another page or window was asked for: nothing half entered stays, for a later ENT to carry out. `told`: a message stays
+function fmsDrop(unit,told){ for(const k of Object.values(FMS_WINS))if(S[k]&&(S[k].unit||"MFD")===unit&&!(told&&S[k].note))S[k]=null; }
 function fmsWinKey(unit,key){ const w=fmsWin(unit),yes=key==="ENT"; if(!w)return false;
  if(w==="ASK")fmsAnswer(yes);
  else if(w==="NUM"){ if(yes)numEnt(); else S.num=null; }
@@ -598,7 +604,8 @@ function refsTurn(d,outer){ const R=S.refs,T=S.timer,[k,on]=R.field.split(".");
  else if(k==="minsTemp")R.minsTemp=clamp((R.minsTemp??15)+d,-60,60);
  else if(k!=="start")R[k]=clamp(R[k]+d,0,250); }
 function refsEnt(){ if(S.refs.field==="start")timerEnt(); else refsTurn(1,true); }
-function rightKey(lab,isPFD){ const unit=isPFD?"PFD":"MFD"; S.fmsUnit=unit; if(S.num&&S.num.unit===unit&&lab!=="ENT"&&lab!=="CLR")S.num=null;
+function rightKey(lab,isPFD){ const unit=isPFD?"PFD":"MFD"; S.fmsUnit=unit;
+ if(lab!=="ENT"&&lab!=="CLR"){fmsDrop(unit);if(lab!=="MENU"&&S.dtoWin&&S.dtoWin.unit===unit)S.dtoWin=null;}
  if((lab==="ENT"||lab==="CLR")&&fmsWinKey(unit,lab))return;
  if(isPFD){ // cross-unit keys act on own unit [guide]
   if(lab==="MENU"){ // PFD Page Menu window [guide Fig 1-20/2-5], not softkey page
@@ -646,7 +653,7 @@ function rightKey(lab,isPFD){ const unit=isPFD?"PFD":"MFD"; S.fmsUnit=unit; if(S
    setMfdPage(S.mfd.prevPage&&S.mfd.prevPage!=="FPL"&&S.mfd.prevPage!=="FPLCAT"?S.mfd.prevPage:"NAVMAP");
   else setMfdPage("FPL"); }
  else if(lab==="PROC"){ // toggle previous page [guide footer]
-  if(S.mfd.page==="PROC"){ if(S.proc.view==="load")S.proc.view="window";
+  if(S.mfd.page==="PROC"){ if(S.proc.view==="load")Object.assign(S.proc,{view:"window",chan:null});
    else setMfdPage(S.mfd.prevPage&&S.mfd.prevPage!=="PROC"?S.mfd.prevPage:"NAVMAP"); }
   else {setMfdPage("PROC"); procOpen(); S.mfd.cursorOn=true;} }
  else if(lab==="CLR")clrPress(false,false);
@@ -657,14 +664,13 @@ function rightKey(lab,isPFD){ const unit=isPFD?"PFD":"MFD"; S.fmsUnit=unit; if(S
 function pfdWindow(){ const P=S.pfd;
  return S.dtoWin&&S.dtoWin.unit==="PFD"?"DTO":P.procWindow?"PROC":P.fplWindow?"FPL":P.nrstWindow?"NRST":P.setup?"SETUP":
   S.pfdPanel||(P.dmeWin&&P.dmeWin.open?"DME":null); }
-function pfdShow(name){ const P=S.pfd; if(S.num&&S.num.unit==="PFD")S.num=null;
+function pfdShow(name){ const P=S.pfd; fmsDrop("PFD");
  if(S.dtoWin&&S.dtoWin.unit==="PFD")S.dtoWin=null;
  P.procWindow=name==="PROC";P.fplWindow=name==="FPL";P.nrstWindow=name==="NRST";
  P.setup=name==="SETUP"?{row:0,col:1,kind:["DSPL","DSPL"],pick:null}:null;
  S.pfdPanel=name==="TMR"||name==="ALERTS"?name:null;
  if(P.dmeWin){P.dmeWin.open=name==="DME";P.dmeWin.pick=null;}
- P.nrstInfo=P.nrstFreq=false;S.pfdMenu=null;
- for(const k of ["wpe","awy","fmsAsk","holdEdit","fplWin"])if(S[k]&&(S[k].unit||"MFD")==="PFD")S[k]=null; }
+ P.nrstInfo=P.nrstFreq=false;S.pfdMenu=null; }
 function pfdToggle(name){ pfdShow(pfdWindow()===name?null:name); return pfdWindow()===name; }
 // NEAREST AIRPORTS: the cursor goes from an airport to its frequency and on to the
 // next airport. ENT on a frequency makes it the COM standby [guide p. 107]; on an
@@ -701,7 +707,7 @@ function openDtoWindow(isPFD,presetId,idx){ // DTO window on the unit whose D-> 
  if(!isPFD&&!presetId&&p==="FPL"&&S.mfd.cursorOn&&S.fplHead==null){presetId=S.fpl[S.fplCursor];idx=S.fplCursor;}
  if(rows.length)presetId=S.mfd.info||rows[S.wptCursor%rows.length].id;
  if(!isPFD&&!presetId&&ptrOn())presetId=ptrWpt(); // what the map pointer is on [guide p. 191]
- const d0=activeDest(),sel=presetId?wpt(presetId):S.fpl.length>1||S.directTo?d0&&d0.par?wpt(d0.par):d0:null; S.wpe=null; if(!presetId&&!S.directTo)idx=legTo();
+ const d0=activeDest(),sel=presetId?wpt(presetId):S.fpl.length>1||S.directTo?d0&&d0.par?wpt(d0.par):d0:null; fmsDrop(unitName(isPFD)); if(!presetId&&!S.directTo)idx=legTo();
  S.dtoWin={stage:"edit",id:sel&&sel.kind!=="ALT"?sel.id:"",idx:idx>=0?idx:null,unit:isPFD?"PFD":"MFD",alt:null,ofs:0,crs:null};
  const w=S.dtoWin; if(!w.id)return; // the altitude and offset already designated for it
  if(S.vnv.set&&S.vnv.wpt===w.id)Object.assign(w,{alt:S.vnv.alt,ofs:-S.vnv.offset}); else w.alt=vnvAlt(w.idx??S.fpl.indexOf(w.id))??null;
@@ -845,7 +851,7 @@ function clrPress(hold,isPFD){
   else if(pfdWindow()==="DME"){if(S.pfd.dmeWin.pick)S.pfd.dmeWin.pick=null;else S.pfd.dmeWin.open=false;}
   else if(S.pfdSoft){if(S.pfdSoft===4)S.xpdr.entry=null;S.pfdSoft=S.pfdSoft===4?3:[5,6,7,8,9].includes(S.pfdSoft)?2:0;}
   return; }
- S.fmsUnit="MFD"; if(hold){for(const k of ["wpe","awy","fmsAsk","holdEdit","fplWin"])S[k]=null;S.mfd.catEdit=false;S.dtoWin=null;S.mfd.menu=null;setMfdPage("NAVMAP");return;} // hold -> NAV MAP
+ S.fmsUnit="MFD"; if(hold){fmsDrop("MFD");setMfdPage("NAVMAP");return;} // hold -> NAV MAP
  const p=S.mfd.page; if(fmsWinKey("MFD","CLR"))return;
  if(mfdSoftInit().wxInfo){mfdSoftInit().wxInfo=null;return;}
  if(S.mfd.menu){S.mfd.menu=null;return;}

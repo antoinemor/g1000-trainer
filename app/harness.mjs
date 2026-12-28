@@ -2662,3 +2662,33 @@ console.log("ALL PASS (NRST/TMR)");
   "ENT inserts waypoint in front of highlighted");
  S.mfd.page="NAVMAP";S.dtoWin=null;S.directTo=null;S.dtoCourse=null;
  console.log("ALL PASS (DTO fields/course/ident)");}
+// --- The FMS knob, against the Cessna Nav III guide ---
+let fmsAt=1e9; // each drawing later than any before, or it is skipped
+const FMS=u=>globalThis.KNOBS.find(k=>k.unit===(u==="PFD"?"pfdUnit":"mfdUnit")&&k.label.startsWith("FMS"));
+const fmsPush=u=>FMS(u).pushFn(),fmsBig=(u,d=1)=>FMS(u).turn(d,"outer",false),fmsSmall=(u,d=1)=>FMS(u).turn(d,"inner",false);
+const fmsClean=(page="NAVMAP",cursor=false)=>{Object.assign(S,{fpl:["KCDW","DOWDY","KTEB"],fplActive:0,airways:[],hold:null,holds:[],directTo:null,dtoIndex:null,wpe:null,num:null,awy:null,holdEdit:null,fplWin:null,fmsAsk:null,dtoWin:null,pfdMenu:null,ptk:null,pfdSoft:0});
+ S.proc.loaded={APR:null,ARR:null,DEP:null};api.clrPress(true,true);api.clrPress(true);if(page!=="NAVMAP")api.setMfdPage(page);S.fplCursor=1;S.fplHead=null;S.fplAlt=false;S.mfd.cursorOn=cursor;};
+const fmsPick=(label,pfd)=>{api.rightKey("MENU",pfd);const m=pfd?S.pfdMenu:S.mfd.menu;m.idx=m.items.indexOf(label);A(m.idx>=0,"menu has "+label);api.rightKey("ENT",pfd);};
+{ // The push takes back an entry and does nothing else [guide p. 122, 210, 219]; a page key or a page change leaves none open
+ const opened={
+  "an identifier":()=>{fmsSmall("MFD");A(!!S.wpe,"identifier entry open");},
+  "an airway":()=>{api.awyOpen("MFD");if(!S.awy)S.awy={unit:"MFD",list:["V1"],ai:0,ei:0,exits:["DOWDY"],entry:"KCDW",field:0,at:1};},
+  "a hold":()=>fmsPick("Hold At Wpt",false),
+  "a parallel track":()=>fmsPick("Parallel Track",false),
+  "a number":()=>{S.fplAlt=true;fmsSmall("MFD");A(!!S.num,"altitude entry open");},
+  "a question":()=>{api.rightKey("CLR",false);A(!!S.fmsAsk,"Remove DOWDY? open");}};
+ for(const [what,open] of Object.entries(opened)){
+  fmsClean("FPL",true);open();A(!!api.fmsWin("MFD"),what+" is open");
+  fmsPush("MFD");A(!api.fmsWin("MFD")&&S.mfd.cursorOn&&S.mfd.page==="FPL"&&S.fplCursor===1,"FMS push cancels "+what+" and leaves the cursor");
+  for(const key of ["FPL","PROC","D\u2192","MENU"]){fmsClean("FPL",true);open();api.rightKey(key,false);A(!api.fmsWin("MFD"),key+" key drops "+what);}
+  fmsClean("FPL",true);open();api.rightKey("FPL",false);api.rightKey("ENT",false);api.rightKey("ENT",false);
+  A(S.fpl.join()==="KCDW,DOWDY,KTEB"&&!S.holds.length&&!S.hold&&!S.ptk,"ENT does nothing with "+what+" left behind");}
+ fmsClean();api.rightKey("FPL",true);fmsSmall("PFD");A(S.wpe&&S.wpe.unit==="PFD","PFD identifier entry open");
+ api.rightKey("FPL",false);api.setMfdPage("NAVMAP");api.clrPress(true);A(!!S.wpe,"MFD page keys leave the PFD's entry alone");
+ fmsPush("PFD");A(!S.wpe&&S.pfd.fplWindow&&S.pfd.fplCursorOn,"PFD push cancels the entry, its cursor stays");
+ fmsClean();api.rightKey("D\u2192",false);api.rightKey("FPL",false);A(!S.dtoWin,"FPL key drops the MFD's Direct-To window");
+ fmsClean();api.rightKey("D\u2192",true);api.rightKey("FPL",false);A(!!S.dtoWin,"and not the PFD's");
+ for(const pfd of [true,false]){fmsClean();api.rightKey("D\u2192",pfd);fmsPush(pfd?"PFD":"MFD");A(!S.dtoWin,"FMS push cancels a Direct-To on the "+(pfd?"PFD":"MFD"));}
+ fmsClean();api.rightKey("PROC",false);api.procKind("APR");S.proc.stage=1;S.proc.shut=true;fmsBig("MFD",-1);A(!!S.proc.chan,"approach channel entry open");
+ fmsPush("MFD");A(!S.proc.chan&&S.mfd.cursorOn&&S.proc.view==="load","FMS push cancels the approach channel");
+ fmsClean();console.log("ALL PASS (FMS entries)");}

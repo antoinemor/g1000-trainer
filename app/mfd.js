@@ -2121,7 +2121,7 @@ function chartDefaultApt(){ // generic SHW CHRT: an AIRPORT, never the
  for(const c of cand)if(c&&chartHas(c))return chartNormApt(c);
  const near=nearest("APT").find(w=>chartHas(w.id));
  return near?near.id:(chartAptIds()[0]||"KCDW");}
-function chartOpen(apt){const m=mfdSoftInit();
+function chartOpen(apt){const m=mfdSoftInit();fmsDrop("MFD");
  // Explicit airport (WPT/NRST selected row, chooser): honour it even
  // if no plates -> CHART NOT AVAILABLE + embedded-airport chooser.
  // Generic SHW CHRT (no arg): destination/FPL airport with plates.
