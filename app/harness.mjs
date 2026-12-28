@@ -1638,6 +1638,56 @@ console.log("ALL PASS (NRST/TMR)");
  {let side=0;const w=api.wpt("HUO");for(let i=0;i<40*200;i++){api.stepSim(1/40);side=Math.max(side,-api.distNm(w,S)*Math.sin(api.angDiff(api.brgTo(w,S),S.hold.course)*Math.PI/-180));}A(side>.5&&side<2.5,"right turns: on the right side of the course, "+side.toFixed(1)+" NM");
   A(S.hold.active,"goes on holding");api.suspPress();fly(400,()=>leg()==="HUO>IGN");A(leg()==="HUO>IGN"&&!S.hold,"SUSP pressed: over the fix, then on to IGN");}
  {const e=turn=>[90,250,330].map(h=>api.holdEntry({course:90,dir:"INBOUND",turn},h)).join();A(e("RIGHT")==="DIRECT,TEARDROP,PARALLEL","entries, right turns: "+e("RIGHT"));A(api.holdEntry({course:90,dir:"INBOUND",turn:"LEFT"},290)==="TEARDROP"&&api.holdEntry({course:90,dir:"INBOUND",turn:"LEFT"},210)==="PARALLEL","and left turns");}
+ // Every sector, both turn directions [AIM 5-3-8: direct 180, teardrop 70,
+ // parallel 110, mirrored for left turns], boundaries included as drawn
+ {const want=rel=>rel<=110||rel>=290?"DIRECT":rel<=180?"TEARDROP":"PARALLEL";let bad=[];
+  for(const turn of["RIGHT","LEFT"])for(let rel=0;rel<360;rel+=5){
+   const hdg=90+(turn==="LEFT"?-rel:rel);
+   if(api.holdEntry({course:90,dir:"INBOUND",turn},hdg)!==want(rel))bad.push(turn+rel);
+   if(api.holdEntry({course:90,dir:"INBOUND",turn},hdg+.04)!==want(rel))bad.push(turn+rel+"+");}
+  A(!bad.length,"hold entry sectors swept every 5 degrees, left and right: "+bad.join(" "));}
+ // Flown at the sim's max rate (0.25 s a call): each entry, left and right,
+ // in a 30 kt crosswind, and distance legs. Inbound 090 at HUO, so a north
+ // wind pushes a right-hand pattern wider and a left-hand one across the
+ // inbound course: the pattern must stay near the depicted racetrack.
+ {const fix=api.wpt("HUO"),mk=(id,p)=>{const w=api.wpt(id);if(w)Object.assign(w,p);else api.WPTS.push({id,name:id,...p,kind:"USER",freq:null});};
+  const flown=(turn,rel,mode="TIME",len=1,windDir=360,windSpd=30)=>{
+   const arr=((90+(turn==="LEFT"?-rel:rel))%360+360)%360;
+   mk("HIN1",api.destPt(fix,arr+180,14));mk("HOUT1",api.destPt(fix,90,25));
+   plan("HIN1","HUO","HOUT1");Object.assign(S,api.destPt(fix,arr+180,6),
+    {hdg:arr,trk:arr,tas:105,ias:100,gs:105,throttle:.55,windDir,windSpd});S.afcs.ap=false;
+   api.loadHold("HUO",{course:90,dir:"INBOUND",mode,len,turn});
+   const sgn=turn==="LEFT"?-1:1;let entry=null,prompt="",far=0,offLo=99,laps=0,was=null,outAt=null,outDurs=[],atds=[],cross=[];
+   for(let t=0;t<720;t+=.25){api.stepSim(.25);
+    if(!entry){const pr=api.turnPrompt();if(pr)prompt=pr;
+     if(S.hold&&S.hold.active)entry=S.hold.entry;continue;}
+    const d=api.distNm(S,fix),past=d*Math.cos(api.angDiff(api.brgTo(fix,S),90)*Math.PI/180),
+     off=d*Math.sin(api.angDiff(api.brgTo(fix,S),90)*Math.PI/180);
+    far=Math.max(far,d);offLo=Math.min(offLo,off*sgn);
+    const part=S.hold?S.hold.part:null;
+    if(part!==was){if(part==="IN"){if(outAt!=null)outDurs.push(S.time-outAt);atds.push(-past);}
+     if(part==="OUT"&&was==="IN"){laps++;cross.push(Math.abs(off));}was=part;}
+    if(S.hold&&S.hold.part==="OUT"&&S.hold.since!=null&&outAt==null)outAt=S.hold.since;
+    if(part==="IN")outAt=null;}
+   return{entry,prompt,far,offLo,laps,outDurs,atds,cross:cross.at(-1),still:!!(S.hold&&S.hold.active)};};
+  for(const turn of["RIGHT","LEFT"])for(const[rel,want]of[[0,"DIRECT"],[145,"TEARDROP"],[225,"PARALLEL"]]){
+   const r=flown(turn,rel);
+   A(r.entry===want&&r.prompt==="HOLD "+want,turn+" "+want.toLowerCase()+" entry announced then flown: "+r.prompt+" / "+r.entry);
+   A(r.still&&r.laps>=2&&r.far<3&&r.offLo>-.75,turn+" "+want.toLowerCase()+" in 30 kt crosswind: "+r.laps+" laps, "+r.far.toFixed(1)+" NM out, "+r.offLo.toFixed(2)+" NM to the non-holding side");
+   A(r.outDurs.length>=2&&r.outDurs.every(d=>Math.abs(d-60)<2)&&r.cross<.25,turn+" "+want.toLowerCase()+" outbound legs a minute, back over the fix within "+r.cross.toFixed(2)+" NM");}
+  for(const[turn,rel,want]of[["RIGHT",145,"TEARDROP"],["LEFT",225,"PARALLEL"]]){
+   const r=flown(turn,rel,"DIST",4);
+   A(r.entry===want&&r.laps>=1&&r.atds.length&&r.atds.every(d=>Math.abs(d-4)<.1),
+    turn+" "+want.toLowerCase()+" 4 NM distance leg ends outbound at ATD "+r.atds.map(d=>d.toFixed(2)).join("/"));}
+  for(const id of["HIN1","HOUT1"]){const i=api.WPTS.findIndex(w=>w.id===id);if(i>=0)api.WPTS.splice(i,1);}
+  // EFC: no message before it, HOLD EXPIRED after it [guide app. A]
+  plan("SAX","HUO","IGN");const hhmm=d=>String(d.getUTCHours()).padStart(2,"0")+String(d.getUTCMinutes()).padStart(2,"0"),
+   chk=()=>{for(let i=0;i<45;i++)api.checkAlerts(1);};
+  api.loadHold("HUO",{course:90,efc:hhmm(new Date(Date.now()+55*60000))});chk();
+  A(!S.alerts.some(m=>m.startsWith("HOLD EXPIRED")),"EFC ahead: no HOLD EXPIRED");
+  S.hold.efc=hhmm(new Date(Date.now()-5*60000));chk();
+  A(S.alerts.includes("HOLD EXPIRED - Holding EFC time expired."),"EFC passed: "+S.alerts.join("|"));
+  S.alerts=[];S.windSpd=0;}
  // In place of a procedure turn, once [KCDW RNAV 04 by SAX]
  plan("KMMU","KCDW");{const P=api.procList("KCDW","APR"),i=P.findIndex(p=>p.cifp==="R04");api.procApply("APR","KCDW",P[i],"SAX",true);
   A(api.fplRows().some((r,k,a)=>r.type==="hold"&&a[k-1].id==="YOVUN"),"HOLD under YOVUN in the plan");api.activateLeg(S.fpl.indexOf("YOVUN")-1);put("SAX","YOVUN",2);S.alt=S.altTrue=S.demoAlt=S.altBug=2700;fly(200,()=>S.hold&&S.hold.active);A(S.hold&&S.hold.active,"course reversal entered");

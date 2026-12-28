@@ -939,7 +939,14 @@ function holdStep(){ const h=S.hold,d=wpt(h.fix),inb=holdInbound(h); if(!d)retur
   Object.assign(h,{part:"OUT",since:null,entry:"DIRECT",turning:true}); } }
 function holdSteer(d){ const h=S.hold,inb=holdInbound(h),side=h.turn==="LEFT"?-1:1,[,off]=holdSpot(h,d);
  let want,way=side;
- if(h.part==="OUT"){want=inb+180-(h.entry==="TEARDROP"?30*side:0);if(h.entry!=="DIRECT")way=0;}
+ if(h.part==="OUT"){want=inb+180-(h.entry==="TEARDROP"?30*side:0);
+  // Established outbound, track the depicted outbound line (offset a turn
+  // diameter to the holding side), not just its direction: direction-only
+  // steering lets a crosswind walk the whole pattern downwind, off the
+  // depicted racetrack and across the inbound course on the non-holding
+  // side. Entry legs keep their AIM headings [AIM 5-3-8].
+  if(h.entry==="DIRECT")want+=clamp((off-side*2*Math.max(S.gs||110,60)/3600/(3*Math.PI/180))*80,-45,45);
+  if(h.entry!=="DIRECT")way=0;}
  else{want=inb-clamp(off*40,-45,45);if(h.entry==="PARALLEL")way=-side;}
  let turn=angDiff(want,S.trk); if(Math.abs(turn)<100)h.turning=false;
  if(h.turning&&way&&turn*way<0)turn+=360*way; // the way round the hold goes, not the short one
@@ -1160,11 +1167,20 @@ function suspPress(){ // OBS softkey reads SUSP: exit hold / resume to missed [g
 // Hold entry sector from arrival heading vs inbound course [AIM]:
 // direct / teardrop / parallel, mirrored for left turns.
 function holdEntry(h,hdg){ const inb=holdInbound(h);
- let rel=((hdg-inb)%360+360)%360; if(h.turn==="LEFT")rel=(360-rel)%360;
+ // Whole degrees, as the track is displayed: a boundary arrival (110/180/
+ // 290) must not flip sector on floating-point dust either side of it.
+ let rel=((Math.round(hdg)-inb)%360+360)%360; if(h.turn==="LEFT")rel=(360-rel)%360;
  // AIM 5-3-8 (right): direct 180 (70L..110R), teardrop 70, parallel 110
  if(rel<=110||rel>=290)return "DIRECT";
  if(rel<=180)return "TEARDROP";
  return "PARALLEL"; }
+// EFC passed: the guide's HOLD EXPIRED message, for a user-defined hold
+// [guide app. A]. The EFC is a UTC time of day, so the nearest such time
+// is meant [U across midnight, and for an EFC over 12 h out].
+function holdExpired(h,now=new Date()){ if(!h||h.published||!/^\d{4}$/.test(h.efc||""))return false;
+ const H=+h.efc.slice(0,2),M=+h.efc.slice(2); if(H>23||M>59)return false;
+ const diff=((H*60+M-(now.getUTCHours()*60+now.getUTCMinutes())+720)%1440)-720;
+ return diff<=0; }
 // FPL display rows: enroute, approach header, approach legs, missed header,
 // missed legs [guide header line]. idx = S.fpl index or null for headers.
 const holdTime=m=>String(Math.floor(m)).padStart(2,"0")+":"+String(Math.round(m%1*60)).padStart(2,"0"); // a timed leg
@@ -1338,7 +1354,13 @@ function wpeEnt(){ if(S.wpe.tab!=null&&S.wpe.row<0){wpeTurn(1,true);return true;
  if(u==="DTO"){const same=S.dtoWin.id===w.id;Object.assign(S.dtoWin,{id:w.id,stage:"activate",...same?{}:{idx:null,crs:null}});return true;}
  return fplAdd(w.id,S.fplCursor); } // in front of the highlighted one, which stays highlighted [guide p. 201]
 // "Turn right to 262\u00b0 in 7 seconds" from 10 s before the turn, "Next DTK" for a small one [guide p. 263, 595]
-function turnPrompt(){ const h=holdFor(legTo()),t=!h&&S.cdiSource==="GPS"&&turnAhead(); if(!t||t.secs>10||S.hold&&S.hold.active)return "";
+function turnPrompt(){ const h=holdFor(legTo());
+ // The entry the unit recommends, in the Navigation Status Box before the
+ // fix is crossed [G1000 Pilot's Training Guide, Procedures]; how long
+ // before is not stated [U: a minute out, by groundspeed].
+ if(h&&!(S.hold&&S.hold.active)&&S.cdiSource==="GPS"){const d=wpt(h.fix),dis=d?distNm(S,d):null;
+  if(dis!=null&&S.gs>20&&dis/S.gs*3600<=60)return "HOLD "+holdEntry(h,S.trk);}
+ const t=!h&&S.cdiSource==="GPS"&&turnAhead(); if(!t||t.secs>10||S.hold&&S.hold.active)return "";
  const crs=ang3(dispAngle(t.crs)),n=Math.max(0,Math.ceil(t.secs)),big=Math.abs(t.turn)>=10;
  return (big?"Turn "+(t.turn>0?"right":"left")+" to "+crs:"Next DTK "+crs)+(n<1?" now":" in "+n+" seconds"); }
 // Loading page: 0 airport, 1 procedure, then transition and minimums (approach),
@@ -1906,6 +1928,7 @@ function checkAlerts(ddis){_alertT+=1/40;if(_alertT<1)return;_alertT=0;
  if(S.pfd.svt.terr&&svt.state==="ready"&&!svtIn(S))msgs.push("SVT - SVT DISABLED: Out of available terrain region."); // [guide app. A]
  {const L=aprLoaded(),w=wayAhead(),to=w.length>1&&(L&&wpt(L.apt)||w[w.length-1]); // the direct-to waypoint or the last of the plan, within the distance set [guide p. 37]
   if(S.setup.arvAlert==="ON"&&to&&distNm(S,to)<=parseFloat(S.setup.arvDist)/(S.setup.disSpd==="KM/KPH"?1.852:1))msgs.push("WPT ARRIVAL - Arriving at waypoint - ["+to.id+"]");}
+ if([S.hold,...S.holds].some(h=>holdExpired(h)))msgs.push("HOLD EXPIRED - Holding EFC time expired."); // [guide app. A]
  msgs.push(...S.schedDue);
  // "TOD within 1 minute" is a Navigation Status Box annunciation, not
  // an alerts-window message [guide 5.1, 7.3]; see drawNavStatus.
