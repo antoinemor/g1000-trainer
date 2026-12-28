@@ -1846,7 +1846,7 @@ function setAircraft(id){ if(!Object.hasOwn(AIRCRAFT,id))return false;
  const{fuel,gauges,speeds}=acft(),side=gauges.fuel.scale[1],e=S.engine;
  e.fuelL=Math.min(e.fuelL,side); e.fuelR=Math.min(e.fuelR,side); e.galRem=Math.min(e.galRem??fuel.full,fuel.full);
  e.cyl=Math.min(e.cyl,acft().cylinders-1); leanReset(false);
- Object.assign(S.refs,speeds); return true; }
+ Object.assign(S.refs,speeds); Object.assign(S.mfd,{chkCat:0,chkItem:0,chkEmerg:false,editing:false}); return true; }
 // The airplane to start with: ?aircraft=172S in the page's address.
 function startAircraft(query){ setAircraft((new URLSearchParams(query).get("aircraft")||"").toUpperCase()); return S.aircraft; }
 
@@ -2122,16 +2122,35 @@ function clockStrings(now){now=now||new Date();
  // PFD System Time Box: with seconds, and which time it is [guide Fig 4-32]
  return{date,time,zone:S.setup.timeFmt==="UTC"?"UTC":"LCL",hms:time.replace(/^\d+:\d+/,m=>m+":"+sec).replace("UTC","")};}
 
-// Checklist hierarchy [extracted panel]: categories -> items, check-off
-// persisted to localStorage where available (synthetic item text labelled)
-const CHECKLIST=[["PREFLIGHT",["Fuel quantity - CHECK","Oil - CHECK","Flight controls - FREE"]],
-["BEFORE START",["Seats/belts - SECURE","Avionics - OFF","Mixture - RICH"]],
-["BEFORE TAKEOFF",["Runup - COMPLETE","Flaps - SET","Trim - SET"]],
-["CRUISE",["Power - SET","Mixture - LEAN","Fuel - MONITOR"]],
-["BEFORE LANDING",["Seat belts - SECURE","Mixture - RICH","Flaps - AS REQUIRED"]],
-["EMERGENCY PROCEDURES",["Engine failure - GLIDE {vglide}KT","Best field - SELECT","Mixture - IDLE CUT-OFF"]]];
+// Checklist hierarchy [guide p.576-578]: GROUP -> CHECKLIST -> items,
+// check-off persisted to localStorage where available. Per-aircraft club
+// checklists (app/checklists.js, generated from gdickinson/ac_checklists:
+// N6189Q/N21200/N949KC normal/abnormal/emergency) when that data file is
+// loaded (web trainer); the npm package build does not bundle it and
+// falls back to a short synthetic list, labelled as such.
+const CHECKLIST_FALLBACK=[["NORMAL","PREFLIGHT (SYNTHETIC)",["Fuel quantity - CHECK","Oil - CHECK","Flight controls - FREE"]],
+["NORMAL","BEFORE START (SYNTHETIC)",["Seats/belts - SECURE","Avionics - OFF","Mixture - RICH"]],
+["NORMAL","BEFORE TAKEOFF (SYNTHETIC)",["Runup - COMPLETE","Flaps - SET","Trim - SET"]],
+["NORMAL","CRUISE (SYNTHETIC)",["Power - SET","Mixture - LEAN","Fuel - MONITOR"]],
+["NORMAL","BEFORE LANDING (SYNTHETIC)",["Seat belts - SECURE","Mixture - RICH","Flaps - AS REQUIRED"]],
+["EMERGENCY","EMERGENCY PROCEDURES (SYNTHETIC)",["Engine failure - GLIDE {vglide}KT","Best field - SELECT","Mixture - IDLE CUT-OFF"]]];
+function checklistCats(){ const d=typeof AIRCRAFT_CHECKLISTS!=="undefined"&&AIRCRAFT_CHECKLISTS[S.aircraft];
+ return d?d.cats:CHECKLIST_FALLBACK; }
+function checklistTail(){ const d=typeof AIRCRAFT_CHECKLISTS!=="undefined"&&AIRCRAFT_CHECKLISTS[S.aircraft];
+ return d?d.tail:null; }
+const chkEmergIdx=()=>checklistCats().findIndex(c=>c[0].startsWith("EMERGENCY"));
 const checklistText=it=>it.replace("{vglide}",acft().speeds.vglide);
-function chkToggle(cat,item){ const k=cat+":"+item; S.mfd.chkDone[k]=!S.mfd.chkDone[k];
+// Wrap an item to the checklist box (text x140..782 in drawChecklist):
+// every drawn line fits, however long the source item/note is.
+function checklistLines(it){ const max=630,words=checklistText(it).split(" "),lines=[];let cur="";
+ for(const w of words){ const t=cur?cur+" "+w:w;
+  if(cur&&txtW(null,t,17)>max){lines.push(cur);cur=w;}else cur=t; }
+ if(cur)lines.push(cur); return lines.length?lines:[""]; }
+// GROUP/CHECKLIST field values shrink to fit their field (560px).
+const checklistFieldSize=s=>[17,14,11,9].find(z=>txtW(null,s,z)<=560)||9;
+const chkKey=(cat,item)=>S.aircraft+":"+cat+":"+item;
+const chkIsDone=(cat,item)=>!!S.mfd.chkDone[chkKey(cat,item)];
+function chkToggle(cat,item){ const k=chkKey(cat,item); S.mfd.chkDone[k]=!S.mfd.chkDone[k];
  try{ if(typeof localStorage!=="undefined")localStorage.setItem("g1000chk",JSON.stringify(S.mfd.chkDone)); }catch(e){}
  return S.mfd.chkDone[k]; }
 try{ if(typeof localStorage!=="undefined"){const v=localStorage.getItem("g1000chk"); if(v)S.mfd.chkDone=JSON.parse(v);} }catch(e){}
