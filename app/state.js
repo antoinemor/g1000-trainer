@@ -58,7 +58,8 @@ const PROCDB={
        DEP:[{name:"EWR DEPARTURE",legs:["KEWR","VALRE","SBJ"],trans:["SBJ","COL"],rwy:"22R"}]}};
 // Where each was found last: every step of the simulation asks many times
 const _wptAt=new Map();
-const wpt=id=>{ const w=WPTS[_wptAt.get(id)]; if(w&&w.id===id)return w;
+const wpt=id=>{ if(!id)return undefined; // unset fields ask every substep; a rescan of ~1800 FAA points each was a third of stepSim's cost
+ const w=WPTS[_wptAt.get(id)]; if(w&&w.id===id)return w;
  const i=WPTS.findIndex(x=>x.id===id); _wptAt.set(id,i); return WPTS[i]||airwayFix(id); };
 let _airwayFixes=null; // the airways' fixes that are not among the waypoints
 function airwayFix(id){ if(typeof FAA_AIRWAYS==="undefined")return undefined;
@@ -71,7 +72,8 @@ const angDiff=(a,b)=>{let d=wrap360(a-b);if(d>180)d-=360;return d;};
 function distNm(a,b){const R=3440,dLa=(b.lat-a.lat)*Math.PI/180,dLo=(b.lon-a.lon)*Math.PI/180;const h=Math.sin(dLa/2)**2+Math.cos(a.lat*Math.PI/180)*Math.cos(b.lat*Math.PI/180)*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.sqrt(h));}
 // Bearings and courses are magnetic, like the headings; positions and the map are true.
 function brgTo(a,b){const dLo=(b.lon-a.lon)*Math.PI/180,l1=a.lat*Math.PI/180,l2=b.lat*Math.PI/180;return wrap360(Math.atan2(Math.sin(dLo)*Math.cos(l2),Math.cos(l1)*Math.sin(l2)-Math.sin(l1)*Math.cos(l2)*Math.cos(dLo))*180/Math.PI-S.magvar);}
-function destPt(a,brg,nm){const d=nm/3440,br=(brg+S.magvar)*Math.PI/180,l1=a.lat*Math.PI/180,o1=a.lon*Math.PI/180;const l2=Math.asin(Math.sin(l1)*Math.cos(d)+Math.cos(l1)*Math.sin(d)*Math.cos(br));return{lat:l2*180/Math.PI,lon:(o1+Math.atan2(Math.sin(br)*Math.sin(d)*Math.cos(l1),Math.cos(d)-Math.sin(l1)*Math.sin(l2)))*180/Math.PI};}
+function destPt(a,brg,nm){const d=nm/3440,br=(brg+S.magvar)*Math.PI/180,l1=a.lat*Math.PI/180,o1=a.lon*Math.PI/180;const l2=Math.asin(Math.sin(l1)*Math.cos(d)+Math.cos(l1)*Math.sin(d)*Math.cos(br));const lon=(o1+Math.atan2(Math.sin(br)*Math.sin(d)*Math.cos(l1),Math.cos(d)-Math.sin(l1)*Math.sin(l2)))*180/Math.PI;
+ return{lat:l2*180/Math.PI,lon:((lon+540)%360)-180};} // longitude wraps at the antimeridian, like the position readouts
 const RANGE_STEPS=[0.082,0.082,0.132,0.165,0.247,0.329,0.494,0.823,1,1.5,2,3,5,8,10,15,20,30,50,80,100,150,200,300,500,800,1000,1500,2000]; // 29-step [E] navmap §2
 const RANGE_LABELS=["Off","125ft","200ft","250ft","375ft","500ft","750ft","1250ft",".25nm",".375nm",".5nm",".75nm","1.25nm","2nm","2.5nm","3.75nm","5nm","7.5nm","12.5nm","20nm","25nm","37.5nm","50nm","75nm","125nm","200nm","250nm","375nm","500nm"];
 const DATABAR_OPTS=["BRG","DIS","DTK","END","ESA","ETA","ETE","FOB","FOD","GS","MSA","TAS","TKE","TRK","VSR","XTK"]; // [guide p. 139]
@@ -168,6 +170,7 @@ function refreshFailAlerts(){
  const fa=failAlerts().map(a=>a.msg);
  setAlerts([...fa,...(S.alerts||[]).filter(m=>!Object.values(FAIL_DEFS).some(d=>[].concat(d[1]).includes(m)))]);}
 function setAlerts(msgs){ // the softkey flashes for a new message until it is pressed [guide p. 73]
+ msgs=[...new Set(msgs)]; // one annunciation per message: AHRS + magnetometer both say HDG, once
  if(msgs.some(m=>!S.alerts.includes(m)))S.alertsNew=true;
  if(!msgs.length)S.alertsNew=false;
  S.alerts=msgs;S.alertMsg=msgs[0]||"";}
@@ -791,7 +794,8 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
    S.proc.onLoc=onLoc;
    gpsCrs();}
   afcsCapture();altitudeAlert();stepMinimums();
-  {const burn=S.engine.ff*h/3600; S.engine.fuelUsed+=burn; S.engine.galRem=Math.max(0,(S.engine.galRem??60)-burn); const side=S.engine.fuelL>=S.engine.fuelR?"fuelL":"fuelR"; S.engine[side]=Math.max(0,S.engine[side]-burn);} // fuel burn synthetic
+  {const burn=S.engine.ff*h/3600; S.engine.fuelUsed+=burn; S.engine.galRem=Math.max(0,(S.engine.galRem??60)-burn); const side=S.engine.fuelL>=S.engine.fuelR?"fuelL":"fuelR"; S.engine[side]=Math.max(0,S.engine[side]-burn);
+   if(S.engine.rpm>0)S.engine.engHrs+=h/3600;} // ENG HRS is a running-time meter [guide sec.3]
   if(S.xpdr.reply>0)S.xpdr.reply-=h;
   stepTraffic(h);checkTraffic(h);svtStep();auxStep(h);
   vnvStep(); checkAlerts(ddis); // VNV capture/reversion lives in afcsCapture [guide 7.3]
@@ -1946,7 +1950,8 @@ function clockStrings(now){now=now||new Date();
  else{let h=loc.getUTCHours(),ap=h>=12?"PM":"AM";h=h%12||12;
   time=h+":"+String(loc.getUTCMinutes()).padStart(2,"0")+ap;}
  const sec=String(utc.getUTCSeconds()).padStart(2,"0");
- const date=String(utc.getUTCDate()).padStart(2,"0")+"-"+mon[utc.getUTCMonth()]+"-"+String(utc.getUTCFullYear()).slice(2);
+ const dd=S.setup.timeFmt==="UTC"?utc:loc; // the date of the time shown: a LOCAL evening is not tomorrow
+ const date=String(dd.getUTCDate()).padStart(2,"0")+"-"+mon[dd.getUTCMonth()]+"-"+String(dd.getUTCFullYear()).slice(2);
  // PFD System Time Box: with seconds, and which time it is [guide Fig 4-32]
  return{date,time,zone:S.setup.timeFmt==="UTC"?"UTC":"LCL",hms:time.replace(/^\d+:\d+/,m=>m+":"+sec).replace("UTC","")};}
 
