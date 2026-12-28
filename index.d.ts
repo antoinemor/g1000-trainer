@@ -31,6 +31,10 @@ export interface G1000Engine {
   oilT: number;
   cht: number;
   egt: number;
+  /** Effective fraction of rated power from throttle/prop/mixture. */
+  power?: number;
+  /** Mixture lean enough for rough running. */
+  rough?: boolean;
   fuelL: number;
   fuelR: number;
   volts: number;
@@ -104,7 +108,14 @@ export interface G1000StatePatch {
   windDir?: number;
   windSpd?: number;
   oat?: number;
+  /** Engine levers, 0-1, full forward 1: black throttle, blue prop
+   *  (constant-speed types; selects governed RPM), red mixture
+   *  (1 full rich, 0 idle cutoff). */
   throttle?: number;
+  prop?: number;
+  mixture?: number;
+  /** Cowl flaps 0 closed – 1 open (182T); cools CHT, small drag cost. */
+  cowlFlaps?: number;
   paused?: boolean;
   /** Sim clock, seconds. */
   time?: number;
@@ -174,6 +185,15 @@ export interface AircraftConfig {
   /** Colored ranges of the airspeed tape, KIAS. */
   asi: Record<"red" | "white" | "green" | "yellow", [from: number, to: number]> & { low?: [from: number, to: number] };
   cylinders: number;
+  /** Engine levers fitted, left to right. Default: throttle/prop/mixture
+   *  if a manifold-pressure gauge is fitted, else throttle/mixture. */
+  levers?: ("throttle" | "prop" | "mixture")[];
+  /** Selected RPM range of the prop lever; needed with a prop lever. */
+  propRpm?: [min: number, max: number];
+  /** Prop lever position (0-1) the type starts with. */
+  propDefault?: number;
+  /** Cowl-flap control fitted. */
+  cowlFlaps?: boolean;
   /** Usable gallons in both tanks, filled to the tabs and full. */
   fuel: { tabs: number; full: number };
   /** Engine gauges by name. fuel's scale is one tank. */
