@@ -258,7 +258,7 @@ function buildUnit(unit,isPFD){
  makeKnob(unit,102,366,86,"HDG — click pushes HDG SYNC",d=>{S.hdgBug=wrap360(S.hdgBug+d);},()=>{S.hdgBug=Math.round(S.hdg);},0,{shape:"notches"});
  // ALT knob (55,678) is in the shared frame artwork on both units
  makeKnob(unit,102,848,86,"ALT — outer ring thousands, inner disc hundreds [guide]",
-  (d,outer)=>setAltBug(S.altBug+d*(outer?1000:100)),()=>{},58);
+  (d,outer)=>altKnob(d,outer),()=>{},58);
  // AFCS grid 158: cols centres 34/78 -> x19/63, rows centres 449+34k
  AFCS158.forEach((row,r)=>row.forEach((lab,ci)=>{ const b=makeKey(unit,ci?106:32,452+r*53,lab,()=>afcsPress(lab==="NOSE UP"?"UP":lab==="NOSE DN"?"DN":lab)); if(lab.startsWith("NOSE")&&b.style)b.style.fontSize="11px";b.style.lineHeight="1.05"; }));
  // right CRS/BARO + RANGE + keys + FMS (both units, per bezel inventory)
@@ -614,8 +614,9 @@ function vnvProfile(){ S.vnv.edit=true; S.vnv.field=0; S.mfd.cursorOn=true; }
 const REF_FIELDS=()=>["time","dir","start","vglide","vglide.on","vr","vr.on","vx","vx.on","vy","vy.on","minsMode","mins",...S.refs.minsMode==="TEMP COMP"?["minsTemp"]:[]];
 function refsTurn(d,outer){ const R=S.refs,T=S.timer,[k,on]=R.field.split(".");
  if(outer){const F=REF_FIELDS();R.field=F[clamp(F.indexOf(R.field)+d,0,F.length-1)];}
- else if(k==="time"){if(!T.running)T.elapsed=T.preset=clamp((T.preset||0)+60*d,0,36000);} // by the minute [U]
- else if(k==="dir"){if(!T.running)T.mode=d>0?"DOWN":"UP";}
+ else if(k==="time"){if(!T.running)numOpen("PFD","tmr","00.60.60",fmtHMS(T.elapsed),(v,s)=>{const[h,m,x]=s.split(":").map(Number);
+  T.elapsed=T.preset=h*3600+m*60+x;R.field="dir";});} // HH:MM:SS, place by place like other times [guide p. 42; I]
+ else if(k==="dir")timerDir(d>0?"DOWN":"UP");
  else if(on)(R.on=R.on||{})[k]=d>0; // clockwise ON
  else if(k==="minsMode"){const M=["OFF","BARO","TEMP COMP"];R.minsMode=M[clamp(M.indexOf(R.minsMode)+d,0,2)];}
  else if(k==="mins")R.mins=clamp(R.mins+50*d,0,16000);
@@ -805,6 +806,9 @@ function openPageMenu(){ if(S.mfd.mapSetup)mapSetupClose();
  else if(p==="SETUP")items=["Restore Defaults","Save Profile","Load Profile","Next Profile"];
  else if(p==="TRIP")items=["Auto Mode","Manual Mode","Flight Plan Mode","Waypoints Mode",
   "Set WPT to Present Position"]; // [guide p.252]
+ else if(p==="TRAFFIC"){const m=mfdSoftInit(),alt={BELOW:"Below",NORMAL:"Normal",ABOVE:"Above"}[m.trafficAlt]||"Unrestricted"; // [guide Fig 6-167]
+  items=[m.trafficMode==="OPERATE"?"Standby Mode":"Operate Mode",m.trafficId?"Hide Flight IDs":"Show Flight IDs","Test Mode","Below","Normal","Above","Unrestricted"];
+  disabled=[...m.trafficMode==="STANDBY"?[]:["Test Mode"],alt];}
  else if(p==="UTILITY")items=["Reset Flight Timer","Reset Departure Time",
   "Reset Trip ODOM/AVG GS","Reset Odometer","Reset Maximum Speed","Reset All"]; // [p.41-42]
  else if(p==="GPS")items=["Select GPS1","Select GPS2","Set WPT to Present Position"];
@@ -857,6 +861,8 @@ function menuChoose(){ const m=S.mfd.menu; if(!m)return; const it=m.items[m.idx]
  else if(it.startsWith("Clear Stormscope")){mfdSoftInit().strmCleared=true;}
  else if(S.mfd.page==="WPTAPT"&&wptMenuDo(it)||S.mfd.page==="WPTUSR"&&usrMenuDo(it)){}
  else if(it==="Show Chart")chartOpen(chartContextApt());
+ else if(S.mfd.page==="TRAFFIC"){const m=S.mfd,mode=/^(Standby|Operate|Test) Mode$/.exec(it); if(mode)m.trafficMode=mode[1].toUpperCase();
+  else if(/Flight IDs$/.test(it))m.trafficId=it[0]==="S"; else if(it!=="No Options")m.trafficAlt=it==="Unrestricted"?"UNREST":it.toUpperCase();}
  else if(dtoMenuDo(it)){}
  else if(S.mfd.page==="FPL"&&fplDo(it,"MFD")){}
  else if(S.mfd.page==="FPLCAT"&&S.mfd.catEdit&&it[0]!=="A"){const k={D:"DEP",A:"ARR"}[(it.split(" ")[1]||"")[0]],kind=/Approach/.test(it)?"APR":k;
@@ -983,7 +989,7 @@ function entPress(){ const p=S.mfd.page; S.fmsUnit="MFD"; if(fmsWinKey("MFD","EN
    chkToggle(S.mfd.chkCat,S.mfd.chkItem);chkAdvance();} }
  else if(p==="UTILITY"){const m=mfdSoftInit(),u=S.mfd.util;
   const e=S.mfd.editing;S.mfd.editing=false;
-  if(m.utilCursor===2)timerEnt(); else if(e&&e.key==="timer")S.timer.mode=e.value; else if(e)u[e.key]=e.value;}
+  if(m.utilCursor===2)timerEnt(); else if(e&&e.key==="timer")timerDir(e.value); else if(e)u[e.key]=e.value;}
  else if(p==="XM"){const e=S.mfd.editing;if(e)S.mfd.xm[e.key]=e.value;S.mfd.editing=false;}
  else if(p==="GPS"){const m=mfdSoftInit();
   if(m.gpsView==="RAIM"){const e=S.mfd.editing;S.mfd.editing=false;if(e)raimSet("date",e.value);else if(m.raimCur<3)m.raimCur++;
@@ -1087,6 +1093,7 @@ function onSoftkey(unit,i){ S.fmsUnit=unit;
   else if(lb==="BACK"){if(S.pfdSoft===4)S.xpdr.entry=null;
    S.pfdSoft=S.pfdSoft===4?3:[5,6,7,8,9].includes(S.pfdSoft)?2:0; if(S.pfdSoft===0)S.pfdPanel=null;}
   else if(lb==="OFF"&&S.pfdSoft===1){S.pfd.inset=false;S.pfdSoft=0;}
+  else if(S.pfdSoft===1&&softState("PFD",lb)==="dim"){} // subdued: not available
   else if(lb.startsWith("DCLTR")&&S.pfdSoft===1){S.declutterLevel=(S.declutterLevel+1)%4;} // 3 levels
   else if(/^TR(AF)?FI?C/.test(lb)&&S.pfdSoft===1) // cycles off -> TRFC-1 -> TRFC-2 -> off [guide]
    S.pfd.insetLayers.TRAFFIC=S.pfd.insetLayers.TRAFFIC===2?false:S.pfd.insetLayers.TRAFFIC?2:1;
@@ -1115,7 +1122,7 @@ function onSoftkey(unit,i){ S.fmsUnit=unit;
   else if(lb.startsWith("OPTN"))S.pfd.windMode=+lb.slice(5);
   else if(lb==="OFF"&&S.pfdSoft===6)S.pfd.windMode=0; // OFF stays on WIND page [E 255]
   else if(lb==="ALT UNIT")S.pfdSoft=7;
-  else if(lb==="METERS"){S.pfd.meters=!(S.pfd.meters??S.pfd.altUnit==="METERS"); // metric altimeter toggle, independent of baro unit [guide]
+  else if(lb==="METERS"){S.pfd.meters=!metersOn(); // metric altimeter toggle, independent of baro unit [guide]
    S.pfd.altUnit=S.pfd.meters?"METERS":(S.pfd.baroUnit||"IN");}
   else if(lb==="IN"||lb==="HPA"){S.pfd.baroUnit=lb;if(!S.pfd.meters)S.pfd.altUnit=lb;}
   else if(lb==="HSI FRMT")S.pfdSoft=8;
@@ -1200,6 +1207,7 @@ function onSoftkey(unit,i){ S.fmsUnit=unit;
   else if(lb==="TIS")m.trafficTis=!m.trafficTis;
   else if(lb==="MUTE"&&page==="TRAFFIC")m.trafficMute=!m.trafficMute;
   else if(["STANDBY","OPERATE","TEST"].includes(lb))m.trafficMode=lb;
+  else if(lb==="FLT ID")m.trafficId=!m.trafficId;
   else if(lb==="ALT MODE")S.mfdSoft=16;
   else if(["BELOW","NORMAL","ABOVE","UNREST"].includes(lb)){m.trafficAlt=lb;S.mfdSoft=0;}
   else if(lb==="EXIT"&&page==="CHKLIST")setMfdPage("NAVMAP"); // oracle EXIT->MAP

@@ -65,8 +65,9 @@ export interface G1000StatePatch {
   tas?: number;
   gs?: number;
   vs?: number;
-  hdgBug?: number;
-  altBug?: number;
+  /** null: not known. No bug is drawn, and no value ("---" for the altitude). */
+  hdgBug?: number | null;
+  altBug?: number | null;
   crs?: number;
   /** Magnetic variation, east positive; -13, New York's, until set. */
   magvar?: number;
@@ -78,8 +79,16 @@ export interface G1000StatePatch {
   paused?: boolean;
   /** Sim clock, seconds. */
   time?: number;
-  /** EIS values. Those left out keep their current value. */
-  engine?: Partial<G1000Engine>;
+  /** EIS values. Those left out keep their current value; null shows none. */
+  engine?: { [reading in keyof G1000Engine]?: G1000Engine[reading] | null };
+  /** Frequencies, NAV1 and NAV2: active and standby. null: not known. */
+  nav?: { a: number | null; s: number | null }[];
+  /** COM1 and COM2. */
+  com?: { a: number | null; s: number | null }[];
+  /** null: no transponder box. */
+  xpdr?: Record<string, unknown> | null;
+  /** false: neither softkeys nor page icons, for a host without the keys. */
+  softkeys?: boolean;
   /** Failure modes to set/clear; see fail(). */
   fail?: Partial<Record<FailureName, boolean>>;
   [key: string]: unknown;
@@ -144,11 +153,29 @@ export interface AircraftConfig {
   };
 }
 
+/** Letters of one height. The size nearest to the one asked for is drawn. */
+export interface BitmapFace {
+  /** Height in pixels: a capital is pix - 2 high, under two empty rows. */
+  pix: number;
+  /** Rows a letter can have. */
+  line: number;
+  /**
+   * Character -> [advance, ...rows from the top], `advance` bits a row, the
+   * leftmost pixel the highest bit. Empty rows at the end can be left out.
+   * "0" and "?" (drawn for a missing character) are needed.
+   */
+  g: Record<string, number[]>;
+}
+
 export interface G1000Options {
   /** A built-in airplane, or your own (default "182T"). */
   aircraft?: AircraftId | AircraftConfig;
-  /** Screen lettering. Default "inconsolata"; layout is the same with either. */
-  font?: "noto" | "inconsolata";
+  /**
+   * Screen lettering. Default "inconsolata"; layout is the same with either.
+   * Or your own bitmap faces, one for each height; the layout is made for
+   * heights 8 to 25 and the advances of app/font-public.js.
+   */
+  font?: "noto" | "inconsolata" | BitmapFace[];
   /** The g1000-trainer/charts module, if charts are wanted. */
   charts?: unknown;
   flightPlan?: FlightPlanLeg[];

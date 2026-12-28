@@ -56,6 +56,21 @@ a.setState({ cdiSource: "VOR1" }); a.knob("CRS", 5);
 A(a.state.crs === 205, "CRS knob sets the VOR course");
 a.setState({ cdiSource: "GPS" });
 
+// A host's own letters: here every character is one made-up 3 x 2 block.
+{
+  const drawn = [];
+  const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => { if (k === "fillRect" && args[2] === 1 && args[3] === 1) drawn.push(args); }) });
+  const face = (pix) => ({ pix, line: pix + 2, g: { "0": [6, 0, 0, 28, 28], "?": [6, 0, 0, 28, 28] } });
+  const letters = (faces) => { const x = createG1000({ font: faces }); drawn.length = 0; x.drawPFD(ctx); return drawn.map(d => d.slice(0, 2).join()).join(";"); };
+  const own = letters([face(14), face(20)]);
+  A(drawn.length > 600 && drawn.length % 6 === 0, "own font: only the host's letters are drawn");
+  A(letters([face(20), face(14)]) === own, "own font: faces in any order");
+  const said = (font) => { try { createG1000({ font }); return ""; } catch (e) { return e instanceof TypeError ? e.message : ""; } };
+  A([[], [{ pix: 14, line: 16, g: { A: [6] } }], "courier"].every(f => said(f).startsWith("font:")), "own font: a wrong one is refused");
+  const first = createG1000({ font: [face(14), face(20)] }); createG1000(); drawn.length = 0; first.drawPFD(ctx);
+  A(drawn.map(d => d.slice(0, 2).join()).join(";") === own, "own font: each instance has its own");
+}
+
 // The airplane on the maps: high wing for the Cessnas, low for the DA40, its
 // nose at the position [Nav III guide p. 384; DA42 NG guide Fig 6-173].
 {
@@ -219,11 +234,26 @@ A(typeof globalThis.S === "undefined" && typeof globalThis.drawPFD === "undefine
   l.softkey("PFD", 6); A(!L["XM LTNG"] && L.STRMSCP, "and the other way round");
 }
 
+// A mile east is as long on the map as a mile north, at any latitude.
+{
+  const drawn = [];
+  const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => { drawn.push([k, t.strokeStyle, ...args]); }) });
+  const leg = (lat, dLat, dLon) => { // the active leg's length on the MFD, 5 NM long
+    const x = createG1000(), cos = Math.cos(lat * Math.PI / 180);
+    x.setState({ lat, lon: -100, hdg: 0, trk: 0 });
+    x.setFlightPlan([{ id: "FROM", lat, lon: -100 }, { id: "TO", lat: lat + dLat / 60, lon: -100 + dLon / 60 / cos }]);
+    drawn.length = 0; x.drawMFD(ctx);
+    const i = drawn.findIndex(([k, col, , y], n) => k === "moveTo" && col === "#FF00FF" && y > 60 && drawn[n + 1][0] === "lineTo");
+    return Math.round(Math.hypot(drawn[i + 1][2] - drawn[i][2], drawn[i + 1][3] - drawn[i][3]));
+  };
+  for (const lat of [25, 41, 61]) A(leg(lat, 5, 0) > 100 && Math.abs(leg(lat, 5, 0) - leg(lat, 0, 5)) <= 1, "latitude " + lat + ": 5 NM is " + leg(lat, 5, 0) + " pixels north, " + leg(lat, 0, 5) + " east");
+}
+
 // PFD Inset Map: square, its range the distance from top to bottom [guide p. 142, Fig 2-34].
 {
   const drawn = [];
   const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => { drawn.push([k, t.strokeStyle, t.fillStyle, ...args]); }) });
-  const m = createG1000(), S = m.state, cos = 54.6 / 60; // 54.6 NM a degree of longitude, as the map
+  const m = createG1000(), S = m.state, cos = Math.cos(41 * Math.PI / 180);
   m.setFlightPlan([{ id: "SOUTH", lat: 40.95, lon: -74 }, { id: "NORTH", lat: 41.05, lon: -74 }, { id: "EAST", lat: 41.05, lon: -74 + 0.05 / cos }]);
   m.setState({ lat: 41, lon: -74, hdg: 90, trk: 90 });
   const leg = (col, last) => { drawn.length = 0; m.drawPFD(ctx);
@@ -232,7 +262,7 @@ A(typeof globalThis.S === "undefined" && typeof globalThis.drawPFD === "undefine
   const box = (x, y, w, h) => drawn.some(d => d[0] === "strokeRect" && d.slice(3).join() === [x + .5, y + .5, w - 1, h - 1].join());
   A(leg("#FF00FF") === "121,611,121,493", "10 NM is the height of the inset, the airplane in the middle: " + leg("#FF00FF"));
   A(box(10, 434, 222, 222), "the inset is square, above the OAT");
-  A(leg("#FFFFFF", true) === "138,479,187,479", "the leg after the active one is white, from the turn on: " + leg("#FFFFFF", true));
+  A(leg("#FFFFFF", true) === "135,479,187,479", "the leg after the active one is white, from the turn on: " + leg("#FFFFFF", true));
   S.pfd.insetRangeIdx = 17; // 30 NM
   A(leg("#FF00FF") === "121,567,121,528", "30 NM: a third of that");
   S.pfd.insetRangeIdx = 14; S.mfd.orient = "TRK-UP";
@@ -599,6 +629,32 @@ A(typeof win.G1000Trainer?.createG1000 === "function", "global build exposes win
 const g = win.G1000Trainer.createG1000();
 g.mountPFD(new El("div")); g.render();
 A(true, "global build instance renders");
+// Text: with Path2D each letter is one shape, kept, and covers the same pixels.
+{
+  const screens = (font) => { // the pixels lit by letters, and how many calls it took
+    const lit = new Set(); let at = [[0, 0]], calls = 0;
+    const own = { save() { at.unshift(at[0]); }, restore() { if (at.length > 1) at.shift(); },
+      translate(x, y) { at[0] = [at[0][0] + x, at[0][1] + y]; },
+      fillRect(x, y, w, h) { if (w === 1 && h === 1) { calls++; lit.add([x + at[0][0], y + at[0][1], own.fillStyle].join()); } },
+      fill(p) { if (!(p instanceof Shape)) return; calls++;
+        for (const [x, y, w] of p.runs) for (let i = 0; i < w; i++) lit.add([x + i + at[0][0], y + at[0][1], own.fillStyle].join()); } };
+    const base = ctx2d(), ctx = new Proxy(base, { get: (t, k) => (k in own ? own[k] : t[k]), set(t, k, v) { t[k] = v; own[k] = v; return true; } });
+    const x = createG1000({ font });
+    x.drawPFD(ctx); at = [[0, 0]]; x.drawMFD(ctx);
+    return { lit: [...lit].sort().join(";"), calls };
+  };
+  let made = 0;
+  class Shape { constructor() { made++; this.runs = []; } rect(x, y, w) { this.runs.push([x, y, w]); } }
+  for (const font of ["inconsolata", "noto"]) {
+    const slow = screens(font);
+    globalThis.Path2D = Shape; made = 0;
+    const fast = screens(font), first = made;
+    delete globalThis.Path2D;
+    A(fast.lit === slow.lit && fast.lit.length > 1000, font + ": letters as shapes cover the same pixels");
+    A(fast.calls * 8 < slow.calls && first < 400, font + ": far fewer calls (" + fast.calls + " for " + slow.calls + ", " + first + " shapes)");
+  }
+}
+
 // The active frequency of the CDI's receiver is green, both white on GPS [guide p113].
 {
   const drawn = [];
@@ -610,6 +666,37 @@ A(true, "global build instance renders");
   A(green("VOR1") === "true,false" && green("VOR2") === "false,true", "VOR1/VOR2: its own frequency green");
 }
 
+
+// null: not known by the host, so left out of the screens.
+{
+  let parts = [], path = [];
+  const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => {
+    if (args.some(Number.isNaN)) parts.push("NaN");
+    if (k === "beginPath") path = [];
+    if (k === "moveTo" || k === "lineTo") path.push(args);
+    if (k === "fill") parts.push([t.fillStyle, "path", path.length].join());
+    if (k === "fillRect" || k === "strokeRect") parts.push([k, k === "fillRect" ? t.fillStyle : t.strokeStyle, ...args].join());
+  }) });
+  const draw = (state, unit = "drawPFD") => { const x = createG1000({ state }); parts = []; x[unit](ctx); return parts; };
+  const at = (list, x0, y0, x1, y1, color) => list.some(p => { const [, col, x, y] = p.split(","); return x >= x0 && x < x1 && y >= y0 && y < y1 && (!color || col === color); });
+  const cyan = "#00FFFF", bugs = (l) => l.filter(p => p === cyan + ",path,7").length;
+  const all = draw({ hdgBug: 40, altBug: 3000 });
+  const none = draw({ hdgBug: null, altBug: null, iasBug: null, xpdr: null, softkeys: false, nav: [{ a: 110.1, s: null }, { a: null, s: null }], com: [{ a: 118.5, s: null }, { a: null, s: null }] });
+  A(!none.includes("NaN"), "null: nothing drawn at NaN");
+  A(bugs(all) === 2 && bugs(none) === 1, "null: no altitude bug, only the sign in its box");
+  A(at(all, 273, 371, 358, 398, cyan) && !at(none, 273, 371, 358, 398), "null: no selected heading");
+  A(at(all, 50, 0, 118, 56, "#FFFFFF") && at(all, 42, 0, 50, 56, cyan) && !at(none, 50, 0, 118, 56, "#FFFFFF") && !at(none, 42, 0, 50, 56, cyan), "null: no standby frequency, nor its box");
+  A(at(none, 140, 0, 218, 28, "#FFFFFF") && !at(none, 140, 28, 218, 56, "#FFFFFF"), "null: a known frequency stays, an unknown one is empty");
+  A(at(all, 700, 660, 890, 687) && !at(none, 772, 664, 880, 684), "null: no transponder");
+  A(at(all, 0, 742, 1024, 768, "#FFFFFF") && !at(none, 0, 742, 1024, 768, "#FFFFFF"), "softkeys: false, no labels");
+  A(at(none, 735, 30, 795, 52, cyan), "null: --- for the Selected Altitude");
+  const arc = createG1000({ state: { hdgBug: null } }); arc.state.pfd.hsiFormat = "ARC"; parts = []; arc.drawPFD(ctx);
+  A(!parts.includes("NaN"), "null: no heading bug on the arc HSI");
+  for (const mode of ["VS", "FLC"]) { const x = createG1000({ state: { iasBug: null, altBug: null } }); Object.assign(x.state.afcs, { pitchCoupled: mode, vsRef: null }); parts = []; x.drawPFD(ctx);
+    A(!parts.includes("NaN") && bugs(parts) <= 1, "null: no " + mode + " reference"); }
+  const green = (lat) => { const l = draw({ lat, lon: -74, cdiSource: "VOR1", nav: [{ a: 108.4, s: 112.9 }, { a: 110.6, s: 108.2 }] }); return at(l, 220, 0, 262, 28, "#00FF00"); };
+  A(green(41) && !green(30), "no identifier for a station too far to be received");
+}
 
 // Transponder: a code being entered is black on green, in a green frame [guide Fig 4-37].
 {

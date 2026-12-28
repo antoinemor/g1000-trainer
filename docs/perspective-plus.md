@@ -135,7 +135,7 @@ MFD Engine page (5 round gauges, CHT/EGT panels, electrical/fuel/TKS/
 oxygen/air-data boxes, captured SR20 values; SR22 placeholder, SR22T
 captured values), EIS strip measured layout, bezel #343434 asymmetric.
 State machine/labels unchanged from slice 2.
-Slice 4 (Dec 22, 2026): **SVT locked out** (Guy: synthetic-vision
+Slice 4 (Dec 22, 2026): **SVT-lite (flat-earth, candidate)** (Guy: synthetic-vision
 runway punted; Terrain master toggle disabled/greyed with
 Pathways/HDG LBL/APT Sign as oracle Terrain-off, Wire underlined on;
 no runway/terrain rendering). Close-detail redraw from SVT-off oracle
@@ -165,7 +165,7 @@ fixed roll index inverted triangle tip-down against arc top with moving
 up-triangle + trapezoid below, roll ticks outward, arc extent/radius,
 pitch minors every 2.5deg, horizon y0.364 / tape top 0.105 / top bar
 0.073, ASI/ALT/VSI scales, HSI label radius + heading bug, top-bar
-DIS/ETE, ID/baro/V-speed/info-strip positions. SVT remains locked out.
+DIS/ETE, ID/baro/V-speed/info-strip positions. SVT-lite flat-earth port, candidate depiction.
 
 ## Slice 6 native-PNG rebuild (Dec 22, 2026)
 Ground truth: trainer Screen Capture PNG (1110x751 unit, display crop
@@ -183,7 +183,7 @@ Rendered at exactly 840x592 and diffed vs native crop (blend +
 difference); key label bboxes align within ~2px. Remaining deltas:
 inset map symbology density placeholder, Arial font face approx,
 tape translucency/gradient approx, SR22 placeholder, MFD not yet
-native-PNG measured. SVT remains locked out. No push/deploy.
+native-PNG measured. SVT-lite flat-earth port, candidate depiction. No push/deploy.
 
 ## Slice 8 MFD native-PNG rebuild (Dec 22, 2026)
 Native Screen Captures for Nav Map, EIS Engine, WPT Airport, Aux W&B,
@@ -232,8 +232,7 @@ EIS 29.3, WPT 29.9, W&B 29.8, FPL 26.1, CHKLST 29.5, NRST 34.7
 (slice 8: 25.9/23.6/32.8/31.7/32.3/27.0/32.7/36.5). Remaining:
 PFD field rects are canvas-table candidates (bytecode undecoded),
 VSI tick spacing unresolved, font-family/enum mapping unproven,
-map symbology placeholder density, SR22 placeholder. SVT locked
-out. Local only, no push/deploy.
+map symbology placeholder density, SR22 placeholder. SVT-lite candidate. Local only, no push/deploy.
 
 ## Slice 10 anisotropic full-frame transform (Dec 22, 2026)
 Correction: the native 840x592 presentation is anisotropic

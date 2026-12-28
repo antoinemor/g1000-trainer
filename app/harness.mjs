@@ -500,6 +500,13 @@ const mfdBefore=S.mfd.page;api.onSoftkey("PFD",10);A(S.pfd.nrstWindow===true&&S.
 S.declutterLevel=3;S.pfdSoft=1;api.onSoftkey("PFD",1);A(S.declutterLevel===0,"DCLTR 4 levels wrap (guide Table 5-3)");
 api.onSoftkey("PFD",3);A(S.pfd.insetLayers.TRAFFIC===1,"INSET TRAFFIC TRFC-1");
 api.onSoftkey("PFD",3);A(S.pfd.insetLayers.TRAFFIC===2,"INSET TRAFFIC TRFC-2");
+// TRFC-2 shows traffic only [DA40 guide p. 21], so the other map keys are subdued and do nothing [p. 20]
+{const keys=[1,4,5,6,7,8],labs=api.pfdSoftLabels(),st=()=>keys.map(i=>globalThis.softState("PFD",labs[i])).join(),was=JSON.stringify([S.declutterLevel,S.pfd.insetLayers]);
+ A(st()==="dim,dim,dim,dim,dim,dim","TRFC-2 subdues "+keys.map(i=>labs[i])+": "+st());
+ for(const i of keys)api.onSoftkey("PFD",i);
+ A(JSON.stringify([S.declutterLevel,S.pfd.insetLayers])===was,"subdued inset keys do nothing");
+ A(["OFF",labs[3],"BACK"].every(l=>globalThis.softState("PFD",l)!=="dim"),"OFF, TRFC-2 and BACK still work");
+ S.pfd.insetLayers.TRAFFIC=1;A(!st().includes("dim")&&globalThis.softState("PFD","TOPO")==="sel","TRFC-1 keeps them, TOPO as it was");S.pfd.insetLayers.TRAFFIC=2;}
 api.onSoftkey("PFD",3);A(S.pfd.insetLayers.TRAFFIC===false,"INSET TRAFFIC off");
 // --- PFD softkey tree vs softkeys.json trees 0/1 + guide ---
 {const P=globalThis.PFD_SOFT;
@@ -543,6 +550,24 @@ api.onSoftkey("PFD",8);A(S.pfdSoft===7,"ALT UNIT page");
 api.onSoftkey("PFD",5);A(S.pfd.meters===true,"METERS on");
 api.onSoftkey("PFD",8);A(S.pfd.baroUnit==="HPA"&&S.pfd.meters===true,"HPA independent of METERS");
 api.onSoftkey("PFD",7);A(S.pfd.baroUnit==="IN"&&S.pfd.meters===true,"IN independent of METERS");
+// Metric readouts are added to those in feet: a box above the Selected Altitude, one over the readout [guide p. 53, Fig 2-8]
+{const keep=[S.altBug,S.alt,S.demoAlt,S.pfd.meters],boxes=()=>{const b=[];
+  globalThis.drawTapes(new Proxy({canvas:null,measureText:()=>({width:10}),createLinearGradient:()=>({addColorStop(){}})},
+   {get:(t,k)=>k in t?t[k]:(...a)=>{if(k==="strokeRect")b.push(a.map(Math.floor).join());},set:(t,k,v)=>{t[k]=v;return true;}}));return b;};
+ S.altBug=5000;S.alt=5000;S.pfd.meters=true;
+ A(JSON.stringify(globalThis.altMeters())==='{"sel":1524,"ind":1524}',"5000 FT is 1524 MT, selected and indicated");
+ const on=boxes();A(on.includes("703,1,105,25")&&on.includes("716,169,89,26"),"metric boxes above the Selected Altitude and over the readout");
+ A(on.includes("703,26,105,29"),"the Selected Altitude in feet stays");
+ S.pfd.meters=false;const off=boxes();A(globalThis.altMeters()===null&&!off.includes("703,1,105,25")&&!off.includes("716,169,89,26"),"no metric boxes in feet");
+ // ALT knob: 1000 and 100 FT, or 500 and 50 M [guide p. 9]
+ S.altBug=3000;globalThis.altKnob(1,false);A(S.altBug===3100,"ALT inner 100 FT");globalThis.altKnob(-1,true);A(S.altBug===2100,"ALT outer 1000 FT");
+ S.pfd.meters=true;S.altBug=3000;const m=()=>globalThis.altMeters().sel;
+ globalThis.altKnob(1,false);A(m()===950,"metric ALT inner goes to the next 50 M: "+m());globalThis.altKnob(1,false);A(m()===1000,"then 50 M more: "+m());
+ globalThis.altKnob(1,true);A(m()===1500,"metric ALT outer 500 M: "+m());globalThis.altKnob(-1,false);A(m()===1450,"and down: "+m());
+ S.altBug=3000;globalThis.altKnob(-1,false);A(m()===900,"down to the next 50 M: "+m());
+ S.altBug=0;globalThis.altKnob(-1,false);A(S.altBug===0,"not below 0");
+ S.pfd.meters=false;S.altBug=3117;globalThis.altKnob(1,false);A(S.altBug===3200,"back in feet: to the next 100 FT");
+ [S.altBug,S.alt,S.demoAlt,S.pfd.meters]=keep;}
 api.onSoftkey("PFD",10);A(S.pfdSoft===2,"ALT BACK -> PFD config");
 S.pfd.windMode=2;S.pfd.inset=true;api.onSoftkey("PFD",1);
 A(S.pfd.windMode===0&&S.pfd.inset===false&&S.pfd.meters===false&&S.pfd.baroUnit==="IN","DFLTS wind/inset/metric off [guide]");
@@ -798,8 +823,20 @@ console.log("ALL PASS");
   press(10);A(S.mfdSoft===13&&api.mfdSoftLabels()[5]==="WIND 9000","WIND label reflects selection");
   press(10);A(S.mfdSoft===0,"MORE WX BACK");
   // Verified-exact pages
-  reset("TRAFFIC");A(SK()==="ENGINE||MAP||STANDBY|OPERATE|TEST|ALT MODE||||CHKLIST","TRAFFIC oracle TAS");
-  press(7);A(S.mfdSoft===16,"TRAFFIC ALT MODE submenu");press(6);A(S.mfd.trafficAlt==="ABOVE","ALT MODE ABOVE");
+  reset("TRAFFIC");A(SK()==="ENGINE||MAP|||STANDBY|OPERATE|TEST|FLT ID|ALT MODE||CHKLIST","TRAFFIC softkeys [guide Fig 6-165]");
+  {const m=S.mfd,put=()=>globalThis.flightIds();
+   A(globalThis.mfdSoftState("FLT ID")===""&&put()===false,"flight IDs are off until asked for");
+   press(8);A(m.trafficId===true&&globalThis.mfdSoftState("FLT ID")==="sel"&&put()===true,"FLT ID shows them on the Traffic Map Page [guide p. 418]");
+   m.page="NAVMAP";A(put()===false,"not on another page's map");m.page="TRAFFIC";
+   api.rightKey("MENU");A(m.menu.items.join("|")==="Standby Mode|Hide Flight IDs|Test Mode|Below|Normal|Above|Unrestricted"&&m.menu.disabled.join("|")==="Test Mode|Unrestricted","its page menu [guide Fig 6-167]");
+   m.menu.idx=1;api.rightKey("ENT");A(!m.trafficId,"Hide Flight IDs");
+   api.rightKey("MENU");A(m.menu.items[1]==="Show Flight IDs","and Show Flight IDs");m.menu.idx=0;api.rightKey("ENT");
+   A(m.trafficMode==="STANDBY"&&globalThis.mfdSoftState("TEST")==="","Standby Mode; only there can it be tested");
+   api.rightKey("MENU");A(m.menu.items[0]==="Operate Mode"&&!m.menu.disabled.includes("Test Mode"),"then Operate Mode [guide p. 416]");m.menu.idx=0;api.rightKey("ENT");
+   A(m.trafficMode==="OPERATE"&&globalThis.mfdSoftState("TEST")==="dim","operating: TEST is subdued [guide Fig 6-165]");
+   api.rightKey("MENU");m.menu.idx=3;api.rightKey("ENT");A(m.trafficAlt==="BELOW","Below");m.trafficAlt="UNREST";m.cursorOn=false;
+   A(S.traffic.some(t=>t.id)&&S.traffic.every(t=>!t.id||t.adsb!==false),"an ID only from an airplane that sends one");}
+  press(9);A(S.mfdSoft===16,"TRAFFIC ALT MODE submenu");press(6);A(S.mfd.trafficAlt==="ABOVE","ALT MODE ABOVE");
   reset("WPTAPT");A(SK()==="ENGINE||MAP|CHRT|INFO-1|DP|STAR|APR|WX|NOTAM||CHKLIST","WPTAPT INFO-1 softkey [Fig 5-33, 8-50]");
   reset("NRSTVOR");A(SK()==="ENGINE||MAP||VOR|FREQ|||||SHW CHRT|CHKLIST","NRST VOR: VOR, FREQ [guide Fig 4-25], SHW CHRT11");
   reset("FPLCAT");A(SK()==="ENGINE||MAP|NEW|ACTIVE|INVERT|EDIT|COPY|DELETE|IMPORT|EXPORT|CHKLIST","FPLCAT exact");
@@ -1318,6 +1355,12 @@ console.log("ALL PASS (weather)");
  const cb=rafCb;rafCb=null;if(cb)cb(3000);
  S.mfd.chart=false;S.mfdSoft=0;S.mfd.cursorOn=false;S.mfd.page="NAVMAP";}
 console.log("ALL PASS (charts)");
+{ // Another airplane: the fuel the last one used isn't its own
+ const e=S.engine,was=S.aircraft,k=["fuelUsed","galRem","fuelL","fuelR"],e0=k.map(x=>e[x]),refs=structuredClone(S.refs);
+ api.setAircraft("182T");Object.assign(e,{galRem:58.5,fuelUsed:1.5});
+ api.setAircraft("DA40");A(e.galRem===50&&e.fuelUsed===0,"182T to DA40: 50 GAL remain, none used: "+e.galRem+" "+e.fuelUsed);
+ Object.assign(e,{galRem:48.5,fuelUsed:1.5});api.setAircraft("DA40");A(e.galRem===48.5&&e.fuelUsed===1.5,"the same airplane again: its fuel stays");
+ api.setAircraft(was);k.forEach((x,i)=>{e[x]=e0[i];});Object.assign(S.refs,refs);console.log("ALL PASS (another airplane's fuel)");}
 // --- NRST window + TMR/REF (guide Fig 4-8 / 2-5, lower-right slot) ---
 {S.pfd.nrstWindow=S.pfd.nrstCur=true;S.pfd.nrstIdx=0;
  const fms=globalThis.KNOBS.find(k=>k.unit==="pfdUnit"&&k.label.startsWith("FMS")),turn=d=>{for(;d;d-=Math.sign(d))fms.turn(Math.sign(d),"inner",false);};
@@ -1336,10 +1379,27 @@ console.log("ALL PASS (charts)");
  R.field="vglide";const g0=R.vglide;turn(1);ent();A(R.vglide===g0+1&&R.field==="vglide.on","ENT goes from the speed to its ON/OFF field [guide p. 51]");R.vglide=g0;
  turn(-1);A(R.on.vglide===false&&R.on.vr,"small knob left: GLIDE OFF, only GLIDE");turn(1);A(R.on.vglide===true,"small knob right: ON");big(1);A(R.field==="vr","then the next speed");
  R.field="minsMode";R.minsMode="OFF";turn(1);ent();A(R.minsMode==="BARO"&&R.field==="mins","MINIMUMS: BARO, ENT goes to the altitude [guide p. 77]");big(-1);turn(-1);A(R.minsMode==="OFF","and OFF again");
- Object.assign(T,{running:false,elapsed:0,mode:"UP",preset:0});R.field="time";turn(2);ent();turn(1);ent();A(T.elapsed===120&&T.mode==="DOWN"&&R.field==="start","timer set to 2 minutes, DN [guide p. 41]");
+ Object.assign(T,{running:false,elapsed:0,mode:"UP",preset:0});R.field="time";
+ // The time is entered place by place, hours, minutes and seconds
+ turn(1);A(S.num?.unit==="PFD"&&S.num.ch.join("")==="00:00:00"&&T.elapsed===0,"the small knob opens the timer's time");
+ const at=[];for(let i=0;i<7;i++){at.push(S.num.pos);big(1);}
+ A(at.join()==="0,1,3,4,6,7,7","the large knob goes over hours, minutes and seconds: "+at);
+ for(let i=0;i<5;i++)big(-1);turn(1);big(1);big(1);turn(-1);big(1);turn(3);big(1);big(1);turn(5);
+ A(S.num.ch.join("")==="10:53:05","each place by itself, tens of minutes from 0 to 5: "+S.num.ch.join(""));
+ fms.pushFn();A(!S.num&&T.elapsed===0&&R.field==="time","a push of the knob leaves the old time");
+ turn(1);turn(1);api.rightKey("CLR",true);A(!S.num&&T.elapsed===0&&S.pfdPanel==="TMR","so does CLR, and the window stays");
+ turn(1);for(let i=0;i<3;i++)big(1);turn(2);ent();A(T.elapsed===120&&T.preset===120&&R.field==="dir","ENT enters it and goes to UP/DN");
+ turn(1);ent();A(T.elapsed===120&&T.mode==="DOWN"&&R.field==="start","timer set to 2 minutes, DN [guide p. 41]");
+ // From DN to UP: from zero. UP can still be given a starting time [guide p. 41-42]
+ R.field="dir";turn(-1);A(T.mode==="UP"&&T.elapsed===0&&T.preset===0,"DN to UP: the timer goes to zero");
+ T.elapsed=T.preset=300;turn(-1);A(T.elapsed===300,"UP again: a starting time given to UP stays");
+ turn(1);A(T.mode==="DOWN"&&T.elapsed===300,"UP to DN keeps the time to count down from");
+ T.running=true;turn(-1);A(T.mode==="DOWN"&&T.elapsed===300,"no change of direction while it runs");T.running=false;
+ S.mfd.page="UTILITY";S.mfd.cursorOn=true;S.mfd.utilCursor=0;api.fmsTurn(1,false);api.entPress();A(T.mode==="UP"&&T.elapsed===0,"the Utility page's DN to UP too");S.mfd.cursorOn=false;S.mfd.page="NAVMAP";
+ T.mode="DOWN";T.elapsed=T.preset=120;R.field="start";
  ent();T.elapsed=30;ent();ent();A(!T.running&&T.elapsed===120&&T.mode==="DOWN","RESET? before zero: back to 2 minutes");
  ent();T.mode="UP";T.elapsed=5;ent();ent();A(!T.running&&T.elapsed===0,"RESET? once it counts up: zero");
- R.field="time";turn(1);S.mfd.page="UTILITY";S.mfd.cursorOn=true;S.mfd.utilCursor=2;api.entPress();A(T.running&&T.elapsed===60,"a set time starts from the Utility page too");api.entPress();
+ R.field="time";turn(1);for(let i=0;i<3;i++)big(1);turn(1);ent();S.mfd.page="UTILITY";S.mfd.cursorOn=true;S.mfd.utilCursor=2;api.entPress();A(T.running&&T.elapsed===60,"a set time starts from the Utility page too");api.entPress();
  S.timer=was;S.mfd.cursorOn=false;S.mfd.page="NAVMAP";R.field="start";}
  const pfd=fs.readFileSync("app/pfd.js","utf8");
  A(pfd.includes("WIN={x:708,w:306,h:221,bottom:655}")&&pfd.includes('pfdWin(c,"REFERENCES"')&&
@@ -1952,6 +2012,8 @@ console.log("ALL PASS (NRST/TMR)");
  A2(api.PROC_OPTIONS[0]==="ACTIVATE VECTOR-TO-FINAL"&&api.PROC_OPTIONS[3]==="SELECT APPROACH","oracle PROC order");
  S.mfd.page="NAVMAP";api.openPageMenu();
  A2(S.mfd.menu.items.join("|")==="Map Setup|Declutter|Measure Bearing/Distance|Clear Stormscope\u00ae Lightning|Show Chart","oracle MAP PAGE MENU");
+ {const d=S.declutterLevel;S.declutterLevel=1;const one=globalThis.menuText("Declutter");S.declutterLevel=0;const none=globalThis.menuText("Declutter");S.declutterLevel=d;
+  A2(one==="Declutter (Current DCLTR-1)"&&none==="Declutter"&&globalThis.menuText("Map Setup")==="Map Setup","declutter level next to the menu option [guide Fig 5-4, 5-21]: "+one);}
  S.mfd.page="FPL";api.openPageMenu(); // toggles closed first
  api.openPageMenu();A2(S.mfd.menu.items.length===25,"FPL menu 25 items "+S.mfd.menu.items.length);
  S.mfd.menu=null;S.mfd.page="FPLCAT";api.openPageMenu();

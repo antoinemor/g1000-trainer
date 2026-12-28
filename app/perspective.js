@@ -75,7 +75,7 @@ const PERSP = {
     land: "#6b8021", hsiDisc: "#1c1314",
     // Font measured native PNG @840x592: HSI/tape cap 13px, digit w ~9.5px
     // (condensed bold); softkey cap ~9px. OFL stack + 0.84 horiz scale.
-    font: { stack: "'Arial Narrow','Noto Sans Condensed',Arial,sans-serif", xScale: 0.84, weight: 700 }, softBg: "#191919", bezel: "#343434", svtLocked: true },
+    font: { stack: "'Arial Narrow','Noto Sans Condensed',Arial,sans-serif", xScale: 0.84, weight: 700 }, softBg: "#191919", bezel: "#343434", svtLocked: false },
   airframes: {
     SR20: { cyl: 4, fuelGal: 56, fuelScaleMax: 25, tit: false, captured: true,
       ffBand: "cyan-lop",
@@ -330,7 +330,8 @@ const S = { // interaction state
   pfdRow: "top", pfdStack: [], popup: null, menuPresses: 0,
   engineWindow: false, tfcInset: false, cdi: "GPS", xpdrMode: "STBY",
   xpdrCode: "1234", codeEntry: "", bearing1: "NAV1", bearing2: "NAV2",
-  layout: "Inset Map", wind: "Off", toggles: { Wire: true }, svtLocked: true,
+  layout: "Inset Map", wind: "Off", toggles: { Wire: true }, svtLocked: false,
+  svt: { terrain: true, pathways: false, hdgLbl: true, aptSign: true, wire: true },
   mfdGroup: "Map", mfdPage: "Navigation Map", mfdRow: null, // row override
   assist: false, antiIce: "Auto", status: "",
   // Slice 12 state completeness
@@ -1816,7 +1817,18 @@ function perspPressPFD(i) {
     if (S.codeEntry.length === 4) { S.xpdrCode = S.codeEntry; S.popup = null;
       S.pfdRow = S.pfdStack.pop() || "top"; }
   }
-  else if (row === "svt") setStatus("SVT locked out for now — Terrain/Pathways/HDG LBL/APT Sign unavailable (Wire stays on).");
+  else if (row === "svt") {
+    // SVT-lite backport (legacy DA40 pattern): flat ground plane,
+    // no DEM/terrain relief or threat shading; depiction candidate
+    // until oracle SVT capture. Pathways not built (dimmed).
+    if (label === "Terrain") S.svt.terrain = !S.svt.terrain;
+    else if (label === "HDG LBL") S.svt.hdgLbl = !S.svt.hdgLbl;
+    else if (label === "APT Sign") S.svt.aptSign = !S.svt.aptSign;
+    else if (label === "Wire") { S.svt.wire = !S.svt.wire; S.toggles.Wire = S.svt.wire; }
+    else if (label === "Pathways") setStatus("Pathways not built in SVT-lite (candidate).");
+    if (label !== "Pathways") setStatus("SVT " + label + " " +
+      (perspSvtOn() ? "on" : "off") + " — flat-earth lite, candidate depiction.");
+  }
   else S.toggles[row + ":" + label] = !S.toggles[row + ":" + label];
   perspRender();
 }
@@ -2740,7 +2752,7 @@ function softRow(c, labels, active) {
   labels.forEach((s, i) => {
     const inv = s === "Message";
     const grey = (s === "OBS" && S.pfdRow === "top") ||
-      (S.pfdRow === "svt" && ["Pathways","Terrain","HDG LBL","APT Sign"].includes(s)) ||
+      (S.pfdRow === "svt" && s === "Pathways") ||
       ["VNV Prof","VNV D->","ATK OFS","ACT Leg","LD APR","Charts"].includes(s) && S.mfdPage !== "Navigation Map" && s !== "Charts" ||
       (s === "Chart" && S.mfdPage === "Airport Info");
     const grad = c.createLinearGradient(0, y, 0, y + h);
@@ -2750,7 +2762,9 @@ function softRow(c, labels, active) {
     hairRect(c, i * w, y, w, h, "#555", 1.5);
     if (s) ptxt(c, s, i * w + w / 2, y + h / 2 - 2, s.length > 8 ? 18 : 20,
       inv ? "#000" : grey ? "#666" : (s === "All" && S.mfdPage === "Navigation Map" ? CYAN : "#fff"), "center", 15, { maxW: w - 8 });
-    const under = (active && active(i, s)) || (S.pfdRow === "svt" && s === "Wire") ||
+    const under = (active && active(i, s)) || (S.pfdRow === "svt" &&
+      ((s === "Terrain" && S.svt.terrain) || (s === "HDG LBL" && S.svt.hdgLbl) ||
+       (s === "APT Sign" && S.svt.aptSign) || (s === "Wire" && S.svt.wire))) ||
       (S.mfdPage === "Engine" && !S.mfdRow && s === "Engine") ||
       (S.mfdPage === "Airport Info" && (s === "Info" || s === "1"));
     if (under && s) { c.fillStyle = GRN; c.fillRect(i * w + 8, y + h - 6, w - 16, 4); }
@@ -2929,6 +2943,133 @@ function fuelFracs(e, af) {
   const side = (af.fuelGal || 56) / 2;
   return [clamp(e.fuelL / side, 0, 1), clamp(e.fuelR / side, 0, 1)];
 }
+
+// ---- SVT-lite backport (legacy DA40 #79 pattern; Cirrus Guide
+// SVT: terrain, gridlines/Wire, horizon heading labels, flight
+// path marker, runway highlighting, airport signs). Flat ground
+// plane only: NO DEM relief, threat shading or Pathways; colours/
+// geometry candidate [U] until oracle SVT capture.
+const perspSvtOn = () => !!(S.svt && S.svt.terrain);
+function perspSvtBasis() {
+  const m = S.sim, h = m.hdg * Math.PI / 180,
+    p = m.pitch * Math.PI / 180, r = m.roll * Math.PI / 180;
+  const f0 = [Math.sin(h), Math.cos(h), 0], r0 = [Math.cos(h), -Math.sin(h), 0];
+  const f = [f0[0] * Math.cos(p), f0[1] * Math.cos(p), Math.sin(p)];
+  const u1 = [-f0[0] * Math.sin(p), -f0[1] * Math.sin(p), Math.cos(p)];
+  const rt = [r0[0] * Math.cos(r) - u1[0] * Math.sin(r),
+              r0[1] * Math.cos(r) - u1[1] * Math.sin(r), -u1[2] * Math.sin(r)];
+  const up = [r0[0] * Math.sin(r) + u1[0] * Math.cos(r),
+              r0[1] * Math.sin(r) + u1[1] * Math.cos(r), u1[2] * Math.cos(r)];
+  return { f, rt, up };
+}
+const dot3p = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+// Focal from pitch ladder scale so SVT and ladder agree.
+const PERSP_SVT_F = 6.92 * 180 / Math.PI;
+function perspSvtProject(pt, cx, hy0, B) {
+  B = B || perspSvtBasis();
+  const z = dot3p(pt, B.f); if (z < 0.02) return null;
+  return [cx + PERSP_SVT_F * dot3p(pt, B.rt) / z,
+          hy0 - PERSP_SVT_F * dot3p(pt, B.up) / z];
+}
+function perspSvtGround(lat, lon, aglFt) {
+  const m = S.sim, k = Math.cos(m.lat * Math.PI / 180);
+  return [(lon - m.lon) * 60 * k, (lat - m.lat) * 60,
+          -Math.max(aglFt, 30) / 6076];
+}
+function drawPerspSvt(c, cx, hy0) {
+  const g = PERSP.geom, m = S.sim, B = perspSvtBasis();
+  const destId = S.nav.active[S.nav.active.length - 1] || m.dto;
+  let dest = destId ? perspWpt(destId) : null;
+  if (!dest || dest.kind !== "APT") dest = perspNearest("APT", 1)[0] || null;
+  const agl = Math.max(m.alt - ((dest && dest.elev) || 200), 30);
+  c.save(); c.beginPath();
+  c.rect(0, Y(g.topBarH), X(1), Y(g.infoY) - Y(g.topBarH)); c.clip();
+  if (S.svt.wire) { // 1 arc-minute true-north gridlines
+    c.strokeStyle = "rgba(255,255,255,0.35)"; c.lineWidth = 1;
+    const R = 16, seg = (a, b) => {
+      const p = perspSvtProject(a, cx, hy0, B),
+            q = perspSvtProject(b, cx, hy0, B);
+      if (p && q) { c.beginPath(); c.moveTo(p[0], p[1]);
+        c.lineTo(q[0], q[1]); c.stroke(); } };
+    for (let la = Math.ceil((m.lat - R / 60) * 60) / 60;
+         la < m.lat + R / 60; la += 1 / 60)
+      for (let lo = m.lon - R / 40; lo < m.lon + R / 40; lo += 2 / 60)
+        seg(perspSvtGround(la, lo, agl), perspSvtGround(la, lo + 2 / 60, agl));
+    for (let lo = Math.ceil((m.lon - R / 40) * 60) / 60;
+         lo < m.lon + R / 40; lo += 1 / 60)
+      for (let la = m.lat - R / 60; la < m.lat + R / 60; la += 2 / 60)
+        seg(perspSvtGround(la, lo, agl), perspSvtGround(la + 2 / 60, lo, agl));
+  }
+  // Runway highlight: destination/nearest airport longest runway.
+  if (dest && dest.rwy) {
+    const mm = /(\d{2})[LCR]?\/\d{2}[LCR]?\s+(\d+)FT/.exec(dest.rwy);
+    if (mm) {
+      const hd = +mm[1] * 10 * Math.PI / 180, len = +mm[2] / 6076,
+        wid = 100 / 6076,
+        ctr = perspSvtGround(dest.lat, dest.lon, m.alt - (dest.elev || 0)),
+        ax = [Math.sin(hd), Math.cos(hd)], px = [Math.cos(hd), -Math.sin(hd)],
+        corner = (a, b) => [ctr[0] + ax[0] * a + px[0] * b,
+                            ctr[1] + ax[1] * a + px[1] * b, ctr[2]],
+        pts = [corner(-len/2,-wid/2), corner(len/2,-wid/2),
+               corner(len/2,wid/2), corner(-len/2,wid/2)]
+          .map(pt => perspSvtProject(pt, cx, hy0, B));
+      if (pts.every(Boolean)) {
+        c.beginPath(); pts.forEach((pt, i) =>
+          i ? c.lineTo(pt[0], pt[1]) : c.moveTo(pt[0], pt[1]));
+        c.closePath(); c.fillStyle = "rgba(200,200,200,0.85)"; c.fill();
+        c.strokeStyle = "#fff"; c.lineWidth = 2; c.stroke();
+        const mid = perspSvtProject(ctr, cx, hy0, B);
+        if (mid && mid[0] > 40 && mid[0] < X(1) - 40 && mid[1] > Y(g.topBarH) + 24 && mid[1] < Y(g.infoY)) ptxt(c, dest.id + " " + mm[1], mid[0], mid[1] - 16,
+                      20, "#fff", "center");
+      }
+    }
+  }
+  if (S.svt.aptSign) {
+    perspNearest("APT", 12).filter(w => w.dist > 0.5 && w.dist < 12)
+      .slice(0, 5).forEach(w => {
+        const base = perspSvtProject(
+          perspSvtGround(w.lat, w.lon, m.alt - (w.elev || 0)), cx, hy0, B);
+        if (!base || base[0] < 0 || base[0] > X(1) ||
+            base[1] < Y(g.topBarH) || base[1] > Y(g.infoY)) return;
+        pline(c, [base, [base[0], base[1] - 30]], "#fff", 2);
+        prect(c, base[0] - 34, base[1] - 58, 68, 28, "#00573f", "#fff");
+        ptxt(c, w.id, base[0], base[1] - 44, 19, "#fff", "center");
+      });
+  }
+  // Zero pitch line + horizon heading labels.
+  const ppd = PERSP.guest.tick.pitchDeg * RY;
+  c.save(); c.translate(cx, hy0); c.rotate(-m.roll * Math.PI / 180);
+  pline(c, [[-900, m.pitch * ppd], [X(1) + 900, m.pitch * ppd]], "#fff", 3);
+  c.restore();
+  if (S.svt.hdgLbl) for (let a = 0; a < 360; a += 10) {
+    const rel = ((a - m.hdg + 540) % 360) - 180;
+    if (Math.abs(rel) > 55) continue;
+    const dir = [Math.sin(a * Math.PI / 180), Math.cos(a * Math.PI / 180), 0];
+    if (dot3p(dir, B.f) < 0.2) continue;
+    const pt = perspSvtProject(dir, cx, hy0, B); if (!pt) continue;
+    pline(c, [pt, [pt[0], pt[1] - 14]], "#fff", 2);
+    if (a % 30 === 0) ptxt(c, String(a === 0 ? 36 : a / 10).padStart(2, "0"),
+                           pt[0], pt[1] - 28, 19, "#fff", "center");
+  }
+  // Flight path marker: green circle + fins, velocity vector.
+  if (m.gs > 20) {
+    const gam = Math.atan2(m.vs, m.gs * 101.27),
+      tr = (m.trk !== undefined ? m.trk : m.hdg) * Math.PI / 180,
+      dir = [Math.sin(tr) * Math.cos(gam), Math.cos(tr) * Math.cos(gam),
+             Math.sin(gam)];
+    if (dot3p(dir, B.f) > 0.2) {
+      const pt = perspSvtProject(dir, cx, hy0, B);
+      if (pt) { const [x, y] = pt;
+        c.strokeStyle = "#00e065"; c.lineWidth = 3;
+        c.beginPath(); c.arc(x, y, 13, 0, 7); c.stroke();
+        pline(c, [[x - 13, y], [x - 30, y]], "#00e065", 3);
+        pline(c, [[x + 13, y], [x + 30, y]], "#00e065", 3);
+        pline(c, [[x, y - 13], [x, y - 28]], "#00e065", 3);
+      }
+    }
+  }
+  c.restore();
+}
 function drawPFD(c) {
   // Guest-coordinate transform, anisotropic full-frame (slice 10):
   // raster = (1.25*guestX, (902/768)*guestY), y0=0, no crop. Inner
@@ -2953,9 +3094,14 @@ function drawPFDInner(c) {
   sky.addColorStop(0.8, g.sky[2]); sky.addColorStop(1, g.sky[3]);
   c.fillStyle = sky; c.fillRect(-300, Y(g.topBarH) - 300, X(1) + 600, hy - Y(g.topBarH) + 300);
   const gr = c.createLinearGradient(0, hy, 0, Y(g.infoY));
-  gr.addColorStop(0, g.ground[0]); gr.addColorStop(0.22, g.ground[1]);
-  gr.addColorStop(0.45, g.ground[2]); gr.addColorStop(0.72, g.ground[3]);
-  gr.addColorStop(1, g.ground[4]);
+  if (perspSvtOn()) { // topo greens, candidate [U] (no DEM)
+    gr.addColorStop(0, "#5a7038"); gr.addColorStop(0.45, "#3e5a2a");
+    gr.addColorStop(1, "#22331a");
+  } else {
+    gr.addColorStop(0, g.ground[0]); gr.addColorStop(0.22, g.ground[1]);
+    gr.addColorStop(0.45, g.ground[2]); gr.addColorStop(0.72, g.ground[3]);
+    gr.addColorStop(1, g.ground[4]);
+  }
   c.fillStyle = gr; c.fillRect(-300, hy, X(1) + 600, Y(g.infoY) - hy + 300);
   pline(c, [[-300, hy], [X(1) + 300, hy]], "#fff", 3);
   // Pitch ladder: measured ~0.0092h/deg; 10/20/30 labelled, 5 minor.
@@ -3005,6 +3151,7 @@ function drawPFDInner(c) {
     });
   }
   c.restore();
+  if (perspSvtOn()) drawPerspSvt(c, cx, hy0);
   // Fixed roll index stays with the airframe (redrawn unrotated).
   c.fillStyle = "#fff"; c.beginPath();
   c.moveTo(cx, hy0 - rry - 1); c.lineTo(cx - 11, hy0 - rry - 22);
@@ -6597,7 +6744,7 @@ if (typeof document !== "undefined") {
   });
 }
 if (typeof globalThis !== "undefined") globalThis.__PERSP = {
-  PERSP, S, advWidth, perspSetAirframe, perspPressPFD, perspPressMFD, perspSetMFD,
+  PERSP, S, advWidth, perspSetAirframe, perspPressPFD, perspSvtOn, perspSvtProject, perspSvtBasis, perspPressMFD, perspSetMFD,
   perspBezelKey, perspPressGMC, perspPressGCU, perspExpireSublevel,
   perspSimStart, perspSimStop, perspSimStep, perspKnob, perspKnobPush,
   perspScenario, perspYokeInput, perspSetThrottle, perspSetTrim,

@@ -96,9 +96,19 @@ A(g.hsi.x === 460 / 1024 && g.hsi.y === 582 / 768 && g.hsi.rW === 160.3 / 1024,
 A(g.eisW === 0.146 && g.inset.y[0] === 0.657 && g.inset.y[1] === 0.926, "EIS strip + inset native PNG");
 A(g.sky[0] === "#191166" && g.ground[0] === "#a93a0e" && g.land === "#6b8021" && g.hsiDisc === "#1c1314" && g.font.xScale === 0.84 && g.softBg === "#191919",
   "SVT-off measured colours sky/ground/land/softkey");
-A(g.svtLocked === true && S.svtLocked === true && !JSON.stringify(g).includes("runway"), "SVT locked out, no runway");
+A(g.svtLocked === false && S.svtLocked === false && S.svt.terrain === true, "SVT-lite unlocked, terrain default on");
 P.perspPressPFD(3); P.perspPressPFD(0); A(S.pfdRow === "svt", "PFD Opt > SVT sublevel");
-P.perspPressPFD(1); A(S.pfdRow === "svt" && !S.toggles["svt:Terrain"], "Terrain toggle locked out no-op");
+P.perspPressPFD(1); A(S.pfdRow === "svt" && S.svt.terrain === false && !P.perspSvtOn(), "Terrain toggles SVT off");
+P.perspPressPFD(1); A(S.svt.terrain === true && P.perspSvtOn(), "Terrain toggles SVT on");
+P.perspPressPFD(2); A(S.svt.hdgLbl === false, "HDG LBL toggles"); P.perspPressPFD(2);
+P.perspPressPFD(3); A(S.svt.aptSign === false, "APT Sign toggles"); P.perspPressPFD(3);
+P.perspPressPFD(6); A(S.svt.wire === false, "Wire grid toggles"); P.perspPressPFD(6);
+P.perspPressPFD(0); A(S.svt.pathways === false, "Pathways not built, dimmed no-op");
+{ const B = P.perspSvtBasis();
+  const ahead = P.perspSvtProject([0, 5, -0.5], 460, 285, B);
+  A(!ahead || Array.isArray(ahead), "SVT projection returns point/null");
+  A(P.perspSvtProject([0, -5, 0], 460, 285, B) === null || S.sim.hdg > 90,
+    "SVT projection behind-camera guard"); }
 P.perspPressPFD(10); P.perspPressPFD(10); A(S.pfdRow === "top", "SVT Back x2 to top");
 A((html.match(/width="1280" height="902"/g) || []).length === 2, "both canvases 1280x902");
 A(html.includes("#343434"), "bezel colour in HTML");

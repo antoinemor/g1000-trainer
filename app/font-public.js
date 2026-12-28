@@ -12,6 +12,12 @@ function pickFont(size){let best=FONT_LIST[0],bd=1e9;for(const f of FONT_LIST){c
 function glyphAdvance(size){const f=pickFont(size);return f.g["0"][0];}
 function glyphTextWidth(s,size){s=String(s).replace(/[\u2212\u2013\u2014]/g,"-");const f=pickFont(size),sc=1;let w=0;
  for(const ch of s){const g=f.g[ch]||f.g[ch.toUpperCase()]||f.g["?"];w+=g[0]*sc;}return w;}
+// A letter as one shape, made the first time it is drawn: pixel by pixel, a full
+// screen of text takes thousands of calls. Without Path2D (Node) it is still so.
+function glyphPath(g){
+ if(!g.path){const p=g.path=new Path2D();
+  g[1].forEach((row,r)=>{for(const run of row.matchAll(/1+/g))p.rect(run.index,r,run[0].length,1);});}
+ return g.path;}
 // y = centre of cap ink. align l/c/r.
 function glyphText(c,s,x,y,size,col,align,bold){
  s=String(s).replace(/[\u2212\u2013\u2014]/g,"-");const f=pickFont(size),sc=1;
@@ -37,6 +43,9 @@ function glyphText(c,s,x,y,size,col,align,bold){
     c.moveTo(gx,cy);c.lineTo(gx+aw*0.28,cy+f.pix*0.22);}
    c.stroke();gx+=aw;continue;}
   const g=f.g[chx]||f.g[chx.toUpperCase()]||f.g["?"];
+  if(typeof Path2D!=="undefined"){const p=glyphPath(g);
+   c.save();c.translate(gx,y0);c.fill(p);if(bold){c.translate(0.5,0);c.fill(p);}c.restore();
+   gx+=g[0]*sc;continue;}
   const rows=g[1];
   for(let r=0;r<rows.length;r++){const row=rows[r];
    for(let q=0;q<row.length;q++)if(row[q]==="1"){
