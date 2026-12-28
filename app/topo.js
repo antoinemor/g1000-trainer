@@ -48,7 +48,7 @@ function drawTopo(c,m,v,o,db=svt.db){ const t=topoGrid(m,v,o,db); if(t.w<1||t.h<
 // The water, with sharp shores over the cells. The sea and tidal water stay when lakes are off
 function drawShores(c,m,v,lakes){ const vb=topoBounds(m,...v); c.fillStyle=WATER;
  for(const t of svt.shores||[]){ if(t.b[0]>vb[2]||t.b[2]<vb[0]||t.b[1]>vb[3]||t.b[3]<vb[1])continue;
-  c.beginPath();for(const r of lakes?[...t.sea,...t.lakes]:t.sea)traceRing(c,r,...v,true);c.fill("evenodd"); } }
+  c.beginPath();for(const r of lakes?[...t.sea,...t.lakes]:t.sea)traceRing(c,r,...v,true);c.fill("evenodd"); if(v[2]<5){c.fill("evenodd");c.fill("evenodd");} } } // far out the squares overlap by less than a pixel, and their soft edges let the land through
 
 // Is all of a map inside the fine data? Beyond it there are cells of 1.2 NM
 function topoCovers(m,v){ const d=svt.db,b=topoBounds(m,...v); return b[0]>=d.west&&b[2]<=d.west+d.cols*d.step&&b[3]<=d.north&&b[1]>=d.north-d.rows*d.step; }

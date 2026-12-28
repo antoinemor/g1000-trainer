@@ -442,30 +442,36 @@ function drawRoadShield(c,x,y,n,cls){
 function drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,opts){
  mapLabelObstacles=[];
  opts=opts||{};
- const rangeNm=opts.rangeNm||mh/Math.max(scale,0.01),decl=S.declutterLevel;
+ const rangeNm=opts.rangeNm||mh/Math.max(scale,0.01),decl=mapDecl();
  const cfg=mapCfg(),land=cfg.land;
  const sea=opts.sea,topo=!sea&&opts.topo!==false&&rangeNm<=cfg.topoRng,terrain=!sea&&!!opts.terrain&&(rangeNm<=cfg.terrainRng||!opts.rangeNm); // TOPO DATA + range [guide]
  const panX=opts.panX??S.mfd.panX,panY=opts.panY??S.mfd.panY;
  const v=[cx,cy,scale,rot,panX,panY],ground=(topo||terrain)&&topoReady(),lakes=cfg.landData&&mapItemVisible(land.riverLake,rangeNm);
- rect(c,mx,my,mw,mh,sea||topo||terrain||lakes&&topoReady()?WATER:"#000000");
+ const vb=viewBox(cx,cy,scale,mx,my,mw,mh,panX,panY),far=typeof MAP_DATA==="undefined"?null:wideOutlines(vb);
+ rect(c,mx,my,mw,mh,sea||topo||terrain||(lakes&&topoReady()||far)&&cfg.landData?WATER:"#000000");
  if(typeof MAP_DATA==="undefined")return;
- const G=MAP_DATA.geo,vb=viewBox(cx,cy,scale,mx,my,mw,mh,panX,panY);
+ const G=MAP_DATA.geo;
  const vis=r=>{const b=ringBox(r);return b[2]>=vb[0]&&b[0]<=vb[2]&&b[3]>=vb[1]&&b[1]<=vb[3];};
  // land (TOPO/TERRAIN shading; black when topo removed [guide p.148])
  // Where there is no terrain data, land is taken to be at sea level [U].
  // Without TOPO everything is on black, water and roads too [guide p. 149, Fig 5-14].
  const m=[mx,my,mw,mh],how={alt:terrain?Math.round(S.altTrue/20)*20:null};
- c.save();c.fillStyle=topo||terrain?`rgb(${terrain?terrainColor(0,S.altTrue):topoColor(0)})`:"#000000";c.beginPath();
+ c.save();c.fillStyle=topo||terrain?`rgb(${terrain?terrainColor(0,S.altTrue):topoColor(0)})`:"#000000";
+ if(far)beyondMap(c,m,v,()=>{c.beginPath();for(const r of far.land)if(vis(r))traceRing(c,r,...v,true);c.fill();});
+ c.beginPath();
  for(const r of G.land)if(vis(r))traceRing(c,r,cx,cy,scale,rot,panX,panY,true);
  c.fill();if(ground&&svt.wide&&!topoCovers(m,v)){c.clip();drawTopo(c,m,v,how,svt.wide);}c.restore();
  if(topoReady()&&(topo||terrain||lakes)){ const d=svt.db,e=d.west+d.cols*d.step,s=d.north-d.rows*d.step;
   if(topo||terrain)drawTopo(c,m,v,how);else{c.fillStyle="#000000";c.beginPath();const k=1/60/scale;traceRing(c,[d.west+k,d.north-k,e-k,d.north-k,e-k,s+k,d.west+k,s+k],...v,true);c.fill();}
   drawShores(c,m,v,lakes); }
  // lakes + rivers: shown at every declutter level, RIVER/LAKE range [Table 5-1/5-3]
+ c.fillStyle=WATER;
+ if(far&&cfg.landData)beyondMap(c,m,v,()=>{c.beginPath();for(const r of far.lakes)if(vis(r)&&wideLake(r,rangeNm))traceRing(c,r,...v,true);c.fill();});
+ if(cfg.landData&&MAP_DATA.wide){c.beginPath();for(const r of MAP_DATA.wide.lakes)if(greatLake(r)&&vis(r)&&wideLake(r,rangeNm))traceRing(c,r,...v,true);c.fill();} // the detailed map lacks them
+ if(lakes||far&&cfg.landData){c.beginPath();
+  for(const r of G.lakes)if(vis(r)&&wideLake(r,rangeNm)&&!(topoReady()&&svtIn({lon:r[0],lat:r[1]})))traceRing(c,r,cx,cy,scale,rot,panX,panY,true); // the terrain data has its own
+  c.fill();}
  if(lakes){
-  c.fillStyle=WATER;c.beginPath();
-  for(const r of G.lakes)if(vis(r)&&!(topoReady()&&svtIn({lon:r[0],lat:r[1]})))traceRing(c,r,cx,cy,scale,rot,panX,panY,true); // the terrain data has its own
-  c.fill();
   c.strokeStyle=WATER;c.lineWidth=rangeNm<=50?2:1;c.beginPath();
   for(const rv of G.rivers)if(vis(rv.p))traceRing(c,rv.p,cx,cy,scale,rot,panX,panY,false);
   c.stroke(); }
@@ -509,7 +515,8 @@ function drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,opts){
   if(mapItemVisible(land.stateProv,rangeNm)){
    c.strokeStyle="#E8E8E8";c.lineWidth=1;c.setLineDash([6,5]);c.beginPath();
    for(const r of G.states)if(vis(r))traceRing(c,r,cx,cy,scale,rot,panX,panY,false);
-   c.stroke();c.setLineDash([]); }
+   c.stroke();if(far)beyondMap(c,m,v,()=>{c.beginPath();for(const r of[...far.states,...far.borders])if(vis(r))traceRing(c,r,...v,false);c.stroke();});c.setLineDash([]);
+   const px=mapTextPx(land.stateProv.text,12);if(px&&opts.labels!==false&&rangeNm>=100)drawStateNames(c,m,v,px); }
   if(opts.labels!==false){ // cities by class range/text [Table 5-1]
    for(const city of G.cities){
     const item=city.pop>200000?land.largeCity:city.pop>50000?land.mediumCity:land.smallCity;
@@ -550,7 +557,7 @@ function ringCenter(r){ let a=0,x=0,y=0;const n=r.length,x0=r[0],y0=r[1];
  for(let i=0;i<n;i+=2){const p=r[i]-x0,q=r[i+1]-y0,u=r[(i+2)%n]-x0,v=r[(i+3)%n]-y0,k=p*v-u*q;a+=k;x+=(p+u)*k;y+=(q+v)*k;}
  return a?[x0+x/3/a,y0+y/3/a]:[x0,y0]; }
 function airspaceVisible(cls,rangeNm){ // Aviation-group range [Table 5-2] + declutter [Table 5-3]
- const decl=S.declutterLevel,av=mapCfg().aviation;
+ const decl=mapDecl(),av=mapCfg().aviation;
  const item={B:av.classB,C:av.classC,D:av.classD,M:av.moa,R:av.restricted}[cls]||av.otherAirspace;
  const declMax=(cls==="M"||cls==="R")?2:1;
  return decl<=declMax&&mapItemVisible(item,rangeNm); }
@@ -627,7 +634,7 @@ function obstacleColor(amslFt){ const d=S.altTrue-amslFt;
  return d<=100?"#FF2020":d<=1000?"#FFD020":"#A0A0A0"; }
 function obstacleVisible(rangeNm,itemNm){
  if(typeof OBSTACLES==="undefined"||!OBSTACLES.length)return false;
- if(S.declutterLevel>1)return false;
+ if(mapDecl()>1)return false;
  const o=mapCfg().obstacle,k=Math.min(o.rng/20,1); // set below 20 NM, the other maps' go down with it
  if(itemNm)return !!S.pfd.insetLayers.TERRAIN&&rangeNm<=10*k;
  if(S.mfd.page==="FPL")return !!S.mfd.layers.TERRAIN&&rangeNm<=15*k;
@@ -1136,7 +1143,7 @@ function procMapPreview(c,x,y,w,h,legs,at,o={}){
  c.save();c.beginPath();c.rect(x,y,w,h);c.clip();
  // The route in the middle, in the first range that holds all of it [I]; a single waypoint in 12.5 NM [guide Fig 5-51]
  const q0=(legs||[]).map(id=>typeof id==="string"?wpt(id):id).filter(Boolean),own={lat:S.lat,lon:S.lon},mid=at||(q0.length?{lat:(Math.min(...q0.map(q=>q.lat))+Math.max(...q0.map(q=>q.lat)))/2,lon:(Math.min(...q0.map(q=>q.lon))+Math.max(...q0.map(q=>q.lon)))/2}:own);
- const far=Math.max(3,...q0.map(q=>distNm(mid,q))),fit=RANGE_STEPS.findIndex(r=>r>=686*2.3*far/Math.min(w,h)),k=o.k??(at||q0.length<2?18:fit<0?RANGE_STEPS.length-1:fit),scale=686/RANGE_STEPS[k];
+ const tall=o.tall||686,far=Math.max(3,...q0.map(q=>distNm(mid,q))),fit=RANGE_STEPS.findIndex(r=>r>=tall*2.3*far/Math.min(w,h)),k=o.k??(at||q0.length<2?18:fit<0?RANGE_STEPS.length-1:fit),scale=tall/RANGE_STEPS[k];
  const[ox,oy]=proj(mid,0,0,scale,rotForOrient()),cx=x+w/2-ox,cy=y+h/2-oy;
  drawTerrain(c,x,y,w,h,cx,cy,scale,rotForOrient());if(o.under)o.under(cx,cy,scale);
  mapRoute=at||q0.length<2?null:{pts:q0,airways:o.airways};

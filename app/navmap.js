@@ -172,6 +172,24 @@ function drawProfWind2(c,x,y,nm,ft){ const v=profWind(destPt({lat:S.lat,lon:S.lo
 function drawProfPath(c,x,y,scale){ const cfg=mapCfg(),len=profLen(); if(!cfg.profPath.on||RANGE_STEPS[S.mfd.rangeIdx]>cfg.profPath.rng||len<1)return; const w=Math.max(profWidth()*scale/2,2),l=len*scale,k=profMark(len)*scale;
  c.save();c.translate(x,y);c.rotate(mapAng(profDir())+Math.PI/2);inkLine(c,C.w,1.5,()=>{c.rect(-w,-l,2*w,l);if(len>=4){if(w<14){c.moveTo(-w,-k);c.lineTo(w,-k);}else for(const s of[-1,1]){c.moveTo(s*w,-k);c.lineTo(s*(w-8),-k);}}});c.restore(); }
 
+/* --- Past the detailed map: North America at 50m --- */
+// The Navigation Map and the inset have a declutter level, the weather page has none [guide p. 156]
+const mapDecl=()=>!mapPan&&S.mfd.page==="WX"?0:S.declutterLevel;
+const wideOutlines=vb=>{const b=MAP_DATA.meta.bbox;return MAP_DATA.wide&&(vb[0]<b[0]||vb[1]<b[1]||vb[2]>b[2]||vb[3]>b[3])?MAP_DATA.wide:null;};
+// Draws outside the detailed map, a pixel under its edge
+function beyondMap(c,m,v,draw){ const[a,b,e,d]=MAP_DATA.meta.bbox,k=1/60/v[2]; c.save();c.beginPath();c.rect(...m);traceRing(c,[a+k,d-k,e-k,d-k,e-k,b+k,a+k,b+k],...v,true);c.clip("evenodd");draw();c.restore(); }
+// A lake that is still big on the map stays past the River/Lake range: the Great Lakes on 800 NM [guide p. 292; I]
+const _lakeNm2=new WeakMap();
+function wideLake(r,nm){ return mapItemVisible(mapCfg().land.riverLake,nm)||lakeNm2(r)*(686/nm)**2>=400; }
+const greatLake=r=>lakeNm2(r)>5000;
+function lakeNm2(r){ let a=_lakeNm2.get(r); if(a==null){a=0;for(let i=0,j=r.length-2;i<r.length;j=i,i+=2)a+=r[j]*r[i+1]-r[i]*r[j+1];_lakeNm2.set(r,a=Math.abs(a)*1800*Math.cos(r[1]*Math.PI/180));} return a; }
+// Names of states and provinces, each about the middle of its land [guide Fig 6-8, 6-17]
+const STATE_NAMES="TEXAS -99.3 31.4|CALIFORNIA -119.6 36.9|MONTANA -109.5 47|NEW MEXICO -106.1 34.5|ARIZONA -111.7 34.4|NEVADA -116.7 39.4|COLORADO -105.6 39|OREGON -120.6 43.9|WYOMING -107.5 43|UTAH -111.7 39.4|KANSAS -98.4 38.5|NEBRASKA -99.8 41.5|MINNESOTA -94.5 46.2|SOUTH DAKOTA -100.3 44.4|NORTH DAKOTA -100.4 47.4|IDAHO -114.6 44|WASHINGTON -120.4 47.4|OKLAHOMA -97.4 35.6|MISSOURI -92.5 38.4|IOWA -93.5 42|WISCONSIN -89.9 44.6|ILLINOIS -89.2 40|MICHIGAN -84.7 43.4|ARKANSAS -92.4 34.8|LOUISIANA -92.4 31|MISSISSIPPI -89.7 32.7|ALABAMA -86.8 32.8|GEORGIA -83.4 32.7|FLORIDA -81.6 28.3|NEW YORK -75.4 42.9|PENNSYLVANIA -77.8 40.9|OHIO -82.8 40.3|INDIANA -86.2 39.9|KENTUCKY -85.2 37.5|TENNESSEE -86.4 35.8|VIRGINIA -78.6 37.5|WEST VIRGINIA -80.7 38.6|NORTH CAROLINA -79.2 35.5|SOUTH CAROLINA -80.9 33.9|MAINE -69.2 45.3|VERMONT -72.7 44.1|NEW HAMPSHIRE -71.6 43.6|MASSACHUSETTS -72.1 42.3|CONNECTICUT -72.7 41.6|RHODE ISLAND -71.6 41.7|NEW JERSEY -74.5 40|DELAWARE -75.5 38.9|MARYLAND -76.8 39.4|ALASKA -152.5 64.5|ONTARIO -85.5 50|QUEBEC -72 51|NEW BRUNSWICK -66.4 46.6|NOVA SCOTIA -63.5 45.2|MANITOBA -97.5 54.5|SASKATCHEWAN -106 54.5|ALBERTA -114.8 54.8|BRITISH COLUMBIA -124.5 54.5"
+ .split("|").map(s=>/^(.*) (\S+) (\S+)$/.exec(s)).map(q=>[q[1],+q[2],+q[3]]);
+// The biggest first; one that would lie on another is left out
+function drawStateNames(c,[x,y,w,h],v,px){ for(const[n,lon,lat]of STATE_NAMES){ const p=projLL(lon,lat,...v),l=txtW(c,n,px)/2,b=[p[0]-l-3,p[1]-9,p[0]+l+3,p[1]+9];
+  if(p[0]<x-l||p[0]>x+w+l||p[1]<y||p[1]>y+h||mapLabelObstacles.some(o=>o[0]<b[2]&&o[2]>b[0]&&o[1]<b[3]&&o[3]>b[1]))continue; halo(c,n,p[0],p[1],px,"c","#B4B7BB");mapLabelObstacles.push(b); } }
+
 /* --- The page itself --- */
 function drawNavMap(c){
  const[mx,my,mw,mh]=navMapBox(),{cx,cy}=mapFrame(),box=[mx,my,mw,mh],R=mx+mw,B=my+mh,cfg=mapCfg(),m=mfdSoftInit(),page=m.page;
@@ -212,4 +230,4 @@ function drawNavMap(c){
  c.restore();
  if(profOn())drawProfile(c);
 }
-if(typeof globalThis!=="undefined")globalThis.navTest={setupFit,navMapBox,mapFrame,mapScale,trackVector,drawTrackVector,fuelRings,altArcNm,altArcHalf,drawAltArc,ptrAirspaces,profGround,profLen,profMark,profWind,profOn,airwaysShown,arspcName,mapSetupRows,windShown};
+if(typeof globalThis!=="undefined")globalThis.navTest={setupFit,mapDecl,wideLake,greatLake,STATE_NAMES,navMapBox,mapFrame,mapScale,trackVector,drawTrackVector,fuelRings,altArcNm,altArcHalf,drawAltArc,ptrAirspaces,profGround,profLen,profMark,profWind,profOn,airwaysShown,arspcName,mapSetupRows,windShown};

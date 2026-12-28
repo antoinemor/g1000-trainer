@@ -5,6 +5,8 @@ Sources (public domain, no login):
   Geography  Natural Earth 10m (nvkelso/natural-earth-vector GeoJSON):
              land, lakes, rivers_lake_centerlines, urban_areas, roads,
              admin_1_states_provinces_lines, populated_places.
+             And 50m land, lakes, country and state lines for North
+             America, for the wide ranges ("wide").
   Airspace   FAA CIFP (same zip as tools/fetch_faa_data.py), ARINC 424-18
              UC controlled airspace (Class B/C/D shelves, boundary arcs)
              and UR restrictive airspace (MOA/Restricted/Prohibited/
@@ -16,12 +18,14 @@ as flat [lon,lat,...] arrays. Training only, NOT for navigation; airspace
 expires at CIFP cycle end.
 
 Usage: python3 tools/fetch_map_data.py [--cycle 2026-11-26] [--cache /tmp/mapdata]
+       --wide renews only the 50m outlines in the file that is there.
 """
 import argparse, json, math, os, re, urllib.request, zipfile
 from collections import defaultdict
 
 CENTRE = (40.87522472, -74.28135027)  # KCDW
 BBOX = (-80.0, 37.7, -68.6, 44.4)      # lon0, lat0, lon1, lat1 (~200 NM)
+WIDE = (-172.0, 5.0, -45.0, 76.0)      # North America, at 50m
 NE = "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/master/geojson/%s.geojson"
 
 def fetch(url, path):
@@ -37,8 +41,8 @@ def fetch(url, path):
 def in_bbox(x, y, pad=0.0):
     return BBOX[0]-pad <= x <= BBOX[2]+pad and BBOX[1]-pad <= y <= BBOX[3]+pad
 
-def clip_ring(pts):
-    """Sutherland-Hodgman clip of a ring [(x,y)...] to BBOX."""
+def clip_ring(pts, box=None):
+    """Sutherland-Hodgman clip of a ring [(x,y)...] to BBOX, or to another box."""
     def clip(pts, inside, intersect):
         out = []
         for i, p in enumerate(pts):
@@ -49,7 +53,7 @@ def clip_ring(pts):
             elif inside(q):
                 out.append(intersect(q, p))
         return out
-    x0, y0, x1, y1 = BBOX
+    x0, y0, x1, y1 = box or BBOX
     for inside, inter in [
         (lambda p: p[0] >= x0, lambda a, b: (x0, a[1] + (b[1]-a[1])*(x0-a[0])/(b[0]-a[0] or 1e-9))),
         (lambda p: p[0] <= x1, lambda a, b: (x1, a[1] + (b[1]-a[1])*(x1-a[0])/(b[0]-a[0] or 1e-9))),
@@ -252,20 +256,64 @@ def parse_airspace(text):
     out.sort(key=lambda x: (order.get(x["cls"], 9), x["id"]))
     return out
 
+def wide_layer(cache):
+    """North America at 50m: rings of land and lakes, lines of countries and
+    states. Two decimals (~0.6 NM), a pixel on the ranges it is drawn at."""
+    def rings(name, min_area):
+        out = []
+        for f in load_ne(cache, name):
+            for poly in polys(f["geometry"]):
+                pts = clip_ring([(p[0], p[1]) for p in poly[0]], WIDE)
+                if len(pts) < 4 or ring_area(pts) < min_area: continue
+                r = coarse(dp(pts, 0.01))
+                if len(r) >= 8: out.append(r)
+        return out
+    def paths(name, keep=lambda p: True):
+        out = []
+        for f in load_ne(cache, name):
+            if not keep(f["properties"]): continue
+            for line in lines(f["geometry"]):
+                if not all(WIDE[0] < p[0] < WIDE[2] and WIDE[1] < p[1] < WIDE[3] for p in line): continue
+                r = coarse(dp([(p[0], p[1]) for p in line], 0.01))
+                if len(r) >= 4: out.append(r)
+        return out
+    def coarse(pts):
+        out = []
+        for x, y in pts:
+            q = [round(x, 2), round(y, 2)]
+            if out[-2:] != q: out += q
+        return out
+    return {"bbox": WIDE, "land": rings("ne_50m_land", 0.01), "lakes": rings("ne_50m_lakes", 0.03),
+            "borders": paths("ne_50m_admin_0_boundary_lines_land"),
+            "states": paths("ne_50m_admin_1_states_provinces_lines",
+                            lambda p: (p.get("adm0_a3") or p.get("ADM0_A3")) in ("USA", "CAN"))}
+
+OUT = os.path.join(os.path.dirname(__file__), "..", "app", "data-map.js")
+
+def renew_wide(cache):
+    """Only the 50m outlines, the rest of the file as it is."""
+    with open(OUT) as f: s = f.read()
+    s = re.sub(r',"wide":\{.*\}\};\n$', "};\n", s, flags=re.S)
+    w = json.dumps(wide_layer(cache), separators=(",", ":"))
+    with open(OUT, "w") as f: f.write(s[:-3] + ',"wide":' + w + "};\n")
+    print("wide", len(w), "bytes")
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--cycle", default="2026-11-26")
-    ap.add_argument("--cache", default="/tmp/mapdata"); a = ap.parse_args()
+    ap.add_argument("--cache", default="/tmp/mapdata")
+    ap.add_argument("--wide", action="store_true"); a = ap.parse_args()
     os.makedirs(a.cache, exist_ok=True)
+    if a.wide: return renew_wide(a.cache)
     cy, cm, cd = a.cycle.split("-")
 
     geo = {}
     geo["land"] = poly_layer(a.cache, "ne_10m_land", 0.004, 0.002)
     geo["lakes"] = poly_layer(a.cache, "ne_10m_lakes", 0.0025, 0.00008,
-                              keep=lambda p: (p.get("scalerank") or 99) <= 10)
+                              keep=lambda p: (99 if p.get("scalerank") is None else p["scalerank"]) <= 10)
     geo["urban"] = poly_layer(a.cache, "ne_10m_urban_areas", 0.004, 0.004)
     geo["rivers"] = []
     for f in load_ne(a.cache, "ne_10m_rivers_lake_centerlines"):
-        if (f["properties"].get("scalerank") or 99) > 9: continue
+        if (99 if f["properties"].get("scalerank") is None else f["properties"]["scalerank"]) > 9: continue
         for line in lines(f["geometry"]):
             pts = [(x, y) for x, y in line if in_bbox(x, y, 0.3)]
             if len(pts) < 2: continue
@@ -312,8 +360,8 @@ def main():
             "counts": {k: len(v) for k, v in geo.items()}}
     meta["counts"]["airspace"] = len(airspace)
     meta["counts"]["airspaceAreas"] = sum(len(x["areas"]) for x in airspace)
-    data = {"meta": meta, "geo": geo, "airspace": airspace}
-    out = os.path.join(os.path.dirname(__file__), "..", "app", "data-map.js")
+    data = {"meta": meta, "geo": geo, "airspace": airspace, "wide": wide_layer(a.cache)}
+    out = OUT
     with open(out, "w") as f:
         f.write("// Generated by tools/fetch_map_data.py — do not edit.\n")
         f.write("// Geography: Natural Earth 10m (public domain). Airspace: FAA\n")

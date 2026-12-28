@@ -1438,7 +1438,7 @@ function legStats(i){ const a=planPt(i),b=planPt(i+1); if(!a||!b)return null; co
 const declutterLabel=()=>S.declutterLevel?"DCLTR-"+S.declutterLevel:"DCLTR";
 const menuText=it=>it==="Declutter"&&S.declutterLevel?`Declutter (Current ${declutterLabel()})`:it;
 if(typeof globalThis!=="undefined")globalThis.menuText=menuText;
-function declutterVisible(w){ const L=S.declutterLevel; // guide Table 5-3: airports shown No/1/2, NAVAIDs No/1
+function declutterVisible(w){ const L=mapDecl(); // guide Table 5-3: airports shown No/1/2, NAVAIDs No/1
  if(w.kind==="APT")return L<=2; return L<=1; }
 // Airport size class [guide 190-00498-08 Table 5-2]: Large = longest
 // runway >=8100 ft (default range 250), Medium = 5000-8099 ft or a
