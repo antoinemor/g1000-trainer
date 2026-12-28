@@ -893,7 +893,7 @@ function drawSetup(c){const y=pfdWin(c,"PFD SETUP MENU"),w=S.pfd.setup;
 function dimScreen(c,l){if(l.mode==="MANUAL"&&l.pct<100){c.save();c.globalAlpha=.9*(1-l.pct/100);rect(c,0,0,1024,768,C.blk);c.restore();}}
 
 function drawReferences(c){const y=pfdWin(c,"REFERENCES",S.refs.minsMode==="TEMP COMP"?217:195),R=S.refs,at=k=>R.field===k,e=Math.abs(S.timer.elapsed),two=n=>String(Math.floor(n)).padStart(2,"0");
- winLab(c,"TIMER",7,y+33);winVal(c,two(e/3600)+":"+two(e/60%60)+":"+two(e%60),70,y+33,{on:at("time")});winVal(c,S.timer.mode==="DOWN"?"DN":"UP",172,y+33,{on:at("dir")});
+ winLab(c,"TIMER",7,y+33);winVal(c,two(e/3600)+":"+two(e/60%60)+":"+two(e%60),70,y+33,{on:at("time"),num:"tmr"});winVal(c,S.timer.mode==="DOWN"?"DN":"UP",172,y+33,{on:at("dir")});
  winVal(c,timerPrompt(),222,y+33,{on:at("start")});winRule(c,y+47);
  [["GLIDE","vglide"],["Vr","vr"],["Vx","vx"],["Vy","vy"]].forEach(([l,k],i)=>{const yy=y+61+22*i,on=!!(R.on&&R.on[k]);
   winLab(c,l,7,yy);winVal(c,R[k]+"KT"+(R[k]!==acft().speeds[k]?"*":""),117,yy,{on:at(k)}); // * = not the default [guide p. 51]

@@ -1369,10 +1369,27 @@ console.log("ALL PASS (charts)");
  R.field="vglide";const g0=R.vglide;turn(1);ent();A(R.vglide===g0+1&&R.field==="vglide.on","ENT goes from the speed to its ON/OFF field [guide p. 51]");R.vglide=g0;
  turn(-1);A(R.on.vglide===false&&R.on.vr,"small knob left: GLIDE OFF, only GLIDE");turn(1);A(R.on.vglide===true,"small knob right: ON");big(1);A(R.field==="vr","then the next speed");
  R.field="minsMode";R.minsMode="OFF";turn(1);ent();A(R.minsMode==="BARO"&&R.field==="mins","MINIMUMS: BARO, ENT goes to the altitude [guide p. 77]");big(-1);turn(-1);A(R.minsMode==="OFF","and OFF again");
- Object.assign(T,{running:false,elapsed:0,mode:"UP",preset:0});R.field="time";turn(2);ent();turn(1);ent();A(T.elapsed===120&&T.mode==="DOWN"&&R.field==="start","timer set to 2 minutes, DN [guide p. 41]");
+ Object.assign(T,{running:false,elapsed:0,mode:"UP",preset:0});R.field="time";
+ // The time is entered place by place, hours, minutes and seconds
+ turn(1);A(S.num?.unit==="PFD"&&S.num.ch.join("")==="00:00:00"&&T.elapsed===0,"the small knob opens the timer's time");
+ const at=[];for(let i=0;i<7;i++){at.push(S.num.pos);big(1);}
+ A(at.join()==="0,1,3,4,6,7,7","the large knob goes over hours, minutes and seconds: "+at);
+ for(let i=0;i<5;i++)big(-1);turn(1);big(1);big(1);turn(-1);big(1);turn(3);big(1);big(1);turn(5);
+ A(S.num.ch.join("")==="10:53:05","each place by itself, tens of minutes from 0 to 5: "+S.num.ch.join(""));
+ fms.pushFn();A(!S.num&&T.elapsed===0&&R.field==="time","a push of the knob leaves the old time");
+ turn(1);turn(1);api.rightKey("CLR",true);A(!S.num&&T.elapsed===0&&S.pfdPanel==="TMR","so does CLR, and the window stays");
+ turn(1);for(let i=0;i<3;i++)big(1);turn(2);ent();A(T.elapsed===120&&T.preset===120&&R.field==="dir","ENT enters it and goes to UP/DN");
+ turn(1);ent();A(T.elapsed===120&&T.mode==="DOWN"&&R.field==="start","timer set to 2 minutes, DN [guide p. 41]");
+ // From DN to UP: from zero. UP can still be given a starting time [guide p. 41-42]
+ R.field="dir";turn(-1);A(T.mode==="UP"&&T.elapsed===0&&T.preset===0,"DN to UP: the timer goes to zero");
+ T.elapsed=T.preset=300;turn(-1);A(T.elapsed===300,"UP again: a starting time given to UP stays");
+ turn(1);A(T.mode==="DOWN"&&T.elapsed===300,"UP to DN keeps the time to count down from");
+ T.running=true;turn(-1);A(T.mode==="DOWN"&&T.elapsed===300,"no change of direction while it runs");T.running=false;
+ S.mfd.page="UTILITY";S.mfd.cursorOn=true;S.mfd.utilCursor=0;api.entPress();A(T.mode==="UP"&&T.elapsed===0,"the Utility page's DN to UP too");S.mfd.cursorOn=false;S.mfd.page="NAVMAP";
+ T.mode="DOWN";T.elapsed=T.preset=120;R.field="start";
  ent();T.elapsed=30;ent();ent();A(!T.running&&T.elapsed===120&&T.mode==="DOWN","RESET? before zero: back to 2 minutes");
  ent();T.mode="UP";T.elapsed=5;ent();ent();A(!T.running&&T.elapsed===0,"RESET? once it counts up: zero");
- R.field="time";turn(1);S.mfd.page="UTILITY";S.mfd.cursorOn=true;S.mfd.utilCursor=1;api.entPress();A(T.running&&T.elapsed===60,"a set time starts from the Utility page too");api.entPress();
+ R.field="time";turn(1);for(let i=0;i<3;i++)big(1);turn(1);ent();S.mfd.page="UTILITY";S.mfd.cursorOn=true;S.mfd.utilCursor=1;api.entPress();A(T.running&&T.elapsed===60,"a set time starts from the Utility page too");api.entPress();
  S.timer=was;S.mfd.cursorOn=false;S.mfd.page="NAVMAP";R.field="start";}
  const pfd=fs.readFileSync("app/pfd.js","utf8");
  A(pfd.includes("WIN={x:708,w:306,h:221,bottom:655}")&&pfd.includes('pfdWin(c,"REFERENCES"')&&
