@@ -399,7 +399,7 @@ function drawEisFull(c){
 }
 let mapPan=null; // the PFD inset pans apart from the MFD: set while it draws
 function proj(p,cx,cy,scale,rotDeg){
- const dx=(p.lon-S.lon)*54.6,dy=(p.lat-S.lat)*60;
+ const dx=(p.lon-S.lon)*lonNm(),dy=(p.lat-S.lat)*60;
  let x=dx,y=-dy;if(rotDeg){const a=-rotDeg*Math.PI/180,rx=x*Math.cos(a)-y*Math.sin(a),ry=x*Math.sin(a)+y*Math.cos(a);x=rx;y=ry;}
  const pan=mapPan||S.mfd;return[cx+x*scale+pan.panX,cy+y*scale+pan.panY];}
 // The map's angle over true north
@@ -424,14 +424,14 @@ function ringBox(r){ let b=_ringBox.get(r); if(b)return b;
   b[1]=Math.min(b[1],r[i+1]);b[3]=Math.max(b[3],r[i+1]);}
  _ringBox.set(r,b); return b; }
 function projLL(lon,lat,cx,cy,scale,rot,panX,panY){
- let x=(lon-S.lon)*54.6,y=-(lat-S.lat)*60;
+ let x=(lon-S.lon)*lonNm(),y=-(lat-S.lat)*60;
  if(rot){const a=-rot*Math.PI/180,rx=x*Math.cos(a)-y*Math.sin(a),ry=x*Math.sin(a)+y*Math.cos(a);x=rx;y=ry;}
  return[cx+x*scale+(panX||0),cy+y*scale+(panY||0)]; }
 // Visible lat/lon window (generous, rotation-safe) for spatial culling.
 function viewBox(cx,cy,scale,mx,my,mw,mh,panX,panY){
  const rNm=Math.hypot(mw,mh)/2/Math.max(scale,0.001)+5;
- const cLat=S.lat-(panY||0)/scale/60,cLon=S.lon-(panX||0)/scale/54.6;
- return[cLon-rNm/54.6,cLat-rNm/60,cLon+rNm/54.6,cLat+rNm/60]; }
+ const cLat=S.lat-(panY||0)/scale/60,cLon=S.lon-(panX||0)/scale/lonNm();
+ return[cLon-rNm/lonNm(),cLat-rNm/60,cLon+rNm/lonNm(),cLat+rNm/60]; }
 function traceRing(c,r,cx,cy,scale,rot,panX,panY,close){
  let started=false,lx=0,ly=0;
  for(let i=0;i<r.length;i+=2){
@@ -1008,11 +1008,11 @@ function drawWxAges(c,prods,x,y){ // age box upper right [guide Fig 6-2]:
 const _radarImgs={};
 function drawRadarTiles(c,cx,cy,scale,rot,clip){
  if(!WX.radar||typeof Image==="undefined")return false;
- const z=clamp(Math.round(Math.log2(360*54.6*scale/256)),3,7),n=2**z;
+ const z=clamp(Math.round(Math.log2(360*lonNm()*scale/256)),3,7),n=2**z;
  const lon2x=lo=>(lo+180)/360*n, lat2y=la=>{const r=la*Math.PI/180;
   return(1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n;};
  const x2lon=x=>x/n*360-180, y2lat=y=>Math.atan(Math.sinh(Math.PI*(1-2*y/n)))*180/Math.PI;
- const halfLon=(clip[2]/2)/(54.6*scale),halfLat=(clip[3]/2)/(60*scale);
+ const halfLon=(clip[2]/2)/(lonNm()*scale),halfLat=(clip[3]/2)/(60*scale);
  const x0=Math.floor(lon2x(S.lon-halfLon*1.5)),x1=Math.floor(lon2x(S.lon+halfLon*1.5));
  const y0=Math.floor(lat2y(S.lat+halfLat*1.5)),y1=Math.floor(lat2y(S.lat-halfLat*1.5));
  c.save();c.translate(cx,cy);c.rotate(-rot*Math.PI/180);c.translate(-cx,-cy);
@@ -1026,8 +1026,8 @@ function drawRadarTiles(c,cx,cy,scale,rot,clip){
    _radarImgs[key]=im;}
   if(!im.complete||!im.naturalWidth)continue;
   const lo0=x2lon(tx),lo1=x2lon(tx+1),la0=y2lat(ty),la1=y2lat(ty+1);
-  const pan=mapPan||S.mfd,sx=cx+(lo0-S.lon)*54.6*scale+pan.panX, sy=cy-(la0-S.lat)*60*scale+pan.panY;
-  c.drawImage(im,sx,sy,(lo1-lo0)*54.6*scale,(la0-la1)*60*scale);}
+  const pan=mapPan||S.mfd,sx=cx+(lo0-S.lon)*lonNm()*scale+pan.panX, sy=cy-(la0-S.lat)*60*scale+pan.panY;
+  c.drawImage(im,sx,sy,(lo1-lo0)*lonNm()*scale,(la0-la1)*60*scale);}
  c.globalAlpha=1;c.restore();return true;}
 function drawWxCells(c,cx,cy,scale,rot,clip,mode){ // sample NEXRAD blocks /
  // ECHO TOP / CLD TOP tinted cells [guide: blocky, colour = severity/alt]

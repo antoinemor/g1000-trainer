@@ -117,7 +117,7 @@ function wxSample(){
    const d=Math.hypot(dx,dy*1.4); if(d>r)continue;
    const dbz=peak-d/r*26+(((dx*7+dy*13)%5+5)%5)-2;
    if(dbz<18)continue;
-   WX.nexradCells.push({lat:la+dy/60,lon:lo+dx/54.6,dbz});}};
+   WX.nexradCells.push({lat:la+dy/60,lon:lo+dx/(60*Math.cos(la*Math.PI/180)),dbz});}};
  blob(41.25,-74.75,16,48);blob(41.05,-74.55,11,42);blob(40.85,-75.05,13,38);
  blob(41.45,-74.35,9,35);blob(40.55,-74.85,8,30);
  WX.ltng=WX.nexradCells.filter((_,i)=>i%9===0).map(p=>({lat:p.lat+0.02,lon:p.lon-0.02}));

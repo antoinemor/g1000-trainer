@@ -204,11 +204,26 @@ A(typeof globalThis.S === "undefined" && typeof globalThis.drawPFD === "undefine
   l.softkey("PFD", 6); A(!L["XM LTNG"] && L.STRMSCP, "and the other way round");
 }
 
+// A mile east is as long on the map as a mile north, at any latitude.
+{
+  const drawn = [];
+  const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => { drawn.push([k, t.strokeStyle, ...args]); }) });
+  const leg = (lat, dLat, dLon) => { // the active leg's length on the MFD, 5 NM long
+    const x = createG1000(), cos = Math.cos(lat * Math.PI / 180);
+    x.setState({ lat, lon: -100, hdg: 0, trk: 0 });
+    x.setFlightPlan([{ id: "FROM", lat, lon: -100 }, { id: "TO", lat: lat + dLat / 60, lon: -100 + dLon / 60 / cos }]);
+    drawn.length = 0; x.drawMFD(ctx);
+    const i = drawn.findIndex(([k, col, , y], n) => k === "moveTo" && col === "#FF00FF" && y > 60 && drawn[n + 1][0] === "lineTo");
+    return Math.round(Math.hypot(drawn[i + 1][2] - drawn[i][2], drawn[i + 1][3] - drawn[i][3]));
+  };
+  for (const lat of [25, 41, 61]) A(leg(lat, 5, 0) > 100 && Math.abs(leg(lat, 5, 0) - leg(lat, 0, 5)) <= 1, "latitude " + lat + ": 5 NM is " + leg(lat, 5, 0) + " pixels north, " + leg(lat, 0, 5) + " east");
+}
+
 // PFD Inset Map: square, its range the distance from top to bottom [guide p. 142, Fig 2-34].
 {
   const drawn = [];
   const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => { drawn.push([k, t.strokeStyle, t.fillStyle, ...args]); }) });
-  const m = createG1000(), S = m.state, cos = 54.6 / 60; // 54.6 NM a degree of longitude, as the map
+  const m = createG1000(), S = m.state, cos = Math.cos(41 * Math.PI / 180);
   m.setFlightPlan([{ id: "SOUTH", lat: 40.95, lon: -74 }, { id: "NORTH", lat: 41.05, lon: -74 }, { id: "EAST", lat: 41.05, lon: -74 + 0.05 / cos }]);
   m.setState({ lat: 41, lon: -74, hdg: 90, trk: 90 });
   const leg = (col, last) => { drawn.length = 0; m.drawPFD(ctx);
@@ -217,7 +232,7 @@ A(typeof globalThis.S === "undefined" && typeof globalThis.drawPFD === "undefine
   const box = (x, y, w, h) => drawn.some(d => d[0] === "strokeRect" && d.slice(3).join() === [x + .5, y + .5, w - 1, h - 1].join());
   A(leg("#FF00FF") === "121,611,121,493", "10 NM is the height of the inset, the airplane in the middle: " + leg("#FF00FF"));
   A(box(10, 434, 222, 222), "the inset is square, above the OAT");
-  A(leg("#FFFFFF", true) === "138,479,187,479", "the leg after the active one is white, from the turn on: " + leg("#FFFFFF", true));
+  A(leg("#FFFFFF", true) === "135,479,187,479", "the leg after the active one is white, from the turn on: " + leg("#FFFFFF", true));
   S.pfd.insetRangeIdx = 17; // 30 NM
   A(leg("#FF00FF") === "121,567,121,528", "30 NM: a third of that");
   S.pfd.insetRangeIdx = 14; S.mfd.orient = "TRK-UP";

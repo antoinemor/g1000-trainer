@@ -65,6 +65,7 @@ function airwayFix(id){ if(typeof FAA_AIRWAYS==="undefined")return undefined;
  if(!_airwayFixes){_airwayFixes=new Map();for(const a of FAA_AIRWAYS)a.f.forEach((f,i)=>_airwayFixes.set(f,{id:f,name:f+" fix",lat:a.p[2*i+1],lon:a.p[2*i],kind:"FIX",freq:null}));}
  return _airwayFixes.get(id); }
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const lonNm=()=>60*Math.cos(S.lat*Math.PI/180); // NM in a degree of longitude, where the airplane is
 const wrap360=v=>((v%360)+360)%360;
 const angDiff=(a,b)=>{let d=wrap360(a-b);if(d>180)d-=360;return d;};
 function distNm(a,b){const R=3440,dLa=(b.lat-a.lat)*Math.PI/180,dLo=(b.lon-a.lon)*Math.PI/180;const h=Math.sin(dLa/2)**2+Math.cos(a.lat*Math.PI/180)*Math.cos(b.lat*Math.PI/180)*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.sqrt(h));}
@@ -1382,7 +1383,7 @@ function mapFrame(){ const fpl=S.mfd.page==="FPL",up=S.mfd.orient==="N-UP"; retu
 const ptrOn=()=>S.mfd.page==="FPL"?S.mfd.fplPtr&&S.mfd.fplView!=="WIDE":S.mfd.cursorOn&&["NAVMAP","WX"].includes(S.mfd.page);
 function ptrMove(dx,dy){ const m=S.mfd,{cx,cy,box}=mapFrame(),x=cx+m.ptr[0]+dx,y=cy+m.ptr[1]+dy,x1=clamp(x,box[0],box[2]),y1=clamp(y,box[1],box[3]); m.ptr=[x1-cx,y1-cy]; m.panX-=x-x1; m.panY-=y-y1; }
 function ptrSpot(){ const m=S.mfd,scale=686/Math.max(RANGE_STEPS[m.rangeIdx]||20,.1),a=rotForOrient()*Math.PI/180,px=(m.ptr[0]-m.panX)/scale,py=(m.ptr[1]-m.panY)/scale,x=px*Math.cos(a)-py*Math.sin(a),y=px*Math.sin(a)+py*Math.cos(a);
- const at={lat:S.lat-y/60,lon:S.lon+x/54.6},on=WPTS.filter(w=>["APT","VOR","NDB","USER"].includes(w.kind)&&distNm(at,w)*scale<14).sort((a,b)=>distNm(at,a)-distNm(at,b))[0]; return{at,on:on||null}; }
+ const at={lat:S.lat-y/60,lon:S.lon+x/lonNm()},on=WPTS.filter(w=>["APT","VOR","NDB","USER"].includes(w.kind)&&distNm(at,w)*scale<14).sort((a,b)=>distNm(at,a)-distNm(at,b))[0]; return{at,on:on||null}; }
 function userWpt(id,name,at){ const k=WPTS.findIndex(w=>w.id===id); if(k>=0)WPTS.splice(k,1); WPTS.push({id,name,kind:"USER",freq:null,lat:at.lat,lon:at.lon}); return id; }
 function ptrWpt(){ const{at,on}=ptrSpot(); return on?on.id:userWpt("MAPWPT","Map waypoint",at); }
 function loadWpt(){ if(!ptrOn())return false; let n=1; const id=()=>"USR"+String(n).padStart(3,"0"); while(wpt(id()))n++; const at=S.fplCursor,ok=fplAdd(userWpt(id(),"User waypoint "+n,ptrSpot().at)); S.fplCursor=at; return ok; } // at the plan's end [guide p. 202]
@@ -1521,7 +1522,7 @@ function autoZoomRangeIdx(unit,target){ const c=mapCfg();
  const dest=target||activeDest(); if(!dest)return null;
  const rot=S.mfd.orient==="N-UP"?0:(S.mfd.orient==="TRK-UP"?S.trk:
   S.mfd.orient==="DTK-UP"?dtkLeg():S.hdg)+S.magvar;
- let sx=(dest.lon-S.lon)*54.6,sy=-(dest.lat-S.lat)*60; // nm, screen axes pre-rotation
+ let sx=(dest.lon-S.lon)*lonNm(),sy=-(dest.lat-S.lat)*60; // nm, screen axes pre-rotation
  if(rot){ const a=-rot*Math.PI/180,rx=sx*Math.cos(a)-sy*Math.sin(a),
   ry=sx*Math.sin(a)+sy*Math.cos(a); sx=rx;sy=ry; }
  // display geometry: MFD map 873x686, PFD inset 220x220; ownship
@@ -1750,7 +1751,7 @@ function ringContains(ring,lat,lon){ let inside=false;
   if((yi>lat)!==(yj>lat)&&lon<(xj-xi)*(lat-yi)/(yj-yi)+xi)inside=!inside;}
  return inside; }
 function ringDistNm(ring,lat,lon){ // min distance to boundary, NM (local plane)
- const kx=54.6; let best=1e9;
+ const kx=lonNm(); let best=1e9;
  for(let i=0,j=ring.length-2;i<ring.length;j=i,i+=2){
   const ax=(ring[j]-lon)*kx,ay=(ring[j+1]-lat)*60,bx=(ring[i]-lon)*kx,by=(ring[i+1]-lat)*60;
   const dx=bx-ax,dy=by-ay,t=dx||dy?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/(dx*dx+dy*dy))):0;
