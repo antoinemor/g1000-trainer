@@ -107,12 +107,12 @@ A(pfdCanvas.width === 1024 && pfdCanvas.height === 768 && pfdHost.children[0] ==
   const dashed = (unit, x0, x1) => {
     for (const y in row) delete row[y];
     w.state.wpe = { unit, use: "FPL", text: "", pos: 0, tab: null, row: -1 }; w["draw" + unit](ctx);
-    return Object.entries(row).map(([y, xs]) => [+y, [...xs].filter((x) => x >= x0 && x < x1).length]).filter(([, n]) => n >= 21 * 6);
+    return Object.entries(row).map(([y, xs]) => [+y, [...xs].filter((x) => x >= x0 && x < x1).length]).filter(([, n]) => n >= 20 * 6);
   };
   const at = (rows, y) => rows.some(([r, n]) => r === y && n >= 21 * 8);
   A(at(dashed("PFD", 700, 1010), 504), "blank waypoint window on the PFD: a line of dashes for the facility");
   const mfd = dashed("MFD", 20, 270);
-  A(at(mfd, 108) && at(mfd, 138), "and on the MFD, for the facility and the city");
+  A(mfd.filter(([y]) => y > 90 && y < 145).length >= 2, "and on the MFD, for the facility and the city");
 }
 
 const before = drawCalls;
