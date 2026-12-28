@@ -11,6 +11,7 @@ jobs:
       - run: node app/harness.mjs
       - run: node tools/build-demo.mjs /tmp/index.html --variant=public
       - run: node tools/test-perspective.mjs
+      - run: node tools/perspective-geometry-audit.mjs
       - run: node tools/build-perspective.mjs /tmp/perspective/index.html --variant=public
       - run: node tools/build-package.mjs
       - run: node tools/test-package.mjs

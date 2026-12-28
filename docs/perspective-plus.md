@@ -751,3 +751,51 @@ previous inline drawing (airport ✈ and lightning ✦ font glyphs
 replaced by drawn plane/bolt textures). Skipped: roll/FD/VSI/
 V-speed pointers and NRST text markers (not HSI/map symbols),
 airspace/route/terrain lines (data-shaped, not symbols).
+
+## Phase C geometry audit loop
+
+Formalised overlay-diff + text-fit + pixel-snap harness:
+`tools/perspective-geometry-audit.mjs` (CI-wired, exit 1 on failure).
+
+- **Anchor registry (overlay-diff, clean-room):** measured
+  proportions transcribed from the slice 6/8/10 native-capture
+  measurements above, cited to Pilot's Guide 190-02183-03 figures
+  (Fig 1-2 bezel, Fig 2-1 PFD, Fig 3-3/3-6 EIS, Fig 7-2 AFCS).
+  The guide PDF/figures are not in this repo or the workspace
+  (checked Phase C), and no Garmin/private asset may enter it:
+  diffing against a locally held figure is done by measuring its
+  proportions into a local JSON (`--anchors-json`, never committed)
+  or pixel-diffing a local reference crop against our screenshot
+  (`--ref/--shot`, optional `--blend/--diff` PNG output; mean-abs
+  delta + % pixels >24). Only numeric deltas belong in a PR.
+  Candidate anchors (popup rect, AFCS box) are marked [U] and
+  reported, not asserted as proven.
+- **Text-box fit asserts:** every PFD airframe/row/popup/layout,
+  engine window, and every MFD page (68 states, ~6.7k boxes) via
+  the `__PERSP_TEXT_BOXES__` recorder (now with natural width, fit
+  ratio, maxW, rotated-label bbox, draw sequence): boxes inside
+  the display, maxW squeeze >= 0.80 (worst observed 0.941,
+  "DEST ----"), no same-baseline collisions beyond an exact
+  allowlist of map-label pairs (inset "-26"/"ORAVE", "DIBUE"/"3";
+  Nav Map "SKINI"/"+50↑") and occlusion by later opaque panels,
+  every softkey label's cap-15 advance <= pitch-4 (worst
+  "ALT Units" 75/85.3 guest px).
+- **Pixel-snap rule:** axis-aligned hairlines (lineWidth <= 1.5)
+  snap their centre onto the w/2 grid (`snapStroke`/`hairRect` in
+  `app/perspective.js`; `pline` auto-snaps thin axis segments,
+  `prect`/`nPanel`/softkey borders go through `hairRect`), so a
+  1px native line renders crisp instead of a blurred 2px smear.
+  Diagonal/curved/map strokes and thicker lines are exempt.
+  ~2.2k thin axis strokes asserted snapped across all states.
+- **Fixes from the first audit run:** HSI Map/Trfc arc variant
+  (centre guest y641 r175) drew rose bottom labels, bearing boxes
+  and TA OFF SCALE below the softkey row/off-canvas — labels
+  off-display are skipped, boxes/TA clamped above the softkeys;
+  Engine-page high EGT/TIT value labels rose into the section
+  label row ("EGT/TIT °F" x "1550") — floored below it; EIS
+  window straddled the second info-strip OAT pair — OAT pairs
+  skipped while the window is open. Zero invention: no labels,
+  values or geometry constants changed, only clamps/skips.
+- **Skips/[U]:** guide-figure pixel diff not run (no figure
+  available locally; harness supports it), map-label allowlist
+  pairs left to map declutter, popup/AFCS anchors remain [U].
