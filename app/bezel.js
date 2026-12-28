@@ -870,6 +870,7 @@ function clrPress(hold,isPFD){
  if(p==="FPLCAT"&&S.mfd.catEdit){if(!(S.mfd.cursorOn&&catClear()))S.mfd.catEdit=false;return;}
  if(p==="FPLCAT"&&S.mfd.cursorOn&&catPlan()){catDo("DELETE");return;}
  if(p==="PROC"&&S.proc.view==="load"){if(S.proc.chan){S.proc.chan=null;S.proc.stage=0;}else if(procChoices())S.proc.shut=true;else if(S.proc.into!=null)catBack();else S.proc.view="window";return;}
+ if(wptMine()&&wptClr())return;
  if(S.mfd.cursorOn){S.mfd.cursorOn=false;return;} // tap backs out one level
  if(p!=="NAVMAP")setMfdPage(S.mfd.prevPage&&S.mfd.prevPage!==p?S.mfd.prevPage:"NAVMAP");
 }
@@ -900,8 +901,6 @@ function entPress(){ const p=S.mfd.page; S.fmsUnit="MFD"; if(fmsWinKey("MFD","EN
   if(S.mfd.cursorOn&&S.fplHead==null&&!S.vnv.edit&&S.fplAlt)altEnt(S.fplCursor); } // cyan: used for vertical guidance [guide p. 233]
  else if(p==="FPLCAT"){ if(!S.mfd.catEdit&&catPlan())fmsConfirm("Activate or edit stored flight plan?",()=>catDo("ACTIVE"),"ACTIVATE",["EDIT",catEdit]); } // [guide p. 201, 213]
  else if(p==="PROC"){ const r=procEnt(); if(r==="stored")catBack(); if(r==="loaded"||r==="active"||r==="vtf"||r==="missed")setMfdPage("FPL"); }
- else if(p==="WPTAPT"&&["DP","STAR","APR"].includes(mfdSoftInit().wptView)){
-  const m=mfdSoftInit();m.wptField=clamp(m.wptField+1,0,4); } // ENT -> next box [guide pp.237-244]
  else if(p==="NRSTAPT"){ const rows=wptRows(p);
   if(rows.length)S.wptCursor=(clamp(S.wptCursor,0,rows.length-1)+1)%rows.length; }
   // ENT moves to the next nearest airport [guide p.172]
@@ -963,8 +962,6 @@ function fmsTurn(d,outer){ const p=S.mfd.page;
   else if(p==="FPLCAT")catTurn(d);
   else if(p==="PROC")procKnob("MFD",d,true);
   else if(p==="SETUP")S.setupCursor=clamp(S.setupCursor+d,0,SETUP_FIELDS.length-1);
-  else if(p==="WPTAPT"&&["DP","STAR","APR"].includes(mfdSoftInit().wptView)){
-   const m=mfdSoftInit();m.wptField=clamp(m.wptField+d,0,4); } // large knob highlights box [guide]
   else if(p==="NRSTAPT"&&mfdSoftInit().nrstField==="APR"){
    const m=mfdSoftInit(),rows=wptRows(p);
    const t=rows[clamp(S.wptCursor,0,Math.max(rows.length-1,0))];
@@ -994,19 +991,6 @@ function fmsTurn(d,outer){ const p=S.mfd.page;
   else if(S.mfd.catRow<0){const i=S.mfd.catCursor;nameOpen("MFD",planName(catPlan()).replace(/_/g,""),s=>{const{name,...p}=S.mfd.catalog[i];S.mfd.catalog[i]=s&&s!==planName(p)?{...p,name:s}:p;catKeep();});} else if((catRowAt()||{}).idx!=null)wpeOpen("MFD",d,"CAT"); }
  else if(p==="PROC")procKnob("MFD",d,false);
  else if(p==="SETUP"&&S.mfd.editing)setupCycle(S.setupCursor,d);
- else if(p==="WPTAPT"&&["DP","STAR","APR"].includes(mfdSoftInit().wptView)){
-  const m=mfdSoftInit(),view=m.wptView,rows=wptRows(p);
-  const apt=rows[clamp(S.wptCursor,0,Math.max(rows.length-1,0))];
-  if(m.wptField===0)S.wptCursor=clamp(S.wptCursor+d,0,Math.max(rows.length-1,0));
-  else if(apt){const sel=wptProcSel(apt.id,view);
-   if(m.wptField===1&&sel.list.length){
-    m.wptProc[view]=(sel.idx+d+sel.list.length)%sel.list.length;m.wptTrans[view]=0;}
-   else if(m.wptField>=2&&sel.p&&sel.p.trans&&sel.p.trans.length){
-    // runway is fixed by the procedure in this dataset; the
-    // transition box is the editable one (DP field 3, STAR/APR 2)
-    const tf=view==="DP"?3:2;
-    if(m.wptField===tf)m.wptTrans[view]=
-     (clamp(m.wptTrans[view]||0,0,sel.p.trans.length-1)+d+sel.p.trans.length)%sel.p.trans.length;}} }
  else if(p==="TRIP"&&mfdSoftInit().tripMode==="MANUAL"){const m=mfdSoftInit();
   if(!m.tripManual)tripSetMode("MANUAL");const v=m.tripManual;
   const adj=[null,["gs",1],["ff",0.1],["fob",1],["cas",1],["alt",100],["baro",0.01],null][m.tripCursor];
@@ -1137,7 +1121,7 @@ function onSoftkey(unit,i){
   else if(page==="PROC"&&["DP","STAR","APR"].includes(lb))procKind({DP:"DEP",STAR:"ARR",APR:"APR"}[lb]); // [guide Fig 5-95]
   // --- WPT/NRST ---
   else if(page==="WPTAPT"&&!m.chart&&["INFO-1","INFO-2","DP","STAR","APR","WX"].includes(lb)){
-   wptView(lb);m.wptView=/INFO/.test(lb)?"INFO":lb;m.wptField=1;m.chartTab=wptSt().v; }
+   wptView(lb);m.wptView=/INFO/.test(lb)?"INFO":lb;m.chartTab=wptSt().v; }
   else if(lb==="APT"||lb==="RNWY"||lb==="FREQ"||(lb==="APR"&&!m.chart)){
    m.wptTab=lb;m.nrstField=lb;m.cursorOn=true; } // cursor into box [p.172]
   else if(lb==="LD APR"){const r=wptRows(page),t=r[clamp(S.wptCursor,0,Math.max(r.length-1,0))];

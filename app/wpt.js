@@ -6,6 +6,7 @@
 const WPT_KIND={WPTAPT:"APT",WPTINT:"FIX",WPTNDB:"NDB",WPTVOR:"VOR"};
 const WPT_RANGE={WPTAPT:8,WX:9,WPTINT:15,WPTNDB:15,WPTVOR:17}; // 1, 1.5, 15 and 30 NM [guide Fig 5-33 to 5-43, 6-80]
 const WX0=597,WXT=604,wptNone=n=>"_".repeat(n); // the boxes' left edge, and their text's
+const WPT_PROC={DP:"DEP",STAR:"ARR",APR:"APR"}; // three of the Airport page's views
 const wptSt=()=>S.mfd.wpt??={f:"id",k:{},id:{},v:"INFO-1",info:"INFO-1",rw:0,top:0,at:0}; // the field the cursor is on, each page's range and waypoint, the airport's view, runway, first frequency and first line
 function wptSel(p=S.mfd.page){ const r=wptRows(p); return r[clamp(S.wptCursor,0,Math.max(r.length-1,0))]||null; }
 const wptEntry=()=>S.wpe&&S.wpe.use==="WPT"?S.wpe:null;
@@ -19,17 +20,18 @@ function wptOpen(p){ const w=wptSt(),r=wptRows(p),d=activeDest(),of=id=>r.findIn
  let i=of(w.id[p]); if(p==="WPTAPT"){const h=(wptHome()||{}).id;Object.assign(w,{v:"INFO-1",info:"INFO-1",rw:0,top:0,at:0});if(h!==w.home)i=of(w.home=h);} // the one chosen stays until the airplane goes elsewhere [I]
  if(i<0&&d)i=of(d.id); if(i<0)i=of((nearest(WPT_KIND[p])[0]||{}).id); S.wptCursor=Math.max(i,0); }
 function wptLeave(){ const s=wptSel(); wptSt().id[S.mfd.page]=s&&s.id; if(wptEntry())S.wpe=null; }
-// The fields the large knob goes through, top to bottom; "s" is a text to scroll
+// The fields the large knob goes through, top to bottom; "p" is all of a procedure's, "s" a text to scroll
 function wptFields(){ const p=S.mfd.page,w=wptSt(),n=(k,l)=>l.map((_,i)=>k+i); if(p==="WPTINT")return["id"]; if(p!=="WPTAPT")return["id","fac",...p==="WPTVOR"?["f0"]:[]];
- const a=wptSel(); return["id","fac",...!a?[]:w.v==="INFO-1"?["rwy",...n("f",wptFreqs(a))]:["s"]]; }
+ const a=wptSel(); return["id","fac",...!a?[]:w.v==="INFO-1"?["rwy",...n("f",wptFreqs(a))]:WPT_PROC[w.v]?procList(a.id,WPT_PROC[w.v]).length?["p"]:[]:["s"]]; }
 const wptF=()=>{const F=wptFields(),f=wptSt().f;return F.includes(f)?f:F[0];};
 const wptAt=f=>S.mfd.cursorOn&&!S.wpe&&!S.num&&wptF()===f;
 function wptEdit(d,fac){ const s=wptSel(); wpeOpen("MFD",d,"WPT"); S.wpe.only=S.mfd.page==="WPTINT"; // no facility name to enter
  if(fac)Object.assign(S.wpe,{tab:null,fac:"",fpos:0,was:s&&s.id}); }
 function wptKey(){ const f=wptF(); if(WPT_KIND[S.mfd.page]&&S.mfd.cursorOn&&!S.mfd.menu&&(f==="id"||f==="fac"))wptEdit(1,f==="fac"); } // typed on the keyboard
 function wptTurn(d,outer){ const w=wptSt(),F=wptFields(),f=wptF(),s=Math.sign(d);
+ if(f==="p"&&wptProc(P=>wptPTurn(P,s,outer)))return;
  if(f==="s"&&wptScroll(s))return; // the text: either knob
- if(outer){ w.f=F[clamp(F.indexOf(f)+s,0,F.length-1)]; }
+ if(outer){ w.f=F[clamp(F.indexOf(f)+s,0,F.length-1)]; if(w.f==="p"&&f!=="p")wptProc(P=>{P.stage=1;P.shut=true;}); }
  else if(f==="id"||f==="fac")wptEdit(d,f==="fac");
  else if(f==="rwy")w.rw=clamp(w.rw+s,0,Math.max(wptRwys(wptSel()).length-1,0)); }
 // ENT on the identifier entered; it stays under the cursor [guide p. 169]
@@ -38,11 +40,24 @@ function wptGot(w){ if(!w)return false; S.wpe=null; wptGo(w.id); recall(w.id); w
 function wptTune(f){ f=+f; if(!f)return; const nav=f<118; (nav?S.nav:S.com)[(nav?S.tuneNav||"NAV1":S.tuneCom||"COM1").endsWith("2")?1:0].s=f; }
 function wptEnt(){ if(!S.mfd.cursorOn)return; const s=wptSel(),f=wptF(),w=wptSt(); if(!s)return;
  if(f[0]==="f"&&f!=="fac"){ wptTune(S.mfd.page==="WPTAPT"?wptFreqs(s)[+f.slice(1)][1]:s.freq); const F=wptFields(); w.f=F[Math.min(F.indexOf(f)+1,F.length-1)]; } // and the cursor goes to the next one [guide p. 108]
- else if(f==="s")wptScroll(1); }
+ else if(f==="s")wptScroll(1); else if(f==="p")wptProc(P=>{if(P.stage<4)procEnt();P.shut=true;}); } // the next field, last the sequence [guide p. 237-243]
 function wptPush(){ const m=S.mfd; m.menu=null; S.num=S.wpe=null; m.cursorOn=!m.cursorOn; wptSt().f="id"; } // an unfinished entry is dropped [guide p. 169]
 const wptZoomKey=()=>S.mfd.page==="WPTAPT"&&!/INFO/.test(wptSt().v)?wptSt().v:S.mfd.page;
 const wptK=()=>wptSt().k[wptZoomKey()]??WPT_RANGE[wptZoomKey()]; // none for a procedure: all of it is shown
 function wptZoom(d){ wptSt().k[wptZoomKey()]=clamp((wptK()??wptSt().fit??18)+d,0,RANGE_STEPS.length-1); }
+
+// A procedure is looked at with the fields and lists of the loading page, but with a choice of
+// its own: what the pilot is loading there, or has loaded, stays as it is [guide p. 237-243]
+function wptProc(fn,a=wptSel()){ const w=wptSt(),P=S.proc,kind=WPT_PROC[w.v],was={},apt=S.procAirport,cur=S.procCursor,num=S.num;
+ if(!w.p||w.p.kind!==kind||w.p.apt!==a.id){w.p={apt:a.id,kind,view:"load",stage:1,idx:0,trans:0,rwy:0,mf:0,shut:true,into:null,chan:null};w.at=0;}
+ const keys=Object.keys(w.p).filter(k=>k!=="apt"),mine=w.p; for(const k of keys){was[k]=P[k];P[k]=mine[k];} S.procAirport=a.id; S.fmsUnit="MFD";
+ try{return fn(P);}finally{ for(const k of keys){mine[k]=P[k];P[k]=was[k];} S.procAirport=apt;S.procCursor=cur;
+  if(S.num&&S.num!==num){const set=S.num.set;S.num.set=v=>wptProc(()=>set(v));} } } // the minimums, entered digit by digit
+function wptClr(){ const p=wptSt().p; if(!S.mfd.cursorOn||wptF()!=="p"||p.shut)return false; p.shut=true; return true; } // closes the open list
+function wptPTurn(P,d,outer){ const w=wptSt();
+ if(procChoices()){procTurn(d);w.at=0;return true;} // either knob in an open list
+ if(outer){ if(P.stage===4&&d>0)return true; procNextField(d); if(P.stage)return true; P.stage=1; return false; } // above the procedure: the airport
+ if(P.stage===4)w.at=clamp(w.at+d,0,Math.max((w.seq||0)-1,0)); else{P.shut=false;if(!procChoices())procTurn(d);} return true; }
 
 // One value, its unit small: cyan, or black on cyan under the cursor
 function wptVal(c,s,x,y,o={}){ const m=/^(.*[\d_])(NM|KM|FT|M)$/.exec(s),a=m?m[1]:s,wa=txtW(c,a,17),w=wa+(m?txtW(c,m[2],14):0),x0=o.r?x-w:x,col=o.on?C.blk:o.col||C.cyn;
@@ -97,6 +112,7 @@ function wptScroll(d){ const w=wptSt(),n=Math.max(wptDirLines(wptSel()).length-3
 let c0=null; // the canvas the runways are drawn on
 function wptAptBox(c,s,x,y,w,h){ gbox(c,x,y,w,h,"AIRPORT"); if(s)txt(c,s.rstr?"PRIVATE":"PUBLIC",x+164,y+24,17,C.cyn); wptIdent(c,s,y+24,x+132,x+7); wptFac(c,s,y+54,x+7); txt(c,wptNone(20),x+7,y+84,17,C.cyn); }
 function drawWptApt(c){ const w=wptSt(),s=wptShown(); c0=c;
+ if(WPT_PROC[w.v]&&s)return wptProc(()=>drawPROC(c,{s,on:wptAt("p")}),s);
  if(!wptOwn())return drawWptOld(c,s);
  const metar=s&&WX.metars[s.id],ru=wptRunways(s),flag=metar?{over:(cx,cy,sc)=>{if(ru.over)ru.over(cx,cy,sc);const[x,y]=proj(s,cx,cy,sc,rotForOrient());drawWptFlag(c,x,y,metar.cat);}}:{};
  if(w.v==="INFO-2")return drawWptDir(c,s,{...ru,...flag});
@@ -131,5 +147,5 @@ const WPT_MENU=["View Destination Airport","Show Departure Page","Show Arrival P
 function wptMenuDo(it){ const i=WPT_MENU.indexOf(it); if(i<0)return false; S.mfd.cursorOn=false;
  if(!i)wptGo((wptDest()||{}).id); else if(i<5){const v=["DP","STAR","APR","WX"][i-1];if(wptSt().v!==v)onSoftkey("MFD",mfdSoftLabels().indexOf(v));} else if(i===6)chartOpen(chartContextApt()); return true; }
 const wptMenuDim=()=>{const a=wptSel(),no=k=>!a||!procList(a.id,k).length;return WPT_MENU.filter((_,i)=>[!wptDest(),no("DEP"),no("ARR"),no("APR"),false,true,false,true][i]);};
-const wptOwn=()=>/INFO/.test(wptSt().v); // DP, STAR, APR and WX are still drawn by app/mfd.js
+const wptOwn=()=>wptSt().v!=="WX"; // WX is still drawn by app/mfd.js
 const wptMine=()=>!!WPT_KIND[S.mfd.page]&&(S.mfd.page!=="WPTAPT"||wptOwn());

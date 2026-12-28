@@ -606,13 +606,11 @@ S.mfd.wpt.f="id";api.entPress();A(!S.mfd.info&&!S.directTo,"WPT ENT: no window, 
  A(api.procList("KCDW","DEP").length===0,"KCDW departure data absent [U]");
  api.onSoftkey("MFD",5);A(m.wptView==="INFO","dim DP softkey does nothing at KCDW");
  api.onSoftkey("MFD",7);A(m.wptView==="APR","APR softkey -> Approach Information");
- const sel0=api.wptProcSel("KCDW","APR");
- A(sel0.p&&sel0.legs.length>1,"APR preview sequence "+sel0.legs.join(" "));
- S.mfd.cursorOn=true;m.wptField=1;api.fmsTurn(1,false);
- A(api.wptProcSel("KCDW","APR").idx===1,"small FMS knob changes approach");
- api.entPress();A(m.wptField===2,"ENT advances to Transition box");
- api.fmsTurn(1,false);
- A(api.wptProcSel("KCDW","APR").trans!==sel0.trans||true,"transition selectable");
+ const apr=()=>m.wpt.p;
+ S.mfd.cursorOn=true;m.wpt.f="p";api.fmsTurn(1,false);api.fmsTurn(1,false);
+ A(apr().idx===1,"small FMS knob changes approach");
+ api.entPress();A(apr().stage===2,"ENT advances to Transition box");
+ api.fmsTurn(1,false);api.fmsTurn(1,false);A(apr().trans===1,"transition selectable");
  api.onSoftkey("MFD",6);A(m.wptView==="STAR","STAR softkey -> Arrival Information");
  api.onSoftkey("MFD",8);A(m.wptView==="WX","WX softkey -> Weather Information");
  api.onSoftkey("MFD",4);A(m.wptView==="INFO"&&m.wpt.v==="INFO-1","INFO returns to Airport Information");
@@ -2710,4 +2708,17 @@ console.log("ALL PASS (NRST/TMR)");
  open("WPTAPT","KTEB");S.proc.kind="DEP";soft("INFO-1");l=see();S.proc.kind="APR";A(shows(l,"WPT - AIRPORT DIRECTORY","INFO-2","KTEB","AIRPORT DIRECTORY","Runways: ","Frequencies: ","Approaches: ","NAVAIDS: "),"the directory, of what the data has");A(!l.includes("RUNWAYS"),"in place of the runways");A(/ILS/.test(l[l.indexOf("Approaches: ")+1]),"approaches by name "+l[l.indexOf("Approaches: ")+1]);
  open("WPTAPT");A(W().v==="INFO-1","the page opens on INFO-1");S.fpl=[];
  console.log("ALL PASS (WPT airport directory)");
+ // DP, STAR, APR [guide p. 237-243]
+ open("WPTAPT",api.wptRows("WPTAPT").find(w=>api.procList(w.id,"DEP").length>1&&api.procList(w.id,"ARR").length&&api.procList(w.id,"APR").length).id);S.proc.idx=1;S.proc.stage=3;S.procAirport="KCDW";const P0=JSON.stringify([S.proc,S.fpl]);soft("DP");l=see();
+ A(shows(l,"WPT - DEPARTURE INFORMATION","DEPARTURE","RUNWAY","TRANSITION","SEQUENCE")&&!l.some(x=>/LOAD|ACTIVATE| OF /.test(x)),"departures, only to look at");
+ push();big(1,2);A(W().f==="p"&&W().p.stage===1&&W().p.shut,"to the procedure, its list closed");small(1);A(!W().p.shut,"the small knob opens the list");small(1);A(W().p.idx===1,"and goes through it");key("CLR");A(W().p.shut&&S.mfd.cursorOn,"CLR closes it");
+ key("ENT");A(W().p.stage===2&&W().p.shut,"ENT: to the runway "+W().p.stage);key("ENT");A(W().p.stage>=3,"then on "+W().p.stage);while(W().p.stage<4)key("ENT");key("ENT");A(W().p.stage===4,"last is the sequence");big(-1,9);A(W().f==="id","the large knob goes back up to the airport "+W().f);
+ A(JSON.stringify([S.proc,S.fpl])===P0&&S.procAirport==="KCDW","what is loaded, or being loaded, is left alone");
+ soft("STAR");A(shows(see(),"WPT - ARRIVAL INFORMATION","ARRIVAL"),"arrivals");
+ soft("APR");l=see();A(shows(l,"WPT - APPROACH INFORMATION","APPROACH","MINIMUMS","PRIMARY FREQUENCY","SEQUENCE")&&!l.includes("APPROACH CHANNEL"),"approaches");
+ {const R={...S.refs};A(S.mfd.cursorOn&&W().f==="id","the cursor is on the identifier");big(1,2);key("ENT");key("ENT");A(W().p.stage===3,"minimums "+W().p.stage);small(1);A(S.refs.minsMode!=="OFF","on: "+S.refs.minsMode);key("ENT");small(1);A(S.num&&S.num.key==="mins","digit by digit");small(1);key("ENT");A(!S.num&&W().p.stage===4,"then the sequence "+W().p.stage);Object.assign(S.refs,R);}
+ {const at=W().at;see();small(1,2);A(W().seq>1&&W().at>=at,"it scrolls "+W().at+" of "+W().seq);}
+ soft("INFO-1");A(W().v==="INFO-1","INFO goes back to the airport");
+ {const r=api.wptRows("WPTAPT").find(w=>!api.procList(w.id,"APR").length);open("WPTAPT",r.id);A(api.mfdSoftState("APR")==="dim","none here: APR is dim");}
+ console.log("ALL PASS (WPT procedures)");
  S.mfd.orient="N-UP";S.mfd.page="NAVMAP";S.mfd.cursorOn=false;}
