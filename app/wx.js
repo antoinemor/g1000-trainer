@@ -123,6 +123,12 @@ const wxSourceShort=()=>WX.source==="LIVE"?"":"SAMPLE DATA";
 // The age is from when a product was put together: yellow past half of its expiry, gone at it [guide p. 291]
 function wxAgeMin(prod,cn){ const lv=WX.live[prod]; return lv?Math.max(0,(Date.now()-(cn?lv.cn:lv.at))/60000):(WX.ages[prod]??0)+(Date.now()-_wxNow)/60000; }
 function wxExpired(prod){return wxNA(prod)||wxAgeMin(prod)>=(WX_EXPIRY[prod]||60);}
+// One station's METAR, or nothing: the product expiring removes it [guide p. 291],
+// and so does its own observation reaching the METAR expiry, however fresh the
+// product is from other stations. The sample has no observation time; its age
+// is the product's.
+function wxMetar(id){ const m=WX.metars[id]; if(!m||wxExpired("METAR"))return null;
+ return m.at!=null&&(Date.now()-m.at)>=WX_EXPIRY.METAR*60e3?null:m; }
 /* Winds aloft at a point and altitude, linear between the levels: between the four points around it, or
    by distance from the sample's stations. {dir (true), kt, temp, src} */
 function wxLevelAt(p,ft){ const L=p.levels; let i=0;while(i<L.length-2&&ft>L[i+1].ft)i++; const a=L[i],b=L[Math.min(i+1,L.length-1)],f=b.ft>a.ft?clamp((ft-a.ft)/(b.ft-a.ft),0,1):0,u=(l,q)=>-l.kt*Math[q](l.dir*Math.PI/180);
@@ -220,11 +226,15 @@ function wxCsv(text){ // minimal RFC4180 parser (quoted fields, commas)
 const wxNear=(lat,lon,dLat,dLon)=>Math.abs(lat-S.lat)<(dLat||2.4)&&Math.abs(lon-S.lon)<(dLon||3.0);
 // The states around New York first, then the United States and Canada, which take longer and change by the hour
 async function wxFetchMetar(){ const out={},add=async q=>{let last=0;const d=await(await wxGet("https://mesonet.agron.iastate.edu/api/1/currents.json?"+q,45000)).json();
-  for(const row of d.data||[]){if(!row.raw||row.lat==null)continue;const id=row.raw.split(/\s+/)[0];out[id]=parseMetar("METAR "+row.raw,id);const t=Date.parse(row.utc_valid);if(t<=Date.now())last=Math.max(last,t);} return last;};
+  for(const row of d.data||[]){if(!row.raw||row.lat==null)continue;const id=row.raw.split(/\s+/)[0],t=Date.parse(row.utc_valid);
+   if(!(t<=Date.now())||Date.now()-t>=WX_EXPIRY.METAR*60e3)continue; // its own observation has expired
+   out[id]={...parseMetar("METAR "+row.raw,id),at:t};last=Math.max(last,t);} return last;};
  const old=WX.live.METAR,all=async l=>{const r=await Promise.allSettled(l.map(add));return r.map(x=>x.status==="fulfilled"?x.value:0);};
- const near=await all(["NJ","NY","CT","PA"].map(s=>`network=${s}_ASOS`)); if(near.some(Boolean)){WX.metars={...old&&WX.metars,...out};wxMarkLive("METAR","IEM",Math.max(...near),{cn:old&&old.cn,far:old&&old.far});}
+ // Merging the last fetch must not keep a station that has stopped reporting
+ const kept=()=>Object.fromEntries(Object.entries(old?WX.metars:{}).filter(([,m])=>m.at!=null&&Date.now()-m.at<WX_EXPIRY.METAR*60e3));
+ const near=await all(["NJ","NY","CT","PA"].map(s=>`network=${s}_ASOS`)); if(near.some(Boolean)){WX.metars={...kept(),...out};wxMarkLive("METAR","IEM",Math.max(...near),{cn:old&&old.cn,far:old&&old.far});}
  if(old&&old.far>Date.now()-28*60e3)return; const[us,ca]=await all(["US","CA"].map(c=>`networkclass=ASOS&country=${c}&minutes=90`));
- if(!near.some(Boolean)&&!us)throw new Error("no METARs"); WX.metars=us?out:{...WX.metars,...out};wxMarkLive("METAR","IEM",Math.max(...near,us),{cn:ca||old&&old.cn,far:us?Date.now():0}); }
+ if(!near.some(Boolean)&&!us)throw new Error("no METARs"); WX.metars=us?out:{...kept(),...out};wxMarkLive("METAR","IEM",Math.max(...near,us),{cn:ca||old&&old.cn,far:us?Date.now():0}); }
 const wxTafText=(text,stn)=>{ const L=text.split(/\n/).map(x=>x.trim()).filter(Boolean),i=L.findIndex(x=>/^TAF( AMD| COR)?$/.test(x)||x.startsWith("TAF "+stn)||x===stn),t=L.slice(Math.max(0,i)).join(" ").replace(/=$/,"").trim();return t.startsWith("TAF")?t:"TAF "+t; };
 // One further away, when it is asked for
 function wxTafAsk(id){ const h=WX.tafHref[id]; if(!h||WX.tafs[id]||typeof fetch==="undefined")return; delete WX.tafHref[id];wxGet("https://mesonet.agron.iastate.edu"+h).then(r=>r.text()).then(t=>{const x=wxTafText(t,id);if(x.length>20)WX.tafs[id]=x;}).catch(()=>{}); }

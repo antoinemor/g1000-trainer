@@ -128,7 +128,8 @@ function wptScroll(d){ const w=wptSt(),a=wptSel(),wx=w.v==="WX",[n,m]=wx?wptWxLi
 // METAR: in words, then as it was sent; TAF: only as sent [guide p. 343, Fig 6-80]. The words after the clouds are [I]
 const WX_WORDS={MI:"SHALLOW",PR:"PARTIAL",BC:"PATCHES",DR:"LOW DRIFTING",BL:"BLOWING",SH:"SHOWERS",TS:"THUNDERSTORM",FZ:"FREEZING",DZ:"DRIZZLE",RA:"RAIN",SN:"SNOW",SG:"SNOW GRAINS",IC:"ICE CRYSTALS",PL:"ICE PELLETS",GR:"HAIL",GS:"SMALL HAIL",UP:"UNKNOWN PRECIPITATION",BR:"MIST",FG:"FOG",FU:"SMOKE",VA:"VOLCANIC ASH",DU:"DUST",SA:"SAND",HZ:"HAZE",PY:"SPRAY",PO:"DUST WHIRLS",SQ:"SQUALLS",FC:"FUNNEL CLOUD",SS:"SANDSTORM",DS:"DUSTSTORM",VC:"IN VICINITY"};
 const WX_COVER={FEW:"FEW",SCT:"SCATTERED",BKN:"BROKEN",OVC:"OVERCAST",VV:"VERTICAL VISIBILITY",SKC:"CLEAR",CLR:"CLEAR",NSC:"CLEAR"};
-function wptWxLines(a){ const m=a&&WX.metars[a.id],taf=a&&WX.tafs[a.id],L=[],T=[]; if(a&&!taf)wxTafAsk(a.id); if(m){ const age=Math.floor(wxAgeMin("METAR")),two=n=>String(n).padStart(2,"0"),vis=(/ ((?:\d+ )?[MP]?\d+(?:\/\d+)?)SM\b/.exec(m.raw)||[])[1],codes=m.wx.filter(x=>/^[+-]?([A-Z]{2})+$/.test(x)&&x.replace(/^[+-]/,"").match(/../g).every(t=>WX_WORDS[t]));
+// Expired products are removed [guide p. 291]
+function wptWxLines(a){ const m=a&&wxMetar(a.id),taf=a&&!wxExpired("TAF")&&WX.tafs[a.id],L=[],T=[]; if(a&&!taf)wxTafAsk(a.id); if(m){ const age=Math.floor(m.at!=null?(Date.now()-m.at)/60000:wxAgeMin("METAR")),two=n=>String(n).padStart(2,"0"),vis=(/ ((?:\d+ )?[MP]?\d+(?:\/\d+)?)SM\b/.exec(m.raw)||[])[1],codes=m.wx.filter(x=>/^[+-]?([A-Z]{2})+$/.test(x)&&x.replace(/^[+-]/,"").match(/../g).every(t=>WX_WORDS[t]));
   L.push("TIME: "+(m.time?m.time.slice(2):"____Z")+"     AGE: "+two(Math.floor(age/60))+":"+two(age%60));
   if(m.wspd!=null){L.push("WIND DIRECTION: "+(m.wspd?m.wdir==null?"VARIABLE":ang3(m.wdir).replace("°",""):"CALM"),"WIND SPEED: "+m.wspd+"KT");if(m.wgust)L.push("WIND GUST: "+m.wgust+"KT");}
   if(vis)L.push("VISIBILITY: "+vis+"SM");
@@ -149,7 +150,7 @@ let c0=null; // the canvas the runways are drawn on
 function wptAptBox(c,s,x,y,w,h){ gbox(c,x,y,w,h,"AIRPORT"); if(s)txt(c,s.rstr?"PRIVATE":"PUBLIC",x+164,y+24,17,C.cyn); wptIdent(c,s,y+24,x+132,x+7); wptFac(c,s,y+54,x+7); wptCity(c,s,y+84,x+7); }
 function drawWptApt(c){ const w=wptSt(),s=wptShown(); c0=c; if(S.mfd.chart)return drawChart(c,s);
  if(WPT_PROC[w.v]&&s)return wptProc(()=>drawPROC(c,{s,on:wptAt("p")}),s);
- const metar=s&&WX.metars[s.id],ru=wptRunways(s),flag=metar?{over:(cx,cy,sc)=>{if(ru.over)ru.over(cx,cy,sc);const[x,y]=proj(s,cx,cy,sc,rotForOrient());drawWptFlag(c,x,y,metar.cat);}}:{},id=s&&s.id;
+ const metar=s&&wxMetar(s.id),ru=wptRunways(s),flag=metar?{over:(cx,cy,sc)=>{if(ru.over)ru.over(cx,cy,sc);const[x,y]=proj(s,cx,cy,sc,rotForOrient());drawWptFlag(c,x,y,metar.cat);}}:{},id=s&&s.id;
  if(w.kFor!==id){delete w.k.WPTAPT;w.kFor=id;} // the range turned was the other airport's [I]
  if(w.v==="INFO-2")return drawWptDir(c,s,{...ru,...flag,fit:wptFit(s,433,544)});
  wptMap(c,s,{...ru,...flag,fit:wptFit(s)});

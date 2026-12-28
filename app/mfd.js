@@ -979,7 +979,7 @@ function drawFPL(c){ if(S.awy&&S.awy.unit==="MFD")return drawAirwayPage(c);
   lab("V DEV",x2+22,y3);put(on?U.alt(vc.vdev):"_____FT",x2+80,y3);
   const down=vc&&vc.on&&vc.down;lab(down?"BOD":"TOD",x3+18,y3);put(vc&&vc.altDiff>50?mm(down?vc.timeToBod:Math.max(0,vc.timeToTod)):"__:__",x3+60,y3);
   // Its METAR, for the airport the cursor is on [guide Fig 5-62]
-  gbox(c,bx,vy+118,bw,91,"SELECTED WAYPOINT WEATHER");const sel=S.mfd.cursorOn&&S.fplHead==null&&WX.metars[S.fpl[S.fplCursor]];
+  gbox(c,bx,vy+118,bw,91,"SELECTED WAYPOINT WEATHER");const sel=S.mfd.cursorOn&&S.fplHead==null&&wxMetar(S.fpl[S.fplCursor]);
   if(sel&&sel.raw){let l="",yy=vy+144;for(const t of (sel.raw.replace(/^(METAR|SPECI) /,"")+" ").split(" ")){if(!t||txtW(c,l+" "+t,14)>bw-22){if(yy<vy+205)txt(c,l,bx+10,yy,14,C.cyn);l=t;yy+=18;}else l=l?l+" "+t:t;}}
   fplFoot(c);}
  c.restore();
