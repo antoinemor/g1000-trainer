@@ -369,7 +369,7 @@ A(true, "softkey/key/afcs/step do not throw");
     return seen.has("selected") ? "selected" : seen.has("dim") ? "dim" : seen.has("white") ? "white" : "none"; };
   const row = (unit, soft) => { k.state[unit === "PFD" ? "pfdSoft" : "mfdSoft"] = soft; return k.softkeyLabels(unit).map((lb, i) => lb && lb + " " + look(unit, i)).filter(Boolean).join(", "); };
   k.state.alerts = []; k.state.alertMsg = ""; k.state.pfd.windMode = 1;
-  A(row("PFD", 6) === "OPTN 1 selected, OPTN 2 white, OPTN 3 white, OFF white, BACK white, ADVISORY white", "WIND: " + row("PFD", 6));
+  A(row("PFD", 6) === "OPTN 1 selected, OPTN 2 white, OPTN 3 white, OFF white, BACK white, ALERTS white", "WIND: " + row("PFD", 6));
   A(!/dim/.test([1, 2, 3, 5, 7, 8].map(n => row("PFD", n)).join()), "no other PFD page has a dim key");
   k.setState({ cdiSource: "VOR1" });
   A(/OBS dim/.test(row("PFD", 0)), "OBS is not available on VOR: dim");

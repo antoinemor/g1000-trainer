@@ -504,11 +504,11 @@ api.onSoftkey("PFD",3);A(S.pfd.insetLayers.TRAFFIC===false,"INSET TRAFFIC off");
 // --- PFD softkey tree vs softkeys.json trees 0/1 + guide ---
 {const P=globalThis.PFD_SOFT;
  A(P.length===10&&!P.flat().some(l=>["START/STOP","RESET","REF+","REF-"].includes(l)),"no invented TMR/REF subpage");
- A(P[0].join("|")==="|INSET||PFD|OBS|CDI|DME|XPDR|IDENT|TMR/REF|NRST|ADVISORY","PFD top oracle");
+ A(P[0].join("|")==="|INSET||PFD|OBS|CDI|DME|XPDR|IDENT|TMR/REF|NRST|ALERTS","PFD top oracle");
  A(P[1][0]==="OFF"&&P[1][1]==="DCLTR"&&P[1][3]==="TRAFFIC"&&P[1][8]==="XM LTNG"&&P[1][10]==="BACK","INSET page [E p11]");
- A(P[2].join("|")==="|DFLTS|WIND|DME|BRG1|HSI FRMT|BRG2||ALT UNIT|STD BARO|BACK|ADVISORY","PFD config oracle");
- A(P[3].join("|")==="||STBY|ON|ALT|GND|VFR|CODE|IDENT||BACK|ADVISORY","XPDR page oracle");
- A(P[4].join("|")==="0|1|2|3|4|5|6|7|IDENT|BKSP|BACK|ADVISORY","CODE page oracle");
+ A(P[2].join("|")==="|DFLTS|WIND|DME|BRG1|HSI FRMT|BRG2||ALT UNIT|STD BARO|BACK|ALERTS","PFD config oracle");
+ A(P[3].join("|")==="||STBY|ON|ALT|GND|VFR|CODE|IDENT||BACK|ALERTS","XPDR page oracle");
+ A(P[4].join("|")==="0|1|2|3|4|5|6|7|IDENT|BKSP|BACK|ALERTS","CODE page oracle");
  A(P[5][1]==="SNGL CUE"&&P[5][2]==="X POINTR"&&P[5][10]==="BACK","FD FRMT [E p19]");
  A(P[6][2]==="OPTN 1"&&P[6][3]==="OPTN 2"&&P[6][4]==="OPTN 3"&&P[6][6]==="OFF","WIND page [E p16]");
  A(P[7][5]==="METERS"&&P[7][7]==="IN"&&P[7][8]==="HPA","ALT UNIT [E p17]");
@@ -1923,8 +1923,8 @@ console.log("ALL PASS (NRST/TMR)");
 
 // --- Oracle Dec 20 2026 ---
 {const A2=A;
- S.pfdSoft=0;S.alerts=[];A2(api.pfdSoftLabels()[11]==="ADVISORY","oracle ADVISORY label");
- S.alerts=["TEST"];A2(api.pfdSoftLabels()[11]==="ALERTS","oracle ADVISORY->ALERTS");S.alerts=[];
+ S.pfdSoft=0;S.alerts=[];S.alertsNew=false;A2(api.pfdSoftLabels()[11]==="ALERTS","ALERTS softkey");
+ api.setAlerts(["TEST"]);A2(api.pfdSoftLabels()[11]==="ADVISORY","a new message: ADVISORY [guide p. 590]");S.pfdPanel=null;api.onSoftkey("PFD",11);A2(api.pfdSoftLabels()[11]==="ALERTS"&&S.pfdPanel==="ALERTS","pressed: ALERTS again, its window open");api.onSoftkey("PFD",11);S.alerts=[];
  S.alerts=["A","B","C","D","E"];S.pfd.alertIdx=0;for(let i=0;i<4;i++)api.alertsTurn(1);A2(S.pfd.alertIdx===2,"FMS knob scrolls the Alerts Window to the last message");S.alerts=[];S.pfd.alertIdx=0;
  api.onSoftkey("PFD",0);A2(S.pfdSoft===0,"PFD pos1 blank, no ENGINE softkey");
  api.onSoftkey("MFD",0);A2(S.mfd.eis==="ENGINE","MFD ENGINE softkey");

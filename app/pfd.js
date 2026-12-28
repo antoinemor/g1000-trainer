@@ -776,19 +776,19 @@ if(typeof globalThis!=="undefined"){globalThis.windComponents=windComponents;glo
 // the window with FMS knob + ENT. Extracted p13 ADC/AHRS has no entry key
 // in either tree or the guide - flagged, not invented.
 const PFD_SOFT=[ // oracle-verified Dec 20 2026
-["","INSET","","PFD","OBS","CDI","DME","XPDR","IDENT","TMR/REF","NRST","ADVISORY"],
-["OFF","DCLTR","","TRAFFIC","TOPO","TERRAIN","STRMSCP","NEXRAD","XM LTNG","","BACK","ADVISORY"],
-["","DFLTS","WIND","DME","BRG1","HSI FRMT","BRG2","","ALT UNIT","STD BARO","BACK","ADVISORY"],
-["","","STBY","ON","ALT","GND","VFR","CODE","IDENT","","BACK","ADVISORY"],
-["0","1","2","3","4","5","6","7","IDENT","BKSP","BACK","ADVISORY"],
-["","SNGL CUE","X POINTR","","","","","","","","BACK","ADVISORY"],
-["","","OPTN 1","OPTN 2","OPTN 3","","OFF","","","","BACK","ADVISORY"],
-["","","","","","METERS","","IN","HPA","","BACK","ADVISORY"],
-["","","","","","360 HSI","ARC HSI","","","","BACK","ADVISORY"],
-["SYN TERR","PATHWAY","HRZN HDG","APTSIGNS","","","","","","","BACK","ADVISORY"]]; // 9 SYN VIS [Cockpit Ref p.51]
+["","INSET","","PFD","OBS","CDI","DME","XPDR","IDENT","TMR/REF","NRST","ALERTS"],
+["OFF","DCLTR","","TRAFFIC","TOPO","TERRAIN","STRMSCP","NEXRAD","XM LTNG","","BACK","ALERTS"],
+["","DFLTS","WIND","DME","BRG1","HSI FRMT","BRG2","","ALT UNIT","STD BARO","BACK","ALERTS"],
+["","","STBY","ON","ALT","GND","VFR","CODE","IDENT","","BACK","ALERTS"],
+["0","1","2","3","4","5","6","7","IDENT","BKSP","BACK","ALERTS"],
+["","SNGL CUE","X POINTR","","","","","","","","BACK","ALERTS"],
+["","","OPTN 1","OPTN 2","OPTN 3","","OFF","","","","BACK","ALERTS"],
+["","","","","","METERS","","IN","HPA","","BACK","ALERTS"],
+["","","","","","360 HSI","ARC HSI","","","","BACK","ALERTS"],
+["SYN TERR","PATHWAY","HRZN HDG","APTSIGNS","","","","","","","BACK","ALERTS"]]; // 9 SYN VIS [Cockpit Ref p.51]
 function pfdSoftLabels(){ let labs=[...(PFD_SOFT[S.pfdSoft]||PFD_SOFT[0])];
  if(S.pfdSoft===0&&(obsLabel()==="SUSP"||(S.hold&&S.hold.active)))labs=labs.map(l=>l==="OBS"?"SUSP":l);
- if(S.alerts&&S.alerts.length)labs[11]="ALERTS"; // ADVISORY->ALERTS [oracle]
+ if(S.alertsNew)labs[11]="ADVISORY"; // a message not acknowledged yet, then ALERTS again [guide p. 73, 575, 590]
  if(S.pfdSoft===2&&acft().svt)labs[7]="SYN VIS";
  if(S.pfdSoft===1&&S.pfd.insetLayers.TRAFFIC)labs[3]="TRFC-"+S.pfd.insetLayers.TRAFFIC; // [guide Fig 1-16]
  if(S.pfdSoft===1)labs[1]=S.declutterLevel===0?"DCLTR":"DCLTR-"+S.declutterLevel;
