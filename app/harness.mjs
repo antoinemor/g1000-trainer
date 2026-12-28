@@ -1805,6 +1805,43 @@ console.log("ALL PASS (NRST/TMR)");
  console.log("ALL PASS (approach system)");
 }
 
+
+// --- KTEB ILS RWY 19 workthrough: DTO TUGGZ, NAV GPS coupled, APR before
+// the CDI auto-switch [guide pp. 59, 367, 372, 375, 388]. LOC+GS arm white
+// while GPS steers green; at the switch GPS keeps steering until LOC
+// capture and GS stays armed (regression: switch reverted to ROL and
+// cleared GS, so the approach flew through TUGGZ level).
+{
+ S.fpl=["KTEB"];S.fplActive=0;S.proc.loaded.APR=null;S.proc.active=false;
+ S.lat=41.27;S.lon=-74.0536;S.alt=S.altTrue=2000;S.hdg=S.trk=190;S.ias=110;S.tas=110;S.vs=0;S.pitch=0;
+ S.cdiSource="GPS";S.obs=false;S.demoMode="MANUAL";S.windSpd=0;
+ const idx=api.procList("KTEB","APR").findIndex(p=>p.name==="ILS OR LOC RWY 19");
+ A(idx>=0&&api.procLoad("KTEB",idx),"ILS19 load");
+ A(S.nav[0].a===110.15,"ILS19 auto-tuned NAV1 110.15, got "+S.nav[0].a);
+ api.procActivateApproach();
+ A(api.dtoActivate("TUGGZ",S.fpl.indexOf("TUGGZ")),"ILS19 DTO TUGGZ (FAF)");
+ Object.assign(S.afcs,{ap:false,fd:true,rollCoupled:"ROL",rollArmed:"",pitchCoupled:"PIT",pitchArmed2:"",apr:false});
+ api.afcsPress("AP");api.afcsPress("ALT");api.afcsPress("NAV");
+ for(let i=0;i<40*20;i++)api.stepSim(1/40);
+ A(S.afcs.rollCoupled==="GPS","ILS19 NAV captures GPS, coupled="+S.afcs.rollCoupled);
+ api.afcsPress("APR");
+ A(S.afcs.rollArmed==="LOC1"&&S.afcs.pitchArmed2==="GS"&&S.afcs.rollCoupled==="GPS",
+   "ILS19 APR before switch: LOC+GS armed, GPS still coupled "+S.afcs.rollCoupled+"/"+S.afcs.rollArmed+"/"+S.afcs.pitchArmed2);
+ let sawSwitch=false,locAt=0,gsAt=0,fafAlt=0;
+ for(let sec=0;sec<700&&!fafAlt;sec++){for(let i=0;i<40;i++)api.stepSim(1/40);
+  if(!sawSwitch&&api.cdiLabel()==="LOC1"){sawSwitch=true;
+   A(S.afcs.rollCoupled==="GPS"&&S.afcs.rollArmed==="LOC1"&&S.afcs.pitchArmed2==="GS",
+     "ILS19 CDI auto-switch: GPS steers, LOC+GS still armed "+S.afcs.rollCoupled+"/"+S.afcs.rollArmed+"/"+S.afcs.pitchArmed2);
+   A(S.crs===195,"ILS19 selected course 195, got "+S.crs);}
+  if(!locAt&&S.afcs.rollCoupled==="LOC1")locAt=sec;
+  if(!gsAt&&S.afcs.pitchCoupled==="GS")gsAt=sec;
+  if(api.activeDest()&&api.activeDest().id==="RW19")fafAlt=S.alt;}
+ A(sawSwitch,"ILS19 CDI auto-switched GPS->LOC1");
+ A(locAt>0&&gsAt>locAt,"ILS19 LOC captures before GS (loc "+locAt+"s gs "+gsAt+"s)");
+ A(fafAlt>1350&&fafAlt<1650,"ILS19 TUGGZ crossed on GS ~1500, alt "+Math.round(fafAlt));
+ console.log("ALL PASS (KTEB ILS 19 workthrough)");
+}
+
 // --- AFCS lateral NAV arm/capture (Guy: DTO + NAV stayed armed grey) ---
 {
  S.fpl=["KCDW","DOWDY","KTEB"];S.fplActive=0;S.proc.loaded.APR=null;S.proc.active=false;

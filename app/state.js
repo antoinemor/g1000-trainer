@@ -558,7 +558,11 @@ function altitudeAlert(){ const al=S.altAlert,off=Math.abs(S.altBug-S.alt);
 function afcsCapture(){ const a=S.afcs;
  // CDI source changed away from coupled/armed source: revert ROL, drop vertical [guide]
  const lab=cdiLabel();
- if(/^(GPS|VOR|LOC)/.test(a.rollCoupled)&&a.rollCoupled!==lab){
+ // GPS coupled with LOC armed (APR pressed before the auto-switch, or NAV
+ // at the switch): GPS keeps steering until LOC capture, GS stays armed
+ // [guide pp. 372, 375, 462]. Any other source change reverts as below.
+ const gpsToLoc=a.rollCoupled==="GPS"&&a.rollArmed===lab&&lab.startsWith("LOC");
+ if(/^(GPS|VOR|LOC)/.test(a.rollCoupled)&&a.rollCoupled!==lab&&!gpsToLoc){
   a.rollLost=a.rollCoupled;a.rollLostAt=S.time;a.rollCoupled="ROL";
   if(["GS","GP"].includes(a.pitchCoupled))a.pitchCoupled="PIT"; a.pitchArmed2="";}
  if(a.rollArmed&&a.rollArmed!=="BC"&&a.rollArmed!==lab&&!(a.rollArmed.startsWith("LOC")&&aprLoaded())){a.rollArmed="";a.pitchArmed2="";} // LOC+GS may arm while GPS CDI [guide]
