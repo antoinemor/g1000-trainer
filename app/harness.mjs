@@ -100,7 +100,7 @@ A(Math.abs(api.drumOffset(113.4)-0.4)<1e-9,"drum offset fractional");
  A(show(api.iasDrum(62))===" | 6@0 | 1@-1 2@0 3@1 4@2","airspeed 62: no leading zero");}
 S.fpl=["KCDW","DOWDY","KTEB"];S.fplCursor=1;
 A(api.fplMove===undefined,"FPL reorder removed (not a G1000 function)");
-S.fplEdit="KMMU";A(api.fplInsertTyped()===true&&S.fpl.includes("KMMU"),"FPL insert typed");
+A(api.fplAdd("KMMU")===true&&S.fpl.includes("KMMU"),"FPL insert");
 A(api.dtoCancel()===true||S.directTo===null,"DTO cancel");
 A(api.procCycleAirport(1)!=="KCDW","PROC cycle airport "+S.procAirport);
 A(api.wptSearch("KTE").length>=1,"WPT search");
@@ -155,8 +155,9 @@ fire(fmsKnob,"pointermove",{clientY:60}); fire(fmsKnob,"pointerup",{});
 A(S.mfd.page==="STRMSCP","FMS drag inner 40px=2 detents NAVMAP->STRMSCP ("+S.mfd.page+")");
 S.mfd.page="WPTAPT"; S.wptCursor=0; S.mfd.cursorOn=true;
 api.fmsTurn(1,true); A(S.wptCursor===1&&S.mfd.page==="WPTAPT","cursor on: FMS large moves WPT cursor, no page change [guide 1.6]");
-S.mfd.page="FPL"; S.fpl=["KCDW","DOWDY","KTEB"]; S.fplCursor=0; S.mfd.cursorOn=true;
-api.fmsTurn(1,true); A(S.fplCursor===1,"cursor on: FMS large moves FPL cursor");
+S.mfd.page="FPL"; S.fpl=["KCDW","DOWDY","KTEB"]; S.fplCursor=0; S.fplAlt=true; S.mfd.cursorOn=true;
+api.fmsTurn(1,true); A(S.fplCursor===1&&S.mfd.page==="FPL","cursor on: FMS large moves FPL cursor");
+api.fmsTurn(1,false); A(!!S.wpe,"cursor on: FMS small opens the waypoint entry");api.clrPress();A(!S.wpe,"CLR closes it");
 S.mfd.page="SETUP"; S.setupCursor=0; S.mfd.cursorOn=true; S.mfd.editing=false;
 api.fmsTurn(1,true); A(S.setupCursor===1,"cursor on: FMS large moves SETUP cursor");
 api.entPress(); A(S.mfd.editing===true,"ENT toggles SETUP field edit");
@@ -427,8 +428,8 @@ const fplBefore=S.fpl.length; api.entPress();
 A(S.mfd.page==="FPL"&&S.proc.loaded.APR&&S.proc.loaded.APR.name==="LOC RWY 22","LOAD? loads approach, to FPL");
 A(S.fpl.length>fplBefore&&S.fpl.includes("WELDD")&&S.proc.active===false,"load appends region, not active: "+S.fpl.join(","));
 A(S.fpl.join(",")==="KCDW,DOWDY,KTEB,KCDW,WELDD,APART,DOWDY,FAAIR,KOLLI,RW22,600FT,SBJ","region below dest: "+S.fpl.join(","));
-A(api.fplRows().some(r=>r.type==="header"&&r.label.includes("LOC RWY 22"))&&
-  api.fplRows().some(r=>r.type==="missed"),"FPL header + missed header rows");
+A(api.fplRows().some(r=>r.type==="header"&&r.label==="Approach - KCDW-LOC 22")&&
+  api.fplRows().some(r=>r.region==="missed"),"FPL approach title, as in guide Fig 5-94");
 api.rightKey("PROC"); A(S.proc.option===1,"reopen PROC ACTIVATE APPROACH highlighted");
 api.entPress(); A(S.proc.active===true&&S.directTo==="WELDD","ACTIVATE = direct to transition fix WELDD, dto="+S.directTo);
 api.rightKey("PROC"); S.proc.option=0; api.entPress();
@@ -559,20 +560,19 @@ api.rightKey("D→");A(!!S.dtoWin&&S.dtoWin.stage==="edit","DTO window opens");
 api.entPress();A(S.dtoWin.stage==="activate"&&!S.directTo,"DTO ACTIVATE? two-step, not yet active");
 api.entPress();A(!S.dtoWin&&!!S.directTo&&S.mfd.page==="NAVMAP","DTO second ENT activates");
 api.rightKey("D→");api.rightKey("MENU");
-A(!!S.dtoWin&&!!S.dtoWin.menu&&S.dtoWin.menu.items[0]==="Cancel Direct-To NAV",
- "MENU in DTO window opens Page Menu [guide Fig 5-52]");
+A(S.mfd.menu.items[0]==="Cancel Direct-To NAV","MENU in DTO window opens Page Menu [guide Fig 5-52]");
 api.entPress();A(!S.dtoWin&&!S.directTo,"Cancel Direct-To NAV resumes flight plan");
 // PFD DTO [guide Fig 5-50]: D-> on PFD opens PFD window (not NRST),
 // ENT highlights ACTIVATE?, ENT again goes direct (Guy bug Dec 20)
-S.directTo=null;S.dtoTyped="KHPN";
-api.rightKey("D→",true);
-A(!!S.dtoWin&&S.dtoWin.unit==="PFD"&&S.dtoWin.id==="KHPN"&&!S.pfd.nrstWindow,"PFD D-> opens PFD DTO window KHPN");
-api.rightKey("ENT",true);
+S.directTo=null;
+api.rightKey("D→",true);api.wpeOpen("PFD",1,"DTO");for(const c of "KHPN")api.wpeType(c);
+A(!!S.dtoWin&&S.dtoWin.unit==="PFD"&&api.wpeMatch().id==="KHPN"&&!S.pfd.nrstWindow,"PFD D-> opens PFD DTO window KHPN");
+api.rightKey("ENT",true);A(S.dtoWin.id==="KHPN","typed identifier taken");
 A(S.dtoWin.stage==="activate"&&!S.directTo,"PFD DTO first ENT highlights ACTIVATE?");
 api.rightKey("ENT",true);
 A(!S.dtoWin&&S.directTo==="KHPN"&&api.activeDest().id==="KHPN","PFD DTO second ENT activates direct KHPN");
 // PFD DTO from NRST window: highlighted nearest airport is destination
-S.directTo=null;S.dtoTyped="";S.pfd.nrstWindow=true;S.pfd.nrstIdx=0;
+S.directTo=null;S.pfd.nrstWindow=true;S.pfd.nrstIdx=0;
 const nrst0=api.nearestApt()[0];
 api.rightKey("D→",true);
 A(!!S.dtoWin&&S.dtoWin.unit==="PFD"&&S.dtoWin.id===nrst0.id&&!S.pfd.nrstWindow,"NRST + D-> opens DTO on highlighted airport");
@@ -584,8 +584,8 @@ api.onSoftkey("MFD",4);A(S.mfd.fplView==="WIDE","VIEW WIDE stateful");
 api.onSoftkey("MFD",8);A(S.mfd.fplCols==="CUM","VIEW CUM columns");
 api.onSoftkey("MFD",10);A(S.mfdSoft===0,"VIEW BACK");
 S.mfd.page="FPLCAT";S.mfd.cursorOn=true;const catN=S.mfd.catalog.length;
-api.onSoftkey("MFD",8);api.onSoftkey("MFD",8);A(S.mfd.catalog.length===catN+1,"Catalog COPY confirmed");
-api.onSoftkey("MFD",9);api.onSoftkey("MFD",9);A(S.mfd.catalog.length===catN,"Catalog DELETE confirmed");
+api.onSoftkey("MFD",8);A(S.mfd.catalog.length===catN,"COPY asks first");api.entPress();A(S.mfd.catalog.length===catN+1,"Catalog COPY");
+api.onSoftkey("MFD",9);api.entPress();A(S.mfd.catalog.length===catN,"Catalog DELETE");
 S.mfd.page="WPTAPT";S.mfd.cursorOn=true;S.wptCursor=0;S.directTo=null;
 api.entPress();A(!!S.mfd.info&&!S.directTo,"WPT ENT info window, not DTO");api.clrPress();
 // WPT Airport INFO/DP/STAR/APR/WX [guide pp.167-168,237-244,514]
@@ -1136,18 +1136,15 @@ console.log("ALL PASS (FAA data)");
  A(!mfd.includes("group + page dots"),"invented title dots removed");
  A(mfd.includes("Page group icons bottom right"),"page group icons bottom right Fig1-22");
  A(pfd.includes("drawPageMenu(c,728,0,"),"PFD PAGE MENU right panel x728");
- // DTO window box stack [guide Fig 5-49]: two-line boxes need h74
- // (IDENT geometry; VNV h60 clipped the FPA line and MAP title,
- // Dec 27), one-line h44, titles (y-9) clear of the box above, and
- // COURSE bottom clear of ACTIVATE? at y575.
- {const bx=[...mfd.matchAll(/box\("(IDENT|FACILITY|CITY|VNV|MAP|LOCATION|COURSE)",(\d+),(\d+),/g)]
-   .map(m=>({t:m[1],y:+m[2],h:+m[3]}));
-  const two=["IDENT","FACILITY","VNV","LOCATION","COURSE"];
-  A(bx.length===7&&bx.every(b=>b.h>=(two.includes(b.t)?74:44)),
+ // DTO window box stack [guide Fig 5-51]: each box holds its lines (44 for one, 100 for
+ // the identifier's two), titles (y-9) clear of the box above, COURSE clear of ACTIVATE? at y632
+ {const dto=mfd.slice(mfd.indexOf("function drawDtoWindow"),mfd.indexOf('btn("ACTIVATE?"'));
+  const bx=[...dto.matchAll(/gbox\(c,19,(\d+),256,(\d+),"([^"]+)"/g)].map(m=>({t:m[3],y:+m[1],h:+m[2]}));
+  A(bx.map(b=>b.t).join("|")==="IDENT, FACILITY, CITY|VNV|MAP|LOCATION|COURSE"&&bx.every((b,i)=>b.h>=[100,44,44,44,40][i]),
    "DTO boxes fit their lines "+JSON.stringify(bx));
   A(bx.every((b,i)=>i===0||b.y-9>=bx[i-1].y+bx[i-1].h),
    "DTO box titles clear of box above "+JSON.stringify(bx));
-  A(bx[6].y+bx[6].h<575,"DTO COURSE clear of ACTIVATE? "+JSON.stringify(bx[6]));}
+  A(bx[4].y+bx[4].h<632,"DTO COURSE clear of ACTIVATE? "+JSON.stringify(bx[4]));}
  S.pfdMenu=null;S.pfd.nrstWindow=true;api.rightKey("MENU",true);A(!!S.pfdMenu&&S.pfdMenu.items[0]==="No Options","PFD MENU over a window without a menu: No Options");
  api.clrPress(false,true);A(!S.pfdMenu,"PFD CLR closes menu");S.pfd.nrstWindow=false;
  api.rightKey("MENU",true);const w=()=>S.pfd.setup,L=S.backlight;
@@ -1392,7 +1389,7 @@ console.log("ALL PASS (NRST/TMR)");
   const ids=()=>S.fpl.map((id,i)=>S.mfd.legAlt[i]?id+S.mfd.legAlt[i]:id).join(","),before=ids();
   api.procVectorToFinal();const L=api.aprLoaded();
   A(ids()==="KMMU,SAX,KCDW,FAAIR,KOLLI1700,RW22,600FT,SBJ3000","VECTOR-TO-FINAL flight plan "+ids());
-  A(S.fpl[S.fplActive+1]===L.faf&&S.fpl[L.missedStart]==="600FT"&&api.fplRows().find(r=>r.type==="header").label==="LOC RWY 22 (VECTORS)","the leg to the FAF is active");
+  A(S.fpl[S.fplActive+1]===L.faf&&S.fpl[L.missedStart]==="600FT"&&api.fplRows().find(r=>r.type==="header").label==="Approach - KCDW-LOC 22","the leg to the FAF is active");
   // on the extended course the needle is centered, and a mile beside it reads a mile
   const f=api.wpt(L.faf),m0=api.wpt(S.fpl[L.mapIdx]),off=n=>{const q=Math.cos(f.lat*Math.PI/180),c=Math.atan2((f.lon-m0.lon)*q,f.lat-m0.lat);
    S.lat=f.lat+(8*Math.cos(c)-n*Math.sin(c))/60;S.lon=f.lon+(8*Math.sin(c)+n*Math.cos(c))/60/q;return api.xtkNm();};
@@ -1426,7 +1423,7 @@ console.log("ALL PASS (NRST/TMR)");
  A(["DOWDY","FAAIR","KOLLI","RW22","600FT","SBJ"].map(id=>api.legRole(S.fpl.indexOf(id))).join()===",faf,,map,,mahp"&&api.legRole(L.start)==="iaf","iaf, faf, map and mahp "+L.start);
  A([k-3,k-2,k-1,k,k+1,k+2].map(i=>api.legAltAt(i)).join()==="2400,2000,1000,,600,2200","published altitudes "+[k-3,k-2,k-1,k,k+1,k+2].map(i=>api.legAltAt(i)));
  A(api.legStats(k).dtk===223,"to 600 FT on the published course "+api.legStats(k).dtk);
- {const h=api.fplRows().pop();A(h.type==="hold"&&h.course===61,"the hold ends the list");}
+ {const h=api.fplRows().at(-2);A(h.type==="hold"&&h.course===61,"the hold ends the list");}
  // Below 600 FT at the runway: straight ahead until there, then direct to SBJ from here
  const map=api.wpt("RW22"),missed=alt=>{load();api.procActivateApproach();S.directTo=null;S.dtoIndex=null;S.fplActive=S.fpl.indexOf("RW22")-1;Object.assign(S,{lat:map.lat,lon:map.lon,alt,altTrue:alt,hdg:223,trk:223,tas:90,ias:90,gs:90,pitch:0});
   api.sequenceCheck();A(S.proc.susp,"SUSP at the runway");api.suspPress();return api.activeDest().id;};
@@ -1547,13 +1544,96 @@ console.log("ALL PASS (NRST/TMR)");
 
 // --- The flight plan pages, key by key [guide p. 189-229, 236-243, 259] ---
 {
- const go=(...p)=>{api.clearPlan();S.fpl=p;S.obs=false;Object.assign(S,{lat:40.9,lon:-74.3});};
+ const pfd=k=>api.rightKey(k,true),mfd=k=>api.rightKey(k),rows=()=>api.fplRows().map(r=>r.type==="wpt"?r.id:r.type==="blank"?"_":r.label),ids=()=>S.fpl.join();
+ const go=(...p)=>{api.clearPlan();S.fpl=p;S.mfd.menu=null;S.dtoWin=null;S.wpe=null;S.fmsAsk=null;S.mfd.page="FPL";S.mfd.cursorOn=true;S.mfdSoft=0;S.mfd.eis=null;S.mfd.chart=false;S.fplCursor=1;S.fplHead=null;S.fplAlt=false;S.obs=false;S.recent=[];Object.assign(S,{lat:40.9,lon:-74.3});};
+ const spell=id=>{api.fmsTurn(1,false);for(const ch of id){const i="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789".indexOf(ch);while(S.wpe.text[S.wpe.pos]!==ch)api.fmsTurn(1,false);if(ch!==id.at(-1)||S.wpe.text!==id)api.fmsTurn(1,true);}};
+ const key=(l)=>api.onSoftkey("MFD",api.mfdSoftLabels().indexOf(l));
+ // An identifier by the knobs, in front of the highlighted waypoint
+ go("KCDW","CMK");spell("SAX");A(api.wpeMatch().id==="SAX","letters by knob: "+S.wpe.text);api.drawMfd&&api.drawMfd();api.entPress();A(ids()==="KCDW,SAX,CMK"&&S.fpl[S.fplCursor]==="CMK","entered in front of CMK: "+ids());
+ for(const ch of "ZZZZ")(S.wpe||api.wpeOpen("MFD",1,"FPL"),api.wpeType(ch));api.entPress();A(S.wpe&&ids()==="KCDW,SAX,CMK","an unknown identifier isn't replaced by another");mfd("CLR");A(!S.wpe,"CLR closes it");
+ api.fmsTurn(-1,false);A(S.wpe.tab===0,"counter-clockwise first: the lists");api.fmsTurn(1,false);const near=api.wpeMatch().id;A(near===api.nearestApt()[0].id,"nearest: "+near);api.entPress();A(S.fpl[2]===near,"chosen from a list: "+ids());
+ // The end of the plan takes one too
+ go("KCDW","SAX");S.fplCursor=2;api.wpeOpen("MFD",1,"FPL");for(const c of "CMK")api.wpeType(c);api.entPress();A(ids()==="KCDW,SAX,CMK","added at the empty row");
+ // Removing asks; the FAF is refused
+ S.fplCursor=1;mfd("CLR");A(S.fmsAsk.text==="Remove SAX?","CLR: "+S.fmsAsk.text);mfd("CLR");A(ids()==="KCDW,SAX,CMK","CLR again: kept");mfd("CLR");api.fmsTurn(1,false);mfd("ENT");A(ids()==="KCDW,SAX,CMK","CANCEL: kept");mfd("CLR");mfd("ENT");A(ids()==="KCDW,CMK","OK: removed");
+ // The leg to the highlighted waypoint, after a question
+ go("KCDW","SAX","CMK");S.fplCursor=2;key("ACT LEG");A(S.fmsAsk.text==="SAX \u2192 CMK"&&S.fmsAsk.ok==="ACTIVATE"&&S.fplActive===0,"ACT LEG asks "+S.fmsAsk.text);api.entPress();A(S.fplActive===1,"the leg TO it");
+ // Airways [guide p. 203, 259]
+ go("KCDW","SAX","CMK");S.fplCursor=2;const aw=api.airwaysAt("SAX");A(aw.length>3&&aw.findIndex(a=>/^[JQ]/.test(a))>aw.findLastIndex(a=>/^[VT]/.test(a)),"airways at SAX, low ones first: "+aw);
+ api.fmsTurn(1,false);A(api.mfdSoftLabels()[4]==="LD AIRWY","LD AIRWY with the window open");key("LD AIRWY");
+ A(S.awy&&S.awy.entry==="SAX"&&api.airwayFixes(S.awy.list[S.awy.ai],"SAX","CMK"),"the unit picks the airway to CMK: "+S.awy.list[S.awy.ai]+"."+S.awy.exits[S.awy.ei]);
+ while(S.awy.list[S.awy.ai]!=="V39")api.fmsTurn(1,false);A(S.awy.exits[S.awy.ei]==="CMK","the exit stays the one in the plan");
+ const v=S.awy.list[S.awy.ai],seg=api.airwayFixes(v,"SAX","CMK");api.entPress();api.entPress();api.entPress();A(ids()==="KCDW,"+seg.join(),"loaded: "+ids());
+ A(rows().join("|")===["KCDW","SAX","Airway - "+v+".CMK",...seg.slice(1),"_"].join("|"),rows().join("|"));
+ api.fplAdd("IGN");A(rows().slice(-3).join()==="Enroute,IGN,_","after an airway: "+rows().slice(-3));
+ S.fplActive=0;S.fplCursor=S.fpl.length;api.fplDo("Collapse Airways","MFD");if(seg.length>3){S.fpl.splice(0,0);S.fplActive=S.fpl.length-2;A(rows().includes("Airway - "+v+".CMK (collapsed)")&&!rows().includes(seg[1]),"collapsed: "+rows());}
+ S.fplActive=0;A(rows().includes(seg[1]),"shown again when it holds the next waypoint");
+ {const b=ids();S.fplHead=null;S.fplCursor=1;api.fmsTurn(1,true);api.fmsTurn(1,true);A(S.fplHead&&S.fplHead.startsWith("AWY"),"the cursor stops on the title");mfd("CLR");A(S.fmsAsk.text==="Remove "+v+".CMK?",S.fmsAsk.text);api.entPress();A(ids()==="KCDW,SAX,IGN","the whole airway goes: "+ids()+" from "+b);}
+ // Inverting: the fixes the other way, no titles
+ go("KCDW","SAX","CMK");api.fplAddAirway(v,"SAX","CMK",2);api.fplDo("Invert Flight Plan","MFD");A(S.fmsAsk.text==="Invert Active Flight Plan?","asks");api.entPress();A(ids()===[...["KCDW",...seg]].reverse().join()&&!rows().some(r=>/Airway/.test(r)),"inverted: "+ids());
+ api.fplDo("Delete Flight Plan","MFD");A(S.fmsAsk.text==="Delete all waypoints in flight plan?","asks");api.entPress();A(!S.fpl.length&&!api.activeDest()&&rows().join()==="_","deleted: navigation stops");
+ // A departure after the departure airport, an arrival before the destination, one of each
+ go("KFRG","CMK","KTEB");const dep=api.procList("KFRG","DEP")[0],D=t=>api.procApply("DEP","KFRG",dep,t,false);D("CANDR");A(ids()==="KFRG,DEEZZ,HEERO,KURNL,CANDR,CMK,KTEB","departure: "+ids());
+ A(rows()[0]==="Departure - KFRG-ALL.DEEZZ6.CANDR"&&rows()[6]==="Enroute",rows().join("|"));D("TOWIN");A(ids()==="KFRG,DEEZZ,HEERO,KURNL,CANDR,TOWIN,CMK,KTEB","another one takes its place: "+ids());
+ api.fplDo("Remove Departure","MFD");A(/^Remove KFRG-ALL\.DEEZZ6\.TOWIN from flight plan\?$/.test(S.fmsAsk.text),S.fmsAsk.text);api.entPress();A(ids()==="KFRG,CMK,KTEB"&&!S.proc.loaded.DEP,"its fixes go: "+ids());
+ {const ap=Object.keys(api.PROCDB).find(a=>(api.PROCDB[a].ARR||[]).some(p=>Object.keys(p.rwys).length>1)&&api.procList(a,"APR").length),p=api.PROCDB[ap].ARR.find(p=>Object.keys(p.rwys).length>1),[r1,r2]=Object.keys(p.rwys);
+  go("KCDW",ap);api.procApply("ARR",ap,p,p.trans[0],false,r1);const one=ids();A(S.fpl[0]==="KCDW"&&S.fpl.at(-1)===ap&&S.fpl.length>4,ap+" "+p.cifp+" "+one);A(rows()[1]==="Arrival - "+ap+"-"+p.trans[0]+"."+p.cifp+"."+r1,rows()[1]);
+  api.procApply("ARR",ap,p,p.trans[0],false,r2);A(S.fpl.at(-1)===ap&&S.fpl.filter(x=>x===ap).length===1&&S.fpl.length<one.split(",").length+12,"the other runway instead: "+ids());
+  const whole=ids();api.procApply("APR",ap,api.procList(ap,"APR")[0],"VECTORS",false);A(!S.fpl.includes(ap),"with an approach after it the airport isn't listed: "+ids());api.fplDo("Remove Approach","MFD");api.entPress();A(ids()===whole,"and is again without it");
+  api.procRemove("ARR");A(ids()==="KCDW,"+ap,"arrival removed: "+ids());}
+ // The loading page: departure asks for the runway, then the transition
+ go("KFRG","CMK","KTEB");api.procOpen();S.proc.option=5;api.procChooseOption();A(S.procAirport==="KFRG"&&S.proc.kind==="DEP","departures at the first airport");S.mfd.page="PROC";for(let i=0;i<4;i++)api.entPress();A(S.proc.stage===4,"to LOAD?");api.entPress();A(S.fpl[1]==="DEEZZ"&&S.mfd.page==="FPL","loaded: "+ids());
+ A(["DP","STAR","APR"].every(l=>{S.mfd.page="PROC";S.proc.view="load";key(l);return S.proc.kind==={DP:"DEP",STAR:"ARR",APR:"APR"}[l];}),"DP, STAR and APR change the page");
+ // Stored flight plans keep airways and procedures
+ go("KMMU","SAX","CMK","KCDW");api.fplAddAirway(v,"SAX","CMK",2);api.procLoad("KCDW",api.procList("KCDW","APR").findIndex(p=>p.cifp==="R22"));const all=rows().join("|"),n=S.mfd.catalog.length;
+ api.fplDo("Store Flight Plan","MFD");api.entPress();api.clearPlan();S.mfd.page="FPLCAT";S.mfd.catCursor=n;api.catDo("ACTIVE");A(S.fmsAsk.text==="Activate Stored Flight Plan?","asks");api.entPress();A(rows().join("|")===all,"back as stored: "+rows().join("|"));
+ S.mfd.page="FPLCAT";S.mfd.catCursor=0;api.catDo("NEW");for(const c of "SAX")(S.wpe||api.wpeOpen("MFD",1,"CAT"),api.wpeType(c));api.entPress();A(S.mfd.catalog.at(-1).legs.join()==="SAX","a new stored plan");api.clrPress();api.catDo("DELETE");A(/^Delete Flight Plan \d\d\?$/.test(S.fmsAsk.text),S.fmsAsk.text);api.entPress();S.mfd.catalog.length=n;S.mfd.catCursor=0;S.mfd.catEdit=false;
+ // Direct-to: typed, highlighted, with a course of one's own, cancelled from its menu
+ go("KCDW","SAX","CMK");S.mfd.page="NAVMAP";mfd("D\u2192");A(S.dtoWin.id==="SAX","the active waypoint by default");for(const c of "KHPN")(S.wpe||api.wpeOpen("MFD",1,"DTO"),api.wpeType(c));api.entPress();A(S.dtoWin.id==="KHPN"&&S.dtoWin.stage==="activate","typed: "+S.dtoWin.id);api.entPress();A(S.directTo==="KHPN","direct to KHPN");
+ mfd("D\u2192");A(S.dtoWin.id==="KHPN"&&!S.wpe,"no leftover of the last one typed");mfd("MENU");A(S.mfd.menu.items[0]==="Cancel Direct-To NAV","its menu");api.entPress();A(!S.directTo&&!S.dtoWin,"cancelled");
+ S.mfd.page="FPL";S.mfd.cursorOn=true;S.fplCursor=2;mfd("D\u2192");A(S.dtoWin.id==="CMK"&&S.dtoWin.idx===2,"the highlighted waypoint");for(let i=0;i<3;i++)api.fmsTurn(1,true);A(S.dtoWin.stage==="crs","large knob to the course");S.dtoWin.crs=300;api.entPress();api.entPress();A(Math.abs(api.angDiff(api.dtkLeg(),300))<1,"on a course of 300: "+api.dtkLeg().toFixed(0));
+ S.directTo=null;S.mfd.page="NRSTAPT";S.wptCursor=2;mfd("D\u2192");A(S.dtoWin.id===api.nearestApt()[2].id,"the nearest airport highlighted");mfd("CLR");
+ // Hold window on the PFD: the course into the waypoint by default
+ go("KCDW","SAX","CMK");pfd("FPL");S.fplCursor=2;api.fplDo("Hold At Wpt","PFD");A(S.holdEdit.unit==="PFD"&&S.holdEdit.course===api.legStats(1).dtk&&S.mfd.page==="FPL","PFD hold, course "+S.holdEdit.course);for(let i=0;i<7;i++)pfd("ENT");A(S.hold&&S.hold.fix==="CMK"&&rows().join()==="KCDW,SAX,CMK,HOLD,_","HOLD row: "+rows());
+ S.fplHead=null;S.fplCursor=2;api.fplTurn(1);pfd("CLR");A(S.fmsAsk.text==="Remove Holding Pattern?",S.fmsAsk.text);pfd("ENT");A(!S.hold,"removed");pfd("FPL");
+ // LD APR from a nearest airport is about that airport
+ S.mfd.page="NRSTAPT";S.mfdSoft=0;const k=api.nearestApt().findIndex((a,i)=>i&&api.procList(a.id,"APR").length);S.wptCursor=k;key("LD APR");A(S.procAirport===api.nearestApt()[k].id&&S.proc.kind==="APR","LD APR for "+S.procAirport);
  // Altitudes entered in the plan give the vertical guidance, along the plan
- go("KCDW","SAX","CMK");S.alt=S.altTrue=6000;S.vnv.set=false;S.vnv.active=true;A(api.vnvCalc()===null,"no altitude: no vertical guidance");S.mfd.legAlt[2]=3000;
+ go("KCDW","SAX","CMK");S.alt=S.altTrue=6000;S.vnv.set=false;S.vnv.active=true;A(api.vnvCalc()===null,"no altitude: no vertical guidance");S.fplCursor=2;S.fplAlt=true;S.fplAltEdit=3000;api.entPress();
  {const x=api.vnvCalc();A(x.wpt==="CMK"&&x.alt===3000&&x.dis>api.distNm(S,api.wpt("CMK"))-.01&&x.vsReq<0,"3000 FT at CMK, "+x.dis.toFixed(1)+" NM along the plan");S.obs=true;A(api.vnvCalc()===null,"none in OBS mode [guide p. 230]");S.obs=false;}
+ // Vertical path to the altitude entered for a waypoint, leveled off there; guidance stays on for the next one
+ go("SAX","CMK","KPOU");{const f=(s,u)=>{for(let i=0;i<s*20;i++){api.stepSim(1/20);if(u&&u())return true;}return false;},c=api.brgTo(api.wpt("SAX"),api.wpt("CMK")),a=S.afcs;
+  Object.assign(S,api.destPt(api.wpt("CMK"),c+180,14),{alt:6000,altTrue:6000,altBug:2000,gs:120,vs:0,hdg:c,trk:c,cdiSource:"GPS"});S.mfd.legAlt={1:4000,2:3000};
+  Object.assign(a,{ap:false,fd:false,rollCoupled:"ROL",rollArmed:"",pitchCoupled:"PIT",pitchArmed:""});api.afcsPress("AP");api.afcsPress("ALT");api.afcsPress("NAV");api.afcsPress("VNV");api.afcsPress("VNV"); // armed, and acknowledged
+  A(api.vnvCalc().wpt==="CMK","next altitude: CMK");A(f(400,()=>a.pitchCoupled==="VPTH"),"VPTH at the top of descent");A(f(500,()=>/^ALT/.test(a.pitchCoupled)),"leveled off: "+a.pitchCoupled);A(f(60,()=>a.pitchCoupled==="ALT")&&a.altRef===4000&&a.pitchArmed==="VPTH","ALT at 4000 FT, VPTH armed for the next");
+  A(Math.abs(S.alt-4000)<60&&api.distNm(S,api.wpt("CMK"))<4,"4000 FT at CMK, where the turn cuts the corner: "+S.alt.toFixed(0)+" FT, "+api.distNm(S,api.wpt("CMK")).toFixed(1)+" NM");f(60);A(S.vnv.active&&api.vnvCalc()&&api.vnvCalc().wpt==="KPOU","then the next one");
+  if(a.ap)api.afcsPress("AP");Object.assign(a,{pitchArmed:"",pitchCoupled:"PIT",rollCoupled:"ROL"});}
  // The turn is announced from 10 s before it [guide Fig 5-122]
  go("SAX","CMK","IGN");{const h=api.wpt("CMK"),c=api.brgTo(h,api.wpt("SAX"));Object.assign(S,api.destPt(h,c,1),{gs:120,trk:(c+180)%360});A(/^Turn (right|left) to \d{3}\u00b0 (in \d+ seconds|now)$/.test(api.turnPrompt()),"1 NM out: "+api.turnPrompt());Object.assign(S,api.destPt(h,c,4));A(api.turnPrompt()==="","4 NM out: none");}
- go("KCDW","DOWDY","KTEB");S.mfd.page="NAVMAP";console.log("ALL PASS (flight plan pages)");
+ // Everything draws, in each state
+ for(const f of [()=>go("KCDW","SAX","CMK"),()=>api.wpeOpen("MFD",1,"FPL"),()=>api.wpeOpen("MFD",-1,"FPL"),()=>{S.wpe=null;api.awyOpen("MFD");},()=>{S.awy=null;S.mfd.page="FPLCAT";},()=>{S.mfd.catCursor=0;S.mfd.catEdit=true;S.mfd.catRow=1;},()=>{S.mfd.catEdit=false;S.mfd.page="FPL";pfd("FPL");api.wpeOpen("PFD",1,"FPL");api.wpeType("S");},()=>{S.wpe=null;api.awyOpen("PFD");},()=>{S.awy=null;api.fplDo("Hold At Present Position","PFD");},()=>{S.holdEdit=null;pfd("MENU");},()=>{S.pfdMenu=null;pfd("CLR");},()=>{S.fmsAsk=null;pfd("D\u2192");}]){f();const cb=rafCb;rafCb=null;cb(S.time*1000+16);}
+ pfd("CLR");go("KCDW","DOWDY","KTEB");S.mfd.page="NAVMAP";S.mfd.cursorOn=false;S.windSpd=8;S.vnv.active=true;console.log("ALL PASS (flight plan pages)");
+}
+
+// --- A whole flight by the keys: airway, approach, missed approach, hold ---
+{
+ const a=S.afcs,press=k=>api.afcsPress(k),log=[],on=()=>S.fpl[api.legTo()];
+ const fly=(s,u)=>{let last=on();for(let i=0;i<s*8;i++){api.stepSim(1/8);const n=on();if(n!==last){log.push(n);last=n;}if(u&&u())return true;}return false;};
+ api.clearPlan();S.fpl=["KMMU","VOLLU","CMK"];S.fplActive=0;S.mfd.page="FPL";S.mfd.cursorOn=true;S.fplCursor=2;S.wpe=S.fmsAsk=S.dtoWin=null;S.pfd.windMode=0;S.windSpd=0;
+ api.awyOpen("MFD");while(S.awy.list[S.awy.ai]!=="V39")api.fmsTurn(1,false);for(let i=0;i<3;i++)api.entPress();
+ api.procLoad("KHPN",api.procList("KHPN","APR").findIndex(p=>p.cifp==="R16-Y"));const L=api.aprLoaded();
+ A(L&&S.fpl.slice(1,6).join()==="VOLLU,MICAL,CMK,KHPN,CMK","planned: "+S.fpl.join());
+ const start=api.destPt(api.wpt("VOLLU"),230,4);Object.assign(S,{lat:start.lat,lon:start.lon,alt:3000,altTrue:3000,altBug:3000,gs:120,ias:115,vs:0,hdg:50,trk:50,cdiSource:"GPS"});
+ Object.assign(a,{ap:false,fd:false,rollCoupled:"ROL",rollArmed:"",pitchCoupled:"PIT",pitchArmed:"",altRef:3000});press("AP");press("ALT");press("NAV");
+ const t0=Date.now();
+ A(fly(3600,()=>on()==="CMK"),"flown along the airway to CMK: "+log);A(log.join()==="MICAL,CMK","each fix in turn: "+log);
+ {const d=api.pathDev?Math.abs(api.pathDev(S,0)?.xtk??0):0;A(!(d>.3),"on the airway "+d);}
+ press("APR");A(fly(3600,()=>on()===L.faf),"to the FAF: "+log);A(fly(900,()=>a.pitchCoupled==="GP"||on()===S.fpl[L.mapIdx]&&S.alt<2500),"glidepath captured: "+a.pitchCoupled+" at "+S.alt.toFixed(0));A(a.pitchCoupled==="GP"&&a.rollCoupled==="GPS","GPS and GP: "+a.rollCoupled+" "+a.pitchCoupled);
+ A(fly(900,()=>S.alt<900),"down the glidepath");const m=api.wpt(S.fpl[L.mapIdx]);A(api.distNm(S,m)<2.5,"900 ft "+api.distNm(S,m).toFixed(1)+" NM from the runway");
+ api.gaPress();A(a.pitchCoupled==="GA"&&a.rollCoupled==="GA","go-around");S.altBug=3000;fly(20);if(!a.ap)press("AP");press("NAV");
+ A(fly(1800,()=>S.hold&&S.hold.active),"missed approach flown to its hold: "+log+" "+on()+" "+a.rollCoupled);const h=S.hold,f=api.wpt(h.fix);let far=0;fly(300,()=>{far=Math.max(far,api.distNm(S,f));return false;});A(S.hold===h&&h.active&&far<8,"still in the hold at "+h.fix+" 5 minutes later, never more than "+far.toFixed(1)+" NM away");
+ console.log("ALL PASS (whole flight, "+(Date.now()-t0)+" ms)");
+ if(a.ap)press("AP");api.clearPlan();Object.assign(S,{fpl:["KCDW","DOWDY","KTEB"],windSpd:8,windMode:1});
 }
 
 // --- Approach system end-to-end (guide: region/activate/VTF/SUSP/missed) ---
@@ -1715,10 +1795,10 @@ console.log("ALL PASS (NRST/TMR)");
  api.rightKey("MENU",true);
  A(S.pfdMenu&&S.pfdMenu.items[0]==="Activate Leg","PFD FPL MENU Activate Leg first");
  api.rightKey("ENT",true);
- A(!S.pfdMenu&&S.pfd.actConfirm===true,"Activate Leg opens confirmation");
- api.rightKey("CLR",true); A(S.pfd.actConfirm===false&&S.pfd.fplWindow,"CLR cancels Activate, window stays");
+ A(!S.pfdMenu&&S.fmsAsk.unit==="PFD"&&S.fmsAsk.text==="KCDW \u2192 DOWDY","Activate Leg opens confirmation");
+ api.rightKey("CLR",true); A(!S.fmsAsk&&S.pfd.fplWindow,"CLR cancels Activate, window stays");
  S.fplCursor=2; api.rightKey("ENT",true); api.rightKey("ENT",true);
- A(S.fplActive===1&&!S.pfd.actConfirm,"ENT/ENT activates leg to KTEB fplActive="+S.fplActive);
+ A(S.fplActive===1&&!S.fmsAsk,"ENT/ENT activates leg to KTEB fplActive="+S.fplActive);
  // D-> from highlighted waypoint
  S.fplCursor=1; api.rightKey("D→",true);
  A(S.dtoWin&&S.dtoWin.unit==="PFD"&&S.dtoWin.id==="DOWDY"&&!S.pfd.fplWindow,
@@ -1732,7 +1812,7 @@ console.log("ALL PASS (NRST/TMR)");
  for(let i=0;i<5;i++)api.rightKey("ENT",true);
  A(!S.pfd.procWindow&&S.pfd.fplWindow&&api.aprLoaded(),"PFD PROC LOAD? -> FPL window, approach loaded");
  A(api.fplRows().some(r=>r.type==="header"),"PFD FPL rows include approach header region");
- api.rightKey("CLR",true); A(!S.pfd.fplWindow,"CLR closes PFD FPL window");
+ api.rightKey("CLR",true); A(/^Remove /.test(S.fmsAsk.text)&&S.pfd.fplWindow,"CLR is about the highlighted waypoint [guide p. 214]");api.rightKey("CLR",true);api.rightKey("FPL",true); A(!S.fmsAsk&&!S.pfd.fplWindow,"FPL closes the window");
  // Bezel audit spot-checks (PFD): HDG sync via state, swaps, AFCS, VOL state
  const c1=S.com[0].a; api.swapFreq("COM1"); A(S.com[0].a!==c1,"audit COM swap works");
  S.nav[0].s=110.3;const n1=S.nav[0].a; api.swapFreq("NAV1"); A(S.nav[0].a!==n1,"audit NAV swap works");
@@ -1873,7 +1953,7 @@ console.log("ALL PASS (NRST/TMR)");
  S.mfd.page="NAVMAP";api.openPageMenu();
  A2(S.mfd.menu.items.join("|")==="Map Setup|Declutter|Measure Bearing/Distance|Clear Stormscope\u00ae Lightning|Show Chart","oracle MAP PAGE MENU");
  S.mfd.page="FPL";api.openPageMenu(); // toggles closed first
- api.openPageMenu();A2(S.mfd.menu.items.length===25,"FPL menu 25 items (22 oracle + 2 hold + Enable VNV) "+S.mfd.menu.items.length);
+ api.openPageMenu();A2(S.mfd.menu.items.length===24,"FPL menu 24 items "+S.mfd.menu.items.length);
  S.mfd.menu=null;S.mfd.page="FPLCAT";api.openPageMenu();
  A2(S.mfd.menu.items.length===8,"catalog menu 8");S.mfd.menu=null;
  S.mfd.page="TRAFFIC";S.mfdSoft=0;S.mfd.eis=null;
@@ -2191,7 +2271,7 @@ console.log("ALL PASS (NRST/TMR)");
    seqSuspended:false,cdiSource:"GPS",demoMode:"MANUAL",demoAlt:5500,altBug:5500,paused:false});
   S.mfd.legAlt={};S.mfd.atkOfst=0;S.proc.susp=false;
   Object.assign(S.vnv,{wpt:"KTEB",alt:1500,offset:0,fpa:3,edit:false,active:false,set:true,
-   ack:false,immediate:false,nonPathAt:0,nonPathDev:0,prevVdev:null,confirm:null});
+   ack:false,immediate:false,nonPathAt:0,nonPathDev:0,prevVdev:null});
   Object.assign(S.afcs,{fd:true,ap:false,pitchCoupled:"ALT",pitchArmed:"",pitchArmedV:"",
    pitchArmed2:"",altRef:5500,pitchAuto:"",pitchLost:""});};
  resetVnv();
@@ -2249,11 +2329,11 @@ console.log("ALL PASS (NRST/TMR)");
  resetVnv();S.vnv.set=false;S.fplActive=0;S.mfd.legAlt={1:3000};
  A3(api.vnvEnable()&&S.vnv.wpt==="DOWDY"&&S.vnv.alt===3000,"ENBL VNV defaults to first designated FPL constraint");
  resetVnv();S.mfd.legAlt={2:2000};S.fplCursor=2;
- A3(api.vnvDirectTo()&&S.vnv.confirm.id==="KTEB"&&S.vnv.confirm.alt===2000,
+ A3(api.vnvDirectTo()&&S.fmsAsk.text==="Activate vertical Direct-to to: 2000FT at KTEB?",
   "VNV Direct-To opens 'Activate vertical Direct-to' confirmation");
  api.entPress();A3(S.vnv.active&&S.vnv.alt===2000&&S.directTo===null,
   "ENT activates vertical guidance only, lateral plan unchanged");
- api.vnvDirectTo();api.clrPress();A3(S.vnv.confirm===null,"CLR cancels VNV direct-to confirmation");
+ api.vnvDirectTo();api.clrPress();A3(S.fmsAsk===null,"CLR cancels VNV direct-to confirmation");
  // Reversion to PIT on discontinuous deviation, VPTH re-armed
  resetVnv();api.vnvEnable();S.afcs.pitchCoupled="VPTH";S.vnv.prevVdev=0;
  Object.assign(S,{lat:40.8501,lon:-74.0608});step(2);
@@ -2266,20 +2346,19 @@ console.log("ALL PASS (NRST/TMR)");
 {const kcdw=api.wpt("KCDW");
  const resetDto=()=>{S.lat=kcdw.lat;S.lon=kcdw.lon;S.alt=5500;S.gs=120;S.tas=120;
   S.fpl=["KCDW","DOWDY","KTEB"];S.fplActive=0;S.fplCursor=1;S.directTo=null;
-  S.dtoCourse=null;S.dtoWin=null;S.dtoTyped="";S.mfd.page="NAVMAP";
+  S.dtoCourse=null;S.dtoWin=null;S.wpe=null;S.mfd.page="NAVMAP";
   S.mfd.legAlt={};S.mfd.legAltEdit=false;S.mfd.atkEdit=false;
   S.vnv.active=false;S.vnv.set=false;S.vnv.edit=false;
   S.cdiSource="GPS";S.obs=false;S.seqSuspended=false;
-  S.holdEdit=null;S.mfd.chart=false;S.mfd.menu=null;S.airwayEdit=null;};
+  S.holdEdit=null;S.mfd.chart=false;S.mfd.menu=null;};
  const fieldTo=name=>{let guard=0;
-  while(api.DTO_FIELDS[S.dtoWin.field]!==name&&guard++<10)
-   api.dtoFmsTurn(api.DTO_FIELDS.indexOf(name)>S.dtoWin.field?1:-1,true);};
+  while(S.dtoWin.stage!==name&&guard++<10)api.dtoTurn(1,true);};
  // manual course: guidance along selected course, not bearing-to
  resetDto();api.openDtoWindow(false,"KTEB");
- A(S.dtoWin.field===0&&S.dtoWin.id==="KTEB","DTO window opens on IDENT field");
- fieldTo("COURSE");const brg0=S.dtoWin.course;
- for(let i=0;i<30;i++)api.dtoFmsTurn(1,false);
- A(S.dtoWin.courseManual&&S.dtoWin.course===(brg0+30)%360||S.dtoWin.course===((brg0+29)%360)+1,
+ A(S.dtoWin.stage==="edit"&&S.dtoWin.id==="KTEB","DTO window opens on IDENT field");
+ fieldTo("crs");const brg0=Math.round(api.brgTo(kcdw,api.wpt("KTEB")));
+ for(let i=0;i<30;i++)api.dtoTurn(1,false);
+ A(S.dtoWin.crs===((brg0+29)%360)+1,
   "COURSE field editable with small FMS knob");
  api.dtoEnt();A(S.dtoWin.stage==="activate","ENT from COURSE highlights ACTIVATE?");
  api.dtoEnt();
@@ -2293,13 +2372,13 @@ console.log("ALL PASS (NRST/TMR)");
  // VNV altitude/offset in DTO window, MSL then AGL
  resetDto();S.mfd.legAlt={1:3000,2:2500};
  api.openDtoWindow(false,"KTEB");
- A(S.dtoWin.vnvAlt===2500,"DTO VNV field defaults to designated constraint");
- fieldTo("VNV");for(let i=0;i<10;i++)api.dtoFmsTurn(-1,false);
- A(S.dtoWin.vnvAlt===1500,"VNV altitude editable in DTO window");
- api.dtoEnt();A(api.DTO_FIELDS[S.dtoWin.field]==="MSL/AGL","ENT from VNV offers MSL/AGL");
- api.dtoEnt();A(api.DTO_FIELDS[S.dtoWin.field]==="OFFSET","ENT from MSL/AGL moves to offset");
- api.dtoFmsTurn(1,false);api.dtoFmsTurn(1,false);
- A(S.dtoWin.offset===1,"along-track offset editable");
+ A(S.dtoWin.alt===2500,"DTO VNV field defaults to designated constraint");
+ fieldTo("alt");for(let i=0;i<10;i++)api.dtoTurn(-1,false);
+ A(S.dtoWin.alt===1500,"VNV altitude editable in DTO window");
+ api.dtoEnt();A(S.dtoWin.stage==="ref","ENT from VNV offers MSL/AGL");
+ api.dtoEnt();A(S.dtoWin.stage==="ofs","ENT from MSL/AGL moves to offset");
+ api.dtoTurn(-1,false);
+ A(S.dtoWin.ofs===-1,"along-track offset editable");
  api.dtoEnt();A(S.dtoWin.stage==="activate","ENT from offset highlights ACTIVATE?");
  api.dtoEnt();
  A(S.vnv.active&&S.vnv.wpt==="KTEB"&&S.vnv.alt===1500&&S.vnv.offset===1,
@@ -2307,57 +2386,47 @@ console.log("ALL PASS (NRST/TMR)");
  A(S.mfd.legAlt[1]==null&&S.mfd.legAlt[2]===2500,
   "VNV altitudes before DTO destination removed, following retained");
  // AGL reference adds field elevation
- resetDto();api.openDtoWindow(false,"KTEB");fieldTo("VNV");
- S.dtoWin.vnvAlt=1000;api.dtoEnt();api.dtoFmsTurn(1,false);
- A(S.dtoWin.vnvRef==="AGL","MSL/AGL selectable for airport");
+ resetDto();api.openDtoWindow(false,"KTEB");fieldTo("alt");
+ S.dtoWin.alt=1000;api.dtoEnt();api.dtoTurn(1,false);
+ A(S.dtoWin.ref==="AGL","MSL/AGL selectable for airport");
  api.dtoEnt();api.dtoEnt();api.dtoEnt();
  A(S.vnv.alt===1000+api.wpt("KTEB").elev,"AGL constraint stored as MSL target");
  // Clear Vertical Constraints + Cancel resume closest leg
- api.openDtoWindow(false,"KTEB");api.dtoMenuOpen();
- A(S.dtoWin.menu.items.includes("Clear Vertical Constraints"),
+ api.openDtoWindow(false,"KTEB");api.rightKey("MENU");
+ A(S.mfd.menu.items.includes("Clear Vertical Constraints"),
   "DTO Page Menu offers Clear Vertical Constraints");
- S.dtoWin.menu.idx=1;api.dtoEnt();
- A(S.dtoWin.vnvAlt===null&&!S.vnv.set&&!S.vnv.active,"Clear Vertical Constraints removes constraint");
+ S.mfd.menu.idx=1;api.entPress();
+ A(S.dtoWin.alt===null&&!S.vnv.set&&!S.vnv.active,"Clear Vertical Constraints removes constraint");
  S.lat=api.wpt("KTEB").lat;S.lon=api.wpt("KTEB").lon; // beside last leg
- api.dtoMenuOpen();api.dtoEnt();
+ api.rightKey("MENU");api.entPress();
  A(!S.directTo&&S.fplActive===1,"Cancel Direct-To NAV resumes closest FPL leg");
  // character-by-character ident entry, knob only: spell KTEB
  resetDto();api.openDtoWindow(false,"KCDW");
- const spell=word=>{for(const ch of word){
-   if(S.dtoWin.buffer&&S.dtoWin.buffer.length)api.dtoFmsTurn(1,true);
-   let guard=0;
-   while((S.dtoWin.buffer[S.dtoWin.char]||"")!==ch&&guard++<40)api.dtoFmsTurn(1,false);}};
- spell("KTEB");
- A(S.dtoWin.buffer==="KTEB"&&S.dtoWin.id==="KTEB",
+ const spell=word=>[...word].forEach((ch,k)=>{if(k||S.wpe.text)api.fmsTurn(1,true);
+   let guard=0;while((S.wpe.text[S.wpe.pos]||"")!==ch&&guard++<40)api.fmsTurn(1,false);});
+ api.fmsTurn(1,false);spell("KTEB");
+ A(S.wpe.text==="KTEB"&&api.wpeMatch().id==="KTEB",
   "ident entered character-by-character with FMS knobs");
- api.dtoEnt();A(S.dtoWin.stage==="activate","ENT after ident entry highlights ACTIVATE?");
- api.dtoEnt();A(S.directTo==="KTEB","knob-entered DTO activates");
+ api.entPress();A(S.dtoWin.id==="KTEB"&&S.dtoWin.stage==="activate","ENT after ident entry highlights ACTIVATE?");
+ api.entPress();A(S.directTo==="KTEB","knob-entered DTO activates");
  A(S.recent[0]==="KTEB","RECENT list tracks DTO destinations");
- // CLR deletes a character and rematches
- resetDto();api.openDtoWindow(false,"KCDW");spell("KTE");
- api.dtoClr();
- A(S.dtoWin.buffer==="KT","CLR deletes last ident character");
- // selection submenu: small knob CCW from IDENT
- resetDto();api.openDtoWindow(false,"KCDW");api.dtoFmsTurn(-1,false);
- A(!!S.dtoWin.submenu&&S.dtoWin.submenu.tab==="FPL","small knob CCW opens selection submenu");
- api.dtoFmsTurn(1,true);A(S.dtoWin.submenu.tab==="NRST","large knob cycles submenu tabs");
- api.dtoFmsTurn(1,true);A(S.dtoWin.submenu.tab==="RECENT","RECENT tab present");
- api.dtoClr();A(!S.dtoWin.submenu&&!!S.dtoWin,"CLR removes submenu, window stays");
- api.dtoFmsTurn(-1,false);api.dtoFmsTurn(1,false); // FPL tab, second waypoint
- api.dtoEnt();
+ // selection submenu: small knob CCW from IDENT, small knob its lists, large knob the waypoint
+ resetDto();api.openDtoWindow(false,"KCDW");api.fmsTurn(-1,false);
+ A(!!S.wpe&&api.wpeTabs()[S.wpe.tab][0]==="FPL","small knob CCW opens selection submenu");
+ api.fmsTurn(1,false);A(api.wpeTabs()[S.wpe.tab][0]==="NRST","small knob cycles submenu lists");
+ api.fmsTurn(1,false);A(api.wpeTabs()[S.wpe.tab][0]==="RECENT","RECENT list present");
+ api.clrPress();A(!S.wpe&&!!S.dtoWin,"CLR removes submenu, window stays");
+ api.fmsTurn(-1,false);api.fmsTurn(1,true); // FPL list, second waypoint
+ api.entPress();
  A(S.dtoWin.stage==="activate"&&S.dtoWin.id==="DOWDY","submenu selection highlights ACTIVATE?");
- // facility name entry
- resetDto();api.openDtoWindow(false,"KCDW");fieldTo("FACILITY");spell("TETER");
- A(api.wpt(S.dtoWin.id).name.startsWith("Teterboro"),"facility name entry matches waypoint");
  // FPL insertion via Waypoint Information Window
- resetDto();S.mfd.page="FPL";S.mfd.cursorOn=true;S.fplCursor=1;
- api.fmsTurn(1,false); // small knob CW: blank window, first character
- A(!!S.dtoWin&&S.dtoWin.mode==="FPL"&&S.dtoWin.buffer==="A",
-  "small FMS knob on FPL opens Waypoint Information Window");
- S.dtoWin.buffer="";S.dtoWin.char=0;spell("KHPN");
- A(S.dtoWin.id==="KHPN","waypoint window ident entry matches");
- api.dtoEnt();
- A(S.fpl.join(",")==="KCDW,KHPN,DOWDY,KTEB"&&!S.dtoWin,
+ resetDto();S.mfd.page="FPL";S.mfd.cursorOn=true;S.fplCursor=1;S.fplHead=null;S.fplAlt=false;
+ api.fmsTurn(1,false); // small knob CW: blank window
+ A(!!S.wpe&&S.wpe.text==="","small FMS knob on FPL opens Waypoint Information Window");
+ S.wpe.text="";S.wpe.pos=0;for(const ch of "KHPN")api.wpeType(ch);
+ A(api.wpeMatch().id==="KHPN","waypoint window ident entry matches");
+ api.entPress();
+ A(S.fpl.join(",")==="KCDW,KHPN,DOWDY,KTEB"&&!S.wpe,
   "ENT inserts waypoint in front of highlighted");
  S.mfd.page="NAVMAP";S.dtoWin=null;S.directTo=null;S.dtoCourse=null;
  console.log("ALL PASS (DTO fields/course/ident)");}
