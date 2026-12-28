@@ -80,10 +80,11 @@ function smallUnits(c,s,x,y,col,al){ const m=/^([\d.]+)((?:FT|M) msl|FT|NM|KM|M)
 function ptrElev(at,on){ const g=topoReady()&&svtIn(at)?svtGround(at):on&&on.elev; return g==null?"_____FT":U.alt(Math.round(g)); }
 const ptrDist=nm=>{const km=S.setup.disSpd==="KM/KPH",v=nm*(km?1.852:1);return(v<100?v.toFixed(1):Math.round(v))+(km?"KM":"NM");};
 const ptrFrom=()=>S.mfd.measure||{lat:S.lat,lon:S.lon};
-function drawPtrBox(c,x,y,w){ const{at,on}=ptrSpot(),from=ptrFrom(),h=PTR_BOX_H,as=ptrAirspaces(at)[0]; rect(c,x,y,w,h,"#343939",C.w); for(const d of[300,w-152])LN(c,x+d+.5,y,x+d+.5,y+h,C.w,1);
+function drawPtrBox(c,x,y,w){ const{at,on}=ptrSpot(),from=ptrFrom(),h=PTR_BOX_H,pk=wxPicked(),as=!pk&&ptrAirspaces(at)[0]; rect(c,x,y,w,h,"#343939",C.w); for(const d of[300,w-152])LN(c,x+d+.5,y,x+d+.5,y+h,C.w,1);
  const nm=distNm(from,at),brg=nm>.05?ang3(dispAngle(brgTo(from,at))):"___°";
  if(S.mfd.measure)txt(c,"MEASURE POINTER",x+8,y+17,17,C.w); else if(on){txt(c,on.id,x+8,y+17,17,C.cyn);drawMapSymbol(c,on,x+24+txtW(c,on.id,17),y+17,.9);} else txt(c,"MAP POINTER",x+8,y+17,17,C.w);
  smallUnits(c,ptrDist(nm),x+8,y+42,C.cyn);txt(c,brg,x+92,y+42,17,C.cyn);txt(c,"ELEV",x+150,y+42,17,C.w);smallUnits(c,ptrElev(at,on),x+290,y+42,C.cyn,"r");
+ if(pk)pk.lines.forEach((s,i)=>txt(c,s,x+308,y+17+25*i,17,C.cyn));
  if(as){const r=x+w-160;txt(c,fitText(c,arspcTitle(as.a),265),x+308,y+17,17,C.cyn);txt(c,arspcKind(as.a),x+308,y+42,17,C.cyn);smallUnits(c,ptrAlt(as.ar.c),r,y+17,C.cyn,"r");LN(c,r-104,y+29.5,r,y+29.5,C.cyn,1);smallUnits(c,ptrAlt(as.ar.f),r,y+42,C.cyn,"r");}
  posText(at).forEach((s,i)=>txt(c,s,x+w-144,y+17+25*i,17,C.cyn)); }
 const fitText=(c,s,w)=>{while(s.length>1&&txtW(c,s,17)>w)s=s.slice(0,-1);return s;};
@@ -107,7 +108,7 @@ function drawAirspaceInfo(c){ const l=S.mfd.arspc.list,at=S.mfd.arspc.at,{a,ar}=
 /* --- Map Setup window [guide Fig 5-5, 5-19, 5-20, 5-26, 6-34, 6-107, 6-123, 6-154] --- */
 function setupBox(c,x,y,w,h,title){ rect(c,x,y,w,h,"#15191A",C.w); if(title){const t=txtW(c,title,14)+8;rect(c,x+18,y-9,t,17,"#404040");rect(c,x+18,y+1,t,7,"#15191A");LN(c,x+18,y-1,x+18,y+8,C.w,1);LN(c,x+18+t,y-1,x+18+t,y+8,C.w,1);LN(c,x+18,y+8,x+18+t,y+8,C.w,1);rect(c,x+19,y-8,t-2,15,"#404040");txt(c,title,x+18+t/2,y,14,C.w,"c");} }
 function drawMapSetup(c){ const cfg=mapCfg(),F=mapSetupFields(),cur=clamp(cfg.cursor,0,F.length-1),R=mapSetupRows(),map=cfg.group==="MAP",y0=map?117:126,dy=map?28:29,X=728,Y=56;
- raised(c,X,Y,296,686);txt(c,"MAP SETUP",X+148,Y+20,14,C.w,"c");setupBox(c,X+18,Y+45,258,44,"GROUP");
+ raised(c,X,Y,296,686);txt(c,WX_GROUPS.includes(cfg.group)?"WEATHER SETUP":"MAP SETUP",X+148,Y+20,14,C.w,"c");setupBox(c,X+18,Y+45,258,44,"GROUP");
  if(cur===0)rect(c,X+22,Y+59,240,19,C.cyn);txt(c,F[0].value(),X+24,Y+68.5,17,cur===0?C.blk:C.cyn);
  const top=Y+y0-13,L=X+(map?143:149),W=X+275-L;rect(c,L,top,W,dy*(R.length-1)+26,"#15191A",C.w);
  if(R.head){txt(c,"TEXT",L,top-9,14,C.w);txt(c,"RNG",L+W-1,top-9,14,C.w,"r");}
@@ -183,7 +184,7 @@ function drawNavMap(c){
  drawAirspace(c,cx,cy,scale,rot,box);
  const names=drawAirways(c,cx,cy,scale,rot,box,rangeNm);
  if(ptr)drawPtrAirspace(c,cx,cy,scale,rot);
- const ring=mh/4,keep=[...names,[R-94,up,R,up+27],[R-side-94,B-27,R,B]];
+ const ring=mh/4,keep=[...names,[R-99,up,R,up+29],[mx,up,mx+75,up+26],[R-side-94,B-27,R,B]];
  if(side)keep.push([R-side,B-(topoS?TOPO_SCALE_H:TER_LEGEND[1]),R,B]); if(ptr)keep.push([mx,my,R,up]);
  if(cfg.navRing)for(let d=0;d<360;d+=30){const a=mapAng(d),x=px0+Math.cos(a)*.88*ring,y=py0+Math.sin(a)*.88*ring;keep.push([x-10,y-9,x+10,y+9]);}
  if(profOn())drawProfPath(c,px0,py0,scale);
@@ -198,26 +199,17 @@ function drawNavMap(c){
  drawOwnshipMap(c,px0,py0,S.hdg+S.magvar-rot);
  // Weather and traffic, each up to its own range
  if(m.layers.STRMSCP&&rangeNm<=cfg.strmRng)drawStrikes(c,cx,cy,scale,rot,box,rangeNm);
- {const prods=[],L=m.layers; // NEXRAD and lightning go at DCLTR-3 [Table 5-3]
-  if(S.declutterLevel<3&&L.NEXRAD&&rangeNm<=cfg.nexradRng)prods.push("NEXRAD");
-  if(L.NEXRAD&&L["CELL MOV"]&&prods.length)prods.push("CELL MOV");
-  if(S.declutterLevel<3&&L["XM LTNG"]&&rangeNm<=cfg.xmRng)prods.push("LTNG");
-  if(L.METAR&&page==="NAVMAP")prods.push("METAR");
-  if(page==="WX"){for(const k in m.wxProd)if(m.wxProd[k]&&k!=="LEGEND"&&!prods.includes(k))prods.push(k);
-   if(m.wxWind!=="OFF")prods.push("WIND"); if(m.wxSfc!=="OFF")prods.push("SFC");}
-  if(prods.length)drawWxOverlay(c,cx,cy,scale,rot,box,prods);}
+ const wx=wxProducts();if(wx.length)drawWxOverlay(c,cx,cy,scale,rot,box,wx,ptr&&wxPicked());
  if(m.layers.TRAFFIC&&rangeNm<=cfg.trafficRng)drawTraffic(c,cx,cy,scale,rot,box);
  if(ptr)drawPointer(c,cx,cy,scale,rot);
  if(m.layers.RADAR)txt(c,"RADAR (synthetic)",mx+10,B-12,12,C.cyn);
  if(topoS){const at=ptr&&ptrSpot().at;drawTopoScale(c,R-side,B-TOPO_SCALE_H,box,[cx,cy,scale,rot,m.panX,m.panY],at&&{ft:topoReady()&&svtIn(at)?svtGround(at):null});}
  else if(ter)drawTerrainLegend(c,R-side,B-TER_LEGEND[1]-1);
  {let x=mapRangeBox(c,R-side,B,rangeNm)-33;if(ter){drawTerrainIcon(c,x,B-25);x-=33;}if(m.layers.TRAFFIC)drawTrafficIcon(c,x,B-28);}
- if(oriented){mapBox(c,R-88,up+1,87,25);txt(c,ORIENT_TEXT[m.orient]||m.orient,R-44,up+14,14,C.w,"c");if(windShown())drawWindVector(c,R-90,up+1);}
+ if(oriented){mapBox(c,R-98,up+1,97,27);txt(c,ORIENT_TEXT[m.orient]||m.orient,R-50,up+15,14,C.w,"c");if(windShown())drawWindVector(c,R-100,up+1);}
+ drawWxAges(c,wx,R-1,up+(oriented?28:0));if(wx.length&&wxSourceShort())txt(c,wxSourceShort(),mx+8,B-10,12,"#A0A4A6");if(page!=="TERRAIN")drawTfrBox(c,mx,up);
  if(ptr)drawPtrBox(c,mx,my,mw);
  c.restore();
- {const prods=wxActiveProducts();
-  if(prods.length&&(page==="WX"||page==="NAVMAP"))drawWxAges(c,prods,R-2,up+30);
-  if(page==="WX"){if(!m.wxProd.LEGEND)txt(c,wxSourceShort(),mx+8,B-10,11,"#A0A0A0"); else drawWxLegend(c,prods);}}
  if(profOn())drawProfile(c);
 }
 if(typeof globalThis!=="undefined")globalThis.navTest={setupFit,navMapBox,mapFrame,mapScale,trackVector,drawTrackVector,fuelRings,altArcNm,altArcHalf,drawAltArc,ptrAirspaces,profGround,profLen,profMark,profWind,profOn,airwaysShown,arspcName,mapSetupRows,windShown};

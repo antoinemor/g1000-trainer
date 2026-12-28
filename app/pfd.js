@@ -785,7 +785,7 @@ if(typeof globalThis!=="undefined"){globalThis.windComponents=windComponents;glo
 // in either tree or the guide - flagged, not invented.
 const PFD_SOFT=[ // oracle-verified Dec 20 2026
 ["","INSET","","PFD","OBS","CDI","DME","XPDR","IDENT","TMR/REF","NRST","ALERTS"],
-["OFF","DCLTR","","TRAFFIC","TOPO","TERRAIN","STRMSCP","NEXRAD","XM LTNG","","BACK","ALERTS"],
+["OFF","DCLTR","WX LGND","TRAFFIC","TOPO","TERRAIN","STRMSCP","NEXRAD","XM LTNG","METAR","BACK","ALERTS"],
 ["","DFLTS","WIND","DME","BRG1","HSI FRMT","BRG2","","ALT UNIT","STD BARO","BACK","ALERTS"],
 ["","","STBY","ON","ALT","GND","VFR","CODE","IDENT","","BACK","ALERTS"],
 ["0","1","2","3","4","5","6","7","IDENT","BKSP","BACK","ALERTS"],
@@ -812,8 +812,9 @@ function softState(unit,lb){
   if(lb.startsWith("TRFC-"))return "sel";
   if(lb==="DME")return S.pfd.dmeWin&&S.pfd.dmeWin.open?"sel":"";
   if(lb==="BRG1"||lb==="BRG2")return S.brgSrc[lb==="BRG1"?0:1]!=="OFF"?"sel":"";
-  if(S.pfdSoft===1&&S.pfd.insetLayers.TRAFFIC===2&&(lb.startsWith("DCLTR")||["TOPO","TERRAIN","STRMSCP","NEXRAD","XM LTNG"].includes(lb)))return "dim"; // traffic only [DA40 guide p. 20-21]
-  if(["TRAFFIC","TOPO","TERRAIN","STRMSCP","NEXRAD","XM LTNG"].includes(lb))return S.pfd.insetLayers[lb]?"sel":"";
+  if(S.pfdSoft===1&&S.pfd.insetLayers.TRAFFIC===2&&(lb.startsWith("DCLTR")||["WX LGND","TOPO","TERRAIN","STRMSCP","NEXRAD","XM LTNG","METAR"].includes(lb)))return "dim"; // traffic only [DA40 guide p. 20-21]
+  if(lb==="WX LGND")return S.pfd.wxLgnd?"sel":"";
+  if(["TRAFFIC","TOPO","TERRAIN","STRMSCP","NEXRAD","XM LTNG","METAR"].includes(lb))return S.pfd.insetLayers[lb]?"sel":"";
       if(["STBY","ON","ALT","GND"].includes(lb))return S.xpdr.mode===lb?"sel":"";
   if(lb==="SNGL CUE")return S.pfd.fdFormat==="SNGL"?"sel":"";
   if(lb==="X POINTR")return S.pfd.fdFormat==="XPOINTR"?"sel":"";
@@ -1114,7 +1115,7 @@ function drawInsetMap(c,x,y,w,h){
  c.save();c.beginPath();c.rect(x,y,w,h);c.clip();
  mapPan={panX:S.pfd.insetPanX||0,panY:S.pfd.insetPanY||0};const rot=rotForOrient(); // its own: the pointer on the MFD does not hold it
  const[ox,oy]=proj(S,cx,cy,sc,rot);
- drawBasemap(c,x,y,w,h,cx,cy,sc,rot,{rangeNm:itemNm,topo:L.TOPO,terrain:L.TERRAIN,...mapPan,grid:false}); // no grid: LAT/LON is Off [guide Fig 5-19]
+ drawBasemap(c,x,y,w,h,cx,cy,sc,rot,{rangeNm:itemNm,topo:L.TOPO,terrain:L.TERRAIN,...mapPan,grid:false,wx:wxInsetProducts()}); // no grid: LAT/LON is Off [guide Fig 5-19]
  drawAirspace(c,cx,cy,sc,rot,clip,itemNm,mapPan.panX,mapPan.panY);
  drawMapSymbols(c,cx,cy,sc,clip,[[x+w-89,y,x+w,y+27],[rx-2,ry-2,x+w,y+h]],itemNm);
  drawAirspaceLabels(c); // shelf labels above airport markers
@@ -1122,13 +1123,11 @@ function drawInsetMap(c,x,y,w,h){
  drawOwnshipMap(c,ox,oy,S.hdg+S.magvar-rot);
  // synthetic layer overlays, labelled as such in PROGRESS
  if(L.STRMSCP)drawStrikes(c,cx,cy,sc,rot,clip,rangeNm);
- const wx=S.declutterLevel<3; // NEXRAD and lightning go at DCLTR-3 [guide Table 5-3]
- if(wx&&L.NEXRAD)drawWxOverlay(c,cx,cy,sc,rot,clip,["NEXRAD"]); // Table 6-2 inset
- if(wx&&L["XM LTNG"])drawWxOverlay(c,cx,cy,sc,rot,clip,["LTNG"]);
+ const wx=wxInsetProducts();if(wx.length)drawWxOverlay(c,cx,cy,sc,rot,clip,wx);
  if(L.TRAFFIC)drawTraffic(c,cx,cy,sc,rot,clip);
  mapPan=null;
  if(L.TRAFFIC)drawTrafficIcon(c,x+w-33,ry-28);
- if(wx&&L.NEXRAD)txt(c,wxAgeLabel("NEXRAD"),x+w-5,y+37,12,wxAgeMin("NEXRAD")>15?C.yel:C.w,"r");
+ if(S.pfd.wxLgnd)drawWxAges(c,wx,x+w-1,y+27); // [guide p. 295]
  mapBox(c,x+w-88,y+1,87,25);
  txt(c,{"N-UP":"NORTH UP","TRK-UP":"TRK UP","DTK-UP":"DTK UP","HDG-UP":"HDG UP"}[S.mfd.orient],x+w-44,y+14,14,C.w,"c");
  mapBox(c,rx,ry,rw,27);

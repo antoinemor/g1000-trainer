@@ -122,7 +122,7 @@ function wptScroll(d){ const w=wptSt(),a=wptSel(),wx=w.v==="WX",[n,m]=wx?wptWxLi
 // METAR: in words, then as it was sent; TAF: only as sent [guide p. 343, Fig 6-80]. The words after the clouds are [I]
 const WX_WORDS={MI:"SHALLOW",PR:"PARTIAL",BC:"PATCHES",DR:"LOW DRIFTING",BL:"BLOWING",SH:"SHOWERS",TS:"THUNDERSTORM",FZ:"FREEZING",DZ:"DRIZZLE",RA:"RAIN",SN:"SNOW",SG:"SNOW GRAINS",IC:"ICE CRYSTALS",PL:"ICE PELLETS",GR:"HAIL",GS:"SMALL HAIL",UP:"UNKNOWN PRECIPITATION",BR:"MIST",FG:"FOG",FU:"SMOKE",VA:"VOLCANIC ASH",DU:"DUST",SA:"SAND",HZ:"HAZE",PY:"SPRAY",PO:"DUST WHIRLS",SQ:"SQUALLS",FC:"FUNNEL CLOUD",SS:"SANDSTORM",DS:"DUSTSTORM",VC:"IN VICINITY"};
 const WX_COVER={FEW:"FEW",SCT:"SCATTERED",BKN:"BROKEN",OVC:"OVERCAST",VV:"VERTICAL VISIBILITY",SKC:"CLEAR",CLR:"CLEAR",NSC:"CLEAR"};
-function wptWxLines(a){ const m=a&&WX.metars[a.id],taf=a&&WX.tafs[a.id],L=[],T=[]; if(m){ const age=Math.floor(wxAgeMin("METAR")),two=n=>String(n).padStart(2,"0"),vis=(/ ((?:\d+ )?[MP]?\d+(?:\/\d+)?)SM\b/.exec(m.raw)||[])[1],codes=m.wx.filter(x=>/^[+-]?([A-Z]{2})+$/.test(x)&&x.replace(/^[+-]/,"").match(/../g).every(t=>WX_WORDS[t]));
+function wptWxLines(a){ const m=a&&WX.metars[a.id],taf=a&&WX.tafs[a.id],L=[],T=[]; if(a&&!taf)wxTafAsk(a.id); if(m){ const age=Math.floor(wxAgeMin("METAR")),two=n=>String(n).padStart(2,"0"),vis=(/ ((?:\d+ )?[MP]?\d+(?:\/\d+)?)SM\b/.exec(m.raw)||[])[1],codes=m.wx.filter(x=>/^[+-]?([A-Z]{2})+$/.test(x)&&x.replace(/^[+-]/,"").match(/../g).every(t=>WX_WORDS[t]));
   L.push("TIME: "+(m.time?m.time.slice(2):"____Z")+"     AGE: "+two(Math.floor(age/60))+":"+two(age%60));
   if(m.wspd!=null){L.push("WIND DIRECTION: "+(m.wspd?m.wdir==null?"VARIABLE":ang3(m.wdir).replace("°",""):"CALM"),"WIND SPEED: "+m.wspd+"KT");if(m.wgust)L.push("WIND GUST: "+m.wgust+"KT");}
   if(vis)L.push("VISIBILITY: "+vis+"SM");
@@ -146,7 +146,7 @@ function drawWptApt(c){ const w=wptSt(),s=wptShown(); c0=c; if(S.mfd.chart)retur
  const metar=s&&WX.metars[s.id],ru=wptRunways(s),flag=metar?{over:(cx,cy,sc)=>{if(ru.over)ru.over(cx,cy,sc);const[x,y]=proj(s,cx,cy,sc,rotForOrient());drawWptFlag(c,x,y,metar.cat);}}:{};
  if(w.v==="INFO-2")return drawWptDir(c,s,{...ru,...flag});
  wptMap(c,s,{...ru,...flag});
- if(w.v==="WX")return drawWptWx(c,s,metar);
+ if(w.v==="WX"){drawWxAges(c,["METAR"],587,28);return drawWptWx(c,s,metar);} // [guide Fig 5-34]
  wptAptBox(c,s,WX0,24,270,216); txt(c,wptRegion(s),WXT,138,17,C.cyn); wptVal(c,(s&&s.elev!=null?s.elev:"____")+"FT",837,138,{r:1}); wptPos(c,s,168);
  if(s)txt(c,wptFuel(s),840,168,17,C.cyn,"r");
  txt(c,wptUtc(s),WXT,220,17,C.cyn);
@@ -157,7 +157,6 @@ function drawWptRwy(c,s,y){ const w=wptSt(),R=s?wptRwys(s):[],i=clamp(w.rw,0,Mat
 function drawWptFreqs(c,s,y0,h){ const w=wptSt(),n=Math.floor((h-14)/30),F=s?wptFreqs(s):[],f=wptF(),at=f[0]==="f"&&f!=="fac"?+f.slice(1):0,top=w.top=clamp(w.top,Math.max(at-n+1,0),at); gbox(c,WX0,y0,270,h,"FREQUENCIES"); // [guide p. 170]
  F.slice(top,top+n).forEach(([k,q],j)=>{const y=y0+24+30*j;txt(c,k,WXT,y,17,C.cyn);wptVal(c,wptFreq(q),852,y,{r:1,on:wptAt("f"+(top+j))});if(/^A(TIS|SOS|WOS)$/.test(k))txt(c,"RX",844-txtW(c,wptFreq(q),17),y+1.5,14,C.cyn,"r");}); if(s&&!F.length)txt(c,"NONE",WXT,y0+24,17,C.cyn);
  winScroll(c,y0+21,y0+h-19,top,n,F.length,858); }
-function drawWptFlag(c,x,y,cat){ LN(c,x-34,y-2,x-10,y-2,"#808080",1); poly(c,[[x-34,y-2],[x-22,y-2],[x-28,y+17]],WX_CAT_COL[cat]||WX_CAT_COL.UNKNOWN,C.blk,1); } // [guide Fig 5-34, 6-80]
 function drawWpt(c){ if(S.mfd.page==="WPTAPT"){drawWptApt(c);if(wptSt().setup)drawChartSetup(c);} else if(S.mfd.page==="WPTUSR")drawWptUsr(c); else drawWptNav(c); if(S.wpe&&/^WPT/.test(S.wpe.use)&&S.wpe.tab!=null)wpeList(c,S.wpe,S.mfd.chart&&chartStrip()?72:S.mfd.page==="WPTAPT"&&wptSt().v==="INFO-2"?16:WXT,S.mfd.chart&&chartStrip()?34:wptEntry("WPTREF")?275:60); }
 function drawWptNav(c){ const p=S.mfd.page,s=wptShown(),near=k=>s&&nearestOfKind(s,k);
  wptMap(c,s);

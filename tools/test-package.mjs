@@ -438,7 +438,7 @@ A(true, "softkey/key/afcs/step do not throw");
   A(/OBS dim/.test(row("PFD", 0)), "OBS is not available on VOR: dim");
   k.setState({ cdiSource: "GPS" });
   A(!/dim/.test(row("PFD", 0)), "top level with GPS: none dim, " + row("PFD", 0));
-  A(!/dim/.test(row("MFD", 1)), "MFD map layers off: white, " + row("MFD", 1));
+  A(row("MFD", 1).match(/[A-Z ]+ dim/g).join() === " LEGEND dim", "MFD map layers off: white, but the legend needs one, " + row("MFD", 1));
 }
 
 // On a high-density screen a created canvas gets the pixels it takes up there,

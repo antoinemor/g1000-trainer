@@ -330,7 +330,7 @@ the click-to-start/single-instance machinery.
 Code MIT; bitmap fonts SIL OFL 1.1 (see `licenses/`); FAA and Natural
 Earth data public domain. Weather defaults to labelled SAMPLE data.
 `fetchWeather()` uses hosted free tiers (IEM/NOAA, Open-Meteo
-CC BY 4.0, RainViewer) whose terms are non-commercial/educational —
+CC BY 4.0) whose terms are non-commercial/educational —
 check them before enabling live weather in a commercial product, and
 keep the attributions in `NOTICE`.
 

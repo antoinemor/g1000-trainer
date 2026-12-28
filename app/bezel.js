@@ -19,7 +19,7 @@ const FMS_GROUPS=[["MAP",["NAVMAP","TRAFFIC","STRMSCP","WX","TERRAIN"]],
  ["FPL",["FPL","FPLCAT"]],["LST",["CHKLIST"]], // [guide Fig 1-22, 1-25, 1-26]
  ["NRST",["NRSTAPT","NRSTINT","NRSTNDB","NRSTVOR","NRSTUSR","NRSTFREQ","NRSTAIRSPACE"]]];
 function fmsPageGroup(page){ const g=FMS_GROUPS.find(([,pages])=>pages.includes(page)); return g?g[0]:null; }
-function setMfdPage(page){ if(page!=="PROC")S.proc.into=S.proc.chan=null; fmsDrop("MFD",true); if(S.dtoWin&&S.dtoWin.unit!=="PFD")S.dtoWin=null; S.mfd.catEdit=S.mfd.mapSetup=false; S.mfd.wxInfo=null; // per-page WPT/NRST cursor: switching pages
+function setMfdPage(page){ if(page!=="PROC")S.proc.into=S.proc.chan=null; fmsDrop("MFD",true); if(S.dtoWin&&S.dtoWin.unit!=="PFD")S.dtoWin=null; S.mfd.catEdit=S.mfd.mapSetup=false; S.mfd.wxInfo=null; S.mfd.wxLegend=false; // per-page WPT/NRST cursor: switching pages
  // must not carry a list index into a different list
  const m0=mfdSoftInit();m0.wptCursors??={};
  if(WPT_KIND[S.mfd.page])wptLeave();else if(S.mfd.page.startsWith("WPT")||S.mfd.page.startsWith("NRST"))
@@ -745,21 +745,23 @@ function chkAdvance(){const m=S.mfd,items=CHECKLIST[m.chkCat][1];
  if(m.chkItem<items.length)m.chkItem++; // onto GO TO NEXT CHECKLIST? row
  else if(m.chkCat<CHECKLIST.length-1){m.chkCat++;m.chkItem=0;m.chkEmerg=false;}}
 // The weather text or the legends on the Weather Data Link page: a push, CLR, and for the legends ENT, remove them [guide p. 297, 308]
-const wxWin=()=>S.mfd.page==="WX"&&(S.mfd.wxInfo||mfdSoftInit().wxProd.LEGEND);
-function wxShut(){ if(S.mfd.wxInfo)S.mfd.wxInfo=null; else S.mfd.wxProd.LEGEND=false; }
+const wxWin=()=>S.mfd.page==="WX"&&S.mfd.wxInfo||wxLegendOn();
+function wxShut(){ if(S.mfd.wxInfo)S.mfd.wxInfo=null; else S.mfd.wxLegend=false; }
 // Either knob scrolls the items, up to the CHECKLIST field (-1): there the small knob picks a checklist, ENT opens it [guide p. 576]
 function chkTurn(d,small){ const m=S.mfd,n=CHECKLIST[m.chkCat][1].length;
  if(small&&m.chkItem<0){const L=CHECKLIST.map(c=>c[0]),at=m.editing?m.editing.value:L[m.chkCat];m.editing={key:"checklist",value:L[clamp(L.indexOf(at)+d,0,L.length-1)]};return;}
  m.chkItem+=d; if(m.chkItem>n&&m.chkCat<CHECKLIST.length-1){m.chkCat++;m.chkItem=0;} m.chkItem=clamp(m.chkItem,-1,CHECKLIST[m.chkCat][1].length); } // n is the GO TO NEXT CHECKLIST? row
 function chkOpen(i){ const m=S.mfd,last=CHECKLIST.length-1; if(i===last&&!m.chkEmerg)m.chkPrev=[m.chkCat,0]; m.chkEmerg=i===last; m.chkCat=i; m.chkItem=0; }
 // A menu, like a Direct-To window or a chart, leaves the page's cursor as it was
-function openPageMenu(){ if(S.mfd.mapSetup)mapSetupClose();
- if(S.mfd.menu){S.mfd.menu=null;return;}
+function openPageMenu(){ if(S.mfd.menu){S.mfd.menu=null;return;}
+ if(S.mfd.mapSetup&&S.mfd.page==="WX"){S.mfd.menu={items:["Restore Selection Default","Restore All Defaults"],idx:0,disabled:mapSetupFields()[mapCfg().cursor].def===undefined?["Restore Selection Default"]:[]};if(S.mfd.menu.disabled.length)S.mfd.menu.idx=1;return;} // [guide p. 295]
+ if(S.mfd.mapSetup)mapSetupClose();
  if(S.dtoWin&&S.dtoWin.unit!=="PFD"){const m=DTO_MENU();S.mfd.menu={...m,idx:Math.max(0,m.items.findIndex(x=>!m.disabled.includes(x)))};return;} // [guide p. 192]
  if(S.mfd.page==="FPL"){S.mfd.menu=fplMenu("MFD");return;}
  const p=S.mfd.page; let items,disabled=[];
  if(p==="NAVMAP"){items=["Map Setup","Declutter",S.mfd.measure?"Stop Measuring":"Measure Bearing/Distance",
   "Clear Stormscope\u00ae Lightning","Show Chart",S.mfd.profile?"Hide Profile View":"Show Profile View"];if(!chartHas(chartContextApt()||chartDefaultApt()))disabled=["Show Chart"];} // [guide p. 141, 380]
+ else if(p==="WX"){items=["Connext Data Request","Display Connext Weather","Display XM Weather","Weather Setup","Weather Legend","Register With Connext"];disabled=[...items.filter(i=>/Connext|XM/.test(i)),...wxProducts().length?[]:["Weather Legend"]];} // [guide Fig 6-5]; XM is the only source here
  else if(p==="FPLCAT"&&S.mfd.catEdit){const v=catPlan()||{},r=catRowAt();items=["Activate Flight Plan","Load Airway","Load Departure","Load Arrival","Load Approach","Remove Departure","Remove Arrival","Remove Approach"]; // [guide p. 204-216]; their order [I]
   disabled=[[!(r&&r.idx>0&&airwaysAt(v.legs[r.idx-1]).length),"Load Airway"],[!v.DEP,"Remove Departure"],[!v.ARR,"Remove Arrival"],[!v.APR,"Remove Approach"]].filter(x=>x[0]).map(x=>x[1]);}
  else if(p==="FPLCAT"){items=["Activate Flight Plan","Invert & Activate FPL?","Create New Flight Plan","Edit Flight Plan",
@@ -816,7 +818,9 @@ function loadAprAt(id,k){ // on the approach highlighted on the page before, its
  S.mfd.cursorOn=true; }
 function menuChoose(){ const m=S.mfd.menu; if(!m)return; const it=m.items[m.idx];
  if(m.disabled&&m.disabled.includes(it))return; S.mfd.menu=null;
- if(it==="Map Setup")mapSetupOpen(); // MENU -> Map Setup window [guide Fig 5-4]
+ if(it==="Map Setup"||it==="Weather Setup")mapSetupOpen(); // MENU -> Map Setup window [guide Fig 5-4]
+ else if(it==="Weather Legend")wxLegendKey();
+ else if(it.startsWith("Restore "))wxRestore(it==="Restore All Defaults");
  else if(it==="Declutter")S.declutterLevel=(S.declutterLevel+1)%4;
  else if(it==="Measure Bearing/Distance")measureStart();
  else if(it==="Stop Measuring"){if(ptrOn())ptrToggle();S.mfd.measure=null;}
@@ -885,7 +889,7 @@ function clrPress(hold,isPFD){
  if(S.mfdSoft===21){S.mfdSoft=20;return;}
  if(S.mfdSoft===16){S.mfdSoft=0;return;}
  if(S.mfdSoft===10){S.mfdSoft=5;return;}
- if(S.mfdSoft===14||S.mfdSoft===15){S.mfdSoft=13;return;}
+ if(p==="WX"&&S.mfdSoft>13){S.mfdSoft=13;return;}
  if(S.mfd.chart){if(wptClr())return;if(S.mfd.cursorOn)S.mfd.cursorOn=false;else chartShow(false);return;}
  if(S.mfd.info){S.mfd.info=null;return;}
  if(S.mfd.mapSetup){if(mapCfg().pick!=null)mapCfg().pick=null;else mapSetupClose();return;} // CLR returns to base page [guide]
@@ -909,16 +913,13 @@ function chartContextApt(){ const p=S.mfd.page;
   if(w&&w.kind==="APT")return w.id;}
  return null;} // generic: chartDefaultApt() destination/FPL airport
 function entPress(){ const p=S.mfd.page; S.fmsUnit="MFD"; if(fmsWinKey("MFD","ENT"))return;
- if(S.mfd.mapSetup){mapSetupEnt();return;} // ENT accepts field, highlights next [guide]
- if(p==="WX"&&!S.mfd.menu&&!S.mfd.wxInfo&&wxWin()){wxShut();return;}
+ if(S.mfd.mapSetup&&!S.mfd.menu){mapSetupEnt();return;} // ENT accepts field, highlights next [guide]
+ if(!S.mfd.menu&&wxWin()){wxShut();return;}
+ if(p==="WX"&&!S.mfd.menu&&(!ptrSpot().on||(wxPicked()||{}).kind==="PIREP")&&wxInfoOpen())return;
  if(S.mfd.arspc){S.mfd.arspc=null;return;}
  if(!S.mfd.menu&&S.mfd.measure&&ptrOn()){S.mfd.measure=ptrSpot().at;S.mfd.ptrAt=S.time;return;} // measured from here on
  if(!S.mfd.menu&&p==="NAVMAP"&&ptrOn()&&ptrAsk())return;
  if(wptFromMap())return;
- if(p==="WX"&&!mfdSoftInit().wxInfo){ // pan + ENT -> Weather Info [guide 6.1]
-  const ids=Object.keys(WX.metars).map(id=>wpt(id)).filter(Boolean)
-   .sort((a,b)=>distNm({lat:S.lat,lon:S.lon},a)-distNm({lat:S.lat,lon:S.lon},b));
-  if(ids.length)mfdSoftInit().wxInfo=ids[0].id; return;}
  if(S.mfdSoft===10){const m=mfdSoftInit(); // DIR CH: ENT activates channel [guide]
   if(m.xmDir)xmTune(parseInt(m.xmDir,10)); S.mfdSoft=5; return;}
  if(S.mfd.menu){menuChoose();return;}
@@ -942,10 +943,10 @@ function wptRows(p){ const kind={WPTAPT:"APT",WPTINT:"FIX",WPTNDB:"NDB",WPTVOR:"
  return WPTS.filter(w=>w.kind===kind); }
 function fmsTurn(d,outer){ const p=S.mfd.page; S.fmsUnit="MFD";
  if(fmsWinTurn("MFD",d,outer))return;
- if(S.mfd.mapSetup){mapSetupTurn(d,outer);return;} // large=field, small=value [guide]
+ if(S.mfd.mapSetup&&!S.mfd.menu){mapSetupTurn(d,outer);return;} // large=field, small=value [guide]
  if(S.dtoWin&&S.dtoWin.unit!=="PFD"&&!S.mfd.menu){dtoTurn(d,outer);return;}
  if(p==="XM"&&!S.mfd.menu&&xmTurn(d,outer))return;
- if(wxWin()&&!S.mfd.menu)return; // the knob is the window's: all of it shows, nothing to scroll
+ if(wxWin()&&!S.mfd.menu){wxTurn(d);return;} // [guide p. 295, 305]
  if(S.mfd.arspc&&!S.mfd.menu){const a=S.mfd.arspc;a.at=clamp(a.at+Math.sign(d),0,a.list.length-1);return;}
  const cursorActive=S.mfd.cursorOn||S.mfd.menu;
  if(!cursorActive){ const m=S.mfd,up=pageTabs(),until=Date.now()+1000*S.setup.pageNavTimeout; m.tabsUntil=until;
@@ -986,9 +987,9 @@ function fmsTurn(d,outer){ const p=S.mfd.page; S.fmsUnit="MFD";
  else if(p==="CHKLIST")chkTurn(d,true);
  else if(p==="NAVMAP"||p==="WX")ptrMove(0,d*14);
 }
-// One lightning source at a time [guide p. 367].
-function lightningKey(L,lb){L[lb]=!L[lb];
- const other={STRMSCP:"XM LTNG","XM LTNG":"STRMSCP"}[lb];if(other&&L[lb])L[other]=false;}
+// One lightning source at a time, and NEXRAD or terrain [guide p. 300, 367]
+const LAYER_AGAINST={STRMSCP:"XM LTNG","XM LTNG":"STRMSCP",NEXRAD:"TERRAIN",TERRAIN:"NEXRAD"};
+function layerSet(L,k,on){ L[k]=on; if(on&&LAYER_AGAINST[k])L[LAYER_AGAINST[k]]=false; }
 function onSoftkey(unit,i){ S.fmsUnit=unit;
  if(unit==="PFD"){
   if((S.pfdSoft===3||S.pfdSoft===4)&&S.xpdrSoftAt!=null&&S.time-S.xpdrSoftAt>45){
@@ -1020,9 +1021,8 @@ function onSoftkey(unit,i){ S.fmsUnit=unit;
   else if(lb.startsWith("DCLTR")&&S.pfdSoft===1){S.declutterLevel=(S.declutterLevel+1)%4;} // 3 levels
   else if(/^TR(AF)?FI?C/.test(lb)&&S.pfdSoft===1) // cycles off -> TRFC-1 -> TRFC-2 -> off [guide]
    S.pfd.insetLayers.TRAFFIC=S.pfd.insetLayers.TRAFFIC===2?false:S.pfd.insetLayers.TRAFFIC?2:1;
-  else if(S.pfdSoft===1&&(lb==="STRMSCP"||lb==="XM LTNG"))lightningKey(S.pfd.insetLayers,lb);
-  else if(["TOPO","TERRAIN","NEXRAD"].includes(lb)&&S.pfdSoft===1)
-   S.pfd.insetLayers[lb]=!S.pfd.insetLayers[lb];
+  else if(lb==="WX LGND")S.pfd.wxLgnd=!S.pfd.wxLgnd;
+  else if(S.pfdSoft===1&&["TOPO","TERRAIN","STRMSCP","NEXRAD","XM LTNG","METAR"].includes(lb))layerSet(S.pfd.insetLayers,lb,!S.pfd.insetLayers[lb]);
   else if(lb==="CDI"){ cdiCycle(); // GPS->VOR1->VOR2 (LOC1/LOC2 annunciate on ILS freq)
    if(S.cdiSource!=="GPS")S.tuneNav=S.tune="NAV"+(navIdx(S.cdiSource)+1); } // tuning box follows [guide p63]
   else if(lb==="SUSP"){ suspPress(); } // resume sequencing into missed [guide]
@@ -1068,7 +1068,7 @@ function onSoftkey(unit,i){ S.fmsUnit=unit;
    else if(m.eis){m.eis=null;S.mfdSoft=0;}
    else if(S.mfdSoft===21)S.mfdSoft=20; // chart options -> selection
    else if(S.mfdSoft===10)S.mfdSoft=5; // DIR CH -> CHNL
-   else if(S.mfdSoft===14||S.mfdSoft===15)S.mfdSoft=13; // SFC/WIND -> MORE WX
+   else if(page==="WX"&&S.mfdSoft>13)S.mfdSoft=13; // SFC/WIND -> MORE WX
    else S.mfdSoft=0; }
   else if(lb==="CHKLIST"){setMfdPage("CHKLIST");S.mfd.cursorOn=true;}
   else if(lb.startsWith("DCLTR"))S.declutterLevel=(S.declutterLevel+1)%4; // label shows level [guide]
@@ -1076,13 +1076,12 @@ function onSoftkey(unit,i){ S.fmsUnit=unit;
   else if(lb==="GO BACK"){
    if(!wptBack())setMfdPage(m.prevPage&&m.prevPage!==page?m.prevPage:"NAVMAP"); }
   // --- MAP layer submenu ---
-  else if(S.mfdSoft===1&&(lb==="STRMSCP"||lb==="XM LTNG"))lightningKey(m.layers,lb);
   else if(S.mfdSoft===1&&lb==="PROFILE")m.profile=!m.profile;
   else if(S.mfdSoft===1&&(lb==="AIRWAYS"||lb.startsWith("AIRWY"))){
    m.airwy=(m.airwy+1)%4; m.layers.AIRWAYS=m.airwy>0; }
   else if(lb==="INHIBIT"){S.terInh=!S.terInh;S.terAlert=null;}
-  else if(S.mfdSoft===1&&["TRAFFIC","TOPO","TERRAIN","STRMSCP","NEXRAD","XM LTNG","RADAR"].includes(lb)){
-   m.layers[lb]=!m.layers[lb];
+  else if(S.mfdSoft===1&&["TRAFFIC","TOPO","TERRAIN","STRMSCP","NEXRAD","XM LTNG","METAR","RADAR"].includes(lb)){
+   layerSet(m.layers,lb,!m.layers[lb]);
    if(lb==="TOPO")mapCfg().topoData=m.layers.TOPO; } // same setting as Map Setup TOPO DATA [guide]
   // --- EIS level ---
   else if(lb==="CYL SLCT"){if(!S.engine.assist)S.engine.cyl=(S.engine.cyl+1)%acft().cylinders;}
@@ -1139,21 +1138,13 @@ function onSoftkey(unit,i){ S.fmsUnit=unit;
   else if(lb==="360"||lb==="ARC")m.strmView=lb;
   else if(lb==="CLEAR")m.strmCleared=true; // clears strikes, mode kept [guide]
   // --- WX page ---
-  else if(lb==="MORE WX"){S.mfdSoft=13;m.wxMode=lb;}
-  else if(page==="WX"&&lb.startsWith("SFC "))S.mfdSoft=14;
-  else if(page==="WX"&&lb.startsWith("WIND "))S.mfdSoft=15;
-  else if(page==="WX"&&S.mfdSoft===14&&["OFF","CURRENT","12 HR","24 HR","36 HR","48 HR"].includes(lb)){
-   m.wxSfc=lb;if(lb!=="OFF")m.wxProd.SFC=true;else delete m.wxProd.SFC;}
-  else if(page==="WX"&&S.mfdSoft===15&&(lb==="PREV"||lb==="NEXT"))
-   m.wxWindPage=(m.wxWindPage+(lb==="NEXT"?1:2))%3;
-  else if(page==="WX"&&S.mfdSoft===15&&lb!=="LEGEND"){m.wxWind=lb;
-   if(lb!=="OFF")m.wxProd.WIND=true;else delete m.wxProd.WIND;}
-  else if(page==="WX"&&["NEXRAD","ECHO TOP","CLD TOP","LTNG","CELL MOV","SIG/AIR",
-    "METAR","LEGEND","FRZ LVL","COUNTY","CYCLONE"].includes(lb)){
-   m.wxProd[lb]=!m.wxProd[lb]; m.wxMode=lb;
-   // mutual exclusivity [guide]: NEXRAD vs ECHO TOP vs CLD TOP
-   if(m.wxProd[lb]&&["NEXRAD","ECHO TOP","CLD TOP"].includes(lb))
-    for(const k of["NEXRAD","ECHO TOP","CLD TOP"])if(k!==lb)m.wxProd[k]=false; }
+  else if(lb==="MORE WX")S.mfdSoft=13;
+  else if(lb==="LEGEND")wxLegendKey();
+  else if(page==="WX"&&/^(SFC|WIND|ICNG|TURB) /.test(lb)){S.mfdSoft={SFC:14,WIND:15,ICNG:17,TURB:18}[lb.split(" ")[0]];m.wxAltPage=0;}
+  else if(page==="WX"&&S.mfdSoft===14)wxSet("SFC",lb!=="OFF",lb);
+  else if(page==="WX"&&WX_ALT_KEYS[S.mfdSoft]&&/^(PREV|NEXT)$/.test(lb)){const n=Math.ceil(WX_ALTS[WX_ALT_KEYS[S.mfdSoft]].length/6);m.wxAltPage=(m.wxAltPage+(lb==="NEXT"?1:n-1))%n;}
+  else if(page==="WX"&&WX_ALT_KEYS[S.mfdSoft])wxSet(WX_ALT_KEYS[S.mfdSoft],lb!=="OFF",lb);
+  else if(page==="WX"&&wxKeyProd(lb))wxSet(wxKeyProd(lb),!wxOn(wxKeyProd(lb)));
   // --- XM page ---
   else if(auxSoftkey(page,lb)){}
   else if(lb==="CHNL")S.mfdSoft=5;

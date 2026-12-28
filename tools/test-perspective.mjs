@@ -753,6 +753,31 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
   A(wx && wx.metars.KCDW && wx.metars.KCDW.cat === "VFR" &&
     S.lat === S.sim.lat && S.fpl === S.nav.active,
     "slice26 wx.js SAMPLE METAR + legacy S adapter");
+  // Radar from wx.js: SAMPLE cells offline, NOAA cells once live, turned
+  // with the map; nothing where the source fails while others are live.
+  const run = s => vm.runInContext(s, ctx);
+  let pic = null, at = null;
+  ctx.ImageData = class { constructor(d, w, h) { this.data = d; this.w = w; } };
+  ctx.document = { createElement: () => ({ getContext: () => ({
+    putImageData: im => { pic = im; } }) }) };
+  const pen = { save() {}, restore() {}, beginPath() {}, rect() {}, clip() {},
+    transform: (...m) => { at = m; }, drawImage: () => {} };
+  const flat = (lat, lon) => [(lon - S.sim.lon) * 45, (S.sim.lat - lat) * 60];
+  const tilt = (lat, lon) => { const [x, y] = flat(lat, lon); return [-y, x]; };
+  const view = [S.sim.lon - 0.5, S.sim.lat - 0.5, S.sim.lon + 0.5, S.sim.lat + 0.5];
+  const inked = () => pic.data.filter((v, i) => i % 4 === 3 && v).length;
+  A(P.drawRadar(pen, flat, [0, 0, 9, 9], view) && inked() > 500 && at[1] === 0,
+    "radar: SAMPLE cells drawn " + inked());
+  P.drawRadar(pen, tilt, [0, 0, 9, 9], view);
+  A(Math.abs(at[0]) < 1e-9 && at[1] > 0, "radar turns with the map");
+  A(P.wxProdLines("Echo Top")[0][1] === "SAMPLE" &&
+    /^ECHO TOP-\d\d$/.test(P.wxProdLines("Echo Top")[1][1]), "offline: SAMPLE and its age");
+  run('wxMarkLive("ECHO TOP","NOAA MRMS",Date.now()-6*60e3)');
+  A(P.dataAttribution().endsWith("WX LIVE") && eq(P.wxProdLines("Echo Top"),
+    [["Source", "LIVE NOAA MRMS"], ["Age", "ECHO TOP-06"]]), "live: source and age");
+  A(P.wxProdLines("NEXRAD")[0][1] === "N/A" && !P.drawRadar(pen, flat, [0, 0, 9, 9], view),
+    "no radar while others are live: N/A, not the SAMPLE");
+  run('WX.live={};WX.source="SAMPLE"'); delete ctx.document; delete ctx.ImageData;
   // Charts/WX softkeys select real lists/products.
   P.perspSetMFD("Map", "IFR/VFR Charts"); P.perspPressMFD(7);
   A(S.chartTab === "APR", "slice26 Charts APR tab");
@@ -764,7 +789,7 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
     "slice26 NRST APT softkey -> Airport Info " + S.wptSel);
   const html26 = fs.readFileSync(new URL("../app/perspective.html", import.meta.url), "utf8");
   A(html26.includes("Slice 26") && html26.includes("Open-Meteo") &&
-    html26.includes("RainViewer") && html26.includes('src="data-faa.js"'),
+    html26.includes("NOAA MRMS") && html26.includes('src="data-faa.js"'),
     "slice26 page note + attribution + data script tags");
   // Restore captured ground state for any later harness use.
   S.sim = P.SIM0(); S.wptSel = null; S.detail = "All";

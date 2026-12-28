@@ -121,7 +121,7 @@ for(const p of MAP_EXTRA)if(!WPTS.some(w=>w.id===p.id))WPTS.push(p);
 function mfdSoftInit(){ const m=S.mfd; // lazy state (state.js untouched)
  m.xm.mode??="RADIO"; m.xmMute??=false; m.xmPresets??={}; m.xmPresetPage??=0;
  m.xmPresetSel??=null; m.xmDir??="";
- m.wxProd??={}; m.wxSfc??="OFF"; m.wxWind??="OFF"; m.wxWindPage??=0;
+ m.wxProd??={}; for(const k of["wxSfc","wxWind","wxIcng","wxTurb"])m[k]??="OFF"; m.wxLast??={...WX_FIRST}; m.wxRng??={}; m.wxAltPage??=0; m.wxLegend??=false; m.wxLegAt??=0;
  m.strmView??="360"; m.strmCleared??=false; m.airwy??=0;
  m.chartFit??=false; m.chartFull??=false; m.chartScheme??="Day"; m.chartPct??=14.4; m.chartZoom??=1;
  m.chartPanX??=0; m.chartPanY??=0; m.wxInfo??=null;
@@ -158,7 +158,7 @@ function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
  if(S.mfdSoft===1) // MAP layer submenu [tree2], any page with a MAP key
   return L({1:"TRAFFIC",2:"PROFILE",3:"TOPO",4:"TERRAIN",
    5:["AIRWAYS","AIRWY ON","AIRWY LO","AIRWY HI"][m.airwy],
-   6:"STRMSCP",7:"NEXRAD",8:"XM LTNG",11:"BACK",12:"CHKLIST"});
+   6:"STRMSCP",7:"NEXRAD",8:"XM LTNG",9:"METAR",10:"LEGEND",11:"BACK",12:"CHKLIST"});
  if(p==="FPL"&&S.mfdSoft===4) // VIEW [tree14]
   return L({5:"WIDE",6:"NARROW",8:"LEG-LEG",9:"CUM",11:"BACK",12:"CHKLIST"});
  if(p==="XM"&&S.mfdSoft>=5&&S.mfdSoft<=10&&S.time-(m.xmSoftAt??S.time)>45)S.mfdSoft=0; // [guide p. 570-572]
@@ -172,23 +172,20 @@ function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
    9:"MORE",11:"BACK",12:"CHKLIST"});}
  if(p==="STRMSCP"&&S.mfdSoft===11)return L({5:"CELL",6:"STRIKE",11:"BACK",12:"CHKLIST"});
  if(p==="STRMSCP"&&S.mfdSoft===12)return L({5:"360",6:"ARC",11:"BACK",12:"CHKLIST"}); // pos inferred, cf MODE
- if(p==="WX"&&S.mfdSoft===13) // MORE WX [tree19]; SFC/WIND labels reflect selection [guide]
-  return L({4:"SFC "+m.wxSfc,5:"FRZ LVL",6:"WIND "+m.wxWind,7:"COUNTY",8:"CYCLONE",
-   10:"LEGEND",11:"BACK",12:"CHKLIST"});
+ if(p==="WX"&&S.mfdSoft===13) // MORE WX: the keys say what is selected [guide Fig 6-3]
+  return L({1:"ENGINE",2:"CYCLONE",3:"SFC "+m.wxSfc,4:"FRZ LVL",5:"WIND "+m.wxWind,6:"ICNG "+m.wxIcng,7:"TURB "+m.wxTurb,8:"AIREPS",9:"PIREPS",10:"COUNTY",11:"BACK",12:"CHKLIST"});
  if(p==="WX"&&S.mfdSoft===14) // SFC forecast [tree19]
   return L({3:"OFF",4:"CURRENT",5:"12 HR",6:"24 HR",7:"36 HR",8:"48 HR",
    10:"LEGEND",11:"BACK",12:"CHKLIST"});
- if(p==="WX"&&S.mfdSoft===15){ // WIND altitudes [trees19-21 + guide Fig 6-3]
-  const alts=[["SFC","3000","6000","9000","12000","15000"],
-   ["18000","21000","24000","27000","30000","33000"],["36000","39000","42000"]][m.wxWindPage];
-  const o={1:"PREV",2:"OFF",9:"NEXT",10:"LEGEND",11:"BACK",12:"CHKLIST"};
-  alts.forEach((a,i)=>o[3+i]=a); return L(o); }
+ if(p==="WX"&&WX_ALT_KEYS[S.mfdSoft]){ // altitudes, six at a time [guide Fig 6-3]
+  const o={1:"PREV",2:"OFF",9:"NEXT",10:"LEGEND",11:"BACK",12:"CHKLIST"},A=WX_ALTS[WX_ALT_KEYS[S.mfdSoft]];
+  A.slice(6*m.wxAltPage,6*m.wxAltPage+6).forEach((a,i)=>o[3+i]=a); return L(o); }
  // Page top levels: base ENGINE1/MAP3/CHKLIST12 + page fragment
  if(p==="NAVMAP")return L({1:"ENGINE",3:"MAP",10:declutterLabel(),11:"SHW CHRT",12:"CHKLIST"});
  if(p==="TRAFFIC"&&S.mfdSoft===16)return L({1:"ENGINE",3:"MAP",5:"BELOW",6:"NORMAL",7:"ABOVE",8:"UNREST",11:"BACK",12:"CHKLIST"});
  if(p==="TRAFFIC")return L({1:"ENGINE",3:"MAP",6:"STANDBY",7:"OPERATE",8:"TEST",9:"FLT ID",10:"ALT MODE",12:"CHKLIST"}); // [guide Fig 6-165]
  if(p==="STRMSCP")return L({1:"ENGINE",3:"MAP",5:"MODE",6:"VIEW",8:"CLEAR",12:"CHKLIST"});
- if(p==="WX")return L({1:"ENGINE",3:"NEXRAD",4:"ECHO TOP",5:"CLD TOP",6:"LTNG",
+ if(p==="WX")return L({1:"ENGINE",3:"NEXRAD",4:"ECHO TOP",5:"CLD TOP",6:"XM LTNG",
   7:"CELL MOV",8:"SIG/AIR",9:"METAR",10:"LEGEND",11:"MORE WX",12:"CHKLIST"}); // guide Fig 6-3
  if(p==="FPL"&&S.wpe&&S.wpe.unit==="MFD"&&S.wpe.use==="FPL")return L({1:"ENGINE",3:"MAP",5:"LD AIRWY",12:"CHKLIST"}); // with the Waypoint Information window [guide p. 259]; which key [U]
  if(p==="FPL")return L({1:"ENGINE",3:"MAP",4:"LD WPT",5:"VIEW",6:"VNV PROF",
@@ -215,8 +212,9 @@ function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
 const mfdSoftState=lb=>onUnit("MFD",()=>mfdSoftStateOf(lb)); // of the MFD's cursor
 function mfdSoftStateOf(lb){ const p=S.mfd.page,m=mfdSoftInit();
  if(lb==="INHIBIT")return S.terInh?"sel":"";
- if(S.mfdSoft===1&&["TRAFFIC","TOPO","TERRAIN","STRMSCP","NEXRAD","XM LTNG","RADAR"].includes(lb))
+ if(S.mfdSoft===1&&["TRAFFIC","TOPO","TERRAIN","STRMSCP","NEXRAD","XM LTNG","METAR","RADAR"].includes(lb))
   return m.layers[lb]?"sel":"";
+ if(lb==="LEGEND")return !wxProducts().length?"dim":m.wxLegend?"sel":""; // it needs a product [guide p. 295]
  if(S.mfdSoft===1&&lb==="PROFILE")return p!=="NAVMAP"?"dim":m.profile?"sel":"";
  if(S.mfdSoft===1&&(lb==="AIRWAYS"||lb.startsWith("AIRWY")))return m.airwy?"sel":"";
  if(lb==="ENGINE"||lb==="LEAN"||lb==="SYSTEM")return m.eis===lb?"sel":"";
@@ -264,20 +262,16 @@ function mfdSoftStateOf(lb){ const p=S.mfd.page,m=mfdSoftInit();
  if(lb==="FLT ID")return m.trafficId?"sel":"";
  if(lb==="CELL"||lb==="STRIKE")return m.strmMode===lb?"sel":"";
  if(lb==="360"||lb==="ARC")return m.strmView===lb?"sel":"";
- if(p==="WX"&&["NEXRAD","ECHO TOP","CLD TOP","LTNG","CELL MOV","SIG/AIR","METAR",
-   "LEGEND","FRZ LVL","COUNTY","CYCLONE"].includes(lb))return m.wxProd[lb]?"sel":
-   lb==="LEGEND"&&!Object.keys(m.wxProd).some(k=>m.wxProd[k])?"dim":""; // LEGEND needs a product [guide p. 332]
- if(p==="WX"&&S.mfdSoft===14&&["OFF","CURRENT","12 HR","24 HR","36 HR","48 HR"].includes(lb))
-  return m.wxSfc===lb?"sel":"";
- if(p==="WX"&&S.mfdSoft===15&&lb!=="PREV"&&lb!=="NEXT"&&lb!=="LEGEND"&&lb!=="BACK"&&lb!=="CHKLIST")
-  return m.wxWind===lb?"sel":"";
+ if(p==="WX"&&wxKeyProd(lb))return wxOn(wxKeyProd(lb))?"sel":"";
+ if(p==="WX"&&S.mfdSoft===14&&(lb==="OFF"||WX_TIMES.includes(lb)))return m.wxSfc===lb?"sel":"";
+ if(p==="WX"&&WX_ALT_KEYS[S.mfdSoft]&&/^(OFF|SFC|\d+)$/.test(lb))return m[WX_SEL[WX_ALT_KEYS[S.mfdSoft]]]===lb?"sel":"";
  if(lb==="RADIO"||lb==="INFO"||lb==="LOCK")return m.xm.mode===lb?"sel":"";
  if(p==="XM"&&/^(MUTE|VOL [-+])$/.test(lb)&&xmHeld())return "dim";
  if(lb==="MUTE"&&p==="XM")return m.xmMute?"sel":"";
  if(/^PS\d+$/.test(lb))return m.xmPresetSel===+lb.slice(2)?"sel":"";
  return ""; }
 const MFD_TITLES={NAVMAP:"MAP - NAVIGATION MAP",TRAFFIC:"MAP - TRAFFIC MAP",STRMSCP:"MAP - STORMSCOPE",
- WX:"MAP - WEATHER DATA LINK",TERRAIN:"MAP - TERRAIN",WPTAPT:"WPT - AIRPORT INFORMATION",WPTINT:"WPT - INTERSECTION INFORMATION",
+ WX:"MAP - WEATHER DATA LINK (XM)",TERRAIN:"MAP - TERRAIN",WPTAPT:"WPT - AIRPORT INFORMATION",WPTINT:"WPT - INTERSECTION INFORMATION",
  WPTNDB:"WPT - NDB INFORMATION",WPTVOR:"WPT - VOR INFORMATION",WPTUSR:"WPT - USER WPT INFORMATION",
  TRIP:"AUX - TRIP PLANNING",UTILITY:"AUX - UTILITY",GPS:"AUX - GPS STATUS",XM:"AUX - XM RADIO",
  SETUP:"AUX - SYSTEM SETUP",SYSTEM:"AUX - SYSTEM STATUS",NRSTAPT:"NRST - NEAREST AIRPORTS",
@@ -450,10 +444,10 @@ function drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,opts){
  opts=opts||{};
  const rangeNm=opts.rangeNm||mh/Math.max(scale,0.01),decl=S.declutterLevel;
  const cfg=mapCfg(),land=cfg.land;
- const topo=opts.topo!==false&&rangeNm<=cfg.topoRng,terrain=!!opts.terrain&&(rangeNm<=cfg.terrainRng||!opts.rangeNm); // TOPO DATA + range [guide]
+ const sea=opts.sea,topo=!sea&&opts.topo!==false&&rangeNm<=cfg.topoRng,terrain=!sea&&!!opts.terrain&&(rangeNm<=cfg.terrainRng||!opts.rangeNm); // TOPO DATA + range [guide]
  const panX=opts.panX??S.mfd.panX,panY=opts.panY??S.mfd.panY;
  const v=[cx,cy,scale,rot,panX,panY],ground=(topo||terrain)&&topoReady(),lakes=cfg.landData&&mapItemVisible(land.riverLake,rangeNm);
- rect(c,mx,my,mw,mh,topo||terrain||lakes&&topoReady()?WATER:"#000000");
+ rect(c,mx,my,mw,mh,sea||topo||terrain||lakes&&topoReady()?WATER:"#000000");
  if(typeof MAP_DATA==="undefined")return;
  const G=MAP_DATA.geo,vb=viewBox(cx,cy,scale,mx,my,mw,mh,panX,panY);
  const vis=r=>{const b=ringBox(r);return b[2]>=vb[0]&&b[0]<=vb[2]&&b[3]>=vb[1]&&b[1]<=vb[3];};
@@ -465,7 +459,7 @@ function drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,opts){
  for(const r of G.land)if(vis(r))traceRing(c,r,cx,cy,scale,rot,panX,panY,true);
  c.fill();if(ground&&svt.wide&&!topoCovers(m,v)){c.clip();drawTopo(c,m,v,how,svt.wide);}c.restore();
  if(topoReady()&&(topo||terrain||lakes)){ const d=svt.db,e=d.west+d.cols*d.step,s=d.north-d.rows*d.step;
-  if(topo||terrain)drawTopo(c,m,v,how);else{c.fillStyle="#000000";c.beginPath();traceRing(c,[d.west,d.north,e,d.north,e,s,d.west,s],...v,true);c.fill();}
+  if(topo||terrain)drawTopo(c,m,v,how);else{c.fillStyle="#000000";c.beginPath();const k=1/60/scale;traceRing(c,[d.west+k,d.north-k,e-k,d.north-k,e-k,s+k,d.west+k,s+k],...v,true);c.fill();}
   drawShores(c,m,v,lakes); }
  // lakes + rivers: shown at every declutter level, RIVER/LAKE range [Table 5-1/5-3]
  if(lakes){
@@ -475,6 +469,8 @@ function drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,opts){
   c.strokeStyle=WATER;c.lineWidth=rangeNm<=50?2:1;c.beginPath();
   for(const rv of G.rivers)if(vis(rv.p))traceRing(c,rv.p,cx,cy,scale,rot,panX,panY,false);
   c.stroke(); }
+ if(rangeNm>=100)wxNoData(c,mx,my,mw,mh,v);
+ if(opts.wx)drawWxCoverage(c,m,v,opts.wx);
  if(cfg.landData&&mapItemVisible(land.latLon,rangeNm)&&opts.grid!==false&&decl<=1){ // LAT/LON grid, default Off [Table 5-1]
   const llPx=mapTextPx(land.latLon.text,11);
   const step=rangeNm>200?5:rangeNm>80?2:rangeNm>30?1:rangeNm>12?0.5:0.25;
@@ -542,7 +538,8 @@ function drawTerrain(c,mx,my,mw,mh,cx,cy,scale,rot){ // compat wrapper
  // maps only with the TERRAIN layer on.
  drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,
   {rangeNm:mh/Math.max(scale,0.01),topo:S.mfd.layers.TOPO,
-   terrain:S.mfd.layers.TERRAIN||S.mfd.page==="TERRAIN"}); }
+   terrain:S.mfd.layers.TERRAIN||S.mfd.page==="TERRAIN",
+   sea:S.mfd.page==="WX",wx:wxProducts()}); }
 const AIR_BLUE="#1E90FF",AIR_MAG="#8B008B",AIR_SUA={col:AIR_BLUE,w:8,dash:[1.5,1.5],sua:true};
 const AIRSPACE_STYLE={ // Appendix F line symbols; special use areas are rows of ticks, a MOA's thinner
  B:{col:AIR_BLUE,w:2.4,dash:[],edge:"#0F48A1"},C:{col:AIR_MAG,w:2,dash:[],edge:"#450045"},
@@ -898,206 +895,6 @@ function drawStrikes(c,cx,cy,scale,rot,clip,rangeNm){
   if(x<clip[0]||x>clip[0]+clip[2]||y<clip[1]||y>clip[1]+clip[3])return;
   if(age<60){const k=age<6?1.3:0.9;poly(c,[[2,-9],[-6,2],[-1,2],[-3,9],[6,-2],[1,-2],[5,-9]].map(([u,v])=>[x+u*k,y+v*k]),C.yel,C.blk,1);}
   else{const r=age<120?6:3;rect(c,x-r-1,y-2,2*r+2,4,C.blk);rect(c,x-2,y-r-1,4,2*r+2,C.blk);rect(c,x-r,y-1,2*r,2,C.yel);rect(c,x-1,y-r,2,2*r,C.yel);}});}
-/* ---- Weather data link presentation (guide ch.6) ---- */
-function wxActiveProducts(){const m=mfdSoftInit(),out=[];
- if(S.mfd.page==="WX"){for(const k in m.wxProd)if(m.wxProd[k]&&k!=="LEGEND")out.push(k);
-  if(m.wxWind!=="OFF")out.push("WIND"); if(m.wxSfc!=="OFF")out.push("SFC");}
- else if(S.declutterLevel<3){const L=S.mfd.layers,c=mapCfg(),nm=RANGE_STEPS[S.mfd.rangeIdx]; // gone with the data [guide p. 157]
-  if(L.NEXRAD&&nm<=c.nexradRng)out.push("NEXRAD"); if(L["XM LTNG"]&&nm<=c.xmRng)out.push("LTNG");}
- return out.filter(k=>!wxExpired(k));}
-function drawWxAges(c,prods,x,y){ // age box upper right [guide Fig 6-2]:
- // PRODUCT-MM rows, yellow past half expiry, removed at expiry (Table 6-1)
- const rows=prods.slice(0,6); if(!rows.length)return;
- const w=118,h=rows.length*20+8;
- rect(c,x-w,y,w,h,C.blk,C.w);
- rows.forEach((k,i)=>{const half=wxAgeMin(k)>(WX_EXPIRY[k]||60)/2;
-  txt(c,wxAgeLabel(k),x-8,y+14+i*20,14,half?C.yel:C.w,"r");});}
-const _radarImgs={};
-function drawRadarTiles(c,cx,cy,scale,rot,clip){
- if(!WX.radar||typeof Image==="undefined")return false;
- const z=clamp(Math.round(Math.log2(360*lonNm()*scale/256)),3,7),n=2**z;
- const lon2x=lo=>(lo+180)/360*n, lat2y=la=>{const r=la*Math.PI/180;
-  return(1-Math.log(Math.tan(r)+1/Math.cos(r))/Math.PI)/2*n;};
- const x2lon=x=>x/n*360-180, y2lat=y=>Math.atan(Math.sinh(Math.PI*(1-2*y/n)))*180/Math.PI;
- const halfLon=(clip[2]/2)/(lonNm()*scale),halfLat=(clip[3]/2)/(60*scale);
- const x0=Math.floor(lon2x(S.lon-halfLon*1.5)),x1=Math.floor(lon2x(S.lon+halfLon*1.5));
- const y0=Math.floor(lat2y(S.lat+halfLat*1.5)),y1=Math.floor(lat2y(S.lat-halfLat*1.5));
- c.save();c.translate(cx,cy);c.rotate(-rot*Math.PI/180);c.translate(-cx,-cy);
- c.globalAlpha=0.82;
- for(let tx=x0;tx<=x1;tx++)for(let ty=y0;ty<=y1;ty++){
-  if(ty<0||ty>=n)continue;
-  const key=WX.radar.path+"/"+z+"/"+tx+"/"+ty;
-  let im=_radarImgs[key];
-  if(!im){im=new Image();im.crossOrigin="anonymous";
-   im.src=WX.radar.host+WX.radar.path+"/256/"+z+"/"+tx+"/"+ty+"/6/1_1.png";
-   _radarImgs[key]=im;}
-  if(!im.complete||!im.naturalWidth)continue;
-  const lo0=x2lon(tx),lo1=x2lon(tx+1),la0=y2lat(ty),la1=y2lat(ty+1);
-  const pan=mapPan||S.mfd,sx=cx+(lo0-S.lon)*lonNm()*scale+pan.panX, sy=cy-(la0-S.lat)*60*scale+pan.panY;
-  c.drawImage(im,sx,sy,(lo1-lo0)*lonNm()*scale,(la0-la1)*60*scale);}
- c.globalAlpha=1;c.restore();return true;}
-function drawWxCells(c,cx,cy,scale,rot,clip,mode){ // sample NEXRAD blocks /
- // ECHO TOP / CLD TOP tinted cells [guide: blocky, colour = severity/alt]
- const bs=Math.max(6,2.2*scale); // ~4km2 blocks at 30nm [guide]
- for(const p of WX.nexradCells){const[x,y]=proj(p,cx,cy,scale,rot);
-  if(x<clip[0]-bs||x>clip[0]+clip[2]+bs||y<clip[1]-bs||y>clip[1]+clip[3]+bs)continue;
-  let col;
-  if(mode==="NEXRAD")col=wxDbzCol(p.dbz);
-  else{const top=18000+(p.dbz-18)*700; // synthetic echo/cloud top ft
-   col=top>38000?"#F800FD":top>32000?"#FD0000":top>26000?"#FDF802":
-       top>20000?"#02FD02":"#019FF4";}
-  c.globalAlpha=0.78;rect(c,x-bs/2,y-bs/2,bs,bs,col);c.globalAlpha=1;}}
-function drawMetarFlag(c,x,y,cat){ // coloured flag at airport [guide Fig 6-25/27]
- const col=WX_CAT_COL[cat]||WX_CAT_COL.UNKNOWN;
- LN(c,x,y,x,y-13,C.w,1);
- poly(c,[[x,y-13],[x+11,y-9.5],[x,y-6]],col,C.blk,1);}
-function drawWindBarb(c,x,y,dir,kt){ // shaft toward FROM direction, feathers
- const a=(dir-90)*Math.PI/180,ux=Math.cos(a),uy=Math.sin(a),L=26;
- LN(c,x,y,x+ux*L,y+uy*L,C.w,2);
- let rem=Math.round(kt/5)*5,px=x+ux*L,py=y+uy*L;
- const feather=(len)=>{LN(c,px,py,px-ux*4-uy*len,py-uy*4+ux*len,C.w,2);
-  px-=ux*5;py-=uy*5;};
- if(rem>=50){poly(c,[[px,py],[px-ux*9-uy*9,py-uy*9+ux*9],[px-ux*9,py-uy*9]],C.w);
-  px-=ux*11;py-=uy*11;rem-=50;}
- while(rem>=10){feather(10);rem-=10;}
- if(rem>=5)feather(6);
- if(kt<3){c.strokeStyle=C.w;c.lineWidth=3;c.beginPath();c.arc(x,y,5,0,7);c.stroke();}}
-function drawWxOverlay(c,cx,cy,scale,rot,clip,prods){
- const has=k=>prods.includes(k)&&!wxExpired(k);
- const P=(la,lo)=>proj({lat:la,lon:lo},cx,cy,scale,rot);
- const polyLL=(pts,fill,stroke,lw,dash)=>{c.beginPath();
-  pts.forEach((q,i)=>{const[x,y]=P(q[0],q[1]);i?c.lineTo(x,y):c.moveTo(x,y);});
-  c.closePath();if(fill){c.fillStyle=fill;c.fill();}
-  if(stroke){c.strokeStyle=stroke;c.lineWidth=lw||2;c.setLineDash(dash||[]);
-   c.stroke();c.setLineDash([]);}};
- if(has("NEXRAD")){ // live tiles if fetched, else sample blocks
-  if(!(WX.live.NEXRAD&&drawRadarTiles(c,cx,cy,scale,rot,clip)))
-   drawWxCells(c,cx,cy,scale,rot,clip,"NEXRAD");}
- if(has("ECHO TOP")){if(WX.live["ECHO TOP"]){ // storm-attr tops (kft)
-   for(const p of WX.echoTops){const[x,y]=P(p.lat,p.lon);
-    if(x<clip[0]||x>clip[0]+clip[2]||y<clip[1]||y>clip[1]+clip[3])continue;
-    const col=p.topFt>38000?"#F800FD":p.topFt>32000?"#FD0000":
-      p.topFt>26000?"#FDF802":p.topFt>20000?"#02FD02":"#019FF4";
-    c.globalAlpha=0.78;rect(c,x-11,y-11,22,22,col);c.globalAlpha=1;
-    txt(c,String(Math.round(p.topFt/1000)),x,y,12,C.blk,"c");}}
-  else drawWxCells(c,cx,cy,scale,rot,clip,"ECHO");}
- if(has("CLD TOP"))drawWxCells(c,cx,cy,scale,rot,clip,"CLD");
- if(has("SIG/AIR"))for(const s of WX.sigair){ // SIGMET red, AIRMET yellow
-  const col=s.kind==="SIGMET"?"#FF2020":"#FFFF00";
-  polyLL(s.poly,null,col,2.5,s.kind==="AIRMET"?[9,6]:[]);
-  const[x,y]=P(s.poly[0][0],s.poly[0][1]);
-  txt(c,s.kind,x+4,y+14,12,col);}
- if(has("COUNTY"))for(const s of WX.county){
-  polyLL(s.poly,"rgba(255,128,0,0.13)","#FF8000",2);
-  const[x,y]=P(s.poly[0][0],s.poly[0][1]);txt(c,(s.event||"COUNTY").toUpperCase().slice(0,22),x+4,y+14,11,"#FF8000");}
- if(has("FRZ LVL"))for(const f of WX.frz){c.strokeStyle="#00FFFF";c.lineWidth=2;
-  c.beginPath();f.pts.forEach((q,i)=>{const[x,y]=P(q[0],q[1]);i?c.lineTo(x,y):c.moveTo(x,y);});c.stroke();
-  const q=f.pts[Math.floor(f.pts.length/2)];const[x,y]=P(q[0],q[1]);
-  txt(c,(f.ft/1000)+"K",x+3,y-6,12,C.cyn);}
- if(has("SFC")){const sel=mfdSoftInit().wxSfc;
-  const fronts=sel==="CURRENT"||!WX.sfcFcst[sel]?WX.sfc:WX.sfcFcst[sel];
-  for(const f of fronts||[]){
-   if(f.kind==="H"||f.kind==="L"){const[x,y]=P(f.pts[0][0],f.pts[0][1]);
-    txt(c,f.kind,x,y,20,f.kind==="H"?"#3060FF":"#FF2020","c");
-    if(f.mb)txt(c,String(f.mb),x,y+18,11,C.w,"c");continue;}
-   const col={COLD:"#3060FF",WARM:"#FF2020",STNRY:"#FF00FF",
-     OCFNT:"#B060FF",TROF:"#C08040"}[f.kind]||C.w;
-   c.strokeStyle=col;c.lineWidth=f.kind==="TROF"?2:3;
-   c.setLineDash(f.kind==="TROF"?[8,6]:[]);c.beginPath();
-   f.pts.forEach((q,i)=>{const[x,y]=P(q[0],q[1]);i?c.lineTo(x,y):c.moveTo(x,y);});
-   c.stroke();c.setLineDash([]);
-   f.pts.slice(1,-1).forEach((q,i)=>{const[x,y]=P(q[0],q[1]);
-    const kind=f.kind==="STNRY"?(i%2?"WARM":"COLD"):f.kind;
-    if(kind==="COLD"||kind==="OCFNT")poly(c,[[x,y],[x-12,y-7],[x-12,y+7]],col);
-    else if(kind==="WARM"){c.beginPath();c.arc(x,y,8,Math.PI/2,Math.PI*1.5);
-     c.fillStyle=col;c.fill();}});}}
- if(has("CYCLONE"))for(const cy2 of WX.cyclones||[]){
-  if(cy2.track&&cy2.track.length>1){c.strokeStyle="#FF00FF";c.lineWidth=2;
-   c.setLineDash([6,5]);c.beginPath();
-   cy2.track.forEach((q,i)=>{const[x,y]=P(q[0],q[1]);i?c.lineTo(x,y):c.moveTo(x,y);});
-   c.stroke();c.setLineDash([]);}
-  if(cy2.lat!=null){const[x,y]=P(cy2.lat,cy2.lon);
-   txt(c,"@ "+cy2.name+(cy2.maxwind?" "+cy2.maxwind+"KT":"")+
-     (cy2.mslp?" "+cy2.mslp+"MB":""),x,y,14,C.mag,"c");}}
- if(has("WIND")){const alt=mfdSoftInit().wxWind==="SFC"?0:parseInt(mfdSoftInit().wxWind)||3000;
-  for(const p of WX.windGrid){const[x,y]=P(p.lat,p.lon);
-   if(x<clip[0]+16||x>clip[0]+clip[2]-16||y<clip[1]+16||y>clip[1]+clip[3]-16)continue;
-   const w=windAloft(p.lat,p.lon,alt);if(w)drawWindBarb(c,x,y,w.dir-rot,w.kt);}}
- if(has("LTNG"))for(const p of WX.ltng){const[x,y]=P(p.lat,p.lon);
-  poly(c,[[x+2,y-9],[x-4,y+1],[x,y+1],[x-2,y+9],[x+5,y-2],[x+1,y-2]],C.yel,C.blk,1);}
- if(has("CELL MOV"))for(const s of WX.cells){const[x,y]=P(s.lat,s.lon);
-  rect(c,x-7,y-7,14,14,null,C.yel); // yellow square + orange arrow [guide]
-  const a=(s.dir-rot-90)*Math.PI/180;
-  LN(c,x,y,x+Math.cos(a)*30,y+Math.sin(a)*30,"#FF8000",3);
-  poly(c,[[x+Math.cos(a)*38,y+Math.sin(a)*38],
-   [x+Math.cos(a+2.6)*10,y+Math.sin(a+2.6)*10],
-   [x+Math.cos(a-2.6)*10,y+Math.sin(a-2.6)*10]],"#FF8000");}
- if(has("METAR"))for(const id in WX.metars){const w=wpt(id);if(!w)continue;
-  const[x,y]=P(w.lat,w.lon);
-  if(x<clip[0]+8||x>clip[0]+clip[2]-16||y<clip[1]+16||y>clip[1]+clip[3]-8)continue;
-  drawMetarFlag(c,x+9,y-6,WX.metars[id].cat);}}
-function drawWxLegend(c,prods){ // LEGEND window [guide Fig 6-11/27]: right panel
- c.save();c.translate(151+577,56);
- rect(c,0,0,296,686,"#404040",C.w);
- txt(c,"WEATHER LEGENDS",148,28,17,C.w,"c");
- let y=60;const head=t=>{txt(c,t,19,y,14,C.cyn);y+=20;};
- if(prods.includes("NEXRAD")||!prods.length){head("NEXRAD REFLECTIVITY (dBZ)");
-  for(let i=WX_DBZ.length-1;i>=0;i--){rect(c,26,y-10,34,13,WX_DBZ[i][1]);
-   txt(c,">"+WX_DBZ[i][0],70,y,12,C.w);y+=15;}
-  txt(c,"NO COVERAGE: GREY-PURPLE",19,y,12,"#C0A0C0");y+=24;}
- if(prods.includes("METAR")){head("METAR FLAGS");
-  for(const k of["VFR","MVFR","IFR","LIFR","UNKNOWN"]){
-   drawMetarFlag(c,30,y+4,k);txt(c,k,52,y,13,C.w);y+=17;} y+=2;}
- if(prods.includes("SIG/AIR")){head("SIGMET / AIRMET");
-  LN(c,19,y-5,55,y-5,"#FF2020",3);txt(c,"SIGMET",64,y,13,C.w);y+=20;
-  c.strokeStyle=C.yel;c.setLineDash([7,5]);c.beginPath();c.moveTo(19,y-5);
-  c.lineTo(55,y-5);c.stroke();c.setLineDash([]);
-  txt(c,"AIRMET",64,y,13,C.w);y+=24;}
- if(prods.includes("WIND")){head("WINDS ALOFT "+mfdSoftInit().wxWind);
-  drawWindBarb(c,44,y+4,270,25);txt(c,"25KT (BARB)",84,y,13,C.w);y+=26;}
- if(prods.includes("SIG/AIR")&&WX.pireps.length){head("PIREPS (NEAREST)");
-  for(const pr of WX.pireps.slice(0,3)){
-   txt(c,(pr.urgent?"UUA ":"UA ")+(pr.aircraft||"")+" FL"+
-     String(Math.round((pr.fl||0)/100)).padStart(3,"0")+
-     (pr.turb?" TB "+pr.turb:"")+(pr.icing?" IC "+pr.icing:""),
-     19,y,12,pr.urgent?"#FF2020":C.w);y+=20;} y+=6;}
- txt(c,wxSourceShort(),148,640,11,"#C0C0C0","c");
- txt(c,"LEGEND / CLR TO CLOSE",148,664,12,"#C0C0C0","c");
- c.restore();}
-function drawWxInfo(c,id){ // Weather Information page panel: AIRPORT / METAR
- // decoded then raw / TAF raw [guide Fig 6-26; stream 0xfee50 boxes]
- const m=WX.metars[id],w=wpt(id); if(!w)return;
- c.save();c.translate(151+577,56);
- rect(c,0,0,296,686,"#404040",C.w);
- txt(c,"WEATHER INFORMATION",148,28,15,C.w,"c");
- gbox(c,19,47,256,64,"AIRPORT");val(c,id+"  "+w.name.slice(0,18),26,84);
- if(m){txt(c,m.cat,268,84,17,WX_CAT_COL[m.cat]||C.w,"r");
-  gbox(c,19,127,256,250,"METAR");
-  const dec=[["WIND",m.wspd==null?"---":(m.wdir==null?"VRB":String(m.wdir).padStart(3,"0")+"°")+
-     " AT "+m.wspd+"KT"+(m.wgust?" G"+m.wgust:"")],
-    ["VISIBILITY",m.vis==null?"---":m.vis+"SM"],
-    ["WEATHER",m.wx.length?m.wx.join(" "):"NONE"],
-    ["SKY",m.clouds.length?m.clouds.map(x=>x.cover+(x.base<99999?" "+x.base:"")).join(" "):"---"],
-    ["TEMP/DEWPT",(m.temp??"--")+"°C / "+(m.dewp??"--")+"°C"],
-    ["ALTIMETER",m.altim?m.altim.toFixed(2)+" IN":"---"]];
-  dec.forEach((r,i)=>{lab(c,r[0],26,161+i*30);val(c,r[1],268,161+i*30,"r");});
-  // raw wrapped
-  let line="",ly=161+dec.length*30+6;
-  for(const word of m.raw.split(/\s+/)){if((line+" "+word).length>30){
-    txt(c,line,26,ly,12,C.w);ly+=20;line=word;}else line=line?line+" "+word:word;}
-  if(line)txt(c,line,26,ly,12,C.w);
- } else {gbox(c,19,127,256,80,"METAR");lab(c,"NO METAR AVAILABLE",26,170);}
- gbox(c,19,397,256,190,"TAF");
- const taf=WX.tafs[id];
- if(taf){let line="",ly=433;
-  for(const word of taf.split(/\s+/)){if((line+" "+word).length>30){
-    txt(c,line,26,ly,12,C.w);ly+=20;line=word;}else line=line?line+" "+word:word;}
-  if(line)txt(c,line,26,ly,12,C.w);}
- else lab(c,WX.live.TAF?"NO TAF FOR THIS AIRPORT":"NO TAF AVAILABLE (SAMPLE)",26,440);
- txt(c,((WX.live.METAR?"LIVE METAR - IEM":"SAMPLE METAR")+
-   (WX.live.TAF?" / LIVE TAF - IEM":""))+"  CLR: CLOSE",148,640,11,"#C0C0C0","c");
- c.restore();}
-
 // Group box type88: black fill, white border, title straddling top edge
 function gbox(c,x,y,w,h,title){rect(c,x,y,w,h,C.blk,C.w);
  if(title){const tw=txtW(c,title,14);rect(c,x+6,y-9,tw+10,18,C.blk);txt(c,title,x+10,y,14,C.w);}}
@@ -1118,11 +915,11 @@ function drawFPL(c){ if(S.awy&&S.awy.unit==="MFD")return drawAirwayPage(c);
   const cx=wide?220:180,cy=wide?505:470,scale=686/Math.max(RANGE_STEPS[S.mfd.rangeIdx]||20,0.1);
   drawTerrain(c,...mb,cx,cy,scale,rotForOrient());
   drawMapSymbols(c,cx,cy,scale,mb,[[mb[2]-98,mb[1],mb[2],mb[1]+28],[mb[2]-80,658,mb[2],686]]);
-  if(S.mfd.layers.NEXRAD)drawWxOverlay(c,cx,cy,scale,rotForOrient(),mb,["NEXRAD"]);
+  drawWxOverlay(c,cx,cy,scale,rotForOrient(),mb,wxProducts());
   drawOwnshipMap(c,cx+S.mfd.panX,cy+S.mfd.panY,S.hdg+S.magvar-rotForOrient());
   if(ptrOn()){const x=cx+S.mfd.ptr[0],y=cy+S.mfd.ptr[1],{on}=ptrSpot();for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]])LN(c,x+a*10,y+b*10,x+a*25,y+b*25,C.w,1);if(on){rect(c,x+14,y-34,txtW(c,on.id,17)+8,22,C.cyn);txt(c,on.id,x+18,y-23,17,C.blk);}}
   mapTags(c,...mb,S.mfd.rangeIdx);c.restore();rect(c,...mb,null,C.w);
-  if(S.mfd.layers.NEXRAD)drawWxAges(c,["NEXRAD"],432,mb[1]+32);}
+  drawWxAges(c,wxProducts(),mb[2]-1,mb[1]+28);drawTfrBox(c,mb[0],mb[1]);}
  const bh=wide?276:401,vis=wide?6:10;gbox(c,bx,24,bw,bh,"ACTIVE FLIGHT PLAN");
  {const L=aprLoaded();const s=fplTitle(),on=S.mfd.cursorOn&&S.fplHead==="NAME"&&!S.vnv.edit;if(!numDraw(c,"name",bx+39,48)){if(on)rect(c,bx+36,38,txtW(c,s,17)+6,20,C.cyn);txt(c,s,bx+39,48,17,on?C.blk:C.cyn);}}
  const cxD=wide?250:bx+bw*0.54,cxDis=wide?330:bx+bw*0.72,
@@ -1582,7 +1379,7 @@ function drawChart(c,s){const w=wptSt(),a=chartArea(),sel=chartSel(),strip=chart
  if(w.pick&&w.pick.field==="ch")pickList(c,...list,w.pick,10,686);}
 if(typeof globalThis!=="undefined")Object.assign(globalThis,{chartSel,chartList,chartBox,chartNight});
 function drawOverlays(c){
- if(mfdSoftInit().wxInfo)drawWxInfo(c,mfdSoftInit().wxInfo);
+ if(S.mfd.wxInfo)drawWxInfo(c);else if(wxLegendOn())drawWxLegend(c);
  if(S.mfd.info){const w=wpt(S.mfd.info);if(w){c.save();c.translate(151+577,56);
   rect(c,0,0,296,686,"#404040",C.w);txt(c,"INFORMATION",148,28,17,C.w,"c");
   gbox(c,19,47,256,194,w.id+" - "+w.kind);

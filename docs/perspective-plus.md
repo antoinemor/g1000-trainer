@@ -571,9 +571,9 @@ CIFP/NASR cycle 2026-11-26, KCDW-region: 156 airports, 1801
 points, 301 approaches/80 STARs/5 SIDs), `data-map.js` (Natural
 Earth 10m + CIFP airspace), `charts-data.js` (FAA d-TPP cycle
 2612 plates, KCDW/KTEB/KHPN) and `wx.js` (IEM METAR/TAF/SIGMET/
-PIREP/cells/surface, Open-Meteo winds/freezing, RainViewer radar,
-NWS alerts; SAMPLE fallback labelled; public LTNG/CLD TOP
-synthetic, private overlay may inject live LTNG via the same
+PIREP/cells/surface, Open-Meteo winds/freezing, NOAA radar,
+lightning density and cloud tops, NWS alerts; SAMPLE offline,
+labelled; private overlay may inject live LTNG via the same
 `/*@overlay-ltng*/` seam as legacy). `build-perspective.mjs`
 inlines them ahead of `perspective.js` (data-faa legacy
 WPTS/PROCDB tail stripped; Perspective reads FAA_WPTS/FAA_PROCDB
@@ -585,7 +585,7 @@ renderer (heading-up Nav Map/inset/HSI-map/FPL mini-map, north-up
 NRST/WPT) draws land/water/urban/rivers/roads/states/cities,
 CIFP airspace by class (candidate colours), airport/VOR/NDB/fix/
 user symbology, route/DTO magenta line, demo traffic, METAR
-category flags, NEXRAD sample cells or RainViewer tiles, LTNG.
+category flags, NEXRAD cells (NOAA or sample), LTNG.
 Detail All/3/2/1 is functional declutter (kinds, labels, roads/
 urban, airspace floors). NRST Airports/Intersections/NDB/VOR/
 User/Frequencies/Airspaces, WPT Airport/Intersection/VOR/NDB/
@@ -594,15 +594,14 @@ User, Airport Chart/DP/STAR/APR/WX subpages, IFR/VFR Charts
 pages, Databases/GPS Status and the PFD Nearest popup all show
 real values with candidate layout labelled; attribution line
 (FAA cycle + LIVE/SAMPLE) on-map and in the footer (FAA/Natural
-Earth public domain, IEM, Open-Meteo CC BY 4.0, RainViewer).
+Earth public domain, IEM, NOAA, Open-Meteo CC BY 4.0).
 Coverage honesty: the captured KIXD ground state is outside the
 KCDW subset, so it keeps the captured depiction plus an
 outside-coverage note; the "FAA data area (KCDW)" control (or
 DTO/FPL into coverage) repositions the demo airborne SW of KCDW.
 Residuals: TAWS-B terrain (no terrain data — candidate),
 airways (not in subset — candidate label), chart coverage only
-3 airports in the shared subset, radar tiles not heading-rotated
-(candidate), airspace/symbology styling candidate. Local only,
+3 airports in the shared subset, airspace/symbology styling candidate. Local only,
 no push/deploy.
 
 ## Slice 27 FPL/PROC editing (Dec 22, 2026, parity phase A item 2)

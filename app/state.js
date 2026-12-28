@@ -1522,18 +1522,19 @@ function mapSetupRows(){ const c=mapCfg(),m=mfdSoftInit(),L=m.layers,R=[];
   row("WIND VECTOR",flag(c,"windVector")); row("NAV RANGE RING",flag(c,"navRing"));
   row("TOPO DATA",onOff(()=>L.TOPO,v=>{L.TOPO=c.topoData=v;}),rng(c,"topoRng",2000));
   if(svt.state!=="none")row("TOPO SCALE",flag(c,"topoScale")); // needs the terrain data [guide p. 151]
-  row("TERRAIN DATA",flag(L,"TERRAIN"),rng(c,"terrainRng",2000));
+  row("TERRAIN DATA",onOff(()=>L.TERRAIN,v=>layerSet(L,"TERRAIN",v)),rng(c,"terrainRng",2000));
   row("OBSTACLE DATA",flag(c.obstacle,"on"),rng(c.obstacle,"rng",50));
   row("FUEL RNG (RSV)",flag(c.fuelRng,"on"),num("00.60",()=>hhmm(c.fuelRng.rsv),(v,s)=>{const[h,n]=s.split(":").map(Number);if(h<24)c.fuelRng.rsv=h*60+n;}));
   if(svt.state!=="none")row("FIELD OF VIEW",flag(c,"fov")); // only with SVT [guide p. 499-500]
   row("SEL ALT ARC",flag(c,"altArc"));
  } else if(c.group==="WEATHER"){
-  const one=k=>onOff(()=>L[k],v=>{if(!!L[k]!==v)lightningKey(L,k);});
+  const one=k=>onOff(()=>L[k],v=>layerSet(L,k,v));
   row("STRMSCP LTNG",one("STRMSCP")); row("STRMSCP MODE",sel(["Cell","Strike"],["CELL","STRIKE"],()=>m.strmMode,v=>{m.strmMode=v;}));
   row("STRMSCP SMBL",rng(c,"strmRng",300));
-  row("NEXRAD DATA",flag(L,"NEXRAD"),rng(c,"nexradRng",2000)); row("NEXRD CELL MOV",flag(L,"CELL MOV"));
+  row("NEXRAD DATA",one("NEXRAD"),rng(c,"nexradRng",2000)); row("NEXRD CELL MOV",flag(L,"CELL MOV"));
   row("XM LTNG",one("XM LTNG"),rng(c,"xmRng",2000)); row("METAR DATA",flag(L,"METAR"));
- } else if(c.group==="TRAFFIC"){
+ } else if(WX_GROUPS.includes(c.group))wxSetupRows(row,list,rng,c.group);
+ else if(c.group==="TRAFFIC"){
   row("TRAFFIC",flag(L,"TRAFFIC")); row("TRAFFIC MODE",sel(["All Traffic","TA/PA","TA ONLY"],["ALL","TA/PA","TA"],()=>c.trafficShow,v=>{c.trafficShow=v;}));
   row("TRAFFIC SMBL",rng(c,"trafficRng",300)); row("TRAFFIC LBL",rng(c,"trafficLbl",300,true)); // their largest ranges are not in the guide [U]
  } else if(c.group==="AIRWAYS"){
@@ -1548,11 +1549,11 @@ function mapSetupRows(){ const c=mapCfg(),m=mfdSoftInit(),L=m.layers,R=[];
 const hhmm=min=>two(Math.floor(min/60))+":"+two(Math.floor(min%60));
 // Every field in the order the large knob goes, the group first
 function mapSetupFields(){ const c=mapCfg();
- const F=[{label:"GROUP",kind:"list",opts:MAP_GROUPS,text:g=>g[0]+g.slice(1).toLowerCase(),get:()=>c.group,set:v=>{c.group=v;},value(){return this.text(c.group);}}];
+ const F=[{label:"GROUP",kind:"list",opts:WX_GROUPS.includes(c.group)?WX_GROUPS:MAP_GROUPS,text:g=>WX_GROUPS.includes(g)?g:g[0]+g.slice(1).toLowerCase(),get:()=>c.group,set:v=>{c.group=v;},value(){return this.text(c.group);}}];
  for(const r of mapSetupRows())for(const f of r.cells)F.push(Object.assign(f,{label:r.label.trim()}));
  return F; }
 function mapSetupOpen(){ const c=mapCfg(); S.mfd.mapSetup=true;
- Object.assign(c,{group:"MAP",cursor:0,pick:null}); return true; }
+ Object.assign(c,{group:S.mfd.page==="WX"?WX_GROUPS[0]:"MAP",cursor:0,pick:null}); return true; }
 function mapSetupClose(){ S.mfd.mapSetup=false; mapCfg().pick=null; return false; }
 // The large knob moves the cursor. The small one turns a field On or Off, opens its list and goes through it, or starts a number
 function mapSetupTurn(d,outer){ const c=mapCfg(),F=mapSetupFields(),s=Math.sign(d),f=F[c.cursor=clamp(c.cursor,0,F.length-1)];

@@ -21,7 +21,7 @@ const stripVariant=s=>{const drop=VARIANT==="public"?"full":"public";return s.re
 const OVERLAY=(process.argv.find(a=>a.startsWith("--overlay="))||"").split("=")[1];
 const readApp=f=> (VARIANT==="full"&&OVERLAY&&(f.startsWith("font-")||f.startsWith("textures-")))
   ? fs.readFileSync(OVERLAY+"/"+f,"utf8") : fs.readFileSync(new URL(f,import.meta.url),"utf8");
-eval([`font-${VARIANT}.js`,`textures-${VARIANT}.js`,"aircraft.js","state.js","data-faa.js","data-map.js","data-obstacles.js","wx.js","charts-data.js","pfd.js","eis.js","mfd.js","wpt.js","aux-pages.js","nrst.js","svt.js","topo.js","navmap.js","bezel.js","main.js","mobile.js"].map(f=>stripVariant(readApp(f))).join("\n"));
+eval([`font-${VARIANT}.js`,`textures-${VARIANT}.js`,"aircraft.js","state.js","data-faa.js","data-map.js","data-obstacles.js","wx.js","charts-data.js","pfd.js","eis.js","mfd.js","wpt.js","aux-pages.js","nrst.js","svt.js","topo.js","navmap.js","wxmap.js","bezel.js","main.js","mobile.js"].map(f=>stripVariant(readApp(f))).join("\n"));
 const G=global.window.__G1000||global.__G1000; // main.js sets window.__G1000 on global window object (same here)
 const api=global.__G1000||G; if(!api) throw new Error("no __G1000");
 const A=(cond,msg)=>{ if(!cond) throw new Error("ASSERT "+msg); console.log("ok -",msg); };
@@ -513,7 +513,7 @@ api.onSoftkey("PFD",3);A(S.pfd.insetLayers.TRAFFIC===false,"INSET TRAFFIC off");
 {const P=globalThis.PFD_SOFT;
  A(P.length===10&&!P.flat().some(l=>["START/STOP","RESET","REF+","REF-"].includes(l)),"no invented TMR/REF subpage");
  A(P[0].join("|")==="|INSET||PFD|OBS|CDI|DME|XPDR|IDENT|TMR/REF|NRST|ALERTS","PFD top oracle");
- A(P[1][0]==="OFF"&&P[1][1]==="DCLTR"&&P[1][3]==="TRAFFIC"&&P[1][8]==="XM LTNG"&&P[1][10]==="BACK","INSET page [E p11]");
+ A(P[1][0]==="OFF"&&P[1][1]==="DCLTR"&&P[1][3]==="TRAFFIC"&&P[1][2]==="WX LGND"&&P[1][8]==="XM LTNG"&&P[1][9]==="METAR"&&P[1][10]==="BACK","INSET page [E p11]");
  A(P[2].join("|")==="|DFLTS|WIND|DME|BRG1|HSI FRMT|BRG2||ALT UNIT|STD BARO|BACK|ALERTS","PFD config oracle");
  A(P[3].join("|")==="||STBY|ON|ALT|GND|VFR|CODE|IDENT||BACK|ALERTS","XPDR page oracle");
  A(P[4].join("|")==="0|1|2|3|4|5|6|7|IDENT|BKSP|BACK|ALERTS","CODE page oracle");
@@ -791,7 +791,7 @@ console.log("ALL PASS");
   const reset=pg=>{S.mfd.page=pg;S.mfd.eis=null;S.mfd.chart=false;S.mfdSoft=0;S.mfd.menu=null;S.dtoWin=null;};
   const press=i=>api.onSoftkey("MFD",i);
   reset("NAVMAP");A(SK()==="ENGINE||MAP|||||||DCLTR|SHW CHRT|CHKLIST","NAVMAP top DCLTR10 SHW11");
-  press(2);A(SK()==="TRAFFIC|PROFILE|TOPO|TERRAIN|AIRWAYS|STRMSCP|NEXRAD|XM LTNG|||BACK|CHKLIST","MAP submenu oracle no RADAR");
+  press(2);A(SK()==="TRAFFIC|PROFILE|TOPO|TERRAIN|AIRWAYS|STRMSCP|NEXRAD|XM LTNG|METAR|LEGEND|BACK|CHKLIST","MAP submenu oracle no RADAR");
   press(4);A(S.mfd.airwy===1&&api.mfdSoftLabels()[4]==="AIRWY ON","AIRWAYS cycle ON");
   press(4);press(4);A(api.mfdSoftLabels()[4]==="AIRWY HI","AIRWAYS cycle HI");
   press(4);A(S.mfd.airwy===0&&!S.mfd.layers.AIRWAYS,"AIRWAYS cycle off");
@@ -847,20 +847,25 @@ console.log("ALL PASS");
   press(5);A(S.mfd.strmView==="ARC","ARC select");press(10);
   press(7);A(S.mfd.strmCleared===true&&S.mfd.strmMode==="STRIKE","CLEAR keeps mode");
   // WX main + MORE WX + forecast + wind
-  reset("WX");A(SK()==="ENGINE||NEXRAD|ECHO TOP|CLD TOP|LTNG|CELL MOV|SIG/AIR|METAR|LEGEND|MORE WX|CHKLIST","WX product top level");
+  reset("WX");A(SK()==="ENGINE||NEXRAD|ECHO TOP|CLD TOP|XM LTNG|CELL MOV|SIG/AIR|METAR|LEGEND|MORE WX|CHKLIST","WX product top level");
   A(S.mfd.wxProd.NEXRAD===true&&S.mfd.wxProd.METAR===true,"WX default NEXRAD+METAR (Fig 6-2)");
   press(2);A(S.mfd.wxProd.NEXRAD===false,"WX NEXRAD toggle off");press(2);
-  press(10);A(SK()==="|||SFC OFF|FRZ LVL|WIND OFF|COUNTY|CYCLONE||LEGEND|BACK|CHKLIST","MORE WX submenu");
-  press(4);A(S.mfd.wxProd["FRZ LVL"]===true,"FRZ LVL toggle");
-  press(3);A(SK()==="||OFF|CURRENT|12 HR|24 HR|36 HR|48 HR||LEGEND|BACK|CHKLIST","SFC forecast submenu");
+  press(10);A(SK()==="ENGINE|CYCLONE|SFC OFF|FRZ LVL|WIND OFF|ICNG OFF|TURB OFF|AIREPS|PIREPS|COUNTY|BACK|CHKLIST","MORE WX submenu [guide Fig 6-3]");
+  press(3);A(S.mfd.wxProd["FRZ LVL"]===true&&globalThis.wxTest.wxOn("FRZ LVL"),"FRZ LVL toggle");
+  press(2);A(SK()==="||OFF|CURRENT|12 HR|24 HR|36 HR|48 HR||LEGEND|BACK|CHKLIST","SFC forecast submenu");
   press(5);A(S.mfd.wxSfc==="24 HR","forecast 24 HR select");
-  press(10);A(S.mfdSoft===13&&api.mfdSoftLabels()[3]==="SFC 24 HR","SFC label reflects selection");
-  press(5);A(api.mfdSoftLabels()[0]==="PREV"&&api.mfdSoftLabels()[2]==="SFC"&&api.mfdSoftLabels()[8]==="NEXT","WIND page1 PREV/OFF/SFC..NEXT");
+  press(10);A(S.mfdSoft===13&&api.mfdSoftLabels()[2]==="SFC 24 HR","SFC label reflects selection");
+  press(4);A(api.mfdSoftLabels()[0]==="PREV"&&api.mfdSoftLabels()[2]==="SFC"&&api.mfdSoftLabels()[8]==="NEXT","WIND page1 PREV/OFF/SFC..NEXT");
   press(5);A(S.mfd.wxWind==="9000","WIND 9000 select");
   press(8);A(api.mfdSoftLabels()[2]==="18000","WIND NEXT page2");
   press(8);A(api.mfdSoftLabels()[4]==="42000"&&api.mfdSoftLabels()[5]==="","WIND page3 ends 42000");
   press(8);A(api.mfdSoftLabels()[2]==="SFC","WIND NEXT cycles page1");
-  press(10);A(S.mfdSoft===13&&api.mfdSoftLabels()[5]==="WIND 9000","WIND label reflects selection");
+  press(10);A(S.mfdSoft===13&&api.mfdSoftLabels()[4]==="WIND 9000","WIND label reflects selection");
+  press(5);A(SK()==="PREV|OFF|1000|3000|6000|9000|12000|15000|NEXT|LEGEND|BACK|CHKLIST","icing altitudes");press(8);A(api.mfdSoftLabels()[2]==="18000"&&api.mfdSoftLabels()[6]==="30000","and the next five");press(2);
+  A(S.mfd.wxIcng==="18000"&&!S.mfd.wxProd.NEXRAD,"icing removes NEXRAD [guide p. 299]");press(10);
+  press(6);A(SK()==="PREV|OFF|21000|24000|27000|30000|33000|36000|NEXT|LEGEND|BACK|CHKLIST","turbulence altitudes");press(4);A(S.mfd.wxTurb==="27000"&&S.mfd.wxIcng==="OFF","turbulence removes icing");press(1);A(S.mfd.wxTurb==="OFF","OFF");press(10);
+  api.clrPress(false,false);A(S.mfdSoft===0,"CLR leaves MORE WX");press(10);press(3);press(2);press(2);press(10);press(4);press(1);press(10);
+  A(S.mfd.wxSfc==="OFF"&&S.mfd.wxWind==="OFF"&&!S.mfd.wxProd["FRZ LVL"],"all off again");S.mfd.wxProd.NEXRAD=true;
   press(10);A(S.mfdSoft===0,"MORE WX BACK");
   // Verified-exact pages
   reset("TRAFFIC");A(SK()==="ENGINE||MAP|||STANDBY|OPERATE|TEST|FLT ID|ALT MODE||CHKLIST","TRAFFIC softkeys [guide Fig 6-165]");
@@ -1270,9 +1275,6 @@ console.log("ALL PASS (FAA data)");
  A(S.mfd.wxProd["ECHO TOP"]===true&&S.mfd.wxProd.NEXRAD===false,"ECHO TOP excludes NEXRAD");
  api.onSoftkey("MFD",2); // NEXRAD back
  A(S.mfd.wxProd.NEXRAD===true&&S.mfd.wxProd["ECHO TOP"]===false,"NEXRAD excludes ECHO TOP");
- // ENT -> Weather Information panel, CLR closes
- api.entPress();A(!!S.mfd.wxInfo,"WX ENT opens weather info "+S.mfd.wxInfo);
- api.clrPress(false,false);A(!S.mfd.wxInfo,"CLR closes weather info");
  // live fetch is fixture-safe: no network call in harness (fetch undefined path)
  A(typeof api.wxFetchLive==="function","wxFetchLive present");
  // per-product live fixtures: stubbed fetch, COUNTY fails -> others still live
@@ -1288,12 +1290,14 @@ console.log("ALL PASS (FAA data)");
     text:async()=>typeof body==="string"?body:JSON.stringify(body)});
   const tafGeo={features:[{properties:{station:"KTEB",lat:40.86,lon:-74.06,
     utc_issued:nowIso,text_href:"/api/1/nwstext/TEST"}}]};
-  const windArr=Array.from({length:16},()=>({hourly:{
-    time:[Math.floor(Date.now()/1000)-3600,Math.floor(Date.now()/1000)+3600],
-    freezing_level_height:[1000,1100],
-    ...Object.fromEntries([1000,925,850,700,600,500].flatMap(h=>[
-      [`wind_speed_${h}hPa`,[10,12]],[`wind_direction_${h}hPa`,[270,280]],
-      [`temperature_${h}hPa`,[5,4]]]))}}));
+  const wind1={hourly:{time:[Math.floor(Date.now()/3600e3)*3600],freezing_level_height:[1000],wind_speed_10m:[8],wind_direction_10m:[250],temperature_2m:[12],
+    ...Object.fromEntries([1000,925,850,700,600,500,400,300,250,200,150].flatMap((h,i)=>[[`wind_speed_${h}hPa`,[10+i*6]],[`wind_direction_${h}hPa`,[270]],[`temperature_${h}hPa`,[10-i*7]]]))}};
+  const W=globalThis.wxTest,P=W.WX_DBZ_COL.match(/.{6}/g).map(h=>[0,2,4].map(i=>parseInt(h.slice(i,i+2),16))),red=P.find(p=>W.wxDbzOf(...p)>=56);
+  // one storm of 56 dBZ or more by Teterboro, its top at 35,000 ft; everything else is empty
+  WX.pixels=async url=>{const q=new URL(url).searchParams,w=+q.get("width"),h=+q.get("height"),[x0,y0,x1,y1]=q.get("bbox").split(",").map(Number),data=new Uint8ClampedArray(w*h*4),l=q.get("layers");
+   if(l==="conus_pcpn_typ")throw new Error("no types");const i=4*(Math.floor((y1-40.85)/(y1-y0)*h)*w+Math.floor((-74.06-x0)/(x1-x0)*w)),T=W.WX_TOP_COL.match(/.{6}/g).map(k=>[0,2,4].map(i=>parseInt(k.slice(i,i+2),16))).find(p=>W.wxTopOf(...p)===35);
+   if(l==="goes_longwave_imagery"){data.fill(255);for(let k=0;k<data.length;k+=4)data[k]=data[k+1]=data[k+2]=20;} else data.set([...(l==="conus_neet_v18"?T:red),255],i);
+   return{width:w,height:h,data};};
   global.fetch=async url=>{url=String(url);
    if(url.includes("currents.json"))return R({data:[{raw:"KCDW 210153Z VRB03KT 10SM OVC100 04/M03 A2989",
      lat:40.88,lon:-74.28,utc_valid:nowIso}]});
@@ -1309,9 +1313,8 @@ console.log("ALL PASS (FAA data)");
      "VALID,STORM_ID,NEXRAD,AZIMUTH,RANGE,TVS,MESO,POSH,POH,MAX_SIZE,VIL,MAX_DBZ,MAZ_DBZ_H,TOP,DRCT,SKNT,LAT,LON\n"+
      new Date().toISOString().replace(/[-:T]/g,"").slice(0,12)+
      ",A0,OKX,280,100,NONE,NONE,0,0,0,10,50,20,35.0,270,25,41.1,-74.6\n");
-   if(url.includes("open-meteo"))return R(windArr);
-   if(url.includes("rainviewer"))return R({host:"https://tilecache.rainviewer.com",
-     radar:{past:[{path:"/v2/radar/1",time:Math.floor(Date.now()/1000)-300}]}});
+   if(url.includes("open-meteo")){const n=new URL(url).searchParams.get("latitude").split(",").length;return url.includes("daily=")?R("{}",false):R(Array(n).fill(wind1));}
+   if(url.includes("GetCapabilities"))return R(["conus_cref_qcd","conus_neet_v18","goes_longwave_imagery","ldn_lightning_strike_density"].map(l=>`<Name>${l}</Name><Extent name="time" default="${new Date(Date.now()-300e3).toISOString()}">`).join(""));
    if(url.includes("api.weather.gov/aviation/sigmets"))return R({features:[{properties:{
      sequence:"WHISKEY 21",phenomenon:"http://x/SEV_TURB",fir:"KZNY",
      start:new Date(Date.now()-3600e3).toISOString(),
@@ -1340,9 +1343,9 @@ console.log("ALL PASS (FAA data)");
    return R("{}",false);};
   const okLive=await api.wxFetchLive();
   A(okLive===true,"wxFetchLive fixtures ok");
-  for(const k of["METAR","TAF","SIG/AIR","PIREP","CELL MOV","ECHO TOP","WIND","FRZ LVL","NEXRAD","SFC","CYCLONE"])
+  for(const k of["METAR","TAF","SIG/AIR","PIREP","CELL MOV","ECHO TOP","CLD TOP","LTNG","WIND","FRZ LVL","NEXRAD","SFC","CYCLONE"])
     A(api.wxIsLive(k),"live product "+k);
-  A(!api.wxIsLive("COUNTY")&&!api.wxIsLive("CLD TOP"),"failed/sample products stay sample");
+  A(!api.wxIsLive("COUNTY")&&W.wxNA("COUNTY")&&W.wxNA("CITY"),"what fails is N/A, not made up");
   A(WX.tafs.KTEB.includes("27010KT"),"live TAF text "+WX.tafs.KTEB);
   A(WX.sigair.length===3&&WX.sigair.some(x=>x.kind==="AIRMET"&&x.id.includes("G-AIRMET")),
     "live SIG/AIR composite conv+NWS+G-AIRMET "+JSON.stringify(WX.sigair.map(x=>x.id)));
@@ -1354,11 +1357,13 @@ console.log("ALL PASS (FAA data)");
   A(WX.pireps.length===1&&WX.pireps[0].turb==="LGT","live PIREP parsed");
   A(WX.cells.length===1&&WX.cells[0].dir===90&&WX.cells[0].kt===25,
     "cell motion FROM->TO "+JSON.stringify(WX.cells));
-  A(WX.echoTops.length===1&&WX.echoTops[0].topFt===35000,"echo top 35k");
-  A(api.wxSourceLabel().includes("LIVE:")&&api.wxSourceLabel().includes("SAMPLE:"),
-    "per-product source label "+api.wxSourceLabel());
+  const teb={lat:40.85,lon:-74.06};A(W.wxCellAt("ECHO TOP",teb)===35&&W.wxCellAt("ECHO TOP",{lat:41,lon:-74.06})===0,"echo top 35k "+W.wxCellAt("ECHO TOP",teb));
+  A(W.wxCellAt("NEXRAD",teb)===7&&W.wxCellAt("NEXRAD",{lat:41,lon:-74.06})===0&&W.wxCellAt("NEXRAD",{lat:38,lon:-62})===255,"radar: the storm, nothing, no coverage "+W.wxCellAt("NEXRAD",teb));
+  A(/^IFR Mist VALID AT \d{6}Z$/.test(WX.sigair.find(x=>x.hz==="IFR").text),"an AIRMET in words "+WX.sigair.find(x=>x.hz==="IFR").text);
+  A(WX.sigair.filter(x=>x.hz==="IFR").length===1&&W.wxCellAt("CLD TOP",teb)>=0&&WX.ltng.length===1,"IFR, clouds, one place with lightning");
   A(api.wxAgeMin("NEXRAD")>=4&&api.wxAgeMin("NEXRAD")<6,"live NEXRAD age from frame");
-  delete global.fetch;}
+  A(W.wxAgeText("NEXRAD")[0]==="5m"&&W.wxAgeText("COUNTY")[0]==="N/A"&&W.wxAgeText("TURB")[0]==="N/A","ages "+W.wxAgeText("NEXRAD"));
+  delete global.fetch;delete WX.pixels;}
  for(const pg of["WX","FPL","WPTAPT","NRSTAPT","XM","TRIP"]){S.mfd.page=pg;
   S.mfd.fplView=pg==="FPL"?"WIDE":"NARROW";
   const cb=rafCb;rafCb=null;if(cb)cb(2000);}
@@ -2864,9 +2869,30 @@ const fmsPick=(label,pfd)=>{api.rightKey("MENU",pfd);const m=pfd?S.pfdMenu:S.mfd
  [S.lat,S.lon,S.gs,S.tas,S.hdg,S.windSpd,m.orient,S.paused,m.rangeIdx]=keep;fmsClean();console.log("ALL PASS (the map under the pointer)");}
 { // Weather Data Link: a push removes the METAR text and the legends, and the knob doesn't turn the page under them [guide p. 297, 308]
  const m=S.mfd,ent=()=>api.rightKey("ENT",false),leg=()=>api.onSoftkey("MFD",api.mfdSoftLabels().indexOf("LEGEND")),draw=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000);};fmsClean("WX");
- ent();A(!!m.wxInfo,"METAR text");fmsSmall("MFD",2);fmsBig("MFD");A(m.page==="WX"&&!!m.wxInfo,"the knob stays on the page");fmsPush("MFD");A(!m.wxInfo&&!m.cursorOn,"a push removes it, and nothing else");
- m.wxProd.METAR=true;for(const [by,f] of [["push",()=>fmsPush("MFD")],["CLR",()=>api.rightKey("CLR",false)],["ENT",ent]]){leg();draw();A(m.wxProd.LEGEND&&m.page==="WX","legends");f();A(!m.wxProd.LEGEND&&!m.cursorOn&&!m.wxInfo&&m.page==="WX",by+" removes the legends");}
- ent();api.setMfdPage("NAVMAP");A(!m.wxInfo,"the text goes with the page");m.wxProd.METAR=false;fmsClean();console.log("ALL PASS (weather windows)");}
+ const W=globalThis.wxTest,off=()=>{for(const[k]of W.WX_PRODS)W.wxSet(k,false);};
+ off();A(!W.wxProducts().length&&globalThis.mfdSoftState("LEGEND")==="dim","no product, no legend");leg();A(!m.wxLegend,"the key does nothing then");
+ W.wxSet("METAR",true);for(const [by,f] of [["push",()=>fmsPush("MFD")],["CLR",()=>api.rightKey("CLR",false)],["ENT",ent]]){leg();draw();A(m.wxLegend&&m.page==="WX","legends");f();A(!m.wxLegend&&!m.cursorOn&&!m.wxInfo&&m.page==="WX",by+" removes the legends");}
+ for(const[k]of W.WX_PRODS)W.wxSet(k,true);leg();A(W.wxLegendTall()>590,"more than the window holds");fmsSmall("MFD",2);fmsBig("MFD");A(m.wxLegAt===90&&m.page==="WX","the knob scrolls them "+m.wxLegAt);draw();fmsPush("MFD");
+ // what excludes what [guide p. 299-318]
+ off();W.wxSet("NEXRAD",true);W.wxSet("CLD TOP",true);A(W.wxOn("NEXRAD")&&W.wxOn("CLD TOP"),"radar over cloud tops");W.wxSet("ECHO TOP",true);A(W.wxProducts().join()==="ECHO TOP","echo tops alone");W.wxSet("TURB",true,"24000");A(W.wxProducts().join()==="TURB"&&m.wxTurb==="24000","turbulence alone");off();
+ // its own setup window [guide Fig 6-9]
+ const key=k=>api.rightKey(k,false);key("MENU");A(m.menu.items.join()==="Connext Data Request,Display Connext Weather,Display XM Weather,Weather Setup,Weather Legend,Register With Connext"&&m.menu.items[m.menu.idx]==="Weather Setup","page menu "+m.menu.idx);ent();
+ const F=()=>api.mapSetupFields(),field=()=>F()[m.mapCfg.cursor].label;A(m.mapSetup&&F()[0].value()==="PRODUCT GROUP 1"&&F().length===25,"two groups of its own "+F().length);draw();
+ fmsBig("MFD");fmsSmall("MFD");fmsSmall("MFD");ent();A(W.wxOn("NEXRAD")&&field()==="NEXRAD DATA","NEXRAD On, then its range "+field());const ri0=m.rangeIdx;m.rangeIdx=18;fmsSmall("MFD");fmsSmall("MFD",-40);fmsSmall("MFD",5);ent();A(m.wxRng.NEXRAD<2000&&!W.wxProducts().length,"not at this range: larger than "+m.wxRng.NEXRAD);m.rangeIdx=ri0;
+ fmsBig("MFD",-1);key("MENU");A(m.menu.items.join()==="Restore Selection Default,Restore All Defaults","MENU in it [guide p. 295]");draw();ent();A(m.wxRng.NEXRAD===2000&&W.wxOn("NEXRAD"),"only the field");key("MENU");fmsSmall("MFD");ent();A(!W.wxOn("NEXRAD")&&m.mapSetup,"all of them");
+ fmsBig("MFD",-40);fmsSmall("MFD");fmsSmall("MFD");ent();A(F().some(f=>f.label==="TURB ALT")&&F().some(f=>f.label==="PIREP DATA"),"PRODUCT GROUP 2");draw();fmsPush("MFD");A(!m.mapSetup,"closed");
+ // the pointer reads what it is on, and ENT opens its text [guide Fig 6-22, 6-46]
+ {const X=api.WX,was=[X.pireps,X.sigair,X.live["SIG/AIR"],X.live.PIREP],at={lat:41.2,lon:-74.9};X.pireps=[{...at,at:Date.now()-30*60e3,fl:17000,aircraft:"MD88",urgent:false,report:"ATL UA /OV ATL040050/TM 2033/FL170/TP MD88/TA M10/IC LGT-MOD RIME 170-190/RM ZTL"}];X.sigair=[{kind:"SIGMET",id:"X",poly:[[42,-76],[42,-74],[40,-74],[40,-76]],text:"SIGMET VICTOR 1 "+"SEV TURB ".repeat(150)}];
+ W.wxSet("PIREP",true);let p=W.wxPick(at,["PIREP"],20);A(p.lines[0]==="PIREP - Alt: 17000FT - Age: 00:30"&&/ENT/.test(p.lines[1]),p.lines[0]);m.wxInfo={kind:p.kind,item:p.item,at:0};
+ A(W.wxInfoLines().slice(0,5).join()==="TIME: 20:33UTC,ALTITUDE: 17000FT,TEMPERATURE: -10°C,AIRCRAFT: MD88,REMARKS: ZTL"&&W.wxInfoLines().includes("/OV ATL040050"),W.wxInfoLines().join("|"));draw();ent();A(!m.wxInfo,"ENT closes it");
+ W.wxSet("SIG/AIR",true);p=W.wxPick(at,["SIG/AIR"],20);A(p.kind==="SIG"&&p.lines[0]==="SIGMET"&&!W.wxPick({lat:44,lon:-74},["SIG/AIR"],20),"inside a SIGMET, or not");m.wxInfo={kind:p.kind,item:p.item,at:0};A(W.wxInfoLines()[0]==="SIGMET","its text");fmsSmall("MFD",3);A(m.wxInfo.at===3&&m.page==="WX","the knob scrolls "+m.wxInfo.at);draw();
+ api.setMfdPage("NAVMAP");A(!m.wxInfo,"the text goes with the page");[X.pireps,X.sigair]=was;}
+ // on the Navigation Map: NEXRAD or terrain, METARs and the legends
+ const press=k=>api.onSoftkey("MFD",api.mfdSoftLabels().indexOf(k));press("MAP");m.layers.TERRAIN=true;press("NEXRAD");A(m.layers.NEXRAD&&!m.layers.TERRAIN,"NEXRAD removes terrain [guide p. 299]");press("TERRAIN");A(!m.layers.NEXRAD&&m.layers.TERRAIN,"and the other way");press("TERRAIN");press("METAR");A(W.wxProducts().join()==="METAR","METAR flags");leg();A(m.wxLegend,"its legend");draw();ent();A(!m.wxLegend&&m.page==="NAVMAP","gone");press("METAR");press("BACK");
+ api.onSoftkey("PFD",1);S.pfd.insetLayers.NEXRAD=true;const lg=()=>globalThis.softState("PFD","WX LGND");A(!lg(),"no box at first");api.onSoftkey("PFD",2);A(lg()==="sel","WX LGND: the box on the inset");draw();api.onSoftkey("PFD",2);S.pfd.insetLayers.NEXRAD=false;api.onSoftkey("PFD",10);
+ // every product drawn, near and far
+ api.setMfdPage("WX");const ri=m.rangeIdx;for(const[k]of W.WX_PRODS){off();W.wxSet(k,true);for(const i of[12,18,api.RANGE_STEPS.length-1]){m.rangeIdx=i;draw();}}m.rangeIdx=ri;off();W.wxSet("NEXRAD",true);W.wxSet("METAR",true);
+ fmsClean();console.log("ALL PASS (weather windows)");}
 { // Page menus: either knob scrolls, a push only removes them, also over a chart or a window [guide p. 29]
  const m=S.mfd,menu=u=>{api.rightKey("MENU",u==="PFD");return u==="PFD"?S.pfdMenu:m.menu;};
  fmsClean("SYSTEM");let w=menu("MFD");{globalThis.__glyphLog=[];const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000);const l=globalThis.__glyphLog;globalThis.__glyphLog=null;A(["PAGE MENU","OPTIONS","return to base page"].every(t=>l.includes(t)),"the menu and its footer [guide Fig 4-10]");}fmsSmall("MFD");A(w.idx===1,"the small knob scrolls too");fmsBig("MFD",-1);A(w.idx===0,"and the large one");fmsPush("MFD");A(!m.menu&&!m.cursorOn&&m.page==="SYSTEM","a push removes it");
