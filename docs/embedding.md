@@ -178,10 +178,14 @@ its `width`/`height` before mounting, to a whole multiple of
   oilT, cht, egt, ff, rpm, man, fuelL, fuelR, vac, volts, amps,
   cht1–cht6, egt1–egt6 (per-cylinder probes), afcsPitch, afcsRoll,
   pfdDisplay, mfdDisplay`. Red-X invalid data with pointer/readout
-  removed,
-  alerts window entries, AP disconnect on AHRS/ADC/AFCS failure,
-  display reversion on PFD/MFD display failure. `failures()` reads
-  the current map.
+  removed, alerts window entries, and the AFCS loss cascades: AP
+  disconnects and cannot re-engage on AHRS/ADC/GIA1/GIA2/PFD-display/
+  AFCS failure (FD also inoperative, annunciations blank, on AHRS/
+  GIA1/PFD-display; ADC leaves the FD except ALT/VS/FLC, with no
+  ALTS capture; heading loss reverts HDG to ROL; MFD-display loss
+  keeps the AP engaged but it cannot be re-engaged), armed modes
+  whose data has failed are disarmed, and display reversion on
+  PFD/MFD display failure. `failures()` reads the current map.
 - `step(dtSeconds)` — advance the built-in flight model (demo/AP
   servo) instead of feeding external data.
 - `start({sim})` / `stop()` — optional `requestAnimationFrame` loop.

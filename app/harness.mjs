@@ -1970,7 +1970,8 @@ console.log("ALL PASS (NRST/TMR)");
  const step=n=>{for(let i=0;i<40*n;i++)api.stepSim(1/40);};
  const until=(max,fn)=>{for(let s=0;s<max;s+=5){step(5);if(fn())return s+5;}return 0;};
  const setup=(apt,alt,hdg)=>{S.fpl=[apt];S.fplActive=0;S.proc.loaded.APR=null;S.proc.active=false;
-  S.proc.susp=false;S.proc.missedActive=false;S.proc.vtf=false;S.directTo=null;S.hold=null;S.holds=[];
+  S.proc.susp=false;S.proc.missedActive=false;S.proc.vtf=false;S.proc.onLoc=false;
+  S.directTo=null;S.hold=null;S.holds=[];api.setBaro(29.92);
   S.seqSuspended=false;S.throttle=0.45;S.alt=S.altTrue=alt;S.hdg=S.trk=hdg;S.hdgBug=hdg;S.demoHdg=hdg;
   S.ias=S.tas=110;S.vs=0;S.pitch=0;S.roll=0;S.cdiSource="GPS";S.obs=false;S.demoMode="MANUAL";
   S.windSpd=0;S.phase="ENR";S.altBug=alt;S.demoAlt=alt;
@@ -2039,6 +2040,184 @@ console.log("ALL PASS (NRST/TMR)");
  A(until(300,()=>S.afcs.pitchCoupled==="ALT")>0&&Math.abs(S.alt-2500)<120,
   "MATRIX VS captures ALT 2500, alt "+Math.round(S.alt));
  console.log("ALL PASS (approach/AP scenario matrix)");
+}
+
+// --- Failure cascades mid-approach at the FAF, ILS + RNAV, flown
+// headless at max rate (stepSim direct). Annunciations/AP reversion/CDI
+// per guide App A + sec.7.1 (primary GIA loses FD, any GIA loses AP)
+// and the GFC 700 AFMS loss matrix (AHRS/ADC/PFD disconnect AP;
+// AHRS/PFD also FD inoperative; ADC leaves FD except ALT/VS/FLC;
+// heading loss reverts HDG->ROL; MFD loss keeps AP, no re-engage).
+// Each failure is injected just past the FAF, coupled LOC+GS / GPS+GP,
+// from a snapshot of the same flown approach. ---
+{
+ const step=n=>{for(let i=0;i<40*n;i++)api.stepSim(1/40);};
+ const until=(max,fn)=>{for(let s=0;s<max;s+=2){step(2);if(fn())return s+2;}return 0;};
+ const setup=(apt,alt,hdg)=>{S.fpl=[apt];S.fplActive=0;S.proc.loaded.APR=null;S.proc.active=false;
+  S.proc.susp=false;S.proc.missedActive=false;S.proc.vtf=false;S.proc.onLoc=false;
+  S.directTo=null;S.hold=null;S.holds=[];api.setBaro(29.92);
+  S.seqSuspended=false;S.throttle=0.45;S.alt=S.altTrue=alt;S.hdg=S.trk=hdg;S.hdgBug=hdg;S.demoHdg=hdg;
+  S.ias=S.tas=110;S.vs=0;S.pitch=0;S.roll=0;S.cdiSource="GPS";S.obs=false;S.demoMode="MANUAL";
+  S.windSpd=0;S.phase="ENR";S.altBug=alt;S.demoAlt=alt;S.fail={};S.alerts=[];
+  Object.assign(S.afcs,{ap:false,fd:true,rollCoupled:"ROL",rollArmed:"",pitchCoupled:"PIT",pitchArmed2:"",pitchArmed:"ALTS",apr:false,rollLost:"",pitchLost:"",yd:false});};
+ const load=(apt,name)=>{const i=api.procList(apt,"APR").findIndex(p=>p.name===name);
+  A(i>=0&&api.procLoad(apt,i),"FAILCASCADE load "+name);};
+ const before=(fix,nm,crs)=>{const p=api.destPt(api.wpt(fix),crs+180,nm);S.lat=p.lat;S.lon=p.lon;};
+ const snapS=()=>JSON.stringify(S);
+ const restoreS=j=>{const o=JSON.parse(j);
+  for(const k of Object.keys(S))if(!(k in o))delete S[k];Object.assign(S,o);};
+ const a=()=>S.afcs;
+ // ILS KTEB 19 coupled LOC+GS just past TUGGZ (FAF), dest RW19.
+ setup("KTEB",2000,195);before("TUGGZ",4,195);load("KTEB","ILS OR LOC RWY 19");
+ api.procActivateApproach();api.dtoActivate("TUGGZ",S.fpl.indexOf("TUGGZ"));
+ api.afcsPress("AP");api.afcsPress("ALT");api.afcsPress("NAV");step(5);api.afcsPress("APR");
+ A(until(400,()=>a().rollCoupled==="LOC1"&&a().pitchCoupled==="GS"&&api.activeDest()?.id==="RW19")>0,
+  "FAILCASCADE ILS coupled LOC+GS past FAF");
+ const ilsSnap=snapS();
+ const ilsFail=(names,fn)=>{restoreS(ilsSnap);for(const n of names)api.setFail(n,true);step(1);fn(names.join("+"));};
+ // Benign at the FAF: alert + red X only, LOC+GS coupling untouched.
+ // (Magnetometer: heading invalid, LOC/GS steering does not need it;
+ // both GPS: ILS guidance is not GPS. Engine/XPDR/COM likewise.)
+ for(const n of ["com1","com2","nav2","gs2","gps1","gps2","xpdr","gea","oilP","cht3","egt2","fuelL","oat","magnetometer"])
+  ilsFail([n],t=>A(a().ap&&a().fd&&a().rollCoupled==="LOC1"&&a().pitchCoupled==="GS"&&
+   api.cdiLabel()==="LOC1"&&api.navSignal()&&api.vertDev()?.kind==="GS"&&S.alerts.length,
+   "FAILCASCADE ILS "+t+" at FAF: LOC+GS continue, alert "+S.alerts.join(";")));
+ ilsFail(["gps1","gps2"],t=>A(a().ap&&a().rollCoupled==="LOC1"&&a().pitchCoupled==="GS",
+  "FAILCASCADE ILS both GPS at FAF: LOC+GS continue"));
+ // FD-inoperative failures: AP disconnects, mode annunciations blank,
+ // bezel cannot resurrect FD/AP/modes.
+ for(const n of ["ahrs","gia1","pfdDisplay","afcsPitch"])
+  ilsFail([n],t=>{A(!a().ap&&!a().fd&&!a().rollCoupled&&!a().pitchCoupled&&!a().rollArmed&&!a().pitchArmed2,
+    "FAILCASCADE ILS "+t+" at FAF: AP+FD inoperative, annunciations blank");
+   api.afcsPress("FD");api.afcsPress("HDG");api.afcsPress("ALT");api.afcsPress("AP");step(1);
+   A(!a().ap&&!a().fd&&!a().rollCoupled&&!a().pitchCoupled,
+    "FAILCASCADE ILS "+t+": FD/AP/mode keys cannot resurrect");});
+ ilsFail(["gia1"],t=>A(api.cdiLabel()==="LOC1"&&!api.navSignal()&&!api.vertDev(),
+  "FAILCASCADE ILS gia1: CDI LOC1 invalid, no GS deviation"));
+ ilsFail(["ahrs"],t=>{api.gaPress();step(2);
+  A(S.proc.missedActive&&api.cdiLabel()==="GPS"&&!a().fd&&!a().rollCoupled&&!a().pitchCoupled,
+   "FAILCASCADE ILS ahrs GA: missed activates, CDI GPS, no GA/GA FD annunciation");});
+ // ADC: AP disconnects, FD keeps LOC+GS (not air-data modes), air-data
+ // keys and AP re-engage refused.
+ ilsFail(["adc"],t=>{A(!a().ap&&a().fd&&a().rollCoupled==="LOC1"&&a().pitchCoupled==="GS",
+   "FAILCASCADE ILS adc at FAF: AP off, FD LOC+GS remain");
+  api.afcsPress("ALT");api.afcsPress("VS");api.afcsPress("FLC");api.afcsPress("AP");step(1);
+  A(!a().ap&&a().pitchCoupled==="GS","FAILCASCADE ILS adc: ALT/VS/FLC/AP refused");});
+ // GIA2: AP lost (any GIA), FD available on the surviving guidance.
+ ilsFail(["gia2"],t=>{A(!a().ap&&a().fd&&a().rollCoupled==="LOC1"&&a().pitchCoupled==="GS"&&api.navSignal(),
+   "FAILCASCADE ILS gia2 at FAF: AP off, FD LOC+GS remain");
+  api.afcsPress("AP");A(!a().ap,"FAILCASCADE ILS gia2: AP re-engage refused");});
+ // NAV1/GS1 signal loss: ROL/PIT reversion, lost mode flagged [p.443].
+ ilsFail(["nav1"],t=>A(a().ap&&a().rollCoupled==="ROL"&&a().rollLost==="LOC1"&&
+   a().pitchCoupled==="PIT"&&a().pitchLost==="GS"&&!api.navSignal()&&!api.vertDev(),
+  "FAILCASCADE ILS nav1 at FAF: ROL/PIT, LOC+GS flagged lost"));
+ ilsFail(["gs1"],t=>A(a().ap&&a().rollCoupled==="LOC1"&&a().pitchCoupled==="PIT"&&
+   a().pitchLost==="GS"&&api.navSignal()&&!api.vertDev(),
+  "FAILCASCADE ILS gs1 at FAF: LOC continues, PIT, GS flagged lost"));
+ // NAV1 recovery on NAV2: tune, CDI to LOC2, APR re-arms and captures.
+ restoreS(ilsSnap);api.setFail("nav1",true);step(1);
+ S.nav[1].a=110.15;api.cdiCycle();
+ A(api.cdiLabel()==="LOC2"&&api.navSignal()&&api.vertDev()?.kind==="GS",
+  "FAILCASCADE ILS nav1 recovery: CDI LOC2 valid with GS");
+ api.afcsPress("APR");
+ A(a().rollArmed==="LOC2"&&a().pitchArmed2==="GS","FAILCASCADE ILS nav1 recovery: APR arms LOC2+GS");
+ A(until(120,()=>a().rollCoupled==="LOC2"&&a().pitchCoupled==="GS")>0,
+  "FAILCASCADE ILS nav1 recovery: LOC2+GS capture");
+ // MFD display: AP stays engaged, cannot be re-engaged after disconnect.
+ ilsFail(["mfdDisplay"],t=>{A(a().ap&&a().rollCoupled==="LOC1"&&a().pitchCoupled==="GS",
+   "FAILCASCADE ILS mfdDisplay at FAF: AP remains coupled");
+  api.afcsPress("AP");api.afcsPress("AP");step(1);
+  A(!a().ap,"FAILCASCADE ILS mfdDisplay: AP cannot be re-engaged");});
+ // RNAV LPV KFOK 24 coupled GPS+GP just past HAGIK (FAF), dest RW24.
+ setup("KFOK",3000,240);before("HAGIK",8,240);load("KFOK","RNAV (GPS) RWY 24");
+ api.procActivateApproach();api.dtoActivate("HAGIK",S.fpl.indexOf("HAGIK"));
+ api.afcsPress("AP");api.afcsPress("ALT");api.afcsPress("NAV");step(10);api.afcsPress("APR");
+ A(until(500,()=>a().rollCoupled==="GPS"&&a().pitchCoupled==="GP"&&S.phase==="LPV"&&api.activeDest()?.id==="RW24")>0,
+  "FAILCASCADE RNAV coupled GPS+GP past FAF, LPV");
+ const rnavSnap=snapS();
+ const rnavFail=(names,fn)=>{restoreS(rnavSnap);for(const n of names)api.setFail(n,true);step(1);fn(names.join("+"));};
+ for(const n of ["com1","com2","nav1","nav2","gs1","gs2","gps1","gps2","xpdr","gea","oilP","cht3","fuelL","oat","magnetometer"])
+  rnavFail([n],t=>A(a().ap&&a().fd&&a().rollCoupled==="GPS"&&a().pitchCoupled==="GP"&&
+   api.cdiLabel()==="GPS"&&api.navSignal()&&api.vertDev()?.kind==="GP"&&S.phase==="LPV",
+   "FAILCASCADE RNAV "+t+" at FAF: GPS+GP continue (single GPS/GIA-side takeover)"));
+ for(const n of ["ahrs","gia1","pfdDisplay"])
+  rnavFail([n],t=>A(!a().ap&&!a().fd&&!a().rollCoupled&&!a().pitchCoupled,
+   "FAILCASCADE RNAV "+t+" at FAF: AP+FD inoperative, annunciations blank"));
+ rnavFail(["gia1"],t=>A(api.navSignal()&&api.vertDev()?.kind==="GP",
+  "FAILCASCADE RNAV gia1: GPS2 guidance itself still valid, only FD/AP lost"));
+ rnavFail(["gia2"],t=>A(!a().ap&&a().fd&&a().rollCoupled==="GPS"&&a().pitchCoupled==="GP",
+  "FAILCASCADE RNAV gia2 at FAF: AP off, FD GPS+GP remain"));
+ rnavFail(["adc"],t=>{A(!a().ap&&a().fd&&a().rollCoupled==="GPS"&&a().pitchCoupled==="GP",
+   "FAILCASCADE RNAV adc at FAF: AP off, FD GPS+GP remain");
+  api.afcsPress("ALT");api.afcsPress("AP");step(1);
+  A(!a().ap&&a().pitchCoupled==="GP","FAILCASCADE RNAV adc: ALT/AP refused");});
+ rnavFail(["gps1","gps2"],t=>{A(a().ap&&a().rollCoupled==="ROL"&&a().rollLost==="GPS"&&
+    a().pitchCoupled==="PIT"&&a().pitchLost==="GP"&&!api.navSignal()&&!api.vertDev(),
+   "FAILCASCADE RNAV both GPS at FAF: ROL/PIT, GPS+GP flagged lost, CDI invalid (LOI)");
+  api.gaPress();step(2);
+  A(S.proc.missedActive&&a().rollCoupled==="GA"&&a().pitchCoupled==="GA",
+   "FAILCASCADE RNAV both GPS GA: missed activates, GA/GA FD guidance");});
+ rnavFail(["gia1","gia2"],t=>A(!a().ap&&!a().fd&&!api.navSignal()&&!api.vertDev(),
+  "FAILCASCADE RNAV both GIA at FAF: AP+FD gone, GPS guidance invalid"));
+ // Armed pre-FAF cascades: white armed annunciations whose data has
+ // failed are removed, not left armed forever.
+ const armedIls=()=>{setup("KTEB",2000,195);before("TUGGZ",10,195);load("KTEB","ILS OR LOC RWY 19");
+  api.procActivateApproach();api.dtoActivate("TUGGZ",S.fpl.indexOf("TUGGZ"));
+  api.afcsPress("AP");api.afcsPress("ALT");api.afcsPress("NAV");step(5);api.afcsPress("APR");
+  A(a().rollArmed==="LOC1"&&a().pitchArmed2==="GS","FAILCASCADE armed ILS LOC+GS armed pre-FAF");};
+ armedIls();api.setFail("nav1",true);step(1);
+ A(!a().rollArmed&&!a().pitchArmed2&&["GPS","ROL"].includes(a().rollCoupled)&&a().pitchCoupled==="ALT",
+  "FAILCASCADE armed ILS nav1: LOC+GS arm removed, coupled roll+ALT continue");
+ armedIls();api.setFail("gs1",true);step(1);
+ A((a().rollArmed==="LOC1"||a().rollCoupled==="LOC1")&&!a().pitchArmed2,
+  "FAILCASCADE armed ILS gs1: GS arm removed, LOC arm/capture remains");
+ A(until(400,()=>a().rollCoupled==="LOC1")>0&&a().pitchCoupled==="ALT",
+  "FAILCASCADE armed ILS gs1: LOC captures, ALT held, no GS capture");
+ armedIls();api.setFail("gia1",true);step(1);
+ A(!a().ap&&!a().fd&&!a().rollArmed&&!a().pitchArmed2,
+  "FAILCASCADE armed ILS gia1: AP+FD and armed annunciations gone");
+ armedIls();api.setFail("gia2",true);step(1);
+ A(!a().ap&&a().fd&&(a().rollArmed==="LOC1"||a().rollCoupled==="LOC1")&&a().pitchArmed2==="GS",
+  "FAILCASCADE armed ILS gia2: AP off, FD LOC+GS stay armed/coupled");
+ armedIls();api.setFail("gps1",true);api.setFail("gps2",true);step(1);
+ A(((a().rollCoupled==="ROL"&&a().rollLost==="GPS"&&a().rollArmed==="LOC1")||a().rollCoupled==="LOC1")&&a().pitchArmed2==="GS",
+  "FAILCASCADE armed ILS both GPS: ROL (or LOC captured), LOC+GS stay armed for capture");
+ armedIls();api.setFail("adc",true);step(1);
+ A(!a().ap&&a().pitchCoupled==="PIT"&&a().pitchLost==="ALT"&&!a().pitchArmed&&
+   (a().rollArmed==="LOC1"||a().rollCoupled==="LOC1")&&a().pitchArmed2==="GS",
+  "FAILCASCADE armed ILS adc: AP off, PIT (ALT flagged), no ALTS, LOC+GS FD arm remains");
+ // APR pressed with the receiver already failed arms nothing dead.
+ setup("KTEB",2000,195);before("TUGGZ",10,195);load("KTEB","ILS OR LOC RWY 19");
+ api.procActivateApproach();api.dtoActivate("TUGGZ",S.fpl.indexOf("TUGGZ"));
+ api.setFail("gs1",true);api.afcsPress("AP");api.afcsPress("ALT");api.afcsPress("NAV");step(5);api.afcsPress("APR");
+ A(a().rollArmed==="LOC1"&&!a().pitchArmed2,"FAILCASCADE APR with gs1 failed: LOC arms, GS does not");
+ setup("KFOK",3000,240);before("HAGIK",8,240);load("KFOK","RNAV (GPS) RWY 24");
+ api.procActivateApproach();api.dtoActivate("HAGIK",S.fpl.indexOf("HAGIK"));
+ api.setFail("gps1",true);api.setFail("gps2",true);
+ api.afcsPress("AP");api.afcsPress("ALT");api.afcsPress("APR");step(1);
+ A(!a().pitchArmed2&&a().rollArmed!=="GPS","FAILCASCADE APR with both GPS failed: no GPS/GP arm");
+ // Heading loss and air-data capture, off-approach cascades.
+ setup("KTEB",3000,195);S.lat=41.2;S.lon=-74.05;
+ api.afcsPress("AP");api.afcsPress("ALT");api.afcsPress("HDG");step(2);
+ api.setFail("magnetometer",true);step(1);
+ A(a().ap&&a().rollCoupled==="ROL"&&a().rollLost==="HDG",
+  "FAILCASCADE HDG+magnetometer: ROL, HDG flagged lost, AP stays");
+ api.afcsPress("HDG");step(1);
+ A(a().rollCoupled==="ROL","FAILCASCADE HDG key refused with heading invalid");
+ setup("KTEB",3000,195);S.lat=41.2;S.lon=-74.05;
+ api.afcsPress("AP");api.afcsPress("ALT");api.setAltBug(2800);api.afcsPress("VS");
+ for(let i=0;i<5;i++)api.afcsPress("DN");step(2);api.setFail("adc",true);step(1);
+ A(!a().ap&&a().pitchCoupled==="PIT"&&a().pitchLost==="VS"&&!a().pitchArmed,
+  "FAILCASCADE VS+adc: AP off, PIT (VS flagged), ALTS disarmed");
+ step(31);
+ A(a().pitchCoupled==="PIT"&&!a().pitchArmed,"FAILCASCADE VS+adc: no ALTS/ALT capture without air data");
+ for(const n of api.FAIL_NAMES)api.setFail(n,false); // leave no failure set
+ S.fpl=["KCDW","DOWDY","KTEB"];S.fplActive=0;S.proc.loaded.APR=null;S.proc.active=false;
+ S.proc.susp=false;S.proc.missedActive=false;S.proc.vtf=false;S.proc.onLoc=false;
+ S.directTo=null;S.hold=null;S.holds=[];S.lat=40.895;S.lon=-74.30;S.cdiSource="GPS";
+ S.alt=S.altTrue=2500;api.setAltBug(3000);S.demoAlt=3000;S.vs=0;
+ Object.assign(S.afcs,{ap:false,fd:true,rollCoupled:"ROL",rollArmed:"",pitchCoupled:"PIT",pitchArmed2:"",pitchArmed:"ALTS",apr:false,rollLost:"",pitchLost:""});
+ console.log("ALL PASS (failure cascades at FAF, ILS+RNAV)");
 }
 
 

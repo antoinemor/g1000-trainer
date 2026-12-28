@@ -153,18 +153,36 @@ const FAIL_NAMES=Object.keys(FAIL_DEFS);
 function failOn(n){return !!(S.fail&&S.fail[n]);}
 function failAlerts(){return FAIL_NAMES.filter(failOn).flatMap(n=>
  [].concat(FAIL_DEFS[n][1]).map(msg=>({level:FAIL_DEFS[n][0],msg,name:n})));}
+// AFCS loss matrix [guide sec.7.1: primary GIA failure loses the FD, any
+// GIA failure loses AP/MET; GFC 700 AFMS: AHRS/ADC/PFD loss disconnects
+// the AP, AHRS/PFD loss also makes the FD inoperative, ADC loss leaves
+// the FD except air-data modes ALT/VS/FLC, MFD loss leaves the AP
+// engaged but it cannot be re-engaged after a disconnect].
+const AP_INOP=["ahrs","adc","gia1","gia2","pfdDisplay","afcsPitch","afcsRoll"];
+const FD_INOP=["ahrs","gia1","pfdDisplay","afcsPitch","afcsRoll"];
+const apInop=()=>AP_INOP.some(failOn), fdInop=()=>FD_INOP.some(failOn);
 function setFail(name,on){
  if(!FAIL_DEFS[name])throw new TypeError("setFail: unknown failure "+name+
   " ("+FAIL_NAMES.join(" ")+")");
  S.fail=S.fail||{}; S.fail[name]=!!on;
- if(on&&["ahrs","adc","afcsPitch","afcsRoll"].includes(name)&&S.afcs.ap){
-  S.afcs.ap=false;S.afcs.apDiscUntil=S.time+5;} // AP disconnect [App A]
- if(on&&name==="ahrs")S.afcs.fd=false; // no attitude reference for FD bars
- if(on&&name==="adc"&&["ALT","VS","FLC"].includes(S.afcs.pitchCoupled))
-  S.afcs.pitchCoupled="PIT"; // air-data FD modes lost, attitude modes remain
- if(on&&(name==="ahrs"||name==="magnetometer")&&S.afcs.latCoupled==="HDG")
-  S.afcs.latCoupled="ROL"; // heading mode has no heading to steer by
- if(on&&(name==="afcsPitch"||name==="afcsRoll"))S.afcs.fd=false;
+ const a=S.afcs;
+ if(on&&AP_INOP.includes(name)&&a.ap){
+  a.ap=false;a.apDiscUntil=S.time+5;} // AP disconnect, yellow AP flash
+ if(on&&["ahrs","gia1","gia2","afcsPitch","afcsRoll"].includes(name))a.yd=false;
+ if(on&&FD_INOP.includes(name)){ // no FD: mode annunciations go with it,
+  a.fd=false;a.rollCoupled=a.pitchCoupled="";a.rollArmed=a.pitchArmed2="";
+  a.pitchArmed=a.pitchArmedV="";a.rollLost=a.pitchLost="";a.apr=false;}
+ if(on&&name==="adc"){ // air-data pitch modes revert to PIT, lost mode
+  // flashes yellow [guide p.443]; GS/GP are not air-data modes and the
+  // FD keeps them. ALTS/ALTV capture is air data too: never re-arms.
+  if(["ALT","ALTS","ALTV","VS","FLC"].includes(a.pitchCoupled)){
+   a.pitchLost=a.pitchCoupled;a.pitchLostAt=S.time;
+   a.pitchCoupled="PIT";a.pitRef=S.pitch;}
+  if(["ALTS","ALTV"].includes(a.pitchArmed))a.pitchArmed="";
+  if(["ALTS","ALTV"].includes(a.pitchArmedV))a.pitchArmedV="";}
+ if(on&&name==="magnetometer"&&a.rollCoupled==="HDG"){
+  a.rollLost="HDG";a.rollLostAt=S.time;a.rollCoupled="ROL";}
+  // heading mode has no heading to steer by [AFMS heading-function loss]
  refreshFailAlerts(); return S.fail[name];}
 function refreshFailAlerts(){
  const fa=failAlerts().map(a=>a.msg);
@@ -389,6 +407,11 @@ function fdCommands(){ const m=measured("fd"); if(m)return m; let rollCmd=0,pitc
 // without disturbing the coupled roll mode; capture is continuous in
 // stepSim (deviation + intercept criteria), not on keypress.
 function afcsPress(k){ const a=S.afcs;
+ // Inoperative FD/AP cannot be resurrected from the bezel [sec.7.1/AFMS];
+ // air-data pitch keys are dead with the ADC, HDG with heading invalid.
+ if(fdInop()&&["FD","HDG","NAV","APR","BC","ALT","VS","FLC","VNV","UP","DN"].includes(k))return;
+ if(failOn("adc")&&["ALT","VS","FLC"].includes(k))return;
+ if((failOn("magnetometer")||failOn("ahrs"))&&k==="HDG")return;
  if(["HDG","NAV","APR","BC","ALT","VS","FLC","VNV"].includes(k)&&!a.fd){a.fd=true;
   if(!a.rollCoupled)a.rollCoupled="ROL"; if(!a.pitchCoupled)a.pitchCoupled="PIT";} // mode key activates FD [guide]
  if(["HDG","NAV","APR","BC","FD"].includes(k))a.rollAuto="";
@@ -397,11 +420,14 @@ function afcsPress(k){ const a=S.afcs;
  if(["ALT","VS","FLC","VNV","APR","FD"].includes(k))a.pitchLost="";
  if(k==="FD"){ if(!a.fd){a.fd=true;if(!a.pitchCoupled)a.pitchCoupled="PIT";if(!a.rollCoupled)a.rollCoupled="ROL";}
   else if(!a.ap){a.fd=false;a.pitchCoupled="";a.rollCoupled="";a.pitchArmed="";a.pitchArmedV="";a.pitchArmed2="";a.rollArmed="";} }
- else if(k==="AP"){ const was=a.ap; a.ap=!a.ap; if(was&&!a.ap)a.apDiscUntil=S.time+5; if(a.ap){a.fd=true;a.apDiscUntil=0; // defaults ROL/PIT when no mode selected [guide]
+ else if(k==="AP"){ // engage refused while AP inoperative, and after an
+  // MFD loss it cannot be re-engaged [AFMS]; disconnect always works
+  if(!a.ap&&(apInop()||failOn("mfdDisplay")))return;
+  const was=a.ap; a.ap=!a.ap; if(was&&!a.ap)a.apDiscUntil=S.time+5; if(a.ap){a.fd=true;a.apDiscUntil=0; // defaults ROL/PIT when no mode selected [guide]
    if(!a.rollCoupled)a.rollCoupled="ROL"; if(!a.pitchCoupled)a.pitchCoupled="PIT";} }
  // YD: manual only, never auto-engaged with AP [flagged: club 182T has no
  // YD/KAP140 per DECISIONS, but Guy kept GFC700 scope, so YD stays manual]
- else if(k==="YD"){ a.yd=!a.yd; }
+ else if(k==="YD"){ if(!a.yd&&["ahrs","gia1","gia2","afcsPitch","afcsRoll"].some(failOn))return; a.yd=!a.yd; }
  else if(k==="GA"){ gaPress(); }
  else if(k==="AP DISC"){ apDiscPress(); }
  else if(k==="HDG"){ a.rollCoupled=a.rollCoupled==="HDG"?"ROL":"HDG"; a.rollArmed=""; } // from GA roll, HDG replaces wings-level; GA pitch stays [guide]
@@ -411,11 +437,12 @@ function afcsPress(k){ const a=S.afcs;
   const loc=src==="GPS"&&L&&L.freq&&isLocFreq(+L.freq)?S.nav.findIndex(n=>Math.abs(n.a-L.freq)<0.005):-1,lab=loc>=0?"LOC"+(loc+1):src; // a loaded ILS or LOC, tuned: armed ahead of the CDI [guide p. 465]
   if(a.pitchArmed2||a.rollArmed&&a.apr){a.rollArmed=a.pitchArmed2="";a.apr=false;
    if(["GS","GP"].includes(a.pitchCoupled))a.pitchCoupled="PIT";} // second press disarms [guide p. 465]
-  else if(lab==="GPS"){ if(L&&L.service){a.apr=true;
-   if(a.rollCoupled!=="GPS")a.rollArmed="GPS"; if(["LPV","L/VNAV","LNAV+V"].includes(L.service))a.pitchArmed2="GP";} // GP only with vertical guidance
+  else if(lab==="GPS"){ if(L&&L.service&&navSignal("GPS")){a.apr=true;
+   if(a.rollCoupled!=="GPS")a.rollArmed="GPS"; if(["LPV","L/VNAV","LNAV+V"].includes(L.service))a.pitchArmed2="GP";} // GP only with vertical guidance and valid GPS
    else if(navSignal(lab)){a.apr=true; if(a.rollCoupled!==lab)a.rollArmed=lab;} }
   else if(navSignal(lab)){a.apr=true; if(a.rollCoupled!==lab)a.rollArmed=lab;
-   const o=lab.startsWith("LOC")&&locOf(lab); if(o&&o.ils)a.pitchArmed2="GS";} } // GS only ILS
+   const o=lab.startsWith("LOC")&&locOf(lab);
+   if(o&&o.ils&&!failOn("gs"+(navIdx(lab)+1)))a.pitchArmed2="GS";} } // GS only ILS, and only with that GS receiver alive
  else if(k==="BC"){ if(a.rollCoupled==="BC"){a.rollCoupled="ROL";a.rollArmed="";}
   else if(cdiLabel().startsWith("LOC")&&navSignal(cdiLabel()))a.rollArmed=a.rollArmed==="BC"?"":"BC"; } // BC needs valid LOC
  else if(k==="ALT"||k==="VS"||k==="FLC"){
@@ -454,9 +481,12 @@ function afcsPress(k){ const a=S.afcs;
 function vnvCaptureArmed(){
  if(!S.vnv.active||!vnvConstraint())return "";
  return S.altBug>S.vnv.alt&&S.altBug<S.alt?"ALTS":"ALTV"; }
-function armAlts(){ const a=S.afcs,on=["PIT","VS","FLC","GA"].includes(a.pitchCoupled);
+function armAlts(){ const a=S.afcs,on=["PIT","VS","FLC","GA"].includes(a.pitchCoupled)&&!failOn("adc");
+ if(failOn("adc")){ // no air data: no ALTS/ALTV capture to arm [AFMS]
+  if(["ALTS","ALTV"].includes(a.pitchArmed))a.pitchArmed="";
+  if(["ALTS","ALTV"].includes(a.pitchArmedV))a.pitchArmedV="";}
  if(a.pitchCoupled==="VPTH"||a.pitchArmed==="VPTH"){
-  a.pitchArmedV=vnvCaptureArmed();
+  a.pitchArmedV=failOn("adc")?"":vnvCaptureArmed();
   if(a.pitchCoupled==="VPTH"&&a.pitchArmed!=="VPTH")a.pitchArmed="";
   return on&&a.pitchArmedV==="ALTS"; } // non-path descent may still capture ALTS
  a.pitchArmedV="";
@@ -490,6 +520,8 @@ function gaPress(){ const a=S.afcs,wasAp=a.ap;
  if(L&&L.missed.length&&(lab==="GPS"||locTuned||navSignal(lab))){
   if(lab.startsWith("LOC"))setCdi("GPS"); // ILS/LOC: CDI switches to GPS [guide p481]
   procMissed(); }
+ if(fdInop()){a.fd=false;a.rollCoupled=a.pitchCoupled="";} // missed still
+  // activates, but there is no FD to annunciate GA/GA [sec.7.1/AFMS]
  armAlts(); return true; }
 function apDiscPress(){ const a=S.afcs;
  if(a.ap){ a.ap=false; a.cws=false; a.apDiscUntil=S.time+5; return true; }
@@ -579,6 +611,21 @@ function afcsCapture(){ const a=S.afcs;
   a.pitchLost=a.pitchCoupled;a.pitchLostAt=S.time;a.pitchCoupled="PIT";}
  if(a.rollCoupled!=="ROL"||S.time-a.rollLostAt>=10)a.rollLost="";
  if(a.pitchCoupled!=="PIT"||S.time-a.pitchLostAt>=10)a.pitchLost="";
+ // Armed modes whose data has failed do not stay annunciated white
+ // forever [guide p443 loss of data, applied to the armed field I]:
+ // LOC/VOR/GPS arm with an invalid source, GS arm with that receiver's
+ // GS failed, GP arm with GPS invalid.
+ const armedDead=a.rollArmed==="GPS"?(failOn("gps1")&&failOn("gps2"))||
+   (failOn("gia1")&&failOn("gia2")):/^(LOC|VOR)[12]$/.test(a.rollArmed)&&
+   (failOn("gia"+a.rollArmed[3])||failOn("nav"+a.rollArmed[3]));
+  // (a NAV arm merely awaiting a signal stays armed [guide p443])
+ if(armedDead){
+  a.rollArmed="";if(a.pitchArmed2==="GS")a.pitchArmed2="";a.apr=false;}
+ if(a.pitchArmed2==="GS"){const m=/^LOC([12])$/.exec(a.rollCoupled)||
+   /^LOC([12])$/.exec(a.rollArmed)||/^LOC([12])$/.exec(lab);
+  if(m&&failOn("gs"+m[1]))a.pitchArmed2="";}
+ if(a.pitchArmed2==="GP"&&((failOn("gps1")&&failOn("gps2"))||
+   (failOn("gia1")&&failOn("gia2"))))a.pitchArmed2="";
  // Roll capture gates [guide behaviour; LOC factor E gains-afcs]:
  // GPS roll-steering captures on XTK (DTO leg origin = aircraft, XTK~0,
  // so NAV after DTO captures immediately and turns to DTK — Guy bug was
