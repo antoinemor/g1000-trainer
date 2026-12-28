@@ -1318,7 +1318,7 @@ console.log("ALL PASS (weather)");
  api.chartOpen();
  A(S.mfd.chartApt==="KTEB"&&!!S.mfd.chartPdf,
    "generic SHW CHRT -> FPL destination KTEB plate "+S.mfd.chartPdf);
- A(S.mfd.cursorOn===true,"chart selection cursor on at open");
+ A(S.mfd.chartCur===true,"chart selection cursor on at open");
  // ident normalization + stale empty tab recovery
  S.mfd.chartTab="WX";api.chartOpen("cdw");
  A(S.mfd.chartApt==="KCDW"&&S.mfd.chartTab==="APR"&&!!S.mfd.chartPdf,
@@ -2692,3 +2692,12 @@ const fmsPick=(label,pfd)=>{api.rightKey("MENU",pfd);const m=pfd?S.pfdMenu:S.mfd
  fmsClean();api.rightKey("PROC",false);api.procKind("APR");S.proc.stage=1;S.proc.shut=true;fmsBig("MFD",-1);A(!!S.proc.chan,"approach channel entry open");
  fmsPush("MFD");A(!S.proc.chan&&S.mfd.cursorOn&&S.proc.view==="load","FMS push cancels the approach channel");
  fmsClean();console.log("ALL PASS (FMS entries)");}
+{ // The cursor is as it was once a menu, a Direct-To window or a chart is gone, however it goes
+ const all=(page,open,shut,what)=>{for(const on of [false,true]){fmsClean(page,on);open();shut();A(!S.mfd.menu&&!S.dtoWin&&!S.mfd.chart&&!S.mfd.mapSetup&&S.mfd.page===page&&S.mfd.cursorOn===on,what+", cursor "+(on?"on":"off"));}};
+ const menu=()=>api.rightKey("MENU",false),clr=()=>api.rightKey("CLR",false),push=()=>fmsPush("MFD");
+ for(const page of ["NAVMAP","UTILITY","NRSTAPT","FPL"]){all(page,menu,clr,page+" menu, CLR");all(page,menu,push,page+" menu, FMS push [guide p. 29]");all(page,menu,menu,page+" menu, MENU again");
+  all(page,()=>api.rightKey("D\u2192",false),clr,page+" Direct-To, CLR");all(page,()=>api.rightKey("D\u2192",false),push,page+" Direct-To, FMS push");}
+ all("NAVMAP",()=>fmsPick("Declutter",false),()=>{},"Declutter");all("NAVMAP",()=>fmsPick("Map Setup",false),push,"Map Setup, FMS push");
+ all("NAVMAP",()=>api.chartOpen("KCDW"),clr,"chart, CLR");all("NAVMAP",()=>api.chartOpen("KCDW"),()=>api.onSoftkey("MFD",api.mfdSoftLabels().indexOf("GO BACK")),"chart, GO BACK");
+ fmsClean();fmsPick("Measure Bearing/Distance",false);A(S.mfd.cursorOn,"Measure Bearing/Distance puts the pointer on the map");
+ fmsClean();console.log("ALL PASS (FMS cursor)");}

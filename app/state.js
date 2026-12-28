@@ -1501,7 +1501,7 @@ function mapSetupFields(){ const c=mapCfg(),F=[];
  }
  return F; }
 function mapSetupOpen(){ const c=mapCfg(); S.mfd.mapSetup=true;
- c.group="MAP"; c.cursor=0; S.mfd.cursorOn=true; return true; }
+ c.group="MAP"; c.cursor=0; return true; }
 function mapSetupClose(){ S.mfd.mapSetup=false; return false; }
 function mapSetupTurn(d,outer){ const c=mapCfg(),F=mapSetupFields();
  if(outer)c.cursor=clamp(c.cursor+d,0,F.length-1); // large knob: highlight field

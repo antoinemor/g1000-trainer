@@ -2127,7 +2127,7 @@ function chartOpen(apt){const m=mfdSoftInit();fmsDrop("MFD");
  // Generic SHW CHRT (no arg): destination/FPL airport with plates.
  m.chartApt=apt?chartNormApt(apt):chartDefaultApt();
  m.chart=true;S.mfdSoft=20;m.chartIdx=0;m.chartZoom=1;m.chartPanX=0;m.chartPanY=0;
- S.mfd.cursorOn=true; // selection list visible, FMS inner scrolls
+ m.chartCur=true; // selection list visible, FMS inner scrolls
  if(!chartList().length&&chartHas(m.chartApt)){
   // stale tab with no plates here (WX/NOTAM/DP at KCDW): land on APR
   for(const t of["APR","INFO-1","STAR","DP","CHRT"]){m.chartTab=t;
@@ -2186,7 +2186,7 @@ function drawChart(c){const m=mfdSoftInit();
  drawOwnshipMap(c,168,662,0);
  LN(c,156,650,180,674,"#FF2020",3);
  // selection list when cursor on (FMS scroll + ENT) [guide Fig 8-24]
- if(S.mfd.cursorOn&&list.length){
+ if(m.chartCur&&list.length){
   const lw=330,lh=Math.min(560,44+list.length*30);
   rect(c,873-lw-8,48,lw,lh,"rgba(32,32,32,0.95)",C.w);
   txt(c,m.chartApt+" "+m.chartTab,873-lw+6,68,14,C.cyn);

@@ -309,9 +309,11 @@ function buildUnit(unit,isPFD){
    else if(isPFD){ if(S.pfdPanel==="TMR")S.refs.cursor=true;
     else if(pfdWindow()==="DME")S.pfd.dmeWin.pick=null;
     else if(S.pfd.fplWindow)S.pfd.fplCursorOn=!S.pfd.fplCursorOn; } // push toggles flashing cursor [guide]
-   else if(S.mfd.mapSetup){mapSetupClose();S.mfd.cursorOn=false;} // FMS push returns to base page [guide]
+   else if(S.mfd.mapSetup)mapSetupClose(); // FMS push returns to base page [guide]
+   else if(S.mfd.menu)S.mfd.menu=null; // removes the menu [guide p. 29]
+   else if(S.mfd.chart)S.mfd.chartCur=!S.mfd.chartCur; // the chart has a cursor of its own
    else if(S.mfd.catEdit&&S.mfd.cursorOn&&S.mfd.page==="FPLCAT")S.mfd.catEdit=S.mfd.cursorOn=false; // leaves the Stored Flight Plan Page [guide p. 212]
-   else{S.mfd.cursorOn=!S.mfd.cursorOn;S.mfd.menu=null;S.vnv.edit=false;if(S.mfd.cursorOn&&S.mfd.page==="FPL"){S.fplCursor=clamp(S.fplActive+1,0,S.fpl.length);S.fplHead=null;S.fplAlt=false;}} },58);
+   else{S.mfd.cursorOn=!S.mfd.cursorOn;S.vnv.edit=false;if(S.mfd.cursorOn&&S.mfd.page==="FPL"){S.fplCursor=clamp(S.fplActive+1,0,S.fpl.length);S.fplHead=null;S.fplAlt=false;}} },58);
  // softkeys: face 48x33 y825-858, pitch 85.45 centres 161.1+85.45k,
  // ▲ bbox ≈24x11 centred y842 (face styling in style.css .skey/.tri)
  for(let i=0;i<12;i++){ const b=el("button","skey"); b.innerHTML='<span class="tri">▲</span>';
@@ -710,8 +712,7 @@ function openDtoWindow(isPFD,presetId,idx){ // DTO window on the unit whose D-> 
  const d0=activeDest(),sel=presetId?wpt(presetId):S.fpl.length>1||S.directTo?d0&&d0.par?wpt(d0.par):d0:null; fmsDrop(unitName(isPFD)); if(!presetId&&!S.directTo)idx=legTo();
  S.dtoWin={stage:"edit",id:sel&&sel.kind!=="ALT"?sel.id:"",idx:idx>=0?idx:null,unit:isPFD?"PFD":"MFD",alt:null,ofs:0,crs:null};
  const w=S.dtoWin; if(!w.id)return; // the altitude and offset already designated for it
- if(S.vnv.set&&S.vnv.wpt===w.id)Object.assign(w,{alt:S.vnv.alt,ofs:-S.vnv.offset}); else w.alt=vnvAlt(w.idx??S.fpl.indexOf(w.id))??null;
- if(!isPFD)S.mfd.cursorOn=true; }
+ if(S.vnv.set&&S.vnv.wpt===w.id)Object.assign(w,{alt:S.vnv.alt,ofs:-S.vnv.offset}); else w.alt=vnvAlt(w.idx??S.fpl.indexOf(w.id))??null; }
 function dtoClr(){ if(S.dtoWin.stage==="activate")S.dtoWin.stage="edit"; else S.dtoWin=null; }
 function tripSetMode(mode){const m=mfdSoftInit();m.tripMode=mode;
  if(mode==="MANUAL"&&!m.tripManual){const t=tripInputs();m.tripManual={...t};}
@@ -719,7 +720,8 @@ function tripSetMode(mode){const m=mfdSoftInit();m.tripMode=mode;
 function chkAdvance(){const m=S.mfd,items=CHECKLIST[m.chkCat][1];
  if(m.chkItem<items.length)m.chkItem++; // onto GO TO NEXT CHECKLIST? row
  else if(m.chkCat<CHECKLIST.length-1){m.chkCat++;m.chkItem=0;m.chkEmerg=false;}}
-function openPageMenu(){ if(S.mfd.mapSetup){mapSetupClose();S.mfd.cursorOn=false;}
+// A menu, like a Direct-To window or a chart, leaves the page's cursor as it was
+function openPageMenu(){ if(S.mfd.mapSetup)mapSetupClose();
  if(S.mfd.menu){S.mfd.menu=null;return;}
  if(S.dtoWin&&S.dtoWin.unit!=="PFD"){const m=DTO_MENU();S.mfd.menu={...m,idx:Math.max(0,m.items.findIndex(x=>!m.disabled.includes(x)))};return;} // [guide p. 192]
  if(S.mfd.page==="FPL"){S.mfd.menu=fplMenu("MFD");return;}
@@ -744,8 +746,7 @@ function openPageMenu(){ if(S.mfd.mapSetup){mapSetupClose();S.mfd.cursorOn=false
  else if(p==="SYSTEM")items=["Select LRU Window","Select Airframe Window","Select Dbase Window"];
  else if(p==="CHKLIST")items=["Reset Checklist"];
  else items=["No Options"];
- S.mfd.menu={items,idx:Math.max(0,items.findIndex(it=>!disabled.includes(it))),disabled};
- S.mfd.cursorOn=true; }
+ S.mfd.menu={items,idx:Math.max(0,items.findIndex(it=>!disabled.includes(it))),disabled}; }
 // Flight Plan Catalog [guide p. 211-214, 223]
 function catDo(k){ const list=S.mfd.catalog,i=S.mfd.catCursor,p=list[i],n=String(i+1).padStart(2,"0"),go=q=>()=>{planLoad(q);setMfdPage("FPL");}; S.fmsUnit="MFD";
  if(k==="NEW"){if(catFull())return;S.mfd.catCursor=catPut({legs:[]});catEdit();return;}
@@ -865,7 +866,7 @@ function clrPress(hold,isPFD){
  if(S.mfdSoft===14||S.mfdSoft===15){S.mfdSoft=13;return;}
  if(S.mfd.chart){S.mfd.chart=false;S.mfdSoft=0;return;}
  if(S.mfd.info){S.mfd.info=null;return;}
- if(S.mfd.mapSetup){mapSetupClose();S.mfd.cursorOn=false;return;} // CLR returns to base page [guide]
+ if(S.mfd.mapSetup){mapSetupClose();return;} // CLR returns to base page [guide]
  if(S.mfd.eis){S.mfd.eis=null;S.mfdSoft=0;return;}
  if(S.mfdSoft){S.mfdSoft=0;return;} // submenu -> page top level
  if(p==="FPL"&&S.mfd.cursorOn&&fplClear())return;
