@@ -2276,11 +2276,15 @@ function drawMfdContent(c,page){
 // The page selection window, up for a few seconds once the FMS knob turns: the pages of the group over the page group tabs [guide Fig 1-22, p. 38]
 const mfdCur=()=>S.mfd.chart?S.mfd.chartCur:S.mfd.cursorOn; // a chart has a cursor of its own
 const pageTabs=()=>S.mfd.tabsUntil>Date.now()&&!mfdCur()&&!S.mfd.menu&&!fmsWin("MFD")&&!(S.dtoWin&&S.dtoWin.unit!=="PFD");
-function drawPageTabs(c,page){ const g=FMS_GROUPS.find(([,l])=>l.includes(page)),l=g?g[1]:[],tab=n=>n==="LST"?"\u2713LST":n,w=FMS_GROUPS.reduce((a,[n])=>a+txtW(c,tab(n),17)+12,16),h=30+l.length*24,x=1020-w,y=741-h,ty=741-28;
- rect(c,x,y,w,h,"#202020","#808080"); l.forEach((p,i)=>txt(c,MFD_TITLES[p].split(" - ")[1],x+12,y+16+i*24,17,p===page?C.cyn:"#808080"));
- let px=x+14; const at=[x]; for(const[n]of FMS_GROUPS){const on=g&&n===g[0],tw=txtW(c,tab(n),17);txt(c,tab(n),px,ty+15,17,on?C.cyn:"#808080");
-  if(on){LN(c,px-10,ty,px-3,741,C.w,1);LN(c,px+tw+3,741,px+tw+10,ty,C.w,1);at.push(px-10,px+tw+10);} px+=tw+12;}
- at.push(x+w); for(let i=0;i<at.length;i+=2)LN(c,at[i],ty,at[i+1],ty,C.w,1); }
+// The page list over the page group tabs, as large as the guide's picture of it [guide Fig 1-22]
+const tabName=n=>n==="LST"?"\u2713LST":n;
+function pageTabsBox(n){ const w=Math.max(256,FMS_GROUPS.reduce((a,[g])=>a+txtW(null,tabName(g),14)+7,25)),h=35+20*n; return{x:1024-w,y:742-h,w,h,tabs:742-28}; }
+if(typeof globalThis!=="undefined")globalThis.pageTabsBox=pageTabsBox;
+function drawPageTabs(c,page){ const g=FMS_GROUPS.find(([,l])=>l.includes(page)),l=g?g[1]:[],{x,y,w,h,tabs}=pageTabsBox(l.length);
+ rect(c,x,y,w,h,"#202020",C.w); l.forEach((p,i)=>txt(c,MFD_TITLES[p].split(" - ")[1],x+10,y+15+i*20,14,p===page?C.cyn:"#808080"));
+ let px=x+16; const at=[x]; for(const[n]of FMS_GROUPS){const on=g&&n===g[0],tw=txtW(c,tabName(n),14);txt(c,tabName(n),px,tabs+14,14,on?C.cyn:"#808080");
+  if(on){LN(c,px-7,tabs,px-1,741,C.w,1);LN(c,px+tw,741,px+tw+6,tabs,C.w,1);at.push(px-7,px+tw+6);} px+=tw+7;}
+ at.push(x+w); for(let i=0;i<at.length;i+=2)LN(c,at[i],tabs,at[i+1],tabs,C.w,1); }
 function drawMFD(c){
  if((failOn("pfdDisplay")||S.displayBackup)&&!failOn("mfdDisplay")){ // reversionary composite: PFD + EIS on MFD [App A; DISPLAY BACKUP manual reversionary]
   S._reversion=true;drawPFD(c);S._reversion=false;drawEIS(c);return;}

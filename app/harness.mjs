@@ -2759,6 +2759,8 @@ const fmsPick=(label,pfd)=>{api.rightKey("MENU",pfd);const m=pfd?S.pfdMenu:S.mfd
 { // Page selection window: the first click shows it, the next ones turn the pages, and it goes away [guide Fig 1-22, p. 30, 38]
  const m=S.mfd,now=Date.now,T=S.setup.pageNavTimeout,box=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000);return m.tabsUntil>Date.now();};let t=now();Date.now=()=>t;
  Object.assign(S.setup,{pageNav:"OFF",pageNavTimeout:"3"});fmsClean("NAVMAP");
+ for(const n of[2,5,6]){const b=globalThis.pageTabsBox(n),last=b.y+15+(n-1)*20+6; // cap 12 high
+  A(b.w>=256&&b.x+b.w===1024&&b.y+b.h===742&&b.h===35+20*n&&b.tabs-last===6,"page list of "+n+": 6 px between the last page and the tabs [guide Fig 1-22]");}
  fmsSmall("MFD");A(m.page==="NAVMAP"&&box(),"first click: the tabs, no page change");fmsSmall("MFD");A(m.page==="TRAFFIC","second click: the next page");t+=2900;fmsBig("MFD");A(m.page==="WPTAPT","still up: the large knob goes to the next group");
  t+=3100;A(!box(),"gone after the timeout");fmsBig("MFD");A(m.page==="WPTAPT","then a click shows it again");fmsBig("MFD",2);A(m.page==="FPL","MAP, WPT, AUX, FPL");fmsSmall("MFD");A(m.page==="FPLCAT","small knob: the catalog [guide p. 32]");fmsBig("MFD");A(m.page==="CHKLIST","LST: the Checklist Page [guide p. 32, 576]");fmsBig("MFD");A(m.page==="NRSTAPT","NRST");
  fmsPush("MFD");A(m.cursorOn&&!box(),"the cursor puts it away");fmsClean("GPS");fmsSmall("MFD",2);A(m.page==="SETUP","System Setup comes after GPS Status [guide Fig 1-25]");
