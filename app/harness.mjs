@@ -2751,3 +2751,5 @@ const fmsPick=(label,pfd)=>{api.rightKey("MENU",pfd);const m=pfd?S.pfdMenu:S.mfd
  fmsPick("Set WPT to Present Position",false);A(m.raim.wpt==="P.POS"&&m.raimState==="COMPUTE RAIM?","menu: present position");
  api.onSoftkey("MFD",api.mfdSoftLabels().indexOf("SBAS"));fmsBig("MFD");ent();A(m.sbas[1]&&m.sbasOn,"large knob to EGNOS, ENT checks that box and not WAAS");ent();
  {const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000);}Object.assign(m,{gpsView:"RAIM",raimCur:0,sbasCur:0,raim:{},raimState:"COMPUTE RAIM?"});fmsClean();console.log("ALL PASS (GPS Status knob)");}
+{ // System Status: either knob scrolls the window [guide p. 40-41]
+ const m=S.mfd;fmsClean("SYSTEM",true);Object.assign(m,{sysWindow:"LRU",sysCursor:0});fmsSmall("MFD",2);A(m.sysCursor===2,"the small knob scrolls the LRU list");fmsBig("MFD",-1);A(m.sysCursor===1,"so does the large one");fmsClean();console.log("ALL PASS (System Status knob)");}

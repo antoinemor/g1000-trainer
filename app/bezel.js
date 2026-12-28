@@ -737,6 +737,7 @@ function tripSetMode(mode){const m=mfdSoftInit();m.tripMode=mode;
 function chkAdvance(){const m=S.mfd,items=CHECKLIST[m.chkCat][1];
  if(m.chkItem<items.length)m.chkItem++; // onto GO TO NEXT CHECKLIST? row
  else if(m.chkCat<CHECKLIST.length-1){m.chkCat++;m.chkItem=0;m.chkEmerg=false;}}
+function sysTurn(d){ const m=mfdSoftInit(); if(m.sysWindow!=="ARFRM")m.sysCursor=clamp(m.sysCursor+d,0,(m.sysWindow==="DB"?5:10)-1); }
 // RAIM PREDICTION: waypoint, arrival time, arrival date, then COMPUTE RAIM?; ENT goes on to the next [guide p. 27-28, 253-254]
 const raimDate=d=>clockStrings(d).date,raimTime=()=>{const m=mfdSoftInit(),utc=S.setup.timeFmt==="UTC";return m.raim.time||new Date(Date.now()+(utc?0:parseInt(S.setup.timeOff)||0)*3600e3).toISOString().slice(11,16)+(utc?"UTC":"");};
 function raimSet(k,v){ const m=mfdSoftInit(); m.raim[k]=v; m.raimState="COMPUTE RAIM?"; m.raimCur=["wpt","time","date"].indexOf(k)+1; return true; }
@@ -1010,8 +1011,7 @@ function fmsTurn(d,outer){ const p=S.mfd.page;
   else if(p==="TRIP")mfdSoftInit().tripCursor=clamp(mfdSoftInit().tripCursor+d,0,7);
   else if(p==="UTILITY")mfdSoftInit().utilCursor=clamp(mfdSoftInit().utilCursor+d,0,4);
   else if(p==="GPS"){const m=mfdSoftInit();if(m.gpsView==="RAIM")m.raimCur=clamp(m.raimCur+d,0,3);else m.sbasCur=clamp(m.sbasCur+d,0,2);}
-  else if(p==="SYSTEM"){const m=mfdSoftInit();
-   m.sysCursor=clamp(m.sysCursor+d,0,(m.sysWindow==="DB"?5:10)-1);}
+  else if(p==="SYSTEM")sysTurn(d);
   return; }
  // small knob: enter value in highlighted field
  if(p==="FPL"){ if(S.vnv.edit)vnvAdjust();
@@ -1041,6 +1041,7 @@ function fmsTurn(d,outer){ const p=S.mfd.page;
   if(!m.tripManual)tripSetMode("MANUAL");const v=m.tripManual;
   const adj=[null,["gs",1],["ff",0.1],["fob",1],["cas",1],["alt",100],["baro",0.01],null][m.tripCursor];
   if(adj)v[adj[0]]=Math.max(0,+(v[adj[0]]+d*adj[1]).toFixed(2));}
+ else if(p==="SYSTEM")sysTurn(d); // either knob [guide p. 40-41]
  else if(p==="UTILITY")utilPick(d);
  else if(p==="CHKLIST")chkTurn(d,true);
  else if(p==="GPS")raimPick(d);
