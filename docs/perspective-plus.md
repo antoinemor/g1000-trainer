@@ -736,3 +736,18 @@ labels, and priority label declutter (dest > route > airport size
 > VOR > NDB > FIX; city/shield/airspace/flag obstacle boxes;
 coincident-fix suppression). Perspective+-specific styling remains
 candidate until an oracle map capture proves it.
+
+## Phase D symbol textures (Dec 27, 2026)
+Legacy `mkTex` approach ported to Perspective+: HSI course/bearing
+arrows, heading bug/index, tick ring, ownship cross, deviation
+dots, map ownship and map waypoint/traffic/obstacle/north-arrow/
+lightning/METAR symbols are clean-room original vector drawings
+rendered once into 2x offscreen canvases (`PSYM_SCALE`) and
+blitted, tinted at draw time (`drawSym`/`perspTinted`); stroke
+widths come from `PSYM_W` tokens instead of per-call-site values.
+Private-overlay parts (`drawPart`) still win where present; the
+textures are the public fallback. Geometry/colours preserve the
+previous inline drawing (airport ✈ and lightning ✦ font glyphs
+replaced by drawn plane/bolt textures). Skipped: roll/FD/VSI/
+V-speed pointers and NRST text markers (not HSI/map symbols),
+airspace/route/terrain lines (data-shaped, not symbols).

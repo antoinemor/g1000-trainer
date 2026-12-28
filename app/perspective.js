@@ -4,6 +4,8 @@
 // (docs/perspective-plus.md provenance). Slice 5: overlay-diff fixes (ALT left ticks/no spine, VSI left arrow, inverted fixed roll triangle); SVT locked out (Guy, Dec 22, 2026 — synthetic-vision runway
 // punted); close-detail redraw to SVT-off oracle capture same day.
 // SR22 not captured: manual-proven structure, unknowns marked "?" (slice 11).
+// Phase D: HSI arrows/bugs, ownship and map symbols are clean-room
+// 2x pre-rendered textures tinted at draw (legacy mkTex port).
 // No proprietary assets.
 "use strict";
 const B = "";
@@ -2293,6 +2295,160 @@ function drawPart(c, name, x, y, w, h, opts) {
     -(ax - crop[0]) * w / crop[2], -(ay - crop[1]) * h / crop[3], w, h);
   c.restore(); return true;
 }
+
+// ---- Phase D symbol textures (clean-room, legacy mkTex port) ----
+// HSI arrows/bugs, ownship and map symbols are original vector
+// drawings rendered once into offscreen canvases at PSYM_SCALE x
+// their design size, then blitted (tinted at draw time via
+// perspTinted) instead of re-stroking paths every frame. This is
+// the public fallback: private-overlay parts (drawPart) still win
+// where present. Geometry/colours preserve the previous inline
+// drawing; stroke widths come from the PSYM_W tokens below (design
+// px = dest px at each symbol's standard size) instead of ad-hoc
+// per-call-site lineWidth values. No proprietary assets.
+const PSYM_SCALE = 2;
+const PSYM_W = { hair: 1.2, thin: 1.5, med: 2, bold: 2.5,
+                 heavy: 4, cross: 5, courseShaft: 7 };
+const _symDef = {}, _symTex = {};
+function symDef(name, w, h, draw) { _symDef[name] = { w, h, draw }; }
+// Design-space helpers: points are centred on (0,0).
+function symPoly(c, pts, fill, stroke, lw) {
+  c.beginPath();
+  pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y));
+  c.closePath();
+  if (fill) { c.fillStyle = fill; c.fill(); }
+  if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw || PSYM_W.med;
+    c.lineJoin = "miter"; c.stroke(); }
+}
+function symLine(c, x0, y0, x1, y1, stroke, lw) {
+  c.strokeStyle = stroke; c.lineWidth = lw || PSYM_W.med;
+  c.lineCap = "butt"; c.beginPath(); c.moveTo(x0, y0);
+  c.lineTo(x1, y1); c.stroke();
+}
+function symCircle(c, x, y, r, fill, stroke, lw, dash) {
+  c.beginPath(); c.arc(x, y, r, 0, 7);
+  if (fill) { c.fillStyle = fill; c.fill(); }
+  if (stroke) { c.strokeStyle = stroke; c.lineWidth = lw || PSYM_W.med;
+    c.setLineDash(dash || []); c.stroke(); c.setLineDash([]); }
+}
+// Lazily render (and cache) a symbol texture; null when there is
+// no usable canvas (Node harness / stub document), in which case
+// drawSym is a no-op like legacy texQuad.
+function symTexture(name) {
+  if (_symTex[name]) return _symTex[name];
+  const def = _symDef[name];
+  if (!def || typeof document === "undefined" ||
+      !document.createElement) return null;
+  try {
+    const cv = document.createElement("canvas");
+    cv.width = def.w * PSYM_SCALE; cv.height = def.h * PSYM_SCALE;
+    cv.naturalWidth = cv.width; cv.naturalHeight = cv.height;
+    cv.k = PSYM_SCALE;
+    const c = cv.getContext("2d");
+    c.scale(PSYM_SCALE, PSYM_SCALE);
+    c.translate(def.w / 2, def.h / 2);
+    def.draw(c, def.w, def.h);
+    _symTex[name] = cv; return cv;
+  } catch (e) { return null; }
+}
+// Centre-anchored blit. opts: {tint, rotate (rad), flipX, flipY}.
+function drawSym(c, name, x, y, w, h, opts) {
+  const tex = symTexture(name); if (!tex) return false;
+  const o = opts || {};
+  const src = o.tint ? perspTinted(tex, o.tint, "sym:" + name) : tex;
+  c.save(); c.translate(x, y);
+  if (o.rotate) c.rotate(o.rotate);
+  if (o.flipX || o.flipY) c.scale(o.flipX ? -1 : 1, o.flipY ? -1 : 1);
+  c.imageSmoothingEnabled = true;
+  c.drawImage(src, -w / 2, -h / 2, w, h);
+  c.restore(); return true;
+}
+// Shaft segment: solid white bar, stretched lengthwise at draw so
+// the dest width is exactly the stroke token.
+symDef("shaft", 8, 8, c => { c.fillStyle = "#fff";
+  c.fillRect(-4, -4, 8, 8); });
+// HSI course-arrow head (tip up) and bearing-pointer head/tail.
+symDef("courseHead", 36, 46, c =>
+  symPoly(c, [[0, -23], [-18, 23], [18, 23]], "#fff"));
+symDef("bearingHead", 22, 34, c =>
+  symPoly(c, [[0, -17], [-11, 17], [11, 17]], "#fff"));
+// Heading bug: bowtie, two triangles point-to-point (native crop).
+symDef("hdgBug", 40, 20, c => symPoly(c,
+  [[-20, -8.5], [-20, 8.5], [0, -0.5], [20, 8.5], [20, -8.5],
+   [0, -0.5]], "#fff"));
+// Fixed heading index triangle under the HDG box (tip down).
+symDef("hdgIndex", 24, 20, c =>
+  symPoly(c, [[0, 10], [-12, -10], [12, -10]], "#fff"));
+// HSI ownship cross at standard rose size (wing span r*0.5,
+// fuselage -18..+20, tail bar +17); dest width scales with rose.
+symDef("hsiCross", 106, 44, c => {
+  symLine(c, -50, 0, 50, 0, "#fff", PSYM_W.cross);
+  symLine(c, 0, -18, 0, 20, "#fff", PSYM_W.cross);
+  symLine(c, -14, 17, 14, 17, "#fff", PSYM_W.heavy);
+});
+symDef("devDot", 20, 20, c =>
+  symCircle(c, 0, 0, 8, null, "#fff", PSYM_W.bold));
+// HSI tick ring at standard rose size (outer 160.3 guest px x1.25
+// = 200.4 design px; long ticks to the 146 label radius, short =
+// 0.57 x long; 30deg ticks heavier). Rotated by -heading at draw;
+// labels stay upright and are drawn separately.
+symDef("hsiTickRing", 408, 408, c => {
+  for (let d = 0; d < 360; d += 5) {
+    const a = (d - 90) * Math.PI / 180, long = d % 10 === 0;
+    const rIn = long ? 182.5 : 190.2;
+    symLine(c, rIn * Math.cos(a), rIn * Math.sin(a),
+      200.4 * Math.cos(a), 200.4 * Math.sin(a), "#fff",
+      d % 30 === 0 ? PSYM_W.heavy : 3);
+  }
+});
+// Map ownship silhouette (design s=20) + separate dark edge layer
+// so the fill can be tinted without tinting the outline.
+const PLANE_PTS = [[0, -20], [4.4, -2], [20, 7], [20, 12],
+  [4.4, 9], [4.4, 17], [10, 20], [-10, 20], [-4.4, 17],
+  [-4.4, 9], [-20, 12], [-20, 7], [-4.4, -2]];
+symDef("plane", 44, 44, c => symPoly(c, PLANE_PTS, "#fff"));
+symDef("planeEdge", 44, 44, c =>
+  symPoly(c, PLANE_PTS, null, "#225", PSYM_W.thin));
+// Map waypoint symbols (drawRealMap geometry preserved).
+symDef("fixTri", 16, 16, c =>
+  symPoly(c, [[0, -6], [-6, 5], [6, 5]], "#fff"));
+symDef("fixTriEdge", 16, 16, c => symPoly(c,
+  [[0, -6], [-6, 5], [6, 5]], null, "#000", PSYM_W.hair));
+symDef("disc", 18, 18, c => symCircle(c, 0, 0, 7, "#fff"));
+symDef("discEdge", 18, 18, c =>
+  symCircle(c, 0, 0, 7, null, "#fff", PSYM_W.thin));
+symDef("metarDisc", 16, 16, c => symCircle(c, 0, 0, 6, "#fff"));
+symDef("metarEdge", 16, 16, c =>
+  symCircle(c, 0, 0, 6, null, "#000", 1));
+symDef("vorHex", 20, 20, c => {
+  const pts = [];
+  for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3;
+    pts.push([8 * Math.cos(a), 8 * Math.sin(a)]); }
+  symPoly(c, pts, null, "#2470d8", PSYM_W.med);
+  symCircle(c, 0, 0, 2, "#2470d8");
+});
+symDef("ndb", 20, 20, c => {
+  symCircle(c, 0, 0, 8, null, "#c605c9", PSYM_W.thin, [2, 3]); // MAG
+  symCircle(c, 0, 0, 3, "#c605c9");
+});
+symDef("diamond", 34, 34, c =>
+  symPoly(c, [[0, -15], [15, 0], [0, 15], [-15, 0]], "#fff"));
+symDef("diamondEdge", 34, 34, c => symPoly(c,
+  [[0, -15], [15, 0], [0, 15], [-15, 0]], null, "#000", PSYM_W.med));
+symDef("traffic", 20, 20, c => symPoly(c,
+  [[0, -9], [8, 7], [-8, 7]], "#fff", "#000", PSYM_W.thin));
+// Obstacle asterisk (tinted red at draw) and lightning bolt
+// (replaces the font-dependent ✦ glyph).
+symDef("obstacle", 20, 20, c => {
+  for (let k = 0; k < 4; k++) { const a = k * Math.PI / 4 + 0.4;
+    symLine(c, -8 * Math.cos(a), -8 * Math.sin(a),
+      8 * Math.cos(a), 8 * Math.sin(a), "#fff", PSYM_W.med); }
+});
+symDef("bolt", 16, 20, c => symPoly(c,
+  [[1, -10], [-6, 1], [-1, 1], [-3, 10], [6, -2], [1, -2]], "#fff"));
+// North-up chevron (N letter drawn as text on top).
+symDef("northArrow", 36, 48, c => symPoly(c,
+  [[0, -22], [-14, 22], [0, 11], [14, 22]], "#fff", "#333", 1));
 function perspFontRow(condensed, capGuest) {
   const fam = PERSP_ASSETS && PERSP_ASSETS.font &&
     PERSP_ASSETS.font.families &&
@@ -2531,16 +2687,12 @@ function barBand(c,x,y,w,h,greenFrac){ rrect(c,x,y,w,h,2); c.fillStyle=PT.track;
   c.fillStyle=PT.green; c.fillRect(x+1,y+1,(w-2)*greenFrac,h-2);
   c.fillStyle=PT.red; c.fillRect(x+1+(w-2)*greenFrac,y+1,(w-2)*(1-greenFrac),h-2);
   c.restore(); }
-function ownship(c, x, y, s) {
-  c.fillStyle = "#fff"; c.strokeStyle = "#225"; c.lineWidth = 1.5;
-  c.beginPath();
-  c.moveTo(x, y - s); c.lineTo(x + s * 0.22, y - s * 0.1); c.lineTo(x + s, y + s * 0.35);
-  c.lineTo(x + s, y + s * 0.6); c.lineTo(x + s * 0.22, y + s * 0.45);
-  c.lineTo(x + s * 0.22, y + s * 0.85); c.lineTo(x + s * 0.5, y + s);
-  c.lineTo(x - s * 0.5, y + s); c.lineTo(x - s * 0.22, y + s * 0.85);
-  c.lineTo(x - s * 0.22, y + s * 0.45); c.lineTo(x - s, y + s * 0.6);
-  c.lineTo(x - s, y + s * 0.35); c.lineTo(x - s * 0.22, y - s * 0.1);
-  c.closePath(); c.fill(); c.stroke();
+function ownship(c, x, y, s, tint) {
+  // Phase D: pre-rendered plane texture (design s=20, 44px canvas)
+  // + untinted dark edge layer; fill tinted at draw.
+  const d = 44 * s / 20;
+  drawSym(c, "plane", x, y, d, d, { tint: tint || "#ffffff" });
+  drawSym(c, "planeEdge", x, y, d, d);
 }
 function softRow(c, labels, active) {
   const g = PERSP.geom, w = PERSP.raster.w / 12, y = Y(g.softY), h = Y(1 - g.softY);
@@ -2917,23 +3069,20 @@ function drawPFDInner(c) {
     ptxt(c, "KIXD", ix + iw * 0.58 + 38, iy + ih * 0.60 + 16, 25, "#000", "center");
     // Slice 7 inset density (original symbology, measured colours):
     // obstacle asterisks, traffic tags, waypoint diamonds, cyan triangles
-    const obst = (ox, oy, sc) => { c.strokeStyle = "#a00"; c.lineWidth = 2;
-      for (let k = 0; k < 4; k++) { const a = k * Math.PI / 4 + 0.4;
-        pline(c, [[ox - sc * Math.cos(a), oy - sc * Math.sin(a)],
-                  [ox + sc * Math.cos(a), oy + sc * Math.sin(a)]], "#a00", 2); } };
+    const obst = (ox, oy, sc) =>
+      drawSym(c, "obstacle", ox, oy, sc * 2.5, sc * 2.5, { tint: "#aa0000" });
     [[0.10,0.42],[0.30,0.18],[0.58,0.16],[0.70,0.30],[0.82,0.22],[0.66,0.44],
      [0.74,0.52],[0.60,0.56],[0.18,0.86],[0.88,0.66],[0.42,0.30],[0.95,0.40]]
       .filter((_, i) => i / 12 < detailDensity())
       .forEach(([fx, fy]) => obst(ix + iw * fx, iy + ih * fy, 8));
-    const diamond = (ox, oy, sc) => { c.fillStyle = "#fff"; c.strokeStyle = "#000"; c.lineWidth = 2;
-      c.beginPath(); c.moveTo(ox, oy - sc); c.lineTo(ox + sc, oy); c.lineTo(ox, oy + sc);
-      c.lineTo(ox - sc, oy); c.closePath(); c.fill(); c.stroke(); };
+    const diamond = (ox, oy, sc) => { const d = 34 * sc / 15;
+      drawSym(c, "diamond", ox, oy, d, d);
+      drawSym(c, "diamondEdge", ox, oy, d, d); };
     diamond(ix + iw * 0.44, iy + ih * 0.30, 15); diamond(ix + iw * 0.80, iy + ih * 0.34, 14);
     diamond(ix + iw * 0.96, iy + ih * 0.62, 14);
-    [[0.24,0.30],[0.14,0.58],[0.52,0.84]].forEach(([fx, fy]) => {
-      c.fillStyle = CYAN; c.beginPath();
-      c.moveTo(ix + iw * fx, iy + ih * fy - 10); c.lineTo(ix + iw * fx + 14, iy + ih * fy + 8);
-      c.lineTo(ix + iw * fx - 14, iy + ih * fy + 8); c.closePath(); c.fill(); });
+    [[0.24,0.30],[0.14,0.58],[0.52,0.84]].forEach(([fx, fy]) =>
+      drawSym(c, "fixTri", ix + iw * fx, iy + ih * fy - 1, 37, 26,
+        { tint: CYAN }));
     const tag = (t, fx, fy) => { prect(c, ix + iw * fx, iy + ih * fy, 56, 24, "#000");
       ptxt(c, t, ix + iw * fx + 28, iy + ih * fy + 12, 24, "#fff", "center"); };
     if (S.sim.running) {
@@ -2942,11 +3091,8 @@ function drawPFDInner(c) {
       S.sim.traffic.forEach(t => {
         const tx = ix + iw * 0.52 + t.dx * sc, ty = iy + ih * 0.70 - t.dy * sc;
         if (tx < ix + 8 || tx > ix + iw - 8 || ty < iy + 8 || ty > iy + ih - 8) return;
-        c.save(); c.translate(tx, ty);
-        c.rotate(angDiff(t.dh, S.sim.hdg) * Math.PI / 180);
-        c.fillStyle = "#fff"; c.beginPath();
-        c.moveTo(0, -10); c.lineTo(8, 8); c.lineTo(-8, 8);
-        c.closePath(); c.fill(); c.restore();
+        drawSym(c, "traffic", tx, ty - 1, 20, 20,
+          { rotate: angDiff(t.dh, S.sim.hdg) * Math.PI / 180 });
         const rel = Math.round((t.alt - S.sim.alt) / 100);
         tag((rel > 0 ? "+" : "") + String(rel).padStart(2, "0") +
             (t.vs > 200 ? "↑" : t.vs < -200 ? "↓" : ""),
@@ -2968,9 +3114,7 @@ function drawPFDInner(c) {
     prect(c, ix + 5, iy + 27, 62, 36, "#000", CYAN);
     ptxt(c, "AUTO", ix + 36, iy + 40, 17, CYAN, "center");
     ptxt(c, S.sim.rangeNm + "NM", ix + 36, iy + 57, 20, "#fff", "center");
-    c.fillStyle = "#fff"; c.strokeStyle = "#333"; c.beginPath();
-    c.moveTo(ix + 30, iy + 96); c.lineTo(ix + 16, iy + 140); c.lineTo(ix + 30, iy + 128);
-    c.lineTo(ix + 44, iy + 140); c.closePath(); c.fill(); c.stroke();
+    drawSym(c, "northArrow", ix + 30, iy + 118, 36, 48);
     ptxt(c, "N", ix + 30, iy + 120, 20, "#000", "center");
     prect(c, ix + 5, iy + ih - 26, 148, 24, "#000");
     ptxt(c, "TA OFF SCALE", ix + 79, iy + ih - 14, 19, YEL, "center");
@@ -3032,7 +3176,7 @@ function drawPFDInner(c) {
   }
   // Overlay tick pairs (private build): one pair covers short(d-5) +
   // long(d); pair width spans 10deg at tick-outer radius, height =
-  // long-tick length. Absent parts keep the vector tick loop below.
+  // long-tick length. Absent parts keep the Phase D tick-ring texture below.
   let ticksDrawn = false;
   if (PERSP_ASSETS && PERSP_ASSETS.parts && PERSP_ASSETS.parts.hsiTicks) {
     // Tick-pair part: left half = short tick, right half = long tick.
@@ -3052,32 +3196,32 @@ function drawPFDInner(c) {
       c.restore();
     }
   }
-  for (let d = 0; d < 360; d += 5) {
-    const a = (d - S.sim.hdg - 90) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
-    const long = d % 10 === 0;
-    // Long ticks span label radius 146 -> outer 160.3 guest px;
-    // short = 0.57 x long (instanced tick pair ratio).
-    const rInG = hsiVar.r * (PERSP.guest.hsi.tickOuter / PERSP.guest.hsi.r) -
-      hsiVar.r * (PERSP.guest.hsi.tickOuter / PERSP.guest.hsi.r - 1) * (long ? 1 : PERSP.guest.hsiTickRatio);
-    if (!ticksDrawn)
-      pline(c, [[hx + rInG * 1.25 * ca, hyy + rInG * 1.25 * sq * sa],
-                [hx + rOutX * ca, hyy + rOutY * sa]], "#fff", d % 30 === 0 ? 4 : 3);
-    if (d % 30 === 0) {
-      const lab = d === 0 ? "N" : d === 90 ? "E" : d === 180 ? "S" : d === 270 ? "W" : String(d / 10);
-      const cardinal = lab.length === 1 && isNaN(+lab);
-      // Labels inside the 146 ring (PNG label centre ~0.87 x 146).
-      ptxt(c, lab, hx + rLabX * 0.87 * ca, hyy + rLabY * 0.87 * sa,
-           cardinal ? 31 : 28, "#fff", "center");
-    }
+  if (!ticksDrawn) {
+    // Phase D: pre-rendered tick ring (long ticks span label
+    // radius 146 -> outer 160.3 guest px; short = 0.57 x long),
+    // rotated by -heading inside the anisotropic squash.
+    c.save(); c.translate(hx, hyy); c.scale(1, sq);
+    const ringD = 408 * rOutX / 200.4;
+    drawSym(c, "hsiTickRing", 0, 0, ringD, ringD,
+      { rotate: -S.sim.hdg * Math.PI / 180 });
+    c.restore();
   }
-  pline(c, [[hx - r - 30, hyy], [hx - r - 4, hyy]], "#fff", 4);
-  pline(c, [[hx + r + 4, hyy], [hx + r + 30, hyy]], "#fff", 4);
+  for (let d = 0; d < 360; d += 30) {
+    const a = (d - S.sim.hdg - 90) * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+    const lab = d === 0 ? "N" : d === 90 ? "E" : d === 180 ? "S" : d === 270 ? "W" : String(d / 10);
+    const cardinal = lab.length === 1 && isNaN(+lab);
+    // Labels inside the 146 ring (PNG label centre ~0.87 x 146).
+    ptxt(c, lab, hx + rLabX * 0.87 * ca, hyy + rLabY * 0.87 * sa,
+         cardinal ? 31 : 28, "#fff", "center");
+  }
+  drawSym(c, "shaft", hx - r - 17, hyy, 26, PSYM_W.heavy);
+  drawSym(c, "shaft", hx + r + 17, hyy, 26, PSYM_W.heavy);
   const cc = S.cdi === "GPS" ? MAG : GRN;
   // Course arrow spans the rose diameter (shaft segments with centre
   // gap, head tip at the 146 label radius).
   const rShipY = hsiVar.r * 0.25 * 1.25 * sq;
   // Overlay course arrow: full-diameter part rotated as a whole,
-  // tinted by CDI source; vector arrow is the absent-assets fallback.
+  // tinted by CDI source; Phase D textures are the absent-assets fallback.
   c.save(); c.translate(hx, hyy); c.scale(1, sq);
   c.rotate(angDiff(S.sim.crs, S.sim.hdg) * Math.PI / 180);
   c.translate(-hx, -hyy);
@@ -3088,12 +3232,14 @@ function drawPFDInner(c) {
   const arrowDrawn = drawPart(c, "hsiArrow", hx + devX, hyy + rLabY * 0.04,
     null, 1.84 * rLabY, { tint: cc });
   if (!arrowDrawn) {
-    pline(c, [[hx + devX, hyy - rShipY], [hx + devX, hyy - rLabY * 0.78]], cc, 7);
-    c.fillStyle = cc; c.beginPath();
-    c.moveTo(hx + devX, hyy - rLabY); c.lineTo(hx + devX - 18, hyy - rLabY * 0.75);
-    c.lineTo(hx + devX + 18, hyy - rLabY * 0.75);
-    c.closePath(); c.fill();
-    pline(c, [[hx + devX, hyy + rShipY], [hx + devX, hyy + rLabY]], cc, 7);
+    // Phase D texture fallback: head + stretched shaft segments,
+    // tinted by CDI source (geometry as before).
+    drawSym(c, "shaft", hx + devX, hyy - (rShipY + rLabY * 0.78) / 2,
+      PSYM_W.courseShaft, rLabY * 0.78 - rShipY, { tint: cc });
+    drawSym(c, "courseHead", hx + devX, hyy - rLabY * 0.875,
+      36, rLabY * 0.25, { tint: cc });
+    drawSym(c, "shaft", hx + devX, hyy + (rShipY + rLabY) / 2,
+      PSYM_W.courseShaft, rLabY - rShipY, { tint: cc });
   }
   c.restore();
   ptxt(c, cdi.label, hx - 62, hyy - 72, 27, cc, "center");
@@ -3110,46 +3256,35 @@ function drawPFDInner(c) {
       if (!bi || bi.brg === null) return;
       c.save(); c.translate(hx, hyy); c.scale(1, sq);
       c.rotate(angDiff(bi.brg, S.sim.hdg) * Math.PI / 180);
-      c.strokeStyle = col; c.lineWidth = 4;
-      c.beginPath(); c.moveTo(0, rLabX * 0.42);
-      c.lineTo(0, -rLabX * 0.92); c.stroke();
-      c.fillStyle = col; c.beginPath();
-      c.moveTo(0, -rLabX * 0.98); c.lineTo(-11, -rLabX * 0.80);
-      c.lineTo(11, -rLabX * 0.80); c.closePath(); c.fill();
-      if (dbl) { c.beginPath(); c.moveTo(0, rLabX * 0.42);
-        c.lineTo(-11, rLabX * 0.58); c.lineTo(11, rLabX * 0.58);
-        c.closePath(); c.fill(); }
+      const tint = col === "#fff" ? "#ffffff" : col;
+      drawSym(c, "shaft", 0, -rLabX * 0.25, PSYM_W.heavy,
+        rLabX * 1.34, { tint });
+      drawSym(c, "bearingHead", 0, -rLabX * 0.89, 22,
+        rLabX * 0.18, { tint });
+      if (dbl) drawSym(c, "bearingHead", 0, rLabX * 0.50, 22,
+        rLabX * 0.16, { tint, flipY: true });
       c.restore();
     });
   // Ownship + deviation dots (native offsets +-37/+-71px @840w).
-  // Overlay plane part replaces the vector cross when present.
+  // Overlay plane part replaces the cross texture when present.
   const planeDrawn = drawPart(c, "hsiPlane", hx, hyy,
     rLabX * 0.30, rLabY * 0.30);
-  if (!planeDrawn) {
-    pline(c, [[hx - r * 0.25, hyy], [hx + r * 0.25, hyy]], "#fff", 5);
-    pline(c, [[hx, hyy - 18], [hx, hyy + 20]], "#fff", 5);
-    pline(c, [[hx - 14, hyy + 17], [hx + 14, hyy + 17]], "#fff", 4);
-  }
-  [-0.54, -0.28, 0.28, 0.54].forEach(f => { // deviation dots, PNG-measured
-    c.strokeStyle = "#ddd"; c.lineWidth = 2.5; c.beginPath(); c.arc(hx + r * f, hyy, 8, 0, 7); c.stroke();
-  });
+  if (!planeDrawn)
+    drawSym(c, "hsiCross", hx, hyy, r * 0.5 + 6, 44);
+  [-0.54, -0.28, 0.28, 0.54].forEach(f => // deviation dots, PNG-measured
+    drawSym(c, "devDot", hx + r * f, hyy, 20, 20, { tint: "#dddddd" }));
   prect(c, hx - 50, hyy - rLabY - 20, 101, 37, "#000", "#fff");
   ptxt(c, ang3(S.sim.hdg), hx, hyy - rLabY - 1, 34, "#fff", "center");
-  c.fillStyle = "#fff"; c.beginPath();
-  c.moveTo(hx, hyy - rLabY + 17); c.lineTo(hx - 12, hyy - rLabY - 3); c.lineTo(hx + 12, hyy - rLabY - 3);
-  c.closePath(); c.fill();
+  drawSym(c, "hdgIndex", hx, hyy - rLabY + 7, 24, 20);
   // Cyan heading bug: bowtie (two triangles point-to-point, native
   // crop); overlay desired-bug part tinted cyan when present.
   c.save(); c.translate(hx, hyy); c.scale(1, sq);
   c.rotate(angDiff(S.sim.hdgBug, S.sim.hdg) * Math.PI / 180);
   c.translate(-hx, -hyy);
   if (!drawPart(c, "desiredBug", hx, hyy - rLabY + 26, 48, 18,
-                { tint: CYAN })) {
-    c.fillStyle = CYAN; c.beginPath();
-    c.moveTo(hx - 20, hyy - rLabY + 18); c.lineTo(hx - 20, hyy - rLabY + 35); c.lineTo(hx, hyy - rLabY + 26);
-    c.lineTo(hx + 20, hyy - rLabY + 35); c.lineTo(hx + 20, hyy - rLabY + 18); c.lineTo(hx, hyy - rLabY + 26);
-    c.closePath(); c.fill();
-  }
+                { tint: CYAN }))
+    drawSym(c, "hdgBug", hx, hyy - rLabY + 26.5, 40, 20,
+      { tint: CYAN });
   c.restore();
   // Bearing source boxes (candidate layout).
   [[S.bearing1, hx - rLabX - 118], [S.bearing2, hx + rLabX + 26]]
@@ -4169,10 +4304,9 @@ function drawRealMap(c, cx, cy, scale, clip, opts) {
       }
     }
     if (S.mapOpts.STRMSCP || opts.ltng) {
-      c.fillStyle = "#0ff";
       (wx.ltng || []).forEach(p => { const [px, py] = P(p.lat, p.lon);
         if (px < x0 || px > x1 || py < y0 || py > y1) return;
-        mtxt(c, "✦", px, py, 13, "#0ff", "center"); });
+        drawSym(c, "bolt", px, py, 12, 15, { tint: "#00ffff" }); });
     }
   }
   // Route / DTO magenta line (real waypoint coordinates), with
@@ -4319,11 +4453,8 @@ function drawRealMap(c, cx, cy, scale, clip, opts) {
       const rx = e * cosR - n * sinR, ry = e * sinR + n * cosR;
       const tx = cx + rx * scale, ty = cy - ry * scale;
       if (tx < x0 || tx > x1 || ty < y0 || ty > y1) return;
-      c.save(); c.translate(tx, ty);
-      c.rotate((t.dh - mapUp) * Math.PI / 180);
-      c.fillStyle = "#fff"; c.strokeStyle = "#000";
-      c.beginPath(); c.moveTo(0, -9); c.lineTo(8, 7); c.lineTo(-8, 7);
-      c.closePath(); c.fill(); c.stroke(); c.restore();
+      drawSym(c, "traffic", tx, ty, 20, 20,
+        { rotate: (t.dh - mapUp) * Math.PI / 180 });
       const rel = Math.round((t.alt - m.alt) / 100);
       mtxt(c, (rel > 0 ? "+" : "") + String(rel).padStart(2, "0") +
         (t.vs > 200 ? "↑" : t.vs < -200 ? "↓" : ""), tx + 12, ty, 12, "#fff");
@@ -4371,17 +4502,16 @@ function mapBase(c, x0, x1, labels) {
   [[0.15,500,0.5,270],[0.3,560,0.72,300],[0.05,330,0.45,180],[0.6,560,0.85,320]].forEach(([a,b,cc,d]) =>
     pline(c, [[x0 + (x1 - x0) * a, b], [x0 + (x1 - x0) * cc, d]], "rgba(60,60,40,.55)", 1.2));
   // obstacle stars + fix triangles at capture density (original symbology)
-  const obst = (x, y, s) => { for (let k = 0; k < 4; k++) { const a = k * Math.PI / 4 + 0.4;
-    pline(c, [[x - s * Math.cos(a), y - s * Math.sin(a)], [x + s * Math.cos(a), y + s * Math.sin(a)]], "#8b1a1a", 2); } };
+  const obst = (x, y, s) =>
+    drawSym(c, "obstacle", x, y, s * 2.5, s * 2.5, { tint: "#aa0000" });
   [[0.16,110],[0.30,150],[0.44,105],[0.58,140],[0.70,115],[0.84,160],[0.24,230],[0.40,260],
    [0.56,220],[0.68,280],[0.80,240],[0.92,300],[0.18,360],[0.34,420],[0.52,350],[0.64,430],
    [0.78,380],[0.90,450],[0.28,500],[0.46,520],[0.72,510],[0.12,450]]
     .filter((_, i) => i / 22 < dens).forEach(([fx, y]) =>
     obst(x0 + (x1 - x0) * fx, y, 7));
-  c.fillStyle = "#35b6c9";
-  [[0.35,210],[0.62,235],[0.45,340],[0.78,480],[0.22,300],[0.88,200]].forEach(([fx, y]) => {
-    const x = x0 + (x1 - x0) * fx;
-    c.beginPath(); c.moveTo(x, y - 8); c.lineTo(x - 8, y + 7); c.lineTo(x + 8, y + 7); c.closePath(); c.fill(); });
+  [[0.35,210],[0.62,235],[0.45,340],[0.78,480],[0.22,300],[0.88,200]].forEach(([fx, y]) =>
+    drawSym(c, "fixTri", x0 + (x1 - x0) * fx, y, 21, 21,
+      { tint: "#35b6c9" }));
   if (labels) labels.filter((_, i) => i / labels.length < dens || dens === 1)
     .forEach(([t, fx, y]) => mtxt(c, t, x0 + (x1 - x0) * fx, y, 14, "#222", "center"));
   // Native magenta coverage ~0.05% is the course/route line; its
@@ -4391,10 +4521,9 @@ function mapBase(c, x0, x1, labels) {
 function mapChrome(c, x0, north) {
   prect(c, x0 + 3, 46, north ? 76 : 62, 18, "#000");
   mtxt(c, north ? "NORTH UP" : "HDG UP", x0 + (north ? 41 : 34), 55, 13, CYAN, "center");
-  c.fillStyle = "#fff"; c.strokeStyle = "#333"; c.beginPath();
   const nx = x0 + 28, ny = 68;
-  c.moveTo(nx, ny); c.lineTo(nx - 14, ny + 40); c.lineTo(nx, ny + 29); c.lineTo(nx + 14, ny + 40);
-  c.closePath(); c.fill(); c.stroke(); mtxt(c, "N", nx, ny + 24, 14, "#000", "center");
+  drawSym(c, "northArrow", nx, ny + 20, 36, 44);
+  mtxt(c, "N", nx, ny + 24, 14, "#000", "center");
 }
 function cellBox(c, x0, y0) {
   prect(c, x0, y0, 112, 82, "#000", "#666");
@@ -4467,10 +4596,8 @@ function drawNavMap(c) {
   if (S.mapOpts.Traffic) S.sim.traffic.forEach(t => {
     const tx = 470 + t.dx * msc + panX, ty = 400 - t.dy * msc + panY;
     if (tx < 130 || tx > 832 || ty < 52 || ty > 560) return;
-    c.save(); c.translate(tx, ty); c.rotate(t.dh * Math.PI / 180);
-    c.fillStyle = "#fff"; c.beginPath();
-    c.moveTo(0, -9); c.lineTo(8, 7); c.lineTo(-8, 7);
-    c.closePath(); c.fill(); c.restore();
+    drawSym(c, "traffic", tx, ty, 20, 20,
+      { rotate: t.dh * Math.PI / 180 });
     const rel = Math.round((t.alt - S.sim.alt) / 100);
     mtxt(c, (rel > 0 ? "+" : "") + String(rel).padStart(2, "0") +
       (t.vs > 200 ? "↑" : t.vs < -200 ? "↓" : ""), tx + 12, ty, 12, "#fff");
@@ -5731,10 +5858,8 @@ function drawMapPage(c, kind) {
     S.sim.traffic.forEach(t => {
       const tx = 470 + t.dx * tsc - S.sim.panE * tsc;
       const ty = 400 - t.dy * tsc + S.sim.panN * tsc;
-      c.save(); c.translate(tx, ty); c.rotate(t.dh * Math.PI / 180);
-      c.fillStyle = "#fff"; c.beginPath();
-      c.moveTo(0, -10); c.lineTo(9, 8); c.lineTo(-9, 8);
-      c.closePath(); c.fill(); c.restore();
+      drawSym(c, "traffic", tx, ty, 22, 22,
+        { rotate: t.dh * Math.PI / 180 });
       const rel = Math.round((t.alt - S.sim.alt) / 100);
       mtxt(c, (rel > 0 ? "+" : "") + rel +
         (t.vs > 200 ? "↑" : t.vs < -200 ? "↓" : ""), tx + 14, ty, 13, "#fff");
@@ -6422,6 +6547,7 @@ if (typeof globalThis !== "undefined") globalThis.__PERSP = {
   hsiVariant, afcsClamp, advanceFit, perspOpenEngine,
   SIM_CAND, SCENARIOS, SIM0, simEngine, PAGE_DEFS,
   pfdRowLabels, mfdRowLabels, drawPFD, drawMFD, detailDensity, drawPart,
+  PSYM_SCALE, PSYM_W, drawSym, symTexture, ownship,
   perspFontRow, PERSP_ASSETS, gtxt, perspPublicText,
   PERSP_FONT: typeof PERSP_FONT !== "undefined" ? PERSP_FONT : null,
   perspData, perspHasData, perspInCoverage, perspWpt, perspNearest,
