@@ -17,12 +17,21 @@
 //         cylinder graphs, [name, top, bottom]. y is the line it stands on,
 //         a round one's center.
 // symbol  the airplane on the maps: "low" for a low wing. Without it, high.
+// levers  engine controls fitted, left to right: "throttle" (black),
+//          "prop" (blue, constant-speed only), "mixture" (red).
+//          propRpm [min,max] selected RPM range, propDefault lever 0-1.
 // performance
 //   power  level flight: [power 0-1, KTAS, RPM, GPH, manifold inHg]. The
 //          throttle picks the power and the rest is interpolated.
 //   climb  best rate of climb at sea level with full power, FPM at Vy.
 //          With the top speed it gives what a climb costs in speed.
 //   stall  KIAS, flaps up.
+// engineModel  POH-anchored engine response: rated hp, CHT target
+//   [base F, rise F at full power] before airflow/mixture/cowl
+//   corrections, mixture lever positions of peak EGT / roughness /
+//   cutoff (engine stops there, well before the lever reaches 0).
+//   Thresholds are synthetic [U]: handbooks describe roughness and
+//   idle cutoff qualitatively, not as lever fractions.
 
 // The same on both airplanes.
 const EIS_COMMON={
@@ -48,6 +57,7 @@ const EIS_COMMON={
 const DA40_ARC={cx:73,rad:67.5,start:213,name:[14,15],num:35.5,ends:[43,26]};
 const AIRCRAFT={
  "DA40":{ // Diamond DA 40 AFM Doc. 6.01.01-E Rev. 8/9 (IO-360 XLS, as N949KC)
+  levers:["throttle","prop","mixture"],propRpm:[1800,2700],propDefault:0.44, // IO-360 + constant-speed prop: three levers (AFM sec.7); cruise ~2200 selected
   speeds:{vr:59,vx:64,vy:66,vglide:73}, // lift-off/climb-out/glide at 1150kg; vx [U]
   symbol:"low", // DA40 and DA42 guides' maps
   asi:{red:[20,53],low:[53,58],white:[58,91],green:[58,129],yellow:[129,178]}, // AFMS 2.3
@@ -101,6 +111,7 @@ const AIRCRAFT={
    ENGINE:[["man",75],["rpm",205],["ff",304],["cht",363],["oilT",422],["oilP",480],["ampsBar",539],["voltsBar",598],["fuel",647]],
    LEAN:[["man",75],["rpm",205],["ffRow",275],["egtGraph",300,405],["egtRow",436],["peakRow",459],["chtGraph",486,575],["chtRow",605]],
    SYSTEM:[["man",75],["rpm",205],["oilPRow",275],["oilTRow",305],["remRow",365],["usedRow",395],["endurRow",425],["rangeRow",455],["fuel",525],["voltsRow",600],["ampsRow",630]]},
+  engineModel:{hp:180,cht:[235,205],chtLimit:500,mixPeak:0.68,mixRough:0.42,mixCutoff:0.22}, // IO-360; CHT cont. 150-400, fast cruise <=435, max 500 [AFM 4A.3.10]
   performance:{ // AFM 5.3.2 best-economy FF/MP at MSL; TAS from 5.3.9 example + Diamond specs [U]
    power:[[0,10,1000,1.5,10],
     [0.45,105,2200,6.3,20.2],[0.55,118,2200,7.2,22.4],
@@ -108,6 +119,7 @@ const AIRCRAFT={
     [1,142,2700,14,29]],
    climb:780,stall:52}},
  "182T":{ // handbook 182TPHBUS-03
+  levers:["throttle","prop","mixture"],propRpm:[1800,2400],propDefault:1,cowlFlaps:true, // constant-speed prop 2400 max; cowl flaps (182 only here)
   speeds:{vr:59,vx:65,vy:80,vglide:76}, // sec. 3 and 4; vr within its 50-60
   asi:{red:[20,41],white:[41,100],green:[51,140],yellow:[140,175]}, // POH Fig 2-2
   cylinders:6,
@@ -125,6 +137,7 @@ const AIRCRAFT={
    ENGINE:[["man",68],["rpm",180],["ff",270],["oilP",318],["oilT",366],["cht",414],["egt",462],["fuel",509],["electrical",564],["volts",610],["amps",665]],
    LEAN:[["man",68],["rpm",180],["ffRow",242],["egtGraph",270,375],["egtRow",405],["peakRow",427],["chtGraph",457,545],["chtRow",575],["fuel",641,"plain"]],
    SYSTEM:[["man",68],["rpm",180],["oilPRow",243],["oilTRow",273],["hoursRow",303],["vac",360],["fuelCalc",373],["ffRow",396],["usedRow",426],["remRow",456],["fuel",509],["electrical",564],["volts",610],["amps",665]]},
+  engineModel:{hp:235,cht:[245,225],chtLimit:500,mixPeak:0.68,mixRough:0.40,mixCutoff:0.20,cowlCool:45}, // IO-540; cowl flaps cool ~45F open [U]
   performance:{ // fig. 5-9 sheet 3: 2000 ft, 2400 RPM, standard temperature
    power:[[0,9,1000,2,10], // idle [U]: comes down about 9:1 at best glide
     [0.60,122,2400,10.7,20],[0.65,126,2400,11.4,21],[0.69,131,2400,12.1,22],
@@ -132,6 +145,7 @@ const AIRCRAFT={
     [1,150,2400,20.5,28]], // top speed: specifications; GPH: placard, sec. 4; inHg [U]
    climb:924,stall:51}},
  "172S":{ // handbook 172SPHBUS-00
+  levers:["throttle","mixture"], // fixed-pitch prop: no blue lever
   speeds:{vr:55,vx:62,vy:74,vglide:68}, // sec. 3 and 4
   asi:{red:[20,40],white:[40,85],green:[48,129],yellow:[129,163]}, // POH markings
   cylinders:4,
@@ -148,6 +162,7 @@ const AIRCRAFT={
    ENGINE:[["rpm",68],["ff",173],["oilP",231],["oilT",291],["egt",351],["vac",411],["fuel",473],["hours",529],["electrical",566],["volts",612],["amps",667]],
    LEAN:[["rpm",68],["egtGraph",172,252],["egtRow",282],["peakRow",312],["chtGraph",377,465],["chtRow",495],["ffRow",555],["fuel",636]],
    SYSTEM:[["rpm",68],["oilPRow",193],["oilTRow",233],["fuelCalc",285],["ffRow",322],["usedRow",368],["remRow",413],["fuel",484],["electrical",565],["volts",611],["amps",666]]},
+  engineModel:{hp:180,cht:[240,200],chtLimit:500,mixPeak:0.68,mixRough:0.42,mixCutoff:0.22}, // IO-360-L2A
   performance:{ // fig. 5-8 sheet 1: 2000 ft, standard temperature
    power:[[0,9,1000,1.5], // idle [U]: comes down about 9:1 at best glide
     [0.44,90,2100,6.6],[0.50,97,2200,7.3],[0.57,104,2300,8.1],[0.64,110,2400,9.0],
@@ -156,6 +171,10 @@ const AIRCRAFT={
    climb:730,stall:48}},
 };
 const acft=()=>AIRCRAFT[S.aircraft];
+// Engine levers fitted: explicit config, else a manifold-pressure
+// gauge implies a constant-speed prop [I for host configs].
+const leverList=()=>acft().levers||(acft().gauges.man?["throttle","prop","mixture"]:["throttle","mixture"]);
+const hasLever=l=>leverList().includes(l);
 
 // Adds an airplane, or says what is missing from it.
 function addAircraft(a){
@@ -165,6 +184,8 @@ function addAircraft(a){
  for(const k of["vr","vx","vy","vglide"])need(num(a.speeds?.[k]),"speeds."+k+" must be a number");
  for(const k of["red","white","green","yellow"])need(range(a.asi?.[k]),"asi."+k+" must be [from, to]");
  need(a.cylinders>0,"cylinders must be a number");
+ if(a.levers!==undefined){need(Array.isArray(a.levers)&&a.levers.length&&a.levers.every(l=>["throttle","prop","mixture"].includes(l))&&new Set(a.levers).size===a.levers.length,"levers must list throttle/prop/mixture once each");
+  if(a.levers.includes("prop"))need(range(a.propRpm),"propRpm must be [min, max] selected RPM"); }
  need(num(a.fuel?.full)&&(a.fuel.tabs===undefined||num(a.fuel.tabs)),"fuel.full must be a number, fuel.tabs if present");
  need(range(a.gauges?.fuel?.scale),"gauges.fuel.scale must be [min, max]");
  need(Array.isArray(a.eis?.ENGINE),"eis.ENGINE must list what the page shows");
