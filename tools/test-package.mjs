@@ -570,6 +570,32 @@ A(typeof win.G1000Trainer?.createG1000 === "function", "global build exposes win
 const g = win.G1000Trainer.createG1000();
 g.mountPFD(new El("div")); g.render();
 A(true, "global build instance renders");
+// Text: with Path2D each letter is one shape, kept, and covers the same pixels.
+{
+  const screens = (font) => { // the pixels lit by letters, and how many calls it took
+    const lit = new Set(); let at = [[0, 0]], calls = 0;
+    const own = { save() { at.unshift(at[0]); }, restore() { if (at.length > 1) at.shift(); },
+      translate(x, y) { at[0] = [at[0][0] + x, at[0][1] + y]; },
+      fillRect(x, y, w, h) { if (w === 1 && h === 1) { calls++; lit.add([x + at[0][0], y + at[0][1], own.fillStyle].join()); } },
+      fill(p) { if (!(p instanceof Shape)) return; calls++;
+        for (const [x, y, w] of p.runs) for (let i = 0; i < w; i++) lit.add([x + i + at[0][0], y + at[0][1], own.fillStyle].join()); } };
+    const base = ctx2d(), ctx = new Proxy(base, { get: (t, k) => (k in own ? own[k] : t[k]), set(t, k, v) { t[k] = v; own[k] = v; return true; } });
+    const x = createG1000({ font });
+    x.drawPFD(ctx); at = [[0, 0]]; x.drawMFD(ctx);
+    return { lit: [...lit].sort().join(";"), calls };
+  };
+  let made = 0;
+  class Shape { constructor() { made++; this.runs = []; } rect(x, y, w) { this.runs.push([x, y, w]); } }
+  for (const font of ["inconsolata", "noto"]) {
+    const slow = screens(font);
+    globalThis.Path2D = Shape; made = 0;
+    const fast = screens(font), first = made;
+    delete globalThis.Path2D;
+    A(fast.lit === slow.lit && fast.lit.length > 1000, font + ": letters as shapes cover the same pixels");
+    A(fast.calls * 8 < slow.calls && first < 400, font + ": far fewer calls (" + fast.calls + " for " + slow.calls + ", " + first + " shapes)");
+  }
+}
+
 // The active frequency of the CDI's receiver is green, both white on GPS [guide p113].
 {
   const drawn = [];
