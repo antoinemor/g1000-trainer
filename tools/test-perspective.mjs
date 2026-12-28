@@ -13,9 +13,19 @@ let chartJs = readApp("charts-data.js");
 chartJs = chartJs.slice(0, chartJs.indexOf("const CHART_IMGS"));
 const ctx = { console }; vm.createContext(ctx);
 vm.runInContext([faaJs, readApp("data-map.js"), readApp("data-obstacles.js"), readApp("wx.js"),
-  chartJs, js].join("\n"), ctx);
+  chartJs, readApp("font-perspective.js"), js].join(String.fromCharCode(10)), ctx);
 const P = ctx.__PERSP, { PERSP, S } = P;
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+// Phase A public glyph atlas: both families cover ASCII + symbols,
+// ink present for letters/digits (no squeezed system-font path).
+for (const fam of ["cond", "reg"]) {
+  const g = P.PERSP_FONT[fam];
+  A(Object.keys(g).length >= 110 && g["A"][0] > 0 && g["0"][0] > 0 &&
+    g["°"][0] > 0 && g[" "][0] === 0,
+    "public glyph atlas " + fam + " coverage");
+}
+A(js.includes("perspPublicText(c, s, x, y, color, align, unit, condensed,"),
+  "gtxt routes public text through glyph atlas");
 A(eq(PERSP.pfdRows.top, ["","Map/HSI","TFC Map","PFD Opt","OBS","CDI","DME","XPDR","Ident","TMR/REF","Nearest","Alerts"]),
   "PFD top row verbatim (slot1 blank proven, DME not ADF/DME)");
 A(eq(PERSP.pfdRows.mapHsi.slice(0,3), ["Layout","Detail","All"]) &&
@@ -218,7 +228,7 @@ const html14 = fs.readFileSync(new URL("../app/perspective.html", import.meta.ur
 A(html14.includes("<!--@persp-overlay-->") && html14.includes("__VARIANT__") &&
   html14.includes("<!--@full-only-->") && html14.includes("<!--@public-only-->"),
   "variant markers + overlay placeholder in HTML");
-A(!js9.includes("std_hsi_") && !js9.includes("font-persp") &&
+A(!js9.includes("std_hsi_") && !js9.includes("font-persp-full") &&
   !js9.includes("textures-persp"), "no private stems in perspective.js");
 A(P.PERSP_ASSETS === null && P.drawPart({}, "hsiTicks", 0, 0, 10, 10) === false,
   "absent assets: drawPart no-op fallback");

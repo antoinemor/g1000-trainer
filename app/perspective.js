@@ -2354,6 +2354,92 @@ function perspAtlasText(c, s, x, y, fontPx, color, align, unit,
   }
   c.restore(); return true;
 }
+
+// ---- Public clean-room glyph atlas (Phase A font) ----
+// PERSP_FONT (app/font-perspective.js, OFL Noto rasterization) is
+// the public-build text path: glyph-by-glyph tinted blits at true
+// proportions, pen advance from measured ADV rows. Replaces the
+// squeezed system-font stack (Arial Narrow fallback distortion).
+// Private overlay atlas above still wins when present.
+const _perspGlyphCache = {};
+function perspGlyphCanvas(fam, ch, color) {
+  const key = fam + "|" + ch + "|" + color;
+  let cv = _perspGlyphCache[key];
+  if (cv !== undefined) return cv;
+  cv = null;
+  const g = typeof PERSP_FONT !== "undefined" &&
+    PERSP_FONT[fam] && PERSP_FONT[fam][ch];
+  if (g && g[0] > 0 && typeof document !== "undefined") {
+    const [w, h, , , b64] = g;
+    const bin = atob(b64);
+    cv = document.createElement("canvas");
+    cv.width = w; cv.height = h;
+    const ctx = cv.getContext("2d");
+    const img = ctx.createImageData(w, h);
+    // Parse #rgb/#rrggbb; named colours fall back to white ink
+    // multiplied by fill via globalCompositeOperation below.
+    let r = 255, gg = 255, b = 255;
+    const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(color || "#fff");
+    if (m) {
+      const hex = m[1].length === 3
+        ? m[1].split("").map(d => d + d).join("") : m[1];
+      r = parseInt(hex.slice(0, 2), 16);
+      gg = parseInt(hex.slice(2, 4), 16);
+      b = parseInt(hex.slice(4, 6), 16);
+    }
+    for (let i = 0; i < w * h; i++) {
+      const byte = bin.charCodeAt(i >> 1);
+      const nib = (i & 1) ? byte & 15 : byte >> 4;
+      img.data[i * 4] = r; img.data[i * 4 + 1] = gg;
+      img.data[i * 4 + 2] = b; img.data[i * 4 + 3] = nib * 17;
+    }
+    ctx.putImageData(img, 0, 0);
+    if (!m && color && color !== "#fff") {
+      ctx.globalCompositeOperation = "source-in";
+      ctx.fillStyle = color; ctx.fillRect(0, 0, w, h);
+    }
+  }
+  _perspGlyphCache[key] = cv;
+  return cv;
+}
+function perspPublicText(c, s, x, y, color, align, unit, condensed,
+                         advCap, capGuest, target, opts) {
+  if (typeof PERSP_FONT === "undefined" ||
+      typeof document === "undefined") return false;
+  const fam = condensed ? "cond" : "reg";
+  if (!PERSP_FONT[fam]) return false;
+  const str = String(s);
+  // All glyphs must exist; else fall through to vector path.
+  for (const ch of str)
+    if (!PERSP_FONT[fam][ch]) return false;
+  const natural = advWidth(s, advCap || capGuest, condensed) * unit;
+  const fit = natural > 0 ? Math.min(1, target / natural) : 1;
+  let pen = align === "center" ? x - target / 2 :
+            align === "right" ? x - target : x;
+  const capTop = y - capGuest * unit / 2;
+  const inkScale = capGuest * unit / PERSP_FONT_CAP;
+  const advScale = unit * fit;
+  const draw = (col, dx, dy) => {
+    let p = pen;
+    for (const ch of str) {
+      const g = PERSP_FONT[fam][ch];
+      const cv = perspGlyphCanvas(fam, ch, col);
+      if (cv) c.drawImage(cv, p + g[2] * inkScale * fit + dx,
+        capTop + g[3] * inkScale + dy,
+        g[0] * inkScale * fit, g[1] * inkScale);
+      p += advWidth(ch, advCap || capGuest, condensed) * advScale;
+    }
+  };
+  c.save(); c.imageSmoothingEnabled = true;
+  if (opts && opts.halo) {
+    const o = Math.max(1, capGuest * unit * 0.09);
+    draw("#000", -o, 0); draw("#000", o, 0);
+    draw("#000", 0, -o); draw("#000", 0, o);
+  }
+  draw(color || "#fff", 0, 0);
+  c.restore();
+  return true;
+}
 function gtxt(c, s, x, y, fontPx, color, align, unit, condensed, stack, weight, advCap, opts) {
   const capGuest = fontPx * CAP_RATIO / unit;
   let target0 = advWidth(s, advCap || capGuest, condensed) * unit;
@@ -2374,6 +2460,9 @@ function gtxt(c, s, x, y, fontPx, color, align, unit, condensed, stack, weight, 
   }
   if (PERSP_ASSETS && perspAtlasText(c, s, x, y, fontPx, color, align,
       unit, condensed, stack, weight, advCap, capGuest, target0))
+    return target0;
+  if (perspPublicText(c, s, x, y, color, align, unit, condensed,
+      advCap, capGuest, target0, opts))
     return target0;
   c.save(); c.translate(x, y);
   c.fillStyle = color || "#fff";
@@ -6309,7 +6398,8 @@ if (typeof globalThis !== "undefined") globalThis.__PERSP = {
   hsiVariant, afcsClamp, advanceFit, perspOpenEngine,
   SIM_CAND, SCENARIOS, SIM0, simEngine, PAGE_DEFS,
   pfdRowLabels, mfdRowLabels, drawPFD, drawMFD, detailDensity, drawPart,
-  perspFontRow, PERSP_ASSETS, gtxt,
+  perspFontRow, PERSP_ASSETS, gtxt, perspPublicText,
+  PERSP_FONT: typeof PERSP_FONT !== "undefined" ? PERSP_FONT : null,
   perspData, perspHasData, perspInCoverage, perspWpt, perspNearest,
   perspSearch, perspProcs, perspCharts, perspSetPosition,
   perspGoDataArea, drawRealMap, nrstRows, dataAttribution,
