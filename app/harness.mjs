@@ -802,8 +802,20 @@ console.log("ALL PASS");
   press(10);A(S.mfdSoft===13&&api.mfdSoftLabels()[5]==="WIND 9000","WIND label reflects selection");
   press(10);A(S.mfdSoft===0,"MORE WX BACK");
   // Verified-exact pages
-  reset("TRAFFIC");A(SK()==="ENGINE||MAP||STANDBY|OPERATE|TEST|ALT MODE||||CHKLIST","TRAFFIC oracle TAS");
-  press(7);A(S.mfdSoft===16,"TRAFFIC ALT MODE submenu");press(6);A(S.mfd.trafficAlt==="ABOVE","ALT MODE ABOVE");
+  reset("TRAFFIC");A(SK()==="ENGINE||MAP|||STANDBY|OPERATE|TEST|FLT ID|ALT MODE||CHKLIST","TRAFFIC softkeys [guide Fig 6-165]");
+  {const m=S.mfd,put=()=>globalThis.flightIds();
+   A(globalThis.mfdSoftState("FLT ID")===""&&put()===false,"flight IDs are off until asked for");
+   press(8);A(m.trafficId===true&&globalThis.mfdSoftState("FLT ID")==="sel"&&put()===true,"FLT ID shows them on the Traffic Map Page [guide p. 418]");
+   m.page="NAVMAP";A(put()===false,"not on another page's map");m.page="TRAFFIC";
+   api.rightKey("MENU");A(m.menu.items.join("|")==="Standby Mode|Hide Flight IDs|Test Mode|Below|Normal|Above|Unrestricted"&&m.menu.disabled.join("|")==="Test Mode|Unrestricted","its page menu [guide Fig 6-167]");
+   m.menu.idx=1;api.rightKey("ENT");A(!m.trafficId,"Hide Flight IDs");
+   api.rightKey("MENU");A(m.menu.items[1]==="Show Flight IDs","and Show Flight IDs");m.menu.idx=0;api.rightKey("ENT");
+   A(m.trafficMode==="STANDBY"&&globalThis.mfdSoftState("TEST")==="","Standby Mode; only there can it be tested");
+   api.rightKey("MENU");A(m.menu.items[0]==="Operate Mode"&&!m.menu.disabled.includes("Test Mode"),"then Operate Mode [guide p. 416]");m.menu.idx=0;api.rightKey("ENT");
+   A(m.trafficMode==="OPERATE"&&globalThis.mfdSoftState("TEST")==="dim","operating: TEST is subdued [guide Fig 6-165]");
+   api.rightKey("MENU");m.menu.idx=3;api.rightKey("ENT");A(m.trafficAlt==="BELOW","Below");m.trafficAlt="UNREST";m.cursorOn=false;
+   A(S.traffic.some(t=>t.id)&&S.traffic.every(t=>!t.id||t.adsb!==false),"an ID only from an airplane that sends one");}
+  press(9);A(S.mfdSoft===16,"TRAFFIC ALT MODE submenu");press(6);A(S.mfd.trafficAlt==="ABOVE","ALT MODE ABOVE");
   reset("WPTAPT");A(SK()==="ENGINE||MAP|CHRT|INFO|DP|STAR|APR|WX|NOTAM||CHKLIST","WPTAPT INFO softkey (chart level INFO-1) [Fig 8-50]");
   reset("NRSTVOR");A(SK()==="ENGINE||MAP||||||||SHW CHRT|CHKLIST","NRST SHW CHRT11");
   reset("FPLCAT");A(SK()==="ENGINE||MAP|NEW|ACTIVE|INVERT|EDIT|COPY|DELETE|IMPORT|EXPORT|CHKLIST","FPLCAT exact");
