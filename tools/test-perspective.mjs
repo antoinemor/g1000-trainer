@@ -15,6 +15,7 @@ const ctx = { console }; vm.createContext(ctx);
 vm.runInContext([faaJs, readApp("data-map.js"), readApp("data-obstacles.js"), readApp("wx.js"),
   chartJs, readApp("font-perspective.js"), js].join(String.fromCharCode(10)), ctx);
 const P = ctx.__PERSP, { PERSP, S } = P;
+A(Number.isFinite(S.magvar), "wx shim exposes S.magvar (legWind not NaN)");
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // Phase A public glyph atlas: both families cover ASCII + symbols,
 // ink present for letters/digits (no squeezed system-font path).
@@ -1443,5 +1444,22 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
     jsC.includes("Math.min(hyy + rLabY - 64, Y(g.softY) - 64)") &&
     jsC.includes("Math.max(254, 368 - 112 * frac"),
     "phaseC text-fit recorder + HSI-arc/EIS label clamps");
+}
+{
+  A(JSON.stringify(P.PERSP_SIM_RATES) === "[1,2,4,8]" && P.perspSimRate === 1,
+    "persp sim rates 1/2/4/8, default 1x");
+  A(P.perspSetSimRate(3) === false && P.perspSimRate === 1,
+    "persp sim rate rejects non-listed rate");
+  P.perspScenario("cruise");
+  const t0 = S.sim.t;
+  A(P.perspSetSimRate(8) === true, "persp sim rate 8x set");
+  P.perspStepSimRate(0.1);
+  A(Math.abs(S.sim.t - t0 - 0.8) < 0.001 &&
+    Number.isFinite(S.sim.alt) && Number.isFinite(S.sim.ias),
+    "persp 8x: 0.1s wall = 0.8s sim in 1/40s substeps");
+  const t1 = S.sim.t; P.perspSimStep(0.1);
+  A(Math.abs(S.sim.t - t1 - 0.1) < 0.001,
+    "persp direct perspSimStep unaffected by web rate");
+  P.perspSetSimRate(1);
 }
 console.log("ALL PASS (perspective)");

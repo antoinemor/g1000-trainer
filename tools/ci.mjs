@@ -5,6 +5,7 @@ import { spawnSync } from "child_process";
 
 const steps = [
   ["node", ["app/harness.mjs"]],
+  ["node", ["tools/test-fuzz.mjs"]], // seeded input fuzz + 1h endurance (4h: --endurance-hours=4)
   ["node", ["tools/build-demo.mjs", "/tmp/g1000-demo-test.html", "--variant=public"]],
   ["node", ["tools/test-perspective.mjs"]],
   ["node", ["tools/perspective-geometry-audit.mjs"]],

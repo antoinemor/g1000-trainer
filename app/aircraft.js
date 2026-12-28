@@ -9,7 +9,7 @@
 // fuel    usable gallons in both tanks: filled to the tabs, and full.
 // gauges  by name: the kind (app/eis.js), its label, the reading it shows
 //         (value, a field of S.engine), scale [min,max] and the colors on
-//         it, bands [from,to,color]. ticks, ends, digits,
+//         it, bands [from,to,color]. values: two of them. ticks, ends, digits,
 //         step, every: as drawn.
 //         deadZone [from,to]: fuel the tank can't measure, shown as from.
 //         max: the most a dial shows.
@@ -172,7 +172,9 @@ function addAircraft(a){
   const g=Object.hasOwn(a.gauges,name)?a.gauges[name]:null;
   need(g,"eis: no gauge is called "+name);
   need(Object.hasOwn(EIS_KINDS,g.kind),`gauges.${name}: no kind is called ${g.kind}`);
-  if(["arc","bar","tank","columns","dial"].includes(g.kind))need(range(g.scale)&&(g.kind==="columns"||Array.isArray(g.bands)),`gauges.${name} needs a scale and bands`);
+  if(["arc","bar","tank","columns","dial","pair","slide","upright","cylinders"].includes(g.kind))need(range(g.scale)&&(g.kind==="columns"||Array.isArray(g.bands)),`gauges.${name} needs a scale and bands`);
+  if(["pair","slide"].includes(g.kind)||g.kind==="upright"&&g.values)need(Array.isArray(g.values)&&g.values.length===2,`gauges.${name} needs two values`);
+  if(["slide","cylinders"].includes(g.kind)||g.kind==="upright"&&g.values)need(g.every>0,`gauges.${name} needs every: how far apart its marks are`);
   if(g.kind==="dual")need(Array.isArray(g.needles)&&g.needles.length===2&&g.needles.every(n=>range(n.scale)&&Array.isArray(n.bands)),`gauges.${name} needs two needles with scale and bands`); }
  const p=a.performance?.power;
  need(Array.isArray(p)&&p.length>1&&p[0][0]===0&&p[p.length-1][0]===1&&p.every((r,i)=>r.slice(0,4).every(num)&&r.length>3&&(!i||r[0]>p[i-1][0])),
