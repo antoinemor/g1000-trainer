@@ -1330,4 +1330,59 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
   S.chk = { g: 0, list: 0, item: 0, done: {}, emerg: false, prev: null, scroll: 0 };
   S.nav.active = []; P.perspSetMFD("Map", "Navigation Map");
 }
+
+// Phase D symbol textures: 2x offscreen, tinted at draw, tokens.
+{
+  const jsD = fs.readFileSync(new URL("../app/perspective.js", import.meta.url), "utf8");
+  A(P.PSYM_SCALE === 2 && P.PSYM_W.courseShaft === 7 &&
+    P.PSYM_W.cross === 5 && P.PSYM_W.heavy === 4 &&
+    P.PSYM_W.bold === 2.5 && P.PSYM_W.med === 2 &&
+    P.PSYM_W.thin === 1.5 && P.PSYM_W.hair === 1.2,
+    "phaseD PSYM_SCALE 2 + stroke tokens");
+  A(P.drawSym({}, "hdgBug", 0, 0, 40, 20) === false &&
+    P.symTexture("hdgBug") === null,
+    "phaseD no-document drawSym graceful no-op (harness)");
+  for (const name of ["shaft", "courseHead", "bearingHead", "hdgBug",
+      "hdgIndex", "hsiCross", "devDot", "hsiTickRing", "plane",
+      "planeEdge", "fixTri", "disc", "vorHex", "ndb", "diamond",
+      "traffic", "obstacle", "bolt", "northArrow"])
+    A(jsD.includes(`symDef("${name}"`), "phaseD texture def " + name);
+  A(!jsD.includes('mtxt(c, "✈", px') && !jsD.includes('mtxt(c, "✦", px'),
+    "phaseD airport/lightning glyphs replaced by textures");
+  // Fake-canvas context: textures render at 2x design size, tint
+  // creates a cached tinted copy, ownship blits fill+edge.
+  const mkCtx = () => new Proxy({}, {
+    get: (t, p) => p in t ? t[p] : () => {},
+    set: (t, p, v) => { t[p] = v; return true; } });
+  const ctxD = { console,
+    document: { addEventListener() {},
+      createElement: () => ({ width: 0, height: 0,
+        getContext: () => mkCtx() }) } };
+  vm.createContext(ctxD); vm.runInContext(js, ctxD);
+  const PD = ctxD.__PERSP;
+  const bug = PD.symTexture("hdgBug");
+  A(bug && bug.width === 80 && bug.height === 40 && bug.k === 2,
+    "phaseD hdgBug texture 2x design (80x40)");
+  const ring = PD.symTexture("hsiTickRing");
+  A(ring && ring.width === 816 && ring.height === 816,
+    "phaseD tick ring texture 2x design (816x816)");
+  const blits = [];
+  const stubD = { save() {}, restore() {}, translate() {},
+    rotate() {}, scale() {},
+    drawImage(src, x, y, w, h) { blits.push([src, w, h]); } };
+  A(PD.drawSym(stubD, "courseHead", 0, 0, 36, 43,
+      { tint: "#c605c9" }) === true && blits.length === 1 &&
+    blits[0][0] !== PD.symTexture("courseHead"),
+    "phaseD tinted blit uses tinted copy, not base texture");
+  const tinted1 = blits[0][0]; blits.length = 0;
+  PD.drawSym(stubD, "courseHead", 0, 0, 36, 43, { tint: "#c605c9" });
+  A(blits[0][0] === tinted1, "phaseD tint cache reused");
+  blits.length = 0;
+  PD.ownship(stubD, 100, 100, 20);
+  A(blits.length === 2 && blits.every(([, w, h]) => w === 44 && h === 44),
+    "phaseD ownship fill+edge blits at design size s=20");
+  blits.length = 0;
+  A(PD.drawSym(stubD, "noSuchSymbol", 0, 0, 10, 10) === false &&
+    blits.length === 0, "phaseD unknown symbol no-op");
+}
 console.log("ALL PASS (perspective)");
