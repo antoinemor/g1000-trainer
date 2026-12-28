@@ -953,12 +953,14 @@ function drawFlightPlan(c){const y=pfdWin(c,"FLIGHT PLAN"),L=aprLoaded(),rows=fp
   rect(c,x,at(b)-2,10,5,C.mag);poly(c,[[x+16,at(b)+.5],[x+9,at(b)-6],[x+9,at(b)+7]],C.mag);c.restore();}
  winScroll(c,y+72,y+192,first,n,rows.length);}
 // The FMS windows on the PFD, over the flight plan's place
-function drawPfdWptEntry(c){const e=S.wpe,q=wpeMatch(),own={lat:S.lat,lon:S.lon},y=pfdWin(c,"WAYPOINT INFORMATION");
+function drawPfdWptEntry(c){const e=S.wpe,q=wpeMatch(),own={lat:S.lat,lon:S.lon},y=pfdWin(c,e.dup?"DUPLICATE WAYPOINTS":"WAYPOINT INFORMATION");
+ if(e.dup){winVal(c,e.text||q.id,7,y+33);winRule(c,y+48);const n=4,o=Math.max(0,e.dup.at-n+1);e.dup.l.slice(o,o+n).forEach((w,i)=>{const yy=y+70+26*i;winVal(c,WPT_KIND_NAME[w.kind]||w.kind,7,yy);drawMapSymbol(c,w,WIN.x+88,yy,.85);winVal(c,ang3(dispAngle(brgTo(own,w))),120,yy,{on:o+i===e.dup.at});winVal(c,U.dis(distNm(own,w)),292,yy,{align:"r"});});
+  return txt(c,'Press "ENT" to select or "CLR" to cancel',WIN.x+WIN.w/2,y+196,14,C.w,"c");} // the guide shows only the MFD's [U]
  if(e.use==="DTO"){drawDirectTo(c,q||{id:"",name:"",none:true});if(e.tab!=null)wpeList(c,e,WIN.x+7,y+50);return;}
  wpeText(c,e,q,WIN.x+7,y+33,17);if(e.tab!=null)return wpeList(c,e,WIN.x+7,y+50);
  facText(c,e,q,WIN.x+7,y+62,28);if(!q)return;drawMapSymbol(c,q,WIN.x+88,y+33,.85);winRule(c,y+76);
  winLab(c,"BRG",7,y+100);winVal(c,ang3(dispAngle(brgTo(own,q))),43,y+100);winLab(c,"DIS",173,y+100);winVal(c,U.dis(distNm(own,q)),217,y+100);
- txt(c,'Press "ENT" to accept',WIN.x+WIN.w/2,y+196,14,C.w,"c");}
+ txt(c,wpeDups(q).length>1?'Press "ENT" for dups':'Press "ENT" to accept',WIN.x+WIN.w/2,y+196,14,C.w,"c");}
 function drawPfdFplWin(c){const w=S.fplWin,L=aprLoaded(),v=(f,s,x,yy,o)=>winVal(c,s,x,yy,{on:w.field===f,...o});
  if(w.kind==="PTK"){const y=pfdWin(c,"PARALLEL TRACK"),on=ptkOn(),why=on?"":ptkWhy(ptkNm(w)),col=on?"#008080":C.cyn;
   winLab(c,"DIRECTION",7,y+33);v(0,w.right?"RIGHT":"LEFT",292,y+33,{align:"r",col});winLab(c,"DISTANCE",7,y+59);v(1,U.dis(w.nm).replace(/\.0/,""),292,y+59,{align:"r",col});winRule(c,y+73);

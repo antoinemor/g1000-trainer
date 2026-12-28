@@ -470,7 +470,7 @@ function fmsWin(unit){ return S.fmsAsk&&S.fmsAsk.unit===unit?"ASK":S.num&&S.num.
 function fmsWinKey(unit,key){ const w=fmsWin(unit),yes=key==="ENT"; if(!w)return false;
  if(w==="ASK")fmsAnswer(yes);
  else if(w==="NUM"){ if(yes)numEnt(); else S.num=null; }
- else if(w==="WPE"){ if(yes)wpeEnt(); else{const made=S.wpe.use==="WPTNEW";S.wpe=null;if(made&&!wptBack())S.mfd.cursorOn=false;} } // no new waypoint
+ else if(w==="WPE"){ if(yes)wpeEnt(); else if(S.wpe.dup)S.wpe.dup=null; else{const made=S.wpe.use==="WPTNEW";S.wpe=null;if(made&&!wptBack())S.mfd.cursorOn=false;} } // no new waypoint
  else if(w==="AWY"){ if(yes)awyEnt(); else if(S.awy.field)S.awy.field--; else S.awy=null; }
  else if(w==="FPLWIN"){ if(yes)fplWinEnt(); else S.fplWin=null; }
  else if(!yes)S.holdEdit=null;

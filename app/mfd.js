@@ -1321,18 +1321,24 @@ function drawAirwayPage(c){ const w=S.awy,seq=airwayFixes(w.list[w.ai],w.entry,w
   l.slice(o,o+vis).forEach((id,k)=>{const on=o+k===i,yy=y+22+22*k;if(on)rect(c,618,yy-10,88,20,C.cyn);
    txt(c,id,621,yy,17,on?C.blk:id===w.entry&&w.field?"#808080":C.cyn);});}
  c.restore();}
-// Waypoint Information window [guide Fig 5-113] and its lists [Fig 5-53]
-function drawWptEntry(c){ const e=S.wpe,q=wpeMatch();
+// Waypoint Information window [guide Fig 5-31, 5-113], its lists [Fig 5-53] and the duplicates [Fig 5-32]
+const WPT_KIND_NAME={APT:"AIRPORT",FIX:"INT",USER:"USER"};
+function drawWptEntry(c){ const e=S.wpe,q=wpeMatch(),own={lat:S.lat,lon:S.lon}; if(e.dup)return drawWptDups(c,e,q);
  if(e.use==="DTO"){drawDtoWindow(c,q||{id:"",name:"",none:true});if(e.tab!=null){c.save();c.translate(151+577,56);wpeList(c,e,26,86);c.restore();}return;} // its identifier is entered in the window itself [guide p. 190]
- c.save();c.translate(151+577,56);rect(c,0,0,296,686,"#404040",C.w);txt(c,"WAYPOINT INFORMATION",148,18,14,C.w,"c");
- gbox(c,19,47,256,100,"IDENT, FACILITY, CITY");wpeText(c,e,q,26,69,17);if(q)drawMapSymbol(c,q,112,69,.85);facText(c,e,q,26,100,22);
- gbox(c,19,172,256,300,"MAP");if(q)procMapPreview(c,24,184,246,282,[{...q},{...q}],q);
- gbox(c,19,497,256,84,"LOCATION");
- if(q){const own={lat:S.lat,lon:S.lon};lab(c,"BRG",26,528);val(c,ang3(dispAngle(brgTo(own,q))),70,528);lab(c,"DIS",26,562);val(c,U.dis(distNm(own,q)),70,562);
-  val(c,dm(q.lat,"N","S",2),268,528,"r");val(c,dm(q.lon,"E","W",3),268,562,"r");}
- txt(c,'Press "ENT" to accept',148,612,14,C.w,"c");
+ c.save();c.translate(151+577,56);raised(c,0,0,296,686);txt(c,"WAYPOINT INFORMATION",148,20,17,C.w,"c");
+ gbox(c,19,44,256,104,"IDENT, FACILITY, CITY");wpeText(c,e,q,26,68,17);if(q)drawMapSymbol(c,q,233,71,1);if(q||e.fac!=null)facText(c,e,q,26,98,22);else txt(c,wptNone(20),26,98,17,C.cyn);txt(c,wptNone(20),26,128,17,C.cyn); // the data has no city
+ wptMap(c,q,{x:19,y:172,w:256,h:321,k:17,full:"15NM"});rect(c,37,163,42,18,C.blk);txt(c,"MAP",41,172,14,C.w);
+ gbox(c,19,517,256,93,"LOCATION");txt(c,"BRG",26,552,14,C.w);txt(c,q?ang3(dispAngle(brgTo(own,q))):"___\u00b0",67,551,17,C.cyn);txt(c,"DIS",26,582,14,C.w);txt(c,q?U.dis(distNm(own,q)):"___._NM",67,581,17,C.cyn);
+ txt(c,wptNone(9),146,541,17,C.cyn);if(q){txt(c,wptLL(q.lat,"N","S",1),146,569,17,C.cyn);txt(c,wptLL(q.lon,"E","W"),146,589,17,C.cyn);}else{txt(c,"_ __\u00b0__.__'",146,569,17,C.cyn);txt(c,"____\u00b0__.__'",146,589,17,C.cyn);}
+ txt(c,wpeDups(q).length>1?'Press "ENT" for dups':'Press "ENT" to accept',148,640,14,C.w,"c");
  if(e.tab!=null)wpeList(c,e,26,86);
  c.restore();}
+// Where on the display it is shown isn't in the guide [U]
+function drawWptDups(c,e,q){ const own={lat:S.lat,lon:S.lon},n=4,o=Math.max(0,e.dup.at-n+1); c.save();c.translate(151+201,56+44);raised(c,0,0,470,598);txt(c,"DUPLICATE WAYPOINTS",235,17,14,C.w,"c");
+ gbox(c,8,40,452,44,"WAYPOINT");txt(c,q.id,20,63,17,C.cyn);gbox(c,8,105,452,158,"DUPLICATES");
+ e.dup.l.slice(o,o+n).forEach((w,i)=>{const y=134+29*i,on=o+i===e.dup.at;txt(c,WPT_KIND_NAME[w.kind]||w.kind,20,y,17,C.cyn);drawMapSymbol(c,w,133,y,.85);wptVal(c,wptNone(9),184,y,{on});});winScroll(c,130,240,o,n,e.dup.l.length,450);
+ gbox(c,8,284,452,129,"INFORMATION");txt(c,wptNone(20),20,308,17,C.cyn);txt(c,(q.name||"").toUpperCase(),20,337,17,C.cyn);txt(c,wptLL(q.lat,"N","S",1),20,366,17,C.cyn);txt(c,wptLL(q.lon,"E","W"),20,385,17,C.cyn);
+ txt(c,ang3(dispAngle(brgTo(own,q))),306,366,17,C.cyn);txt(c,U.dis(distNm(own,q)),306,395,17,C.cyn);txt(c,'Press "ENT" to select duplicate or "CLR" to cancel',235,441,14,C.w,"c");c.restore(); }
 const dm=(v,p,n,w)=>{const m=Math.round(Math.abs(v)*6000);return (v<0?n:p)+String(Math.floor(m/6000)).padStart(w,"0")+"°"+(m%6000/100).toFixed(2).padStart(5,"0")+"'";};
 const holdSide=h=>["NORTH","NORTHEAST","EAST","SOUTHEAST","SOUTH","SOUTHWEST","WEST","NORTHWEST"][Math.round(wrap360(holdInbound(h)+180)/45)%8];
 // Parallel Track and Temperature Compensation windows [guide Fig 5-80 to 5-83, 5-100, 5-101]; Closest Point of FPL has no picture [U]
@@ -1367,7 +1373,7 @@ function drawHoldAt(c){ // HOLD AT window [guide Fig 5-89, 5-90]
  c.restore();}
 // The identifier as entered so far: the place being changed highlighted, the rest filled in by the unit
 function wpeText(c,e,q,x,y,pix){ const s=((q&&q.id)||e.text).padEnd(6,"_").slice(0,6);let px=x;
- [...s].forEach((ch,i)=>{const cw=txtW(c,"0",pix),on=e.tab==null&&e.fac==null&&i===e.pos;if(on)rect(c,px-1,y-10,cw+1,20,C.cyn);txt(c,ch,px,y,pix,on?C.blk:C.cyn);px+=cw;});}
+ [...s].forEach((ch,i)=>{const cw=txtW(c,"0",pix),on=e.tab==null&&e.fac==null&&(i===e.pos||!e.text&&!q);if(on)rect(c,px-1,y-10,cw+1,20,C.cyn);txt(c,ch,px,y,pix,on?C.blk:C.cyn);px+=cw;});}
 // The facility's name, or what is entered of it so far
 function facText(c,e,q,x,y,n){ const typed=e&&e.fac!=null,s=((q&&q.name||"").toUpperCase()||(typed?e.fac:"")).slice(0,n); if(typed)rect(c,x+txtW(c,s.slice(0,e.fpos),17)-1,y-10,txtW(c,"0",17)+1,20,C.cyn);
  txt(c,s,x,y,17,C.cyn); if(typed)txt(c,s[e.fpos]||"_",x+txtW(c,s.slice(0,e.fpos),17),y,17,C.blk); }
@@ -1418,7 +1424,7 @@ function drawDtoWindow(c,q){ const w=q||wpt(S.dtoWin.id)||{id:"_____",name:"",no
 // RUNWAY|MINIMUMS (597,288) / SEQUENCE (597,356,270x194), bottom strip
 // (599,555,261x126) LOAD?/ACTIVATE [streams fe118/fe660/ff2e8, guide].
 // Which way is up and the range, in boxes in the map's corners [guide Fig 5-51, 5-58, 5-61]
-function mapTags(c,x,y,w,h,k,full){ const up={"N-UP":"NORTH UP","TRK-UP":"TRACK UP","DTK-UP":"DTK UP","HDG-UP":"HDG UP"}[S.mfd.orient]||"",m=/^([\d.]*)(.*)$/.exec(full?RANGE_STEPS[k]+"NM":RANGE_LABELS[k]||""),glass=full&&RANGE_STEPS[k]<=1.5?20:0,a=txtW(c,m[1],17),b=txtW(c,m[2].toUpperCase(),14);
+function mapTags(c,x,y,w,h,k,full){ const up={"N-UP":"NORTH UP","TRK-UP":"TRACK UP","DTK-UP":"DTK UP","HDG-UP":"HDG UP"}[S.mfd.orient]||"",m=/^([\d.]*)(.*)$/.exec(typeof full==="string"?full:full?RANGE_STEPS[k]+"NM":RANGE_LABELS[k]||""),glass=full&&RANGE_STEPS[k]<=1.5?20:0,a=txtW(c,m[1],17),b=txtW(c,m[2].toUpperCase(),14);
  const box=(x0,y0,bw,bh)=>{rect(c,x0,y0,bw,bh,"#202020","#A0A0A0");};
  box(x+w-94,y+1,93,25);txt(c,up,x+w-47,y+14,17,C.w,"c");
  if(!m[2])return;const bw=Math.max(a+b+14+glass,68+glass);box(x+w-bw,y+h-25,bw-1,24);
@@ -2100,7 +2106,7 @@ function drawOverlays(c){
  if(S.holdEdit&&S.holdEdit.unit!=="PFD")drawHoldAt(c);
  if(S.fplWin&&S.fplWin.unit!=="PFD")drawFplWin(c);
  if(S.dtoWin&&S.dtoWin.unit!=="PFD"&&!S.mfd.menu&&fmsWin("MFD")!=="WPE")drawDtoWindow(c);
- if(S.wpe&&S.wpe.unit==="MFD"&&!/^WPT/.test(S.wpe.use))drawWptEntry(c); // on a WPT page it is entered in the page's own box
+ if(S.wpe&&S.wpe.unit==="MFD"&&(S.wpe.dup||!/^WPT/.test(S.wpe.use)))drawWptEntry(c); // on a WPT page it is entered in the page's own box
  if(S.fmsAsk&&S.fmsAsk.unit!=="PFD")drawFmsAsk(c,630,330,330);
 }
 function drawMfdContent(c,page){

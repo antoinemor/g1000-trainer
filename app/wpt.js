@@ -37,7 +37,7 @@ function wptTurn(d,outer){ const w=wptSt(),F=wptFields(),f=wptF(),s=Math.sign(d)
  else if(f==="rwy")w.rw=clamp(w.rw+s,0,Math.max(wptRwys(wptSel()).length-1,0));
  else if(S.mfd.page==="WPTUSR")usrEdit(f,d); }
 // ENT on the identifier entered; it stays under the cursor [guide p. 169]
-function wptGot(w,e){ if(e.use!=="WPT"||!w&&S.mfd.page==="WPTUSR")return usrGot(w,e); if(!w)return false; S.wpe=null; wptGo(w.id); recall(w.id); wptSt().f="id"; return true; }
+function wptGot(w,e){ if(e.use!=="WPT"||!w&&S.mfd.page==="WPTUSR")return usrGot(w,e); if(!w)return false; S.wpe=null; wptGo(w.id); S.wptCursor=Math.max(wptRows(S.mfd.page).indexOf(w),0); recall(w.id); wptSt().f="id"; return true; }
 // A frequency goes to standby, of the radio with the tuning box [guide p. 108-109]
 function wptTune(f){ f=+f; if(!f)return; const nav=f<118; (nav?S.nav:S.com)[(nav?S.tuneNav||"NAV1":S.tuneCom||"COM1").endsWith("2")?1:0].s=f; }
 function wptEnt(){ const pk=wptSt().pick; if(pk){wptSt().pick=null;return pk.set(pk.items[pk.at][0]);} if(!S.mfd.cursorOn)return wptBack(); const s=wptSel(),f=wptF(),w=wptSt(); if(!s)return; if(S.mfd.page==="WPTUSR")return usrEnt(s,f);
@@ -69,6 +69,7 @@ function wptPos(c,s,y){ txt(c,s?wptLL(s.lat,"N","S",1):"_ __°__.__'",WXT,y,17,C
 function wptIdent(c,s,y,sx,x=WXT){ const e=wptEntry(),n=wptEntry("WPTNEW")||wptEntry("WPTREN"); if(e||n)wpeText(c,e||n,e&&s,x,y,17); else wptVal(c,s?s.id:wptNone(6),x,y,{on:wptAt("id")}); if(s&&s.lat!=null)drawMapSymbol(c,s,sx,y,.85); }
 function wptFac(c,s,y,x=WXT){ const e=wptEntry(); if(e&&e.fac!=null)facText(c,e,s&&{...s,name:wptName(s)},x,y,25); else wptVal(c,s&&s.name?wptName(s).toUpperCase().slice(0,25):wptNone(20),x,y,{on:wptAt("fac")}); }
 // The map never turns with the navigation map [guide p. 167]; its range is top to bottom, 1NM is the whole height [guide p. 142]
+// The range of a map in a window is what its height covers [guide Fig 5-31]
 function wptMap(c,s,o={}){ const up=S.mfd.orient; S.mfd.orient="N-UP"; mapFocus=s||{};
  try{wptSt().fit=procMapPreview(c,o.x||0,o.y||0,o.w||588,o.h||686,o.legs||[s||S],o.legs?null:s||S,{k:wptK(),full:true,...o});}finally{S.mfd.orient=up;mapFocus=null;} }
 const wptName=s=>["VOR","NDB"].includes(s.kind)?s.name.replace(/ (vortac|vor\/dme|vor|ndb|ndb\/dme|dme|tacan)$/i,""):s.name; // the FAA's names end in the type

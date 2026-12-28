@@ -2783,4 +2783,14 @@ console.log("ALL PASS (NRST/TMR)");
  // the weather map: ENT on an airport opens its weather
  api.setMfdPage("WX");S.mfd.orient="N-UP";api.ptrToggle();for(let i=0;i<4;i++){const q=api.ptrSpot().at,w=api.wpt("KTEB"),k=686/Math.max(api.RANGE_STEPS[S.mfd.rangeIdx],.1);api.ptrMove((w.lon-q.lon)*54.6*k,-(w.lat-q.lat)*60*k);}key("ENT");A(S.mfd.page==="WPTAPT"&&sel()==="KTEB"&&W().v==="WX","ENT on the weather map: its weather "+[S.mfd.page,sel(),W().v]);soft("GO BACK");A(S.mfd.page==="WX","and back");S.mfd.cursorOn=false;
  console.log("ALL PASS (WPT from a map)");
+ // Waypoint Information window [Fig 5-31] and two of the same name [Fig 5-32]: the FAA's data here has none, so one is made
+ api.setMfdPage("FPL");S.fpl=["KCDW"];S.mfd.cursorOn=true;small(1);S.wpe.text="";l=see();A(shows(l,"WAYPOINT INFORMATION","IDENT, FACILITY, CITY","MAP","NORTH UP","LOCATION","BRG","DIS","___°","___._NM","15"),"the window, still empty");
+ type("KTEB");l=see();A(shows(l,"KTEB","TETERBORO")&&l.filter(x=>x==="____________________").length===1,"KTEB, its city unknown");key("CLR");
+ const real=api.WPTS.find(w=>w.kind==="NDB"),twin={...real,name:"TWIN",lat:35,lon:-90};api.WPTS.push(twin);
+ const ask2=()=>{S.fpl=["KCDW"];S.fplCursor=0;S.mfd.cursorOn=true;small(1);type(real.id);};ask2();A(shows(see(),'Press "ENT" for dups'),"it says so");key("ENT");l=see();
+ A(S.wpe&&S.wpe.dup&&S.fpl.length===1&&shows(l,"DUPLICATE WAYPOINTS","WAYPOINT","DUPLICATES","INFORMATION",'Press "ENT" to select duplicate or "CLR" to cancel'),"ENT: the duplicates, nothing added yet");
+ small(1);A(shows(see(),"TWIN"),"the knob goes to the farther one");key("CLR");A(S.wpe&&!S.wpe.dup&&S.fpl.length===1,"CLR: back to the identifier");key("ENT");small(1);key("ENT");A(!S.wpe&&S.fpl.length===2&&api.wpt(real.id)===twin,"ENT takes it");
+ ask2();key("ENT");key("ENT");A(api.wpt(real.id)===real,"or the nearest");
+ S.fpl=[];open("WPTNDB");push();small(1);type(real.id);key("ENT");A(S.wpe&&S.wpe.dup,"on a WPT page too");small(1);key("ENT");A(api.wptRows("WPTNDB")[S.wptCursor]===twin,"shown "+sel());api.WPTS.splice(api.WPTS.indexOf(twin),1);
+ console.log("ALL PASS (WPT window and duplicates)");
  S.mfd.orient="N-UP";S.mfd.page="NAVMAP";S.mfd.cursorOn=false;}
