@@ -6,8 +6,10 @@ Sources (US Government works, public domain; no login):
         ARINC 424-18: airports/runways/terminal+enroute fixes/navaids,
         SID (PD) / STAR (PE) / approach (PF) legs, transitions, missed.
   NASR  https://nfdc.faa.gov/webContent/28DaySub/extra/<DD_Mon_YYYY>_<APT|NAV|FIX|FRQ|ILS>_CSV.zip
-        Airport names/elev/towered, runway lengths, tower/CTAF freq,
-        navaid freq, ILS localizer freq.
+        Airport names/elev/towered, tower/CTAF freq, navaid freq, ILS
+        localizer freq. City, fuel, FSS, sectional, variation, pattern
+        altitude and lights; every runway's size, surface, lights and
+        ends; navaid class; ASOS/AWOS freq.
   d-TPP https://nfdc.faa.gov/webContent/dtpp/current.xml
         Terminal procedure chart index: real procedure names + chart PDFs.
         (aeronav mirror: https://aeronav.faa.gov/d-tpp/<YYMM>/d-TPP_Metafile.xml)
@@ -140,6 +142,26 @@ def route_parts(kind, groups):
     alt = leg_alts([x for _, rows in sorted(groups.items()) for x in rows])
     return {"legs": common, "rwys": rwys, "trans": sorted(trans), "transLegs": trans, **({"alt": alt} if alt else {})}
 
+def runway_lights(code, sked, remark, rwy, ctaf):
+    """A runway's edge lights as guide p. 168 names them. `code` is their intensity, blank
+    without any; `sked` and `remark` are the airport's, such as "ACTVT REIL RWY 04; MIRL
+    RWY 04/22 - CTAF": pilot controlled if that is said of this runway, or of none in
+    particular. A remark that says anything else (by phone, on request) is part time."""
+    if code in ("", "NONE"): return "NO LIGHTS"
+    edge = [re.findall(r"\d\d?[LRC]?/\d\d?[LRC]?", x) for x in re.findall(r"[HML]IRLS?\b[^;.]*", remark)]
+    named = [r for x in edge for r in x]
+    f = re.search(r"(?:-|\bOPERATE)\s*(?:CTAF|(\d{3}\.\d+))", remark)
+    if re.search(r"\b(ACTVT|ACTIVATE|PCL)\b", remark) and f and (not named or rwy in named):
+        f = f.group(1) or ctaf
+        if f: return f"PCL FREQ - {float(f):.3f}"
+    if sked == "SS-SR" or "24/7" in remark: return "FULL TIME"
+    return "PART TIME" if remark and (rwy in named or not re.search(r"\bRW?YS?\b", remark)) else "UNKNOWN"
+
+def city(r):
+    """"CALDWELL NJ" [guide Fig 5-33]"""
+    c, st = r["CITY"].strip(), r["STATE_CODE"].strip()
+    return f"{c.removesuffix(', ' + st)} {st}".strip()
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--cycle", default="2026-11-26")
     ap.add_argument("--cache", default="/tmp/faa"); a = ap.parse_args()
@@ -170,19 +192,34 @@ def main():
                          "lat": round(lat, 6), "lon": round(lon, 6), "kind": "APT",
                          "freq": None, "towered": r["TWR_TYPE_CODE"].strip() == "ATCT",
                          "elev": round(float(r["ELEV"] or 0)), "rwy": None, "_site": r["SITE_NO"], "_pu": r["FACILITY_USE_CODE"].strip()=="PU",
-                         **({"svc": 1} if r["FUEL_TYPES"].strip() else {}),
+                         "city": city(r),
+                         **({"svc": 1, "fuel": r["FUEL_TYPES"].strip()} if r["FUEL_TYPES"].strip() else {}),
+                         "site": r["SITE_NO"].strip(), "sect": r["CHART_NAME"].strip(), "var": r["MAG_VARN"].strip() + r["MAG_HEMIS"].strip(),
+                         "fss": [r["FSS_NAME"].strip(), r["TOLL_FREE_NO"].strip()], "bcn": r["BCN_LGT_SKED"].strip(),
+                         **({"tpa": int(r["TPA"])} if r["TPA"].strip() else {}), "_sked": r["LGT_SKED"].strip(),
                          **({"rstr": 1} if r["FACILITY_USE_CODE"].strip() != "PU" else {})}
+    by_site = {v["_site"]: v for v in airports.values()}
+    for r in rows(nasr["APT"], "APT_RMK.csv"):  # what the schedule and the pattern altitude refer to
+        v = by_site.get(r["SITE_NO"]); k = {"LGT_SKED": "lgts", "TPA": "tpa"}.get(r["REF_COL_NAME"])
+        if v and k and r["TAB_NAME"] == "AIRPORT" and isinstance(v.get(k, ""), str):
+            v[k] = " ".join([v.get(k, ""), *r["REMARK"].split()]).strip()
     best_rwy = {}
     for r in rows(nasr["APT"], "APT_RWY.csv"):
         aid = next((k for k, v in airports.items() if v["_site"] == r["SITE_NO"]), None)
         if not aid: continue
         ln = int(float(r["RWY_LEN"] or 0))
+        if "/" in r["RWY_ID"]:  # not a helipad
+            airports[aid].setdefault("_rwys", {})[r["RWY_ID"].strip()] = [r["RWY_ID"].strip(), ln, int(float(r["RWY_WIDTH"] or 0)),
+                r["SURFACE_TYPE_CODE"].strip(), r["RWY_LGT_CODE"].strip(), None, None]
         if ln > best_rwy.get(aid, (0,))[0]:
             best_rwy[aid] = (ln, r["RWY_ID"].strip(), r["SURFACE_TYPE_CODE"].strip())
     # true alignment of longest runway (for symbol orientation)
     rwy_true = {}
     for r in rows(nasr["APT"], "APT_RWY_END.csv"):
         aid = next((k for k, v in airports.items() if v["_site"] == r["SITE_NO"]), None)
+        rw = airports[aid].get("_rwys", {}).get(r["RWY_ID"].strip()) if aid else None
+        if rw and r["LAT_DECIMAL"].strip():  # its ends, in the order of its name
+            rw[5 + (r["RWY_END_ID"].strip() != rw[0].split("/")[0])] = [round(float(r["LAT_DECIMAL"]), 6), round(float(r["LONG_DECIMAL"]), 6)]
         if not aid or not r["TRUE_ALIGNMENT"].strip(): continue
         if aid in best_rwy and r["RWY_ID"].strip() == best_rwy[aid][1] and aid not in rwy_true:
             rwy_true[aid] = int(float(r["TRUE_ALIGNMENT"]))
@@ -191,13 +228,14 @@ def main():
         airports[aid]["rwy"] = f"{rid} {ln}FT"
         if not surf.startswith(HARD): airports[aid]["soft"] = 1
         if aid in rwy_true: airports[aid]["rwyTrue"] = rwy_true[aid]
-    USE = [("ATIS","ATIS"),("D-ATIS","D-ATIS"),("CD/P","CLNC DEL"),("CD/S","CLNC DEL"),
+    USE = [("ATIS","ATIS"),("D-ATIS","D-ATIS"),("ASOS","ASOS"),("AWOS","AWOS"),("CD/P","CLNC DEL"),("CD/S","CLNC DEL"),
            ("GND/P","Ground"),("GND/S","Ground"),("LCL/P","Tower"),("LCL/S","Tower"),
            ("APCH/P","Approach"),("DEP/P","Departure"),("APCH/P DEP/P","Apch/Dep"),
            ("CTAF","CTAF"),("UNICOM","UNICOM"),("EMERG","Emergency")]
     labels = dict(USE)
     for r in rows(nasr["FRQ"], "FRQ.csv"):
         use, f = r["FREQ_USE"].strip(), r["FREQ"].strip()
+        use = next((x for x in ("ASOS", "AWOS") if x in use), use)  # "12N ASOS", "22N AWOS-3PT"
         if use not in labels: continue
         try:
             if float(f) >= 137: continue  # VHF only; UHF military not shown
@@ -211,6 +249,9 @@ def main():
     for v in airports.values():
         if v.get("freqs"):
             v["freqs"].sort(key=lambda x: [l for _, l in USE].index(x[0]))
+        ctaf = next((f for l, f in v.get("freqs", []) if l == "CTAF"), None); sked = v.pop("_sked")
+        v["rwys"] = [[*x[:4], runway_lights(x[4], sked, v.get("lgts", ""), x[0], ctaf), *x[5:]]
+                     for x in sorted(v.pop("_rwys", {}).values(), key=lambda x: -x[1])]  # longest first
     ils_freq = {}
     for r in rows(nasr["ILS"], "ILS_BASE.csv"):
         aid = "K" + r["ARPT_ID"].strip() if len(r["ARPT_ID"].strip()) == 3 else r["ARPT_ID"].strip()
@@ -232,7 +273,9 @@ def main():
                else "VOR" if "VOR" in typ else None)
         nav_all[nid] = {"id": nid, "name": (r["NAME"].title() + " " + typ.title()).strip(),
                        "lat": round(lat, 6), "lon": round(lon, 6), "kind": kind,
-                       "freq": float(r["FREQ"]), "extra": 1,
+                       "freq": float(r["FREQ"]), "extra": 1, "city": city(r),
+                       **({"cls": r["NDB_CLASS_CODE"].strip()} if kind == "NDB" else
+                          {"cls": r["ALT_CODE"].strip(), "var": r["MAG_VARN"].strip() + r["MAG_VARN_HEMIS"].strip()}),
                        **({"sub": sub} if sub else {})}
         if dist_nm(lat, lon) > FIX_NM: continue
         points[nid] = dict(nav_all[nid])

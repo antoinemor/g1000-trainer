@@ -1287,7 +1287,9 @@ function wpeTabs(){ const a=S.airways.find(a=>{const t=legTo();return t>=a.start
 // The cursor is on the list's name (row -1) until the large knob takes it into the list
 function wpeOpen(unit,d,use){ S.wpe={unit,use,text:"",pos:0,tab:null,row:-1}; if(d<0)S.wpe.tab=wpeTabs().findIndex(([t])=>t==="FPL"); }
 function wpeTurn(d,outer){ const e=S.wpe; if(e.dup){e.dup.at=clamp(e.dup.at+Math.sign(d),0,e.dup.l.length-1);return;} const step=(s,at,set)=>{const i=set.indexOf(s[at]),n=set.length;return s.slice(0,at)+set[i<0?(d>0?0:n-1):(i+d+n)%n];};
- if(e.fac!=null){ const w=wpeMatch(),full=w?w.name.toUpperCase():""; // the facility's name; the data has no city [guide p. 190]
+ if(e.fac!=null){ const w=wpeMatch(),full=w?facOf(w,e.city):""; // the facility's name, then the city [guide p. 166, 190]
+  if(outer&&d>0&&!e.city&&w&&e.fac===full&&e.fpos>=Math.min(full.length,21)){Object.assign(e,{city:true,fac:"",fpos:0,was:w.id});return;}
+  if(outer&&d<0&&!e.fpos&&e.city){Object.assign(e,{city:false,fac:"",was:w?w.id:e.was});return;}
   if(!outer)e.fac=step(e.fac,e.fpos,WPE_CHARS+" "); else if(d<0&&!e.fpos)e.fac=null; else{if(d>0&&e.fpos>=e.fac.length&&w)e.fac=full.slice(0,e.fpos+1);e.fpos=clamp(e.fpos+Math.sign(d),0,Math.min(e.fac.length,21));} return; }
  if(e.tab!=null){ const tabs=wpeTabs(); if(outer)e.row=clamp(e.row+d,-1,tabs[e.tab][1].length-1); else{e.tab=clamp(e.tab+d,0,tabs.length-1);e.row=-1;} return; }
  if(outer){ e.fresh=false; if(d>0&&!e.only&&e.pos>=Math.min(e.text.length,5)&&(e.pos===5||!wpeMatch()||wpeMatch().id.length<=e.pos)){const w=wpeMatch();Object.assign(e,{fac:"",fpos:0,was:w&&w.id});return;} // past the identifier
@@ -1295,18 +1297,19 @@ function wpeTurn(d,outer){ const e=S.wpe; if(e.dup){e.dup.at=clamp(e.dup.at+Math
  if(e.fresh)Object.assign(e,{fresh:false,text:"",pos:0});
  const i=WPE_CHARS.indexOf(e.text[e.pos]),n=WPE_CHARS.length,k=i<0?(d>0?0:n-1):(i+d+n)%n; e.text=e.text.slice(0,e.pos)+WPE_CHARS[k]; }
 function wpeType(ch){ const e=S.wpe; if(e.dup)return; if(e.fresh)Object.assign(e,{fresh:false,text:"",pos:0}); if(e.fac!=null){if(e.fac.length<22){e.fac=e.fac.slice(0,e.fpos)+ch;e.fpos=Math.min(e.fac.length,21);}return;} if(e.tab!=null)Object.assign(e,{tab:null,text:"",pos:0}); if(e.text.length<6){e.text+=ch;e.pos=Math.min(e.text.length,5);} }
-function wpeBack(){ const e=S.wpe; if(e.dup){e.dup=null;return;} if(e.fac!=null){if(e.fac){e.fac=e.fac.slice(0,-1);e.fpos=e.fac.length;}else e.fac=null;return;} e.fresh=false; e.text=e.text.slice(0,-1); e.pos=e.text.length; if(!e.text)S.wpe=null; }
+function wpeBack(){ const e=S.wpe; if(e.dup){e.dup=null;return;} if(e.fac!=null){if(e.fac){e.fac=e.fac.slice(0,-1);e.fpos=e.fac.length;}else if(e.city)e.city=false;else e.fac=null;return;} e.fresh=false; e.text=e.text.slice(0,-1); e.pos=e.text.length; if(!e.text)S.wpe=null; }
 // The waypoint entered so far: its own, else the nearest that begins that way
 // All of the same identifier, nearest first [guide p. 166]
 function wpeDups(w){ const p=S.wpe.use; return !w||w.kind==="USER"&&p==="WPT"?[]:WPTS.filter(x=>x.id===w.id&&!["ALT","ATK","RWY"].includes(x.kind)&&(p==="PROC"||p==="WPT"?x.kind===w.kind:true)).sort((a,b)=>distNm(S,a)-distNm(S,b)); }
 function wpeMatch(){ const e=S.wpe; if(!e||/^WPT(NEW|REN)$/.test(e.use))return null; if(e.dup)return e.dup.l[e.dup.at]; if(e.tab!=null)return wpt((wpeTabs()[e.tab]||[0,[]])[1][e.row])||null;
  const own={lat:S.lat,lon:S.lon},kind=e.use==="WPT"?WPT_KIND[S.mfd.page]:e.use==="PROC"&&!e.fac?"APT":null;
- if(e.fac)return facMatch(e.fac,e.use==="PROC",kind); if(e.fac===""&&e.was)return wpt(e.was);
+ if(e.fac)return facMatch(e.fac,e.use==="PROC",kind,e.city); if(e.fac===""&&e.was)return wpt(e.was);
  if(kind&&e.text){return WPTS.filter(w=>w.kind===kind&&w.id.startsWith(e.text)).sort((a,b)=>(b.id===e.text)-(a.id===e.text)||distNm(own,a)-distNm(own,b))[0]||null;}
  return e.text?wpt(e.text)||dtoMatches(e.text)[0]||null:null; }
-// The first facility name in the alphabet that begins that way, the nearest of two alike
-function facMatch(s,apt,kind){ const own={lat:S.lat,lon:S.lon},up=w=>w.name.toUpperCase(); let best=null;
- for(const w of WPTS){if(!w.name||kind&&w.kind!==kind||!["APT","VOR","NDB","USER"].includes(w.kind)||apt&&!PROCDB[w.id]||!up(w).startsWith(s))continue;if(!best||up(w)<up(best)||up(w)===up(best)&&distNm(own,w)<distNm(own,best))best=w;} return best; }
+// The first facility name in the alphabet that begins that way, or the first city, the nearest of two alike
+const facOf=(w,city)=>((city?w.city:w.name)||"").toUpperCase();
+function facMatch(s,apt,kind,city){ const own={lat:S.lat,lon:S.lon},up=w=>facOf(w,city); let best=null;
+ for(const w of WPTS){if(!up(w)||kind&&w.kind!==kind||!["APT","VOR","NDB","USER"].includes(w.kind)||apt&&!PROCDB[w.id]||!up(w).startsWith(s))continue;if(!best||up(w)<up(best)||up(w)===up(best)&&distNm(own,w)<distNm(own,best))best=w;} return best; }
 function wpeEnt(){ if(S.wpe.tab!=null&&S.wpe.row<0){wpeTurn(1,true);return true;} // from the list's name into the list [I]
  const w=wpeMatch(),u=S.wpe.use,D=S.wpe.dup?[]:wpeDups(w); if(D.length>1){S.wpe.dup={l:D,at:0};return true;}
  if(S.wpe.dup)_wptAt.set(w.id,WPTS.indexOf(w)); // that one, from now on wherever the identifier is used [I]

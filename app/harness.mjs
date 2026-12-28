@@ -2688,8 +2688,8 @@ console.log("ALL PASS (NRST/TMR)");
  A(!l.some(x=>/kHz|Usage|Public/.test(x)),"nothing the unit doesn't show");
  open("WPTVOR","SAX");l=see();
  A(shows(l,"WPT - VOR INFORMATION","VOR","SAX","VORTAC","SPARTA","FREQUENCY","115.70","NEAREST AIRPORT","30"),"WPT VOR boxes and fields, 30NM");
- {const n=S.nav.map(x=>x.s);S.tuneNav="NAV2";push();big(1,2);key("ENT");A(S.nav[1].s===115.7&&S.nav[0].s===n[0]&&S.mfd.cursorOn,"ENT on the frequency: standby of the NAV radio with the tuning box");S.tuneNav="NAV1";S.nav[1].s=n[1];}
- big(-1);small(1);A(S.wpe&&S.wpe.fac==="","the small knob on the name enters one");type("DEER");A(api.wpeMatch().id==="DPK","by facility name: "+(api.wpeMatch()||{}).id);key("ENT");A(sel()==="DPK","ENT: "+sel());
+ {const n=S.nav.map(x=>x.s);S.tuneNav="NAV2";push();big(1,3);key("ENT");A(S.nav[1].s===115.7&&S.nav[0].s===n[0]&&S.mfd.cursorOn,"ENT on the frequency: standby of the NAV radio with the tuning box");S.tuneNav="NAV1";S.nav[1].s=n[1];}
+ big(-1,2);small(1);A(S.wpe&&S.wpe.fac==="","the small knob on the name enters one");type("DEER");A(api.wpeMatch().id==="DPK","by facility name: "+(api.wpeMatch()||{}).id);key("ENT");A(sel()==="DPK","ENT: "+sel());
  big(-1);small(-1);A(S.wpe.tab!=null&&api.wpeTabs().every(([t,x])=>x.every(id=>api.wpt(id).kind==="VOR")),"counter-clockwise: the lists, VORs only");key("CLR");A(!S.wpe&&sel()==="DPK","CLR leaves them");
  console.log("ALL PASS (WPT NDB, VOR)");
  // Airport Information [Fig 5-33, p. 167-170]
@@ -2697,7 +2697,7 @@ console.log("ALL PASS (NRST/TMR)");
  l=see();A(shows(l,"WPT - AIRPORT INFORMATION","AIRPORT","KCDW","PUBLIC","N 40°52.51'","W074°16.88'","RUNWAYS","04-22","4552","HARD SURFACE","FREQUENCIES","CLEARANCE","121.100","GROUND","121.900","TOWER","1"),"WPT APT boxes and fields "+l.slice(-90).join("~"));
  A(!l.some(x=>/Bearing|dataset|----$/.test(x)),"nothing the unit doesn't show");
  A(l.includes("22")&&l.includes("04"),"the runway's ends on the map");
- push();big(1,2);const nr=()=>see().find(x=>/^\d\d[LRC]?-\d\d/.test(x));A(nr()==="04-22","longest first");small(1);A(nr()!=="04-22","small knob: the next runway "+nr());small(-1);small(-1);A(nr()==="04-22","and back");
+ push();big(1,3);const nr=()=>see().find(x=>/^\d\d[LRC]?-\d\d/.test(x));A(nr()==="04-22","longest first");small(1);A(nr()!=="04-22","small knob: the next runway "+nr());small(-1);small(-1);A(nr()==="04-22","and back");
  {const c0=S.com[0].s,c1=S.com[1].s;S.tuneCom="COM2";big(1);const f=+l[l.indexOf("FREQUENCIES")+2];key("ENT");A(S.com[1].s===f&&S.com[0].s===c0&&W().f==="f1","ENT on a frequency: "+f+" in COM2 standby, then the next "+W().f);S.tuneCom="COM1";S.com[1].s=c1;}
  big(1,20);{const n=S.nav[0].s;A(/^f/.test(W().f),"the last frequency");key("ENT");A(S.nav[0].s<118,"a localizer goes to the NAV radio "+S.nav[0].s);S.nav[0].s=n;}
  big(-1,30);A(W().f==="id","back at the identifier");small(1);type("KTEB");A(shows(see(),"KTEB","TETERBORO"),"the page follows what is entered");key("ENT");A(sel()==="KTEB","ENT "+sel());
@@ -2711,12 +2711,12 @@ console.log("ALL PASS (NRST/TMR)");
  // DP, STAR, APR [guide p. 237-243]
  open("WPTAPT",api.wptRows("WPTAPT").find(w=>api.procList(w.id,"DEP").length>1&&api.procList(w.id,"ARR").length&&api.procList(w.id,"APR").length).id);S.proc.idx=1;S.proc.stage=3;S.procAirport="KCDW";const P0=JSON.stringify([S.proc,S.fpl]);soft("DP");l=see();
  A(shows(l,"WPT - DEPARTURE INFORMATION","DEPARTURE","RUNWAY","TRANSITION","SEQUENCE")&&!l.some(x=>/LOAD|ACTIVATE| OF /.test(x)),"departures, only to look at");
- push();big(1,2);A(W().f==="p"&&W().p.stage===1&&W().p.shut,"to the procedure, its list closed");small(1);A(!W().p.shut,"the small knob opens the list");small(1);A(W().p.idx===1,"and goes through it");key("CLR");A(W().p.shut&&S.mfd.cursorOn,"CLR closes it");
+ push();big(1,3);A(W().f==="p"&&W().p.stage===1&&W().p.shut,"to the procedure, its list closed");small(1);A(!W().p.shut,"the small knob opens the list");small(1);A(W().p.idx===1,"and goes through it");key("CLR");A(W().p.shut&&S.mfd.cursorOn,"CLR closes it");
  key("ENT");A(W().p.stage===2&&W().p.shut,"ENT: to the runway "+W().p.stage);key("ENT");A(W().p.stage>=3,"then on "+W().p.stage);while(W().p.stage<4)key("ENT");key("ENT");A(W().p.stage===4,"last is the sequence");big(-1,9);A(W().f==="id","the large knob goes back up to the airport "+W().f);
  A(JSON.stringify([S.proc,S.fpl])===P0&&S.procAirport==="KCDW","what is loaded, or being loaded, is left alone");
  soft("STAR");A(shows(see(),"WPT - ARRIVAL INFORMATION","ARRIVAL"),"arrivals");
  soft("APR");l=see();A(shows(l,"WPT - APPROACH INFORMATION","APPROACH","MINIMUMS","PRIMARY FREQUENCY","SEQUENCE")&&!l.includes("APPROACH CHANNEL"),"approaches");
- {const R={...S.refs};A(S.mfd.cursorOn&&W().f==="id","the cursor is on the identifier");big(1,2);key("ENT");key("ENT");A(W().p.stage===3,"minimums "+W().p.stage);small(1);A(S.refs.minsMode!=="OFF","on: "+S.refs.minsMode);key("ENT");small(1);A(S.num&&S.num.key==="mins","digit by digit");small(1);key("ENT");A(!S.num&&W().p.stage===4,"then the sequence "+W().p.stage);Object.assign(S.refs,R);}
+ {const R={...S.refs};A(S.mfd.cursorOn&&W().f==="id","the cursor is on the identifier");big(1,3);key("ENT");key("ENT");A(W().p.stage===3,"minimums "+W().p.stage);small(1);A(S.refs.minsMode!=="OFF","on: "+S.refs.minsMode);key("ENT");small(1);A(S.num&&S.num.key==="mins","digit by digit");small(1);key("ENT");A(!S.num&&W().p.stage===4,"then the sequence "+W().p.stage);Object.assign(S.refs,R);}
  {const at=W().at;see();small(1,2);A(W().seq>1&&W().at>=at,"it scrolls "+W().at+" of "+W().seq);}
  soft("INFO-1");A(W().v==="INFO-1","INFO goes back to the airport");
  {const r=api.wptRows("WPTAPT").find(w=>!api.procList(w.id,"APR").length);open("WPTAPT",r.id);A(api.mfdSoftState("APR")==="dim","none here: APR is dim");}
@@ -2727,7 +2727,7 @@ console.log("ALL PASS (NRST/TMR)");
  A(shows(l,"WPT - WEATHER INFORMATION","AIRPORT","METAR","TAF","WIND DIRECTION: 280","WIND SPEED: 12","WIND GUST: 18","VISIBILITY: 1 1/2SM","WEATHER:","LIGHT","RAIN","FREEZING"),"the METAR in words "+l.slice(l.indexOf("METAR"),l.indexOf("EGT")).join("~"));
  A(l.some(x=>/^TIME: 1851Z +AGE: \d\d:\d\d$/.test(x))&&l.includes("FM210000 30008KT P6SM"),"its time and age, and the TAF as sent, a change on its own line");
  A(!l.some(x=>/WEATHER FREQUENCY|No METAR/.test(x)),"nothing the unit doesn't show");A(shows(l,"1.5"),"1.5NM");
- push();big(1,2);A(W().f==="s","the cursor in the text");key("ENT");small(1);A(W().at===2,"ENT and the knob scroll it: "+W().at);small(1,40);l=see();A(l.some(x=>/RMK/.test(x)),"to the METAR as it was sent");
+ push();big(1,3);A(W().f==="s","the cursor in the text");key("ENT");small(1);A(W().at===2,"ENT and the knob scroll it: "+W().at);small(1,40);l=see();A(l.some(x=>/RMK/.test(x)),"to the METAR as it was sent");
  big(-1,60);A(W().f==="id","and back up out of it");
  open("WPTAPT",api.wptRows("WPTAPT").find(w=>!api.WX.metars[w.id]&&!api.WX.tafs[w.id]).id);soft("WX");A(see().filter(x=>x==="NONE").length===2,"none: said so");[api.WX.metars,api.WX.tafs]=wx0;
  console.log("ALL PASS (WPT weather)");
@@ -2785,7 +2785,7 @@ console.log("ALL PASS (NRST/TMR)");
  console.log("ALL PASS (WPT from a map)");
  // Waypoint Information window [Fig 5-31] and two of the same name [Fig 5-32]: the FAA's data here has none, so one is made
  api.setMfdPage("FPL");S.fpl=["KCDW"];S.mfd.cursorOn=true;small(1);S.wpe.text="";l=see();A(shows(l,"WAYPOINT INFORMATION","IDENT, FACILITY, CITY","MAP","NORTH UP","LOCATION","BRG","DIS","___°","___._NM","15"),"the window, still empty");
- type("KTEB");l=see();A(shows(l,"KTEB","TETERBORO")&&l.filter(x=>x==="____________________").length===1,"KTEB, its city unknown");key("CLR");
+ type("KTEB");l=see();A(shows(l,"TETERBORO","TETERBORO NJ","NE USA")&&!l.slice(l.indexOf("WAYPOINT INFORMATION")).some(x=>/^_{9}/.test(x)),"KTEB, its city and region");key("CLR");
  const real=api.WPTS.find(w=>w.kind==="NDB"),twin={...real,name:"TWIN",lat:35,lon:-90};api.WPTS.push(twin);
  const ask2=()=>{S.fpl=["KCDW"];S.fplCursor=0;S.mfd.cursorOn=true;small(1);type(real.id);};ask2();A(shows(see(),'Press "ENT" for dups'),"it says so");key("ENT");l=see();
  A(S.wpe&&S.wpe.dup&&S.fpl.length===1&&shows(l,"DUPLICATE WAYPOINTS","WAYPOINT","DUPLICATES","INFORMATION",'Press "ENT" to select duplicate or "CLR" to cancel'),"ENT: the duplicates, nothing added yet");
@@ -2793,4 +2793,17 @@ console.log("ALL PASS (NRST/TMR)");
  ask2();key("ENT");key("ENT");A(api.wpt(real.id)===real,"or the nearest");
  S.fpl=[];open("WPTNDB");push();small(1);type(real.id);key("ENT");A(S.wpe&&S.wpe.dup,"on a WPT page too");small(1);key("ENT");A(api.wptRows("WPTNDB")[S.wptCursor]===twin,"shown "+sel());api.WPTS.splice(api.WPTS.indexOf(twin),1);
  console.log("ALL PASS (WPT window and duplicates)");
+ // What the FAA's files say of them: city, region, fuel, time, runways and lights; class and variation [Fig 5-33 to 5-43, p. 168]
+ open("WPTAPT","KMGJ");l=see();A(shows(l,"MONTGOMERY NY","NE USA","370","AVGAS, JET","UTC-5","04-22","5006","100","HARD SURFACE","PCL FREQ - 122.725"),"KMGJ "+l.slice(l.indexOf("KMGJ")).slice(0,60).join("~"));A(shows(l,"ASOS","RX","119.275"),"its ASOS, receive only");
+ {const all=api.WPTS.filter(w=>w.kind==="APT"&&w.rwys),R=all.flatMap(w=>w.rwys.map(r=>[w.id,...r]));A(all.length>150&&R.every(r=>r[3]>0&&/^(NO LIGHTS|FULL TIME|PART TIME|UNKNOWN|PCL FREQ - 1[123]\d\.\d{3})$/.test(r[5])),"every runway has a width and one of the guide's lightings");
+  const ends=R.filter(r=>r[6]&&r[7]),off=ends.filter(r=>Math.abs(api.distNm({lat:r[6][0],lon:r[6][1]},{lat:r[7][0],lon:r[7][1]})*6076-r[2])>r[2]*.05+60);A(ends.length>160&&!off.length,"its ends are its length apart "+[ends.length,...off.map(r=>r[0])]);}
+ push();big(1,3);small(1);l=see();A(shows(l,"08-26","3664"),"the second runway's own size");
+ open("WPTAPT","KPOU");push();big(1,3);small(1);l=see();A(shows(l,"15-33","UNKNOWN"),"what is said of one runway isn't said of the other");
+ open("WPTAPT","KTEB");soft("INFO-1");l=see();const dir=k=>{const i=l.indexOf(k);return i<0?"":l.slice(i+1,i+4).join("");};A(/TETERBORO NJ/.test(dir("Airport: "))&&/6997 x 150, asphalt/.test(dir("Runways: "))&&/NEW YORK/.test(dir("Location: "))&&/1000 FT MSL/.test(dir("Pattern Altitudes: "))&&/100LL, A/.test(dir("Fuel: "))&&/1-800-WX-BRIEF/.test(dir("FSS: ")),"the directory "+l.slice(l.indexOf("AIRPORT DIRECTORY")).slice(0,24).join("~"));
+ open("WPTVOR","SAX");l=see();A(shows(l,"SPARTA NJ","HIGH ALTITUDE","11°W","NE USA"),"SAX");open("WPTVOR","TEB");A(shows(see(),"TERMINAL"),"TEB");
+ open("WPTNDB","SW");l=see();A(shows(l,"NEWBURGH NY","COMPASS LOCATOR (LOM)","NE USA"),"SW");open("WPTINT","DOWDY");A(shows(see(),"NE USA"),"DOWDY");
+ // by city [p. 166, 169]
+ open("WPTAPT","KTEB");push();big(1,2);A(W().f==="city","the city is a field");small(1);A(S.wpe&&S.wpe.city&&S.wpe.fac==="","the small knob enters one");type("CALDW");A(api.wpeMatch().id==="KCDW","CALDWELL: "+(api.wpeMatch()||{}).id);A(shows(see(),"CALDWELL NJ"),"filled in");key("ENT");A(sel()==="KCDW"&&!S.wpe,"ENT "+sel());push();
+ api.setMfdPage("FPL");S.fpl=["KCDW"];S.mfd.cursorOn=true;S.fplCursor=0;small(1);S.wpe.text="";type("KTEB");big(1);A(S.wpe.fac==="","past the identifier: the facility "+JSON.stringify(S.wpe));big(1,10);A(S.wpe.city&&S.wpe.fac==="","past its name: the city "+JSON.stringify(S.wpe));type("SPARTA");A(api.wpeMatch().city==="SPARTA NJ","in the window too");big(-1,7);A(S.wpe.fac===""&&!S.wpe.city,"and back to the name");key("CLR");S.wpe=null;S.fpl=[];
+ console.log("ALL PASS (WPT, what the FAA's files say)");
  S.mfd.orient="N-UP";S.mfd.page="NAVMAP";S.mfd.cursorOn=false;}
