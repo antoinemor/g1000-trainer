@@ -15,6 +15,7 @@ const ctx = { console }; vm.createContext(ctx);
 vm.runInContext([faaJs, readApp("data-map.js"), readApp("data-obstacles.js"), readApp("wx.js"),
   chartJs, readApp("font-perspective.js"), js].join(String.fromCharCode(10)), ctx);
 const P = ctx.__PERSP, { PERSP, S } = P;
+A(Number.isFinite(S.magvar), "wx shim exposes S.magvar (legWind not NaN)");
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 // Phase A public glyph atlas: both families cover ASCII + symbols,
 // ink present for letters/digits (no squeezed system-font path).
