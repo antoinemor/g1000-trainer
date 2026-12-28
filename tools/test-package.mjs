@@ -99,6 +99,21 @@ A(pfdCanvas.width === 1024 && pfdCanvas.height === 768 && pfdHost.children[0] ==
   v.state.refs.on.vx = false; tips.length = 0; v.drawPFD(ctx);
   A(tips.length === 3, "a flag turned off is not drawn");
 }
+// The blank Waypoint Information window: its empty fields are dashes [guide p. 197, Fig 5-31].
+{
+  const w = createG1000(), row = {}; w.state.mfd.page = "FPL";
+  const ctx = new Proxy(ctx2d(), { get: (t, k) => k === "fillRect" ? (x, y, a, b) => { if (b === 1 && a === 1) row[y] = (row[y] || new Set()).add(x); } : t[k] });
+  // Pixel rows with enough set for 21 dashes, by row
+  const dashed = (unit, x0, x1) => {
+    for (const y in row) delete row[y];
+    w.state.wpe = { unit, use: "FPL", text: "", pos: 0, tab: null, row: -1 }; w["draw" + unit](ctx);
+    return Object.entries(row).map(([y, xs]) => [+y, [...xs].filter((x) => x >= x0 && x < x1).length]).filter(([, n]) => n >= 21 * 6);
+  };
+  const at = (rows, y) => rows.some(([r, n]) => r === y && n >= 21 * 8);
+  A(at(dashed("PFD", 700, 1010), 504), "blank waypoint window on the PFD: a line of dashes for the facility");
+  const mfd = dashed("MFD", 20, 270);
+  A(at(mfd, 108) && at(mfd, 138), "and on the MFD, for the facility and the city");
+}
 
 const before = drawCalls;
 a.render();
