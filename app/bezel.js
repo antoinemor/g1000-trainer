@@ -590,8 +590,9 @@ function vnvProfile(){ S.vnv.edit=true; S.vnv.field=0; S.mfd.cursorOn=true; }
 const REF_FIELDS=()=>["time","dir","start","vglide","vglide.on","vr","vr.on","vx","vx.on","vy","vy.on","minsMode","mins",...S.refs.minsMode==="TEMP COMP"?["minsTemp"]:[]];
 function refsTurn(d,outer){ const R=S.refs,T=S.timer,[k,on]=R.field.split(".");
  if(outer){const F=REF_FIELDS();R.field=F[clamp(F.indexOf(R.field)+d,0,F.length-1)];}
- else if(k==="time"){if(!T.running)T.elapsed=T.preset=clamp((T.preset||0)+60*d,0,36000);} // by the minute [U]
- else if(k==="dir"){if(!T.running)T.mode=d>0?"DOWN":"UP";}
+ else if(k==="time"){if(!T.running)numOpen("PFD","tmr","00.60.60",fmtHMS(T.elapsed),(v,s)=>{const[h,m,x]=s.split(":").map(Number);
+  T.elapsed=T.preset=h*3600+m*60+x;R.field="dir";});} // HH:MM:SS, place by place like other times [guide p. 42; I]
+ else if(k==="dir")timerDir(d>0?"DOWN":"UP");
  else if(on)(R.on=R.on||{})[k]=d>0; // clockwise ON
  else if(k==="minsMode"){const M=["OFF","BARO","TEMP COMP"];R.minsMode=M[clamp(M.indexOf(R.minsMode)+d,0,2)];}
  else if(k==="mins")R.mins=clamp(R.mins+50*d,0,16000);
@@ -909,7 +910,7 @@ function entPress(){ const p=S.mfd.page; S.fmsUnit="MFD"; if(fmsWinKey("MFD","EN
   else if(!S.mfd.chkDone[S.mfd.chkCat+":"+S.mfd.chkItem]){
    chkToggle(S.mfd.chkCat,S.mfd.chkItem);chkAdvance();} }
  else if(p==="UTILITY"){const m=mfdSoftInit(),u=S.mfd.util;
-  if(m.utilCursor===0)S.timer.mode=S.timer.mode==="UP"?"DOWN":"UP";
+  if(m.utilCursor===0)timerDir(S.timer.mode==="UP"?"DOWN":"UP");
   else if(m.utilCursor===1)timerEnt();
   else if(m.utilCursor===2)u.flightCrit=u.flightCrit==="PWR-ON"?"IN-AIR":"PWR-ON";
   else u.depCrit=u.depCrit==="PWR-ON"?"IN-AIR":"PWR-ON";}
