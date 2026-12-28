@@ -203,6 +203,7 @@ function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
  if(p==="NRSTAPT")return L({1:"ENGINE",3:"MAP",5:"APT",6:"RNWY",7:"FREQ",
   8:"APR",10:"LD APR",11:"SHW CHRT",12:"CHKLIST"}); // oracle NRST APT
  if(p==="WPTUSR")return L({1:"ENGINE",3:"MAP",5:"NEW",8:"DELETE",9:"RENAME",11:"GO BACK",12:"CHKLIST"}); // tree25
+ if(p==="NRSTVOR")return L({1:"ENGINE",3:"MAP",5:"VOR",6:"FREQ",11:"SHW CHRT",12:"CHKLIST"}); // [guide Fig 4-25]
  if(p.startsWith("WPT")||p.startsWith("NRST"))
   return L({1:"ENGINE",3:"MAP",11:"SHW CHRT",12:"CHKLIST"});
  if(p==="XM")return L({1:"ENGINE",3:"RADIO",4:"INFO",5:"LOCK",6:"CHNL",7:"CATGRY",8:"VOL",
@@ -262,7 +263,7 @@ function mfdSoftState(lb){ const p=S.mfd.page,m=mfdSoftInit();
  if(lb==="CNCL VNV")return ""; // oracle not grey
  if(lb==="ATK OFST")return m.atkEdit?"sel":m.atkOfst?"":"dim";
  if(lb==="SHW CHRT")return m.chart?"sel":"";
- if(["APT","RNWY","FREQ","APR"].includes(lb))return m.wptTab===lb?"sel":"";
+ if(["APT","RNWY","FREQ","APR","VOR"].includes(lb))return m.wptTab===lb?"sel":"";
  if(lb==="TIS")return m.trafficTis?"sel":"";
  if(lb==="MUTE"&&p==="TRAFFIC")return m.trafficMute?"sel":"";
  if(["STANDBY","OPERATE","TEST"].includes(lb))return m.trafficMode===lb?"sel":"";
@@ -1693,6 +1694,8 @@ function drawNrstDashed(c,sel){ // dashed line ownship -> selected [p.171]
  c.strokeStyle=C.w;c.lineWidth=2;c.setLineDash([8,6]);
  c.beginPath();c.moveTo(ax,ay);c.lineTo(bx,by);c.stroke();
  c.setLineDash([]);c.restore();}
+const NRST_FREQS=[["NEAREST ARTCC",24,"New York Center","125.7"],["NEAREST FSS",236,"New York Radio","122.2"],["NEAREST WX",448,"KCDW ASOS","132.85"]];
+const boxHi=(c,box,y)=>{if(S.mfd.cursorOn&&mfdSoftInit().nrstField===box)rect(c,601,y-20,262,26,"rgba(0,255,255,0.18)");}; // the cursor in one of the boxes
 function drawWPTNRST(c,page){
  c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");
  const rows=wptRows(page),selIdx=clamp(S.wptCursor,0,Math.max(rows.length-1,0));
@@ -1719,13 +1722,13 @@ function drawWPTNRST(c,page){
    // No METAR text on NRST page [guide]: coloured flag by ident only.
    const rw=(sel.rwy||"").match(/^(\S+)\s+(\d+)FT/);
    gbox(c,X,316,W,88,"RUNWAYS");
-   if(rw){val(c,"Runway "+rw[1],X+7,348);
+   if(rw){boxHi(c,"RNWY",348);val(c,"Runway "+rw[1],X+7,348);
     lab(c,rw[2]+" FT  "+(sel.soft?"Soft":"Hard")+" surface",X+7,376);}
    else lab(c,"NO RUNWAY DATA",X+7,348);
    gbox(c,X,420,W,104,"FREQUENCIES"); // up to three [guide]
-   const fr=aptFreqRows(sel).slice(0,3);
-   if(fr.length)fr.forEach(([k,v],i)=>{const y=452+i*28;
-    lab(c,k.slice(0,16),X+7,y);val(c,v,X+W-7,y,"r");});
+   const fr=aptFreqRows(sel),fi=clamp(m.nrstFreq||0,0,Math.max(fr.length-1,0));
+   if(fr.length)listWindow(fr,fi,3).forEach(([[k,v],ri],i)=>{const y=452+i*28;
+    if(ri===fi)boxHi(c,"FREQ",y);lab(c,k.slice(0,16),X+7,y);val(c,v,X+W-7,y,"r");});
    else lab(c,"NO FREQUENCY DATA",X+7,452);
    gbox(c,X,540,W,122,"APPROACHES"); // up to three, scrollable [guide]
    const aprs=procList(sel.id,"APR");
@@ -1742,10 +1745,8 @@ function drawWPTNRST(c,page){
   // Fig 4-12]. No ARTCC/FSS/WX frequency dataset in the repo: the
   // trainer-stream values for the default area are kept as-is [U].
   procMapPreview(c,0,0,588,686,sel?[sel.id]:null);
-  [["NEAREST ARTCC",24,"New York Center","125.7"],
-   ["NEAREST FSS",236,"New York Radio","122.2"],
-   ["NEAREST WX",448,"KCDW ASOS","132.85"]].forEach(([t,y,name,f])=>{
-   gbox(c,X,y,W,196,t);val(c,name,X+7,y+44);
+  NRST_FREQS.forEach(([t,y,name,f],i)=>{
+   gbox(c,X,y,W,196,t);val(c,name,X+7,y+44);if(i===Math.max(NRST_BOXES[page].indexOf(m.nrstField),0))boxHi(c,m.nrstField,y+84);
    lab(c,"Frequency",X+7,y+84);val(c,f,X+W-7,y+84,"r");});
   c.restore();return;}
  if(page==="NRSTAIRSPACE"){ // four boxes [guide p.187 Fig 5-50];
@@ -1785,7 +1786,7 @@ function drawWPTNRST(c,page){
  if(!rows.length)lab(c,"NONE WITHIN 200 NM",X+7,64);
  listWindow(rows,selIdx,11).forEach(([w,ri],i)=>{const y=56+i*28;
   if(ri===selIdx){selArrow(c,X+7,y);
-   if(S.mfd.cursorOn)rect(c,X+24,y-19,W-28,26,"rgba(0,255,255,0.18)");}
+   if(S.mfd.cursorOn&&!(page==="NRSTVOR"&&m.nrstField==="FREQ"))rect(c,X+24,y-19,W-28,26,"rgba(0,255,255,0.18)");}
   val(c,w.id,X+28,y);
   val(c,ang3(dispAngle(w.brg)),X+185,y,"r");
   val(c,U.dis(w.dist),X+W-7,y,"r");});
@@ -1812,7 +1813,7 @@ function drawWPTNRST(c,page){
   else lab(c,"----",X+7,570);}
  else{
   gbox(c,X,536,W,126,"FREQUENCY");
-  if(sel&&sel.freq!=null){val(c,String(sel.freq),X+7,574);
+  if(sel&&sel.freq!=null){if(page==="NRSTVOR")boxHi(c,"FREQ",574);val(c,String(sel.freq),X+7,574);
    lab(c,page==="NRSTNDB"?"kHz":"MHz",X+150,574);}
   else lab(c,"----",X+7,574);}
  c.restore();

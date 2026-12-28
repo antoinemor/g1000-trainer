@@ -803,7 +803,7 @@ console.log("ALL PASS");
   reset("TRAFFIC");A(SK()==="ENGINE||MAP||STANDBY|OPERATE|TEST|ALT MODE||||CHKLIST","TRAFFIC oracle TAS");
   press(7);A(S.mfdSoft===16,"TRAFFIC ALT MODE submenu");press(6);A(S.mfd.trafficAlt==="ABOVE","ALT MODE ABOVE");
   reset("WPTAPT");A(SK()==="ENGINE||MAP|CHRT|INFO|DP|STAR|APR|WX|NOTAM||CHKLIST","WPTAPT INFO softkey (chart level INFO-1) [Fig 8-50]");
-  reset("NRSTVOR");A(SK()==="ENGINE||MAP||||||||SHW CHRT|CHKLIST","NRST SHW CHRT11");
+  reset("NRSTVOR");A(SK()==="ENGINE||MAP||VOR|FREQ|||||SHW CHRT|CHKLIST","NRST VOR: VOR, FREQ [guide Fig 4-25], SHW CHRT11");
   reset("FPLCAT");A(SK()==="ENGINE||MAP|NEW|ACTIVE|INVERT|EDIT|COPY|DELETE|IMPORT|EXPORT|CHKLIST","FPLCAT exact");
   reset("TERRAIN");A(SK()==="ENGINE||MAP|||||||||CHKLIST","TERRAIN base only");
   reset("GPS");A(SK()==="ENGINE||MAP||GPS1|GPS2|RAIM|SBAS||||CHKLIST","GPS receiver/RAIM/SBAS keys [p.25]");
@@ -2712,3 +2712,16 @@ const fmsPick=(label,pfd)=>{api.rightKey("MENU",pfd);const m=pfd?S.pfdMenu:S.mfd
  at("minLen");for(let i=0;i<3;i++)fmsSmall("MFD");fmsBig("MFD");fmsSmall("MFD",5);ent();A(S.setup.minLen==="25000FT","runway length "+S.setup.minLen);
  at("timeOff");fmsSmall("MFD",2);fmsBig("MFD",2);fmsSmall("MFD",-1);ent();A(S.setup.timeOff==="+04:00","time offset "+S.setup.timeOff);
  S.setup=was;fmsClean();console.log("ALL PASS (System Setup)");}
+{ // The nearest pages: either knob scrolls the box the cursor is in, ENT tunes a frequency [guide p. 108, 116-118, 172-178]
+ const m=S.mfd,key=k=>api.rightKey(k,false),soft=l=>api.onSoftkey("MFD",api.mfdSoftLabels().indexOf(l)),com=()=>S.com[S.tuneCom==="COM2"?1:0].s,nav=()=>S.nav[S.tuneNav==="NAV2"?1:0].s,was=JSON.stringify([S.com,S.nav]);
+ const at=page=>{fmsClean(page);S.wptCursor=0;};
+ for(const page of ["NRSTAPT","NRSTINT","NRSTNDB","NRSTVOR"]){at(page);if(api.wptRows(page).length<4)continue;fmsPush("MFD");fmsSmall("MFD",2);A(S.wptCursor===2&&S.mfd.page===page,page+" small knob scrolls");fmsBig("MFD",-1);A(S.wptCursor===1,page+" large knob too");key("ENT");A(S.wptCursor===2&&!S.mfd.info,page+" ENT goes to the next one");}
+ at("NRSTAPT");const id=()=>api.wptRows("NRSTAPT")[S.wptCursor].id,first=id(),fr=api.aptFreqRows(api.wpt(first));
+ soft("RNWY");fmsSmall("MFD",2);fmsBig("MFD");key("ENT");A(id()===first&&m.nrstField==="RNWY"&&m.cursorOn,"in the RUNWAYS box the airport stays");
+ soft("FREQ");fmsSmall("MFD");A(id()===first&&m.nrstFreq===1,"in the FREQUENCIES box the knob goes down the list");key("ENT");A((+fr[1][1]<118?nav():com())===+fr[1][1],"ENT puts "+fr[1].join(" ")+" in standby");
+ fmsPush("MFD");A(!m.cursorOn,"FMS push removes the cursor");fmsPush("MFD");A(m.nrstField==="APT","and puts it back on the airports");
+ at("NRSTAPT");fmsPick("Select Frequency Window",false);A(m.cursorOn&&m.nrstField==="FREQ","page menu: frequency window");fmsPick("Select Runway Window",false);A(m.nrstField==="RNWY","page menu: runway window");
+ at("NRSTVOR");soft("FREQ");fmsSmall("MFD");key("ENT");const v=api.wptRows("NRSTVOR")[0];A(S.wptCursor===0&&nav()===+v.freq,"the VOR's frequency "+v.freq+" goes to NAV standby");soft("VOR");fmsSmall("MFD");A(S.wptCursor===1,"VOR softkey: back in the list");
+ at("NRSTFREQ");fmsPick("Select WX Window",false);key("ENT");A(com()===132.85,"nearest weather frequency to COM standby");fmsSmall("MFD",-1);key("ENT");A(com()===122.2,"either knob goes to the next box");
+ for(const page of ["NRSTAPT","NRSTVOR","NRSTFREQ"]){api.setMfdPage(page);for(const b of ["RNWY","FREQ","APR","WX"]){m.nrstField=b;m.cursorOn=true;const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000);}}
+ const [c0,n0]=JSON.parse(was);Object.assign(S,{com:c0,nav:n0});m.nrstField=m.wptTab="APT";m.nrstFreq=0;fmsClean();console.log("ALL PASS (nearest pages)");}
