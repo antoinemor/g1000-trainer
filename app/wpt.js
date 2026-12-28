@@ -185,7 +185,7 @@ const wptMine=()=>!!WPT_KIND[S.mfd.page];
 
 // ENT with the map pointer out: the page of what it is on, on the weather map an airport's weather, or a new user
 // waypoint there. GO BACK, CLR or ENT returns to the map as it was [guide Fig 5-11, p. 146, 180-183, 6-80]
-function wptFromMap(){ const m=S.mfd; if(!ptrOn()||m.menu||S.dtoWin)return false; const{at,on}=ptrSpot(),wx=m.page==="WX",back={page:m.page,set:{ptr:[...m.ptr],panX:m.panX,panY:m.panY,cursorOn:m.cursorOn,fplPtr:m.fplPtr}};
+function wptFromMap(open){ const m=S.mfd; if(!ptrOn()||m.menu||S.dtoWin)return false; const{at,on:o}=ptrSpot(),on=open?null:o,wx=m.page==="WX",back={page:m.page,set:{ptr:[...m.ptr],panX:m.panX,panY:m.panY,cursorOn:m.cursorOn,fplPtr:m.fplPtr}};
  const p=on?Object.keys(WPT_KIND).find(k=>WPT_KIND[k]===on.kind):"WPTUSR"; if(!p)return false; setMfdPage(p); wptSt().back=back;
  if(on){wptGo(on.id);if(wx&&p==="WPTAPT")wptSt().v="WX";} else usrName("WPTNEW",usrFree(),at); return true; }
 function wptBack(){ const b=wptSt().back; if(!b)return false; setMfdPage(b.page); Object.assign(S.mfd,b.set); return true; }

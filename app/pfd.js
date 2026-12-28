@@ -876,7 +876,7 @@ function pickList(c,x,y,{items,at},vis,ymax){const n=Math.min(items.length,vis),
   tw=([s,small])=>textGps(c,s,0,0,null)+(small?txtW(c," ",17)*.6+txtW(c,small,14):0),w=Math.max(...items.map(tw))+34+bar,h=26+20*n;y=Math.min(y,ymax-h);
  raised(c,x,y,w,h);rect(c,x+7,y+7,w-14,h-14,C.blk);rect(c,x+10,y+10,w-20,h-20,null,C.w);
  items.slice(off,off+n).forEach((it,i)=>{const on=off+i===at,yy=y+23+20*i,col=on?C.blk:C.cyn;if(on)rect(c,x+14,yy-9,w-28-bar,19,C.cyn);
-  const e=textGps(c,it[0],x+17,yy,col);if(it[1])txt(c,it[1],e+txtW(c," ",17)*.6,yy+1.5,14,on?C.blk:C.w);});
+  const e=textGps(c,it[0],x+17,yy,col);if(it[1])txt(c,it[1],e+(it[2]?0:txtW(c," ",17)*.6),yy+1.5,14,on?C.blk:it[2]||C.w);});
  winScroll(c,y+20,y+h-20,off,n,items.length,x+w-22);}
 // An approach's name, its GPS in small letters; gives back where it ends
 function textGps(c,s,x,y,col){titleParts(s).forEach((t,i)=>{const small=t==="GPS",pix=small?14:17;if(i===2)x+=txtW(c," ",17);
@@ -1198,8 +1198,8 @@ function drawMapSymbol(c,p,x,y,scale,mapUp){
 // Map label declutter (inset + MFD NAV MAP/FPL/WPT): labels are placed
 // in priority order (active dest, FPL, towered APT, APT, VOR, NDB, FIX;
 // nearer ownship first within a rank — guide Table 5-3: flight-plan
-// waypoints and large airports are always displayed), trying right/
-// left/above/below/diagonal and vertically stacked offsets, and skipped
+// waypoints and large airports are always displayed), above and centered first
+// [guide Fig 5-22, 5-56], then beside, below and stacked offsets, and skipped
 // if every side collides with an already placed label, another symbol
 // (including a coincident one — only the label's own symbol is exempt),
 // an obstacle box (ownship, compass-rose labels, heading box, basemap
@@ -1207,7 +1207,6 @@ function drawMapSymbol(c,p,x,y,scale,mapUp){
 // dropped: if every candidate collides they take the least-overlapping
 // one. Symbols always draw; only lower-priority labels are dropped.
 // Black 1px halo keeps labels legible over the FPL line / terrain.
-// Exact label placement is not in the guide/oracle extraction [U].
 function placeMapLabels(c,items,syms,obstacles,clip,size,offByKind){
  const dest=mapRoute?null:activeDest();
  const rank=p=>mapFocus&&p.id===mapFocus.id?.5:dest&&p.id===dest.id?0:(mapRoute?mapRoute.pts.some(q=>q.id===p.id):p.par||S.fpl.includes(p.id))?1:
@@ -1224,12 +1223,12 @@ function placeMapLabels(c,items,syms,obstacles,clip,size,offByKind){
   const sz=it.size||size; // Map Setup TEXT size per symbol item [guide]
   const off=(offByKind&&offByKind[it.p.kind])||12,w=txtW(c,it.p.id,sz),h=sz;
   const dyV=h/2+9,stack=h+3;
-  const cands=[[off,0,"l"],[-off,0,"r"],[0,-dyV,"c"],[0,dyV,"c"],
+  const over=h/2+Math.max(off-(it.p.kind==="FIX"?6:0),6)+(rank(it.p)<=1?2:0);
+  const cands=[[0,-over,"c"],[off,0,"l"],[-off,0,"r"],[0,-dyV,"c"],[0,dyV,"c"],
    [off,-dyV+2,"l"],[off,dyV-2,"l"],[-off,-dyV+2,"r"],[-off,dyV-2,"r"],
    [off,-stack,"l"],[off,stack,"l"],[-off,-stack,"r"],[-off,stack,"r"],
    [off,-2*stack,"l"],[off,2*stack,"l"],[-off,-2*stack,"r"],[-off,2*stack,"r"],
    [0,-dyV-stack,"c"],[0,dyV+stack,"c"]];
-  if(mapFocus&&it.p.id===mapFocus.id)cands.unshift([0,-dyV-6,"c"]); // over its symbol [guide Fig 5-33 to 5-45]
   let fallback=null;
   for(const[dx,dy,al]of cands){
    const tx=it.x+dx,ty=it.y+dy;
@@ -1253,7 +1252,7 @@ function placeMapLabels(c,items,syms,obstacles,clip,size,offByKind){
   // Halo: 4-way outline at map size (knocks out FPL line / rose ring
   // crossing the glyphs), single shadow at inset size (8px muddies).
   // The plan's waypoints: black on a white box, the one flown to magenta in a frame [guide Fig 5-61, 5-87]
-  const rk=rank(it.p);if(rk<=1){rect(c,b[0]-3,b[1]-2,b[2]-b[0]+6,b[3]-b[1]+4,rk?C.w:C.blk,rk?C.blk:C.mag);txt(c,it.p.id,tx,ty,size,rk?C.blk:C.mag,al);placed.push([b[0]-3,b[1]-2,b[2]+3,b[3]+2]);drawn.push({id:it.p.id,box:b});continue;}
+  const rk=rank(it.p);if(rk<=1){rect(c,b[0]-3,b[1]-2,b[2]-b[0]+6,b[3]-b[1]+4,rk?C.w:C.blk,rk?C.blk:"#B0B0B0");txt(c,it.p.id,tx,ty,size,rk?C.blk:C.mag,al);placed.push([b[0]-3,b[1]-2,b[2]+3,b[3]+2]);drawn.push({id:it.p.id,box:b});continue;}
   if(sz>=12)for(const[hx,hy]of[[-1,0],[1,0],[0,-1],[0,1]])
    txt(c,it.p.id,tx+hx,ty+hy,sz,C.blk,al);
   else txt(c,it.p.id,tx+1,ty+1,sz,C.blk,al);

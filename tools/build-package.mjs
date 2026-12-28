@@ -25,7 +25,7 @@ const strip = s => s
 const readApp = f => strip(fs.readFileSync(new URL("app/" + f, root), "utf8"));
 
 const CORE = ["font-public.js", "font-inconsolata.js", "textures-public.js", "aircraft.js", "state.js",
-  "wx.js", "pfd.js", "eis.js", "mfd.js", "wpt.js","aux-pages.js","nrst.js","svt.js","topo.js", "bezel.js"];
+  "wx.js", "pfd.js", "eis.js", "mfd.js", "wpt.js","aux-pages.js","nrst.js","svt.js","topo.js","navmap.js", "bezel.js"];
 const DATA = ["data-faa.js", "data-map.js", "data-obstacles.js"];
 // Source order matches app/index.html (data before wx/pfd/mfd).
 const withData = [...CORE.slice(0, 5), ...DATA, ...CORE.slice(5)];

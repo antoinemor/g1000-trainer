@@ -174,9 +174,9 @@
    if(pts.size===2&&pinch0>0){ const ratio=dist()/pinch0;
     if(!isPFD&&S.mfd.chart){ mfdSoftInit().chartZoom=clamp(zoom0*ratio,0.6,4); }
     else { const steps=pinchRangeSteps(ratio);
-     if(isPFD){S.pfd.insetRangeIdx=clamp(range0-steps,0,RANGE_STEPS.length-1);
+     if(isPFD){S.pfd.insetRangeIdx=clamp(range0-steps,1,RANGE_STEPS.length-1);
       autoZoomManualOverride("PFD");}
-     else { S.mfd.rangeIdx=clamp(range0-steps,0,RANGE_STEPS.length-1);
+     else { S.mfd.rangeIdx=clamp(range0-steps,1,RANGE_STEPS.length-1);
       S.mfd.range=RANGE_STEPS[S.mfd.rangeIdx]; autoZoomManualOverride("MFD"); } }
     return; }
    if(pts.size!==1||moved<4)return;
@@ -184,7 +184,7 @@
    else if(S.mfd.chart){ const m=mfdSoftInit();
     m.chartPanX+=dx;m.chartPanY+=dy; }
    else if(S.mfd.page==="NAVMAP"||S.mfd.page==="WX"){
-    S.mfd.cursorOn=true; S.mfd.panX+=dx; S.mfd.panY+=dy; } });
+    S.mfd.cursorOn=true; S.mfd.panX+=dx; S.mfd.panY+=dy; S.mfd.ptrAt=S.time; } });
   const up=e=>{ const wasTwo=pts.size===2; pts.delete(e.pointerId);
    if(pts.size<2)pinch0=0;
    if(wasTwo&&moved<10&&Date.now()-downAt<350){ // two-finger tap = range out

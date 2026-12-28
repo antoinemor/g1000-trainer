@@ -27,7 +27,7 @@ function setMfdPage(page){ if(page!=="PROC")S.proc.into=S.proc.chan=null; fmsDro
  if(WPT_KIND[page])wptOpen(page);else if(page.startsWith("WPT")||page.startsWith("NRST"))
   S.wptCursor=m0.wptCursors[page]||0;
  if(S.mfd.page!==page)S.mfd.prevPage=S.mfd.page;
- S.mfd.page=page; S.mfd.tabsUntil=0; S.mfd.fplPtr=false; S.mfd.ptr=[0,0]; S.mfd.panX=S.mfd.panY=0; S.mfdSoft=0; S.mfd.cursorOn=false; S.mfd.menu=null; S.mfd.info=null; S.mfd.chart=false; S.mfd.nrstKept=null; S.mfd.nrstK=S.mfd.nrstWx=0; nrstTop(); }
+ S.mfd.page=page; S.mfd.tabsUntil=0; S.mfd.fplPtr=false; S.mfd.ptr=[0,0]; S.mfd.panX=S.mfd.panY=0; S.mfdSoft=0; S.mfd.cursorOn=false; S.mfd.menu=null; S.mfd.info=S.mfd.measure=S.mfd.arspc=null; S.mfd.chart=false; S.mfd.nrstKept=null; S.mfd.nrstK=S.mfd.nrstWx=0; nrstTop(); }
 // Circular knob drag helpers (harness-asserted): wrapped angular delta
 // in radians; clockwise on screen (atan2 y-down) is positive = turn +1.
 function knobAngleDelta(a0,a1){ let d=a1-a0;
@@ -270,19 +270,19 @@ function buildUnit(unit,isPFD){
   {dblFn:stdBaro,shape:"triangle"});
  // RANGE/PAN: pan-arrow ring (r≈32) is the artwork around this knob, so no
  // extra rotation arrows on top of it.
- makeKnob(unit,1338,516,66,"RANGE — push toggles PAN cursor; pan wheel=X, Shift+wheel=Y, I/J/K/L also pan",
-  (d,outer,shift)=>{ if(isPFD){ if(S.pfd.insetPan){ if(shift)S.pfd.insetPanY+=d*10; else S.pfd.insetPanX+=d*10; }
-   else turnRange(true,d);} // PFD RANGE = inset range; push PAN cursor pans inset
+ makeKnob(unit,1338,516,66,"RANGE — turn: range; push: pointer on and off, the arrows or I/J/K/L move it",
+  (d)=>{ if(isPFD)turnRange(true,d); // PFD RANGE = inset range
    else if(S.mfd.chart){const m=mfdSoftInit();
     m.chartZoom=clamp(m.chartZoom*(d>0?1.25:0.8),0.6,4);}
-   else if(ptrOn()){ if(shift)ptrMove(0,d*14); else ptrMove(d*14,0); }
    else turnRange(false,d); },
   ()=>{ if(isPFD){S.pfd.insetPan=!S.pfd.insetPan; // PUSH PAN on PFD inset [guide]
     if(!S.pfd.insetPan){S.pfd.insetPanX=0;S.pfd.insetPanY=0;} return;}
    ptrToggle(); },0,{arrows:false}); // push = pan cursor on/off [guide]; centre on exit [I]
- {const pan=el("div");pan.style.cssText="position:absolute;left:1283px;top:461px;width:110px;height:110px;pointer-events:none;color:#eee;font-size:18px";
-  pan.innerHTML='<span style="position:absolute;left:46px;top:2px">▲</span><span style="position:absolute;left:46px;bottom:-6px">▼</span><span style="position:absolute;left:-4px;top:44px">◀</span><span style="position:absolute;right:-4px;top:44px">▶</span>';
-  host.appendChild(pan);}
+ // The Joystick pushed to a side: moves the pointer, the inset or the chart, again while it is held
+ for(const[s,x,y,dx,dy]of[["\u25b2",1338,471,0,-1],["\u25bc",1338,561,0,1],["\u25c0",1293,516,-1,0],["\u25b6",1383,516,1,0]]){const b=el("button","joy");b.textContent=s;b.title="Joystick: move the pointer";b.style.cssText=`position:absolute;left:${x-12}px;top:${y-12}px;width:24px;height:24px`;
+  let t=null;const go=()=>joyMove(isPFD,dx*14,dy*14),off=()=>{if(t)clearInterval(t);t=null;};
+  if(b.addEventListener){b.addEventListener("pointerdown",()=>{go();off();t=setInterval(go,70);});for(const e of["pointerup","pointerleave","pointercancel"])b.addEventListener(e,off);b.addEventListener("click",e=>{if(e&&e.detail===0)go();});} // by keyboard too
+  host.appendChild(b);}
  RKEYS.forEach((row,r)=>row.forEach((lab,ci)=>{ const b=makeKey(unit,ci?1342:1268,616+r*53,lab,()=>rightKey(lab,isPFD));
   if(lab==="CLR"&&b.addEventListener){let t=null,held=false;
    b.addEventListener("pointerdown",()=>{held=false;t=setTimeout(()=>{held=true;clrPress(true,isPFD);},700);});
@@ -321,6 +321,8 @@ function buildUnit(unit,isPFD){
    else if(wxWin()&&!S.mfd.mapSetup)wxShut();
    else if(S.mfd.mapSetup)mapSetupClose(); // FMS push returns to base page [guide]
    else if(S.mfd.catEdit&&S.mfd.cursorOn&&S.mfd.page==="FPLCAT")S.mfd.catEdit=S.mfd.cursorOn=false; // leaves the Stored Flight Plan Page [guide p. 212]
+   else if(S.mfd.arspc)S.mfd.arspc=null;
+   else if(["NAVMAP","WX"].includes(S.mfd.page))ptrToggle();
    else{S.mfd.cursorOn=!S.mfd.cursorOn;S.mfd.tabsUntil=0;S.vnv.edit=false;if(S.mfd.cursorOn&&NRST_BOXES[S.mfd.page])nrstBox(NRST_BOXES[S.mfd.page][0]);if(S.mfd.cursorOn&&S.mfd.page==="FPL"){S.fplCursor=clamp(S.fplActive+1,0,S.fpl.length);S.fplHead=null;S.fplAlt=false;}} },58);
  // softkeys: face 48x33 y825-858, pitch 85.45 centres 161.1+85.45k,
  // ▲ bbox ≈24x11 centred y842 (face styling in style.css .skey/.tri)
@@ -724,9 +726,10 @@ function setupEnt(){ const w=S.pfd.setup,l=setupLight(w.row);
 // HOLD keeps the last frequency [guide p. 122]
 function dmeTune(mode){ const dw=S.pfd.dmeWin;if(mode==="HOLD"&&dw.src!=="HOLD")dw.held=S.nav[dw.src==="NAV2"?1:0].a;dw.src=mode;dw.pick=null;
  if(mode==="HOLD"){const st=navStation(0);dw.heldDist=st?distNm({lat:S.lat,lon:S.lon},st):null;} }
+function joyMove(isPFD,dx,dy){ const m=S.mfd; if(isPFD){if(S.pfd.insetPan){S.pfd.insetPanX-=dx;S.pfd.insetPanY-=dy;}} else if(m.chart){m.chartPanX-=dx*3;m.chartPanY-=dy*3;} else if(ptrOn())ptrMove(dx,dy); }
 // The Joystick pushed: the map pointer comes, or goes and the map is on the airplane again
 function ptrToggle(){ const m=S.mfd; if(m.chart){m.chartPanX=m.chartPanY=0;return;} // centers the chart [guide p. 532]
- if(m.page==="FPL")m.fplPtr=!m.fplPtr; else if(m.page==="NAVMAP"||m.page==="WX")m.cursorOn=!m.cursorOn; else return; m.ptr=[0,0]; m.panX=m.panY=0; }
+ if(m.page==="FPL")m.fplPtr=!m.fplPtr; else if(m.page==="NAVMAP"||m.page==="WX")m.cursorOn=!m.cursorOn; else return; m.ptr=[0,0]; m.panX=m.panY=0; m.measure=null; m.ptrAt=S.time; }
 function openDtoWindow(isPFD,presetId,idx){ // DTO window on the unit whose D-> key
  // was pressed [guide: either MFD or PFD]; default = active FPL waypoint, else a blank field
  if(isPFD)pfdShow(null); const p=S.mfd.page,rows=!isPFD&&/^(WPT|NRST)/.test(p)&&!presetId?wptRows(p):[];
@@ -755,8 +758,8 @@ function openPageMenu(){ if(S.mfd.mapSetup)mapSetupClose();
  if(S.dtoWin&&S.dtoWin.unit!=="PFD"){const m=DTO_MENU();S.mfd.menu={...m,idx:Math.max(0,m.items.findIndex(x=>!m.disabled.includes(x)))};return;} // [guide p. 192]
  if(S.mfd.page==="FPL"){S.mfd.menu=fplMenu("MFD");return;}
  const p=S.mfd.page; let items,disabled=[];
- if(p==="NAVMAP")items=["Map Setup","Declutter","Measure Bearing/Distance",
-  "Clear Stormscope\u00ae Lightning","Show Chart"]; // oracle exact
+ if(p==="NAVMAP"){items=["Map Setup","Declutter",S.mfd.measure?"Stop Measuring":"Measure Bearing/Distance",
+  "Clear Stormscope\u00ae Lightning","Show Chart",S.mfd.profile?"Hide Profile View":"Show Profile View"];if(!chartHas(chartContextApt()||chartDefaultApt()))disabled=["Show Chart"];} // [guide p. 141, 380]
  else if(p==="FPLCAT"&&S.mfd.catEdit){const v=catPlan()||{},r=catRowAt();items=["Activate Flight Plan","Load Airway","Load Departure","Load Arrival","Load Approach","Remove Departure","Remove Arrival","Remove Approach"]; // [guide p. 204-216]; their order [I]
   disabled=[[!(r&&r.idx>0&&airwaysAt(v.legs[r.idx-1]).length),"Load Airway"],[!v.DEP,"Remove Departure"],[!v.ARR,"Remove Arrival"],[!v.APR,"Remove Approach"]].filter(x=>x[0]).map(x=>x[1]);}
  else if(p==="FPLCAT"){items=["Activate Flight Plan","Invert & Activate FPL?","Create New Flight Plan","Edit Flight Plan",
@@ -815,7 +818,11 @@ function menuChoose(){ const m=S.mfd.menu; if(!m)return; const it=m.items[m.idx]
  if(m.disabled&&m.disabled.includes(it))return; S.mfd.menu=null;
  if(it==="Map Setup")mapSetupOpen(); // MENU -> Map Setup window [guide Fig 5-4]
  else if(it==="Declutter")S.declutterLevel=(S.declutterLevel+1)%4;
- else if(it==="Measure Bearing/Distance"){S.mfd.cursorOn=true;}
+ else if(it==="Measure Bearing/Distance")measureStart();
+ else if(it==="Stop Measuring"){if(ptrOn())ptrToggle();S.mfd.measure=null;}
+ else if(it.endsWith("Profile View"))S.mfd.profile=it[0]==="S";
+ else if(it==="Review Airspaces")S.mfd.arspc={list:S.mfd.arspcAt,at:0};
+ else if(it==="Create User Waypoint")wptFromMap(true);
  else if(it.startsWith("Clear Stormscope")){mfdSoftInit().strmCleared=true;}
  else if(it!=="Direct-To"&&auxMenuDo(S.mfd.page,it)){}
  else if(S.mfd.page==="WPTAPT"&&wptMenuDo(it)||S.mfd.page==="WPTUSR"&&usrMenuDo(it)){}
@@ -869,6 +876,7 @@ function clrPress(hold,isPFD){
  const p=S.mfd.page; if(fmsWinKey("MFD","CLR"))return;
  if(S.mfd.editing){S.mfd.editing=false;return;} // cancels without changing it [guide p. 36]
  if(S.mfd.menu){S.mfd.menu=null;return;}
+ if(S.mfd.arspc){S.mfd.arspc=null;return;}
  if(wxWin()&&!S.mfd.mapSetup){wxShut();return;}
  if(p==="CHKLIST"&&S.mfd.chkDone[S.mfd.chkCat+":"+S.mfd.chkItem]){
   chkToggle(S.mfd.chkCat,S.mfd.chkItem);return;} // CLR removes check [p.576]
@@ -880,7 +888,7 @@ function clrPress(hold,isPFD){
  if(S.mfdSoft===14||S.mfdSoft===15){S.mfdSoft=13;return;}
  if(S.mfd.chart){if(wptClr())return;if(S.mfd.cursorOn)S.mfd.cursorOn=false;else chartShow(false);return;}
  if(S.mfd.info){S.mfd.info=null;return;}
- if(S.mfd.mapSetup){mapSetupClose();return;} // CLR returns to base page [guide]
+ if(S.mfd.mapSetup){if(mapCfg().pick!=null)mapCfg().pick=null;else mapSetupClose();return;} // CLR returns to base page [guide]
  if(S.mfd.eis){S.mfd.eis=null;S.mfdSoft=0;return;}
  if(S.mfdSoft){S.mfdSoft=0;return;} // submenu -> page top level
  if(p==="FPL"&&S.mfd.cursorOn&&fplClear())return;
@@ -888,6 +896,7 @@ function clrPress(hold,isPFD){
  if(p==="FPLCAT"&&S.mfd.cursorOn&&catPlan()){catDo("DELETE");return;}
  if(p==="PROC"&&S.proc.view==="load"){if(S.proc.chan){S.proc.chan=null;S.proc.stage=0;}else if(procChoices())S.proc.shut=true;else if(S.proc.into!=null)catBack();else S.proc.view="window";return;}
  if(wptMine()&&wptClr()||p==="UTILITY"&&utilClr())return;
+ if(ptrOn()){ptrToggle();return;}
  if(S.mfd.cursorOn){S.mfd.cursorOn=false;return;} // tap backs out one level
  if(p!=="NAVMAP")setMfdPage(S.mfd.prevPage&&S.mfd.prevPage!==p?S.mfd.prevPage:"NAVMAP");
 }
@@ -902,6 +911,9 @@ function chartContextApt(){ const p=S.mfd.page;
 function entPress(){ const p=S.mfd.page; S.fmsUnit="MFD"; if(fmsWinKey("MFD","ENT"))return;
  if(S.mfd.mapSetup){mapSetupEnt();return;} // ENT accepts field, highlights next [guide]
  if(p==="WX"&&!S.mfd.menu&&!S.mfd.wxInfo&&wxWin()){wxShut();return;}
+ if(S.mfd.arspc){S.mfd.arspc=null;return;}
+ if(!S.mfd.menu&&S.mfd.measure&&ptrOn()){S.mfd.measure=ptrSpot().at;S.mfd.ptrAt=S.time;return;} // measured from here on
+ if(!S.mfd.menu&&p==="NAVMAP"&&ptrOn()&&ptrAsk())return;
  if(wptFromMap())return;
  if(p==="WX"&&!mfdSoftInit().wxInfo){ // pan + ENT -> Weather Info [guide 6.1]
   const ids=Object.keys(WX.metars).map(id=>wpt(id)).filter(Boolean)
@@ -934,6 +946,7 @@ function fmsTurn(d,outer){ const p=S.mfd.page; S.fmsUnit="MFD";
  if(S.dtoWin&&S.dtoWin.unit!=="PFD"&&!S.mfd.menu){dtoTurn(d,outer);return;}
  if(p==="XM"&&!S.mfd.menu&&xmTurn(d,outer))return;
  if(wxWin()&&!S.mfd.menu)return; // the knob is the window's: all of it shows, nothing to scroll
+ if(S.mfd.arspc&&!S.mfd.menu){const a=S.mfd.arspc;a.at=clamp(a.at+Math.sign(d),0,a.list.length-1);return;}
  const cursorActive=S.mfd.cursorOn||S.mfd.menu;
  if(!cursorActive){ const m=S.mfd,up=pageTabs(),until=Date.now()+1000*S.setup.pageNavTimeout; m.tabsUntil=until;
   if(!up&&S.setup.pageNav!=="ON")return; // the first click only shows the page group tabs [guide p. 30, 38]
@@ -1064,6 +1077,7 @@ function onSoftkey(unit,i){ S.fmsUnit=unit;
    if(!wptBack())setMfdPage(m.prevPage&&m.prevPage!==page?m.prevPage:"NAVMAP"); }
   // --- MAP layer submenu ---
   else if(S.mfdSoft===1&&(lb==="STRMSCP"||lb==="XM LTNG"))lightningKey(m.layers,lb);
+  else if(S.mfdSoft===1&&lb==="PROFILE")m.profile=!m.profile;
   else if(S.mfdSoft===1&&(lb==="AIRWAYS"||lb.startsWith("AIRWY"))){
    m.airwy=(m.airwy+1)%4; m.layers.AIRWAYS=m.airwy>0; }
   else if(lb==="INHIBIT"){S.terInh=!S.terInh;S.terAlert=null;}
