@@ -826,6 +826,7 @@ function fplSplice(at,del,...ids){
  S.fplActive=clamp(S.fplActive,0,Math.max(S.fpl.length-2,0)); S.fplCursor=clamp(S.fplCursor,0,S.fpl.length); S.fplHead=null;
  for(const k of ["DEP","ARR"])if(S.proc.loaded[k]&&!S.proc.loaded[k].len)S.proc.loaded[k]=null;
  gpsCrs(); }
+let mapFocus=null; // on a WPT page, the waypoint in the middle of the map
 let mapRoute=null; // on a small map, the plan or procedure to be looked at, in place of the active one
 function fmsNote(text){ S.fmsAsk={text,note:true,unit:S.fmsUnit}; return false; }
 // A window with two answers, "OK or CANCEL", the first one highlighted [guide p. 213-216]
@@ -1280,6 +1281,7 @@ function awyEnt(){ const w=S.awy; if(w.field<2){w.field++;return true;}
 const WPE_CHARS="ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 function wpeTabs(){ const a=S.airways.find(a=>{const t=legTo();return t>=a.start&&t<a.start+a.len;});
  const l=[...a?[["AIRWAY",S.fpl.slice(a.start,a.start+a.len)]]:[],["FPL",[...new Set(S.fpl)].filter(id=>(wpt(id)||{}).kind!=="ALT")],["NRST",nearestApt().slice(0,15).map(a=>a.id)],["RECENT",S.recent],["USER",WPTS.filter(w=>w.kind==="USER").map(w=>w.id)]].filter(([t,x])=>t!=="USER"||x.length);
+ if(S.wpe&&S.wpe.use==="WPT")return l.map(([t,ids])=>[t,ids.filter(id=>(wpt(id)||{}).kind===WPT_KIND[S.mfd.page])]);
  return S.wpe&&S.wpe.use==="PROC"?l.map(([t,ids])=>[t,ids.filter(id=>PROCDB[id])]).filter(([t])=>t!=="USER"&&t!=="AIRWAY"):l; }
 // The cursor is on the list's name (row -1) until the large knob takes it into the list
 function wpeOpen(unit,d,use){ S.wpe={unit,use,text:"",pos:0,tab:null,row:-1}; if(d<0)S.wpe.tab=wpeTabs().findIndex(([t])=>t==="FPL"); }
@@ -1287,21 +1289,22 @@ function wpeTurn(d,outer){ const e=S.wpe,step=(s,at,set)=>{const i=set.indexOf(s
  if(e.fac!=null){ const w=wpeMatch(),full=w?w.name.toUpperCase():""; // the facility's name; the data has no city [guide p. 190]
   if(!outer)e.fac=step(e.fac,e.fpos,WPE_CHARS+" "); else if(d<0&&!e.fpos)e.fac=null; else{if(d>0&&e.fpos>=e.fac.length&&w)e.fac=full.slice(0,e.fpos+1);e.fpos=clamp(e.fpos+Math.sign(d),0,Math.min(e.fac.length,21));} return; }
  if(e.tab!=null){ const tabs=wpeTabs(); if(outer)e.row=clamp(e.row+d,-1,tabs[e.tab][1].length-1); else{e.tab=clamp(e.tab+d,0,tabs.length-1);e.row=-1;} return; }
- if(outer){ if(d>0&&e.pos>=Math.min(e.text.length,5)&&(e.pos===5||!wpeMatch()||wpeMatch().id.length<=e.pos)){const w=wpeMatch();Object.assign(e,{fac:"",fpos:0,was:w&&w.id});return;} // past the identifier
+ if(outer){ if(d>0&&!e.only&&e.pos>=Math.min(e.text.length,5)&&(e.pos===5||!wpeMatch()||wpeMatch().id.length<=e.pos)){const w=wpeMatch();Object.assign(e,{fac:"",fpos:0,was:w&&w.id});return;} // past the identifier
   if(d>0&&e.pos>=e.text.length){const w=wpeMatch();if(w)e.text=w.id.slice(0,e.pos+1);} e.pos=clamp(e.pos+Math.sign(d),0,Math.min(e.text.length,5)); return; }
  const i=WPE_CHARS.indexOf(e.text[e.pos]),n=WPE_CHARS.length,k=i<0?(d>0?0:n-1):(i+d+n)%n; e.text=e.text.slice(0,e.pos)+WPE_CHARS[k]; }
 function wpeType(ch){ const e=S.wpe; if(e.fac!=null){if(e.fac.length<22){e.fac=e.fac.slice(0,e.fpos)+ch;e.fpos=Math.min(e.fac.length,21);}return;} if(e.tab!=null)Object.assign(e,{tab:null,text:"",pos:0}); if(e.text.length<6){e.text+=ch;e.pos=Math.min(e.text.length,5);} }
 function wpeBack(){ const e=S.wpe; if(e.fac!=null){if(e.fac){e.fac=e.fac.slice(0,-1);e.fpos=e.fac.length;}else e.fac=null;return;} e.text=e.text.slice(0,-1); e.pos=e.text.length; if(!e.text)S.wpe=null; }
 // The waypoint entered so far: its own, else the nearest that begins that way
 function wpeMatch(){ const e=S.wpe; if(!e)return null; if(e.tab!=null)return wpt((wpeTabs()[e.tab]||[0,[]])[1][e.row])||null;
- if(e.fac)return facMatch(e.fac,e.use==="PROC"); if(e.fac===""&&e.was)return wpt(e.was);
- if(e.use==="PROC"&&e.text){const own={lat:S.lat,lon:S.lon};return WPTS.filter(w=>w.kind==="APT"&&w.id.startsWith(e.text)).sort((a,b)=>(b.id===e.text)-(a.id===e.text)||distNm(own,a)-distNm(own,b))[0]||null;}
+ const own={lat:S.lat,lon:S.lon},kind=e.use==="WPT"?WPT_KIND[S.mfd.page]:e.use==="PROC"&&!e.fac?"APT":null;
+ if(e.fac)return facMatch(e.fac,e.use==="PROC",kind); if(e.fac===""&&e.was)return wpt(e.was);
+ if(kind&&e.text){return WPTS.filter(w=>w.kind===kind&&w.id.startsWith(e.text)).sort((a,b)=>(b.id===e.text)-(a.id===e.text)||distNm(own,a)-distNm(own,b))[0]||null;}
  return e.text?wpt(e.text)||dtoMatches(e.text)[0]||null:null; }
 // The first facility name in the alphabet that begins that way, the nearest of two alike
-function facMatch(s,apt){ const own={lat:S.lat,lon:S.lon},up=w=>w.name.toUpperCase(); let best=null;
- for(const w of WPTS){if(!w.name||!["APT","VOR","NDB","USER"].includes(w.kind)||apt&&!PROCDB[w.id]||!up(w).startsWith(s))continue;if(!best||up(w)<up(best)||up(w)===up(best)&&distNm(own,w)<distNm(own,best))best=w;} return best; }
+function facMatch(s,apt,kind){ const own={lat:S.lat,lon:S.lon},up=w=>w.name.toUpperCase(); let best=null;
+ for(const w of WPTS){if(!w.name||kind&&w.kind!==kind||!["APT","VOR","NDB","USER"].includes(w.kind)||apt&&!PROCDB[w.id]||!up(w).startsWith(s))continue;if(!best||up(w)<up(best)||up(w)===up(best)&&distNm(own,w)<distNm(own,best))best=w;} return best; }
 function wpeEnt(){ if(S.wpe.tab!=null&&S.wpe.row<0){wpeTurn(1,true);return true;} // from the list's name into the list [I]
- const w=wpeMatch(),u=S.wpe.use; if(!w||u==="PROC"&&!PROCDB[w.id])return false; S.wpe=null;
+ const w=wpeMatch(),u=S.wpe.use; if(u==="WPT")return wptGot(w); if(!w||u==="PROC"&&!PROCDB[w.id])return false; S.wpe=null;
  if(u==="CPF"){Object.assign(S.fplWin,{id:w.id,to:closestPoint(w.id)});recall(w.id);return true;}
  if(u==="PROC"){Object.assign(S.proc,{idx:0,trans:0,rwy:0,shut:false});S.procAirport=w.id;recall(w.id);if(procList(w.id,S.proc.kind).length)S.proc.stage=1;return true;}
  if(u==="DTO"){const same=S.dtoWin.id===w.id;Object.assign(S.dtoWin,{id:w.id,stage:"activate",hold:false,...same?{}:{idx:null,crs:null}});return true;}
@@ -1802,6 +1805,7 @@ const TRAFFIC_RINGS=[[2],[2,6],[6,12]]; // NM [guide p. 419]
 function turnRange(pfd,d){ // the map's range, or the rings of a Traffic Map
  const o=pfd?S.pfd:S.mfd;
  if(pfd?S.pfd.inset&&S.pfd.insetLayers.TRAFFIC===2:S.mfd.page==="TRAFFIC")o.rings=clamp((o.rings??1)+d,0,2);
+ else if(!pfd&&WPT_KIND[o.page])wptZoom(d); // these maps have their own [I]
  else if(pfd){S.pfd.insetRangeIdx=clamp(S.pfd.insetRangeIdx+d,0,RANGE_STEPS.length-1);
   autoZoomManualOverride("PFD");} // joystick override [guide Auto Zoom]
  else{S.mfd.rangeIdx=clamp(S.mfd.rangeIdx+d,0,RANGE_STEPS.length-1);S.mfd.range=RANGE_STEPS[S.mfd.rangeIdx];

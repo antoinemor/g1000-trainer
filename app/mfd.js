@@ -203,7 +203,8 @@ function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
  if(p==="NRSTAPT")return L({1:"ENGINE",3:"MAP",5:"APT",6:"RNWY",7:"FREQ",
   8:"APR",10:"LD APR",11:"SHW CHRT",12:"CHKLIST"}); // oracle NRST APT
  if(p==="WPTUSR")return L({1:"ENGINE",3:"MAP",5:"NEW",8:"DELETE",9:"RENAME",11:"GO BACK",12:"CHKLIST"}); // tree25
- if(p.startsWith("WPT")||p.startsWith("NRST"))
+ if(p.startsWith("WPT"))return L({1:"ENGINE",3:"MAP",12:"CHKLIST"}); // [guide Fig 5-39 to 5-43]
+ if(p.startsWith("NRST"))
   return L({1:"ENGINE",3:"MAP",11:"SHW CHRT",12:"CHKLIST"});
  if(p==="XM")return L({1:"ENGINE",3:"RADIO",4:"INFO",5:"LOCK",6:"CHNL",7:"CATGRY",8:"VOL",
   10:"PRESETS",12:"CHKLIST"}); // tree7: RADIO3 replaces MAP3
@@ -725,7 +726,7 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
  // FPL polyline magenta w3 + cyan arrowhead barbs at active dest (proto)
  // inactive legs white, active leg magenta [guide]
  // Vectors to final: one line, the final approach course extended to the FAF
- const route=mapRoute,mine=p=>route?route.pts.some(q=>q.id===p.id):S.fpl.includes(p.id)||p.id===S.directTo;
+ const route=mapRoute,mine=p=>mapFocus&&p.id===mapFocus.id||(route?route.pts.some(q=>q.id===p.id):S.fpl.includes(p.id)||p.id===S.directTo);
  if(route){let was=null;for(const q of route.pts){const at=proj(q,cx,cy,scale,rot);if(was)LN(c,...was,...at,C.w,3);was=at;}} // white: it is not being flown [guide Fig 5-58, 5-65]
  const vtf=S.proc.vtf&&aprLoaded(),active=[],seg=fplSeg(Math.max(legTo(),1)),LA=aprLoaded(); // the active leg goes on top of any leg it lies along
  const way=(l,col,w)=>{let was=null;for(const q of l){const at=proj(q,cx,cy,scale,rot);if(was)LN(c,...was,...at,col,w);was=at;}};
@@ -757,6 +758,7 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
   if(S.hold)at(S.hold,S.hold.fix);}
  const syms=[],labs=[],pts=mapWpts().filter(p=>p.kind!=="ATK");
  if(!route&&ptkOn())for(let i=S.fplActive+1;i<=ptkEnd();i++){const p=planPt(i),[x,y]=proj(p,cx,cy,scale,rot);if(x>mx&&x<mx+mw&&y>my&&y<my+mh)labs.push({p,x,y});}
+ if(mapFocus&&mapFocus.id&&!pts.some(p=>p.id===mapFocus.id))pts.push(mapFocus);
  if(route)for(const q of route.pts)if(q.kind!=="ATK"&&!pts.some(p=>p.id===q.id))pts.push(q);
  for(const id of route?[]:S.fpl){const w=atkAt(id);if(w){const[x,y]=proj(w,cx,cy,scale,rot);rect(c,x-5,y-5,10,10,null,"#FF9000",2);txt(c,String(w.nm),x,y+14,14,C.w,"c");}} // along track offset: an orange box [guide Fig 5-78]
  // Coincident-point suppression: a non-FPL intersection sitting on an
@@ -776,20 +778,23 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
   // everything else its Aviation/Land item. Inset basis is itemNm.
   if(!mapItemVisible(inFpl?cfg.aviation.activeFplWpt:mapSymbolItem(p),effNm))return;
   const[x,y]=proj(p,cx,cy,scale,rot);
+  // On the WPT pages the rose is thin, blue-green and 10 NM around the VOR,
+  // a mark every 5 degrees [guide Fig 5-43].
+  const rr=mapFocus?10*scale:150,ink=mapFocus?"#30A0A0":"rgba(255,255,255,0.75)";
   if(!itemNm&&p.kind==="VOR"&&p.sub!=="DME"&&rangeNm>=2&&rangeNm<=80&&
-     x>mx-160&&x<mx+mw+160&&y>my-160&&y<my+mh+160){
+     x>mx-rr-10&&x<mx+mw+rr+10&&y>my-rr-10&&y<my+mh+rr+10){
    // VOR compass rose [extracted: range idx>=10, ids 158/159/161;
    // 36 ticks, numeric labels every 30, magnetic orientation].
    // Radius from feature record [U]: 150px screen approx.
-   const rr=150;
-   c.save();c.strokeStyle="rgba(255,255,255,0.75)";c.lineWidth=1;
+   c.save();c.strokeStyle=ink;c.lineWidth=1;
    c.beginPath();c.arc(x,y,rr,0,7);c.stroke();
-   for(let d=0;d<360;d+=10){const a=(d+S.magvar-rot-90)*Math.PI/180;
+   for(let d=0;d<360;d+=mapFocus?5:10){const a=(d+S.magvar-rot-90)*Math.PI/180;
     LN(c,x+Math.cos(a)*0.95*rr,y+Math.sin(a)*0.95*rr,
-       x+Math.cos(a)*rr,y+Math.sin(a)*rr,"rgba(255,255,255,0.75)",1);}
+       x+Math.cos(a)*rr,y+Math.sin(a)*rr,ink,1);}
    for(let d=0;d<360;d+=30){const a=(d+S.magvar-rot-90)*Math.PI/180;
-    txt(c,String(d/10),x+Math.cos(a)*0.90*rr,y+Math.sin(a)*0.90*rr,11,C.w,"c");}
-   {const a=(S.magvar-rot-90)*Math.PI/180,ux=Math.cos(a),uy=Math.sin(a);
+    txt(c,String(d/10),x+Math.cos(a)*0.90*rr,y+Math.sin(a)*0.90*rr,mapFocus?14:11,mapFocus?ink:C.w,"c");}
+   if(mapFocus){const a=(S.magvar-rot-90)*Math.PI/180;LN(c,x,y,x+Math.cos(a)*rr,y+Math.sin(a)*rr,ink,1);}
+   else{const a=(S.magvar-rot-90)*Math.PI/180,ux=Math.cos(a),uy=Math.sin(a);
     // Magnetic-north arrow at radial 0, pointing outward.
     poly(c,[[x+ux*(rr+11),y+uy*(rr+11)],
             [x+ux*(rr-1)-uy*5,y+uy*(rr-1)+ux*5],
@@ -1413,23 +1418,25 @@ function drawDtoWindow(c,q){ const w=q||wpt(S.dtoWin.id)||{id:"_____",name:"",no
 // RUNWAY|MINIMUMS (597,288) / SEQUENCE (597,356,270x194), bottom strip
 // (599,555,261x126) LOAD?/ACTIVATE [streams fe118/fe660/ff2e8, guide].
 // Which way is up and the range, in boxes in the map's corners [guide Fig 5-51, 5-58, 5-61]
-function mapTags(c,x,y,w,h,k){ const up={"N-UP":"NORTH UP","TRK-UP":"TRACK UP","DTK-UP":"DTK UP","HDG-UP":"HDG UP"}[S.mfd.orient]||"",m=/^([\d.]*)(.*)$/.exec(RANGE_LABELS[k]||""),a=txtW(c,m[1],17),b=txtW(c,m[2].toUpperCase(),14);
+function mapTags(c,x,y,w,h,k,full){ const up={"N-UP":"NORTH UP","TRK-UP":"TRACK UP","DTK-UP":"DTK UP","HDG-UP":"HDG UP"}[S.mfd.orient]||"",m=/^([\d.]*)(.*)$/.exec(full?RANGE_STEPS[k]+"NM":RANGE_LABELS[k]||""),glass=full&&RANGE_STEPS[k]<=1.5?20:0,a=txtW(c,m[1],17),b=txtW(c,m[2].toUpperCase(),14);
  const box=(x0,y0,bw,bh)=>{rect(c,x0,y0,bw,bh,"#202020","#A0A0A0");};
  box(x+w-94,y+1,93,25);txt(c,up,x+w-47,y+14,17,C.w,"c");
- if(!m[2])return;box(x+w-Math.max(a+b+14,68),y+h-25,Math.max(a+b+14,68)-1,24);txt(c,m[1],x+w-6-b,y+h-12.5,17,C.cyn,"r");txt(c,m[2].toUpperCase(),x+w-6,y+h-11,14,C.cyn,"r"); }
+ if(!m[2])return;const bw=Math.max(a+b+14+glass,68+glass);box(x+w-bw,y+h-25,bw-1,24);
+ if(glass){const gx=x+w-bw+12,gy=y+h-15;LN(c,gx+3,gy+3,gx+8,gy+8,"#C08040",3);c.beginPath();c.arc(gx,gy,5,0,7);c.fillStyle="#80C0FF";c.fill();c.strokeStyle=C.w;c.lineWidth=1.5;c.stroke();} // closer than the map data is exact [guide p. 142]; from which range [I]
+ txt(c,m[1],x+w-6-b,y+h-12.5,17,C.cyn,"r");txt(c,m[2].toUpperCase(),x+w-6,y+h-11,14,C.cyn,"r"); }
 function procMapPreview(c,x,y,w,h,legs,at,o={}){
  c.save();c.beginPath();c.rect(x,y,w,h);c.clip();
  // The route in the middle, in the first range that holds all of it [I]; a single waypoint in 12.5 NM [guide Fig 5-51]
  const q0=(legs||[]).map(id=>typeof id==="string"?wpt(id):id).filter(Boolean),own={lat:S.lat,lon:S.lon},mid=at||(q0.length?{lat:(Math.min(...q0.map(q=>q.lat))+Math.max(...q0.map(q=>q.lat)))/2,lon:(Math.min(...q0.map(q=>q.lon))+Math.max(...q0.map(q=>q.lon)))/2}:own);
  const far=Math.max(3,...q0.map(q=>distNm(mid,q))),fit=RANGE_STEPS.findIndex(r=>r>=686*2.3*far/Math.min(w,h)),k=o.k??(at||q0.length<2?18:fit<0?RANGE_STEPS.length-1:fit),scale=686/RANGE_STEPS[k];
  const[ox,oy]=proj(mid,0,0,scale,rotForOrient()),cx=x+w/2-ox,cy=y+h/2-oy;
- drawTerrain(c,x,y,w,h,cx,cy,scale,rotForOrient());
+ drawTerrain(c,x,y,w,h,cx,cy,scale,rotForOrient());if(o.under)o.under(cx,cy,scale);
  mapRoute=at||q0.length<2?null:{pts:q0,airways:o.airways};
  drawMapSymbols(c,cx,cy,scale,[x,y,w,h],[[x+w-98,y,x+w,y+28],[x+w-80,y+h-26,x+w,y+h]]);mapRoute=null;
  drawOwnshipMap(c,cx,cy,S.hdg+S.magvar-rotForOrient());
  if(o.over)o.over(cx,cy,scale);
- mapTags(c,x,y,w,h,k);
- c.restore();rect(c,x,y,w,h,null,C.w); }
+ mapTags(c,x,y,w,h,k,o.full);
+ c.restore();rect(c,x,y,w,h,null,C.w);return k; }
 function drawPROC(c){
  c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");
  const P=S.proc,L=P.loaded;
@@ -1698,6 +1705,7 @@ function drawWPTNRST(c,page){
  const rows=wptRows(page),selIdx=clamp(S.wptCursor,0,Math.max(rows.length-1,0));
  const sel=rows[selIdx],m=mfdSoftInit(),X=597,W=270;
  if(page==="WPTAPT"&&sel){drawWptApt(c,sel);c.restore();return;}
+ if(WPT_KIND[page]){drawWpt(c);c.restore();return;}
  if(page.startsWith("WPT")&&sel){drawWptInfo(c,page,sel);c.restore();return;}
  if(page==="NRSTAPT"){ // five boxes [guide p.171 Fig 5-37; stream boxes]
   procMapPreview(c,0,0,588,686,sel?[sel.id]:null);drawNrstDashed(c,sel);
@@ -2257,7 +2265,7 @@ function drawOverlays(c){
  if(S.holdEdit&&S.holdEdit.unit!=="PFD")drawHoldAt(c);
  if(S.fplWin&&S.fplWin.unit!=="PFD")drawFplWin(c);
  if(S.dtoWin&&S.dtoWin.unit!=="PFD"&&!S.mfd.menu&&fmsWin("MFD")!=="WPE")drawDtoWindow(c);
- if(S.wpe&&S.wpe.unit==="MFD")drawWptEntry(c);
+ if(S.wpe&&S.wpe.unit==="MFD"&&S.wpe.use!=="WPT")drawWptEntry(c); // on a WPT page it is entered in the page's own box
  if(S.fmsAsk&&S.fmsAsk.unit!=="PFD")drawFmsAsk(c,630,330,330);
 }
 function drawMfdContent(c,page){

@@ -21,7 +21,7 @@ const stripVariant=s=>{const drop=VARIANT==="public"?"full":"public";return s.re
 const OVERLAY=(process.argv.find(a=>a.startsWith("--overlay="))||"").split("=")[1];
 const readApp=f=> (VARIANT==="full"&&OVERLAY&&(f.startsWith("font-")||f.startsWith("textures-")))
   ? fs.readFileSync(OVERLAY+"/"+f,"utf8") : fs.readFileSync(new URL(f,import.meta.url),"utf8");
-eval([`font-${VARIANT}.js`,`textures-${VARIANT}.js`,"aircraft.js","state.js","data-faa.js","data-map.js","data-obstacles.js","wx.js","charts-data.js","pfd.js","eis.js","mfd.js","bezel.js","main.js","mobile.js"].map(f=>stripVariant(readApp(f))).join("\n"));
+eval([`font-${VARIANT}.js`,`textures-${VARIANT}.js`,"aircraft.js","state.js","data-faa.js","data-map.js","data-obstacles.js","wx.js","charts-data.js","pfd.js","eis.js","mfd.js","wpt.js","bezel.js","main.js","mobile.js"].map(f=>stripVariant(readApp(f))).join("\n"));
 const G=global.window.__G1000||global.__G1000; // main.js sets window.__G1000 on global window object (same here)
 const api=global.__G1000||G; if(!api) throw new Error("no __G1000");
 const A=(cond,msg)=>{ if(!cond) throw new Error("ASSERT "+msg); console.log("ok -",msg); };
@@ -2662,3 +2662,27 @@ console.log("ALL PASS (NRST/TMR)");
   "ENT inserts waypoint in front of highlighted");
  S.mfd.page="NAVMAP";S.dtoWin=null;S.directTo=null;S.dtoCourse=null;
  console.log("ALL PASS (DTO fields/course/ident)");}
+// --- WPT pages [guide 190-00498-08 p. 166-185] ---
+{let clock=1e8;const key=k=>api.rightKey(k),big=(d,n=1)=>{for(;n--;)api.fmsTurn(d,true);},small=(d,n=1)=>{for(;n--;)api.fmsTurn(d,false);},push=()=>fire(fmsKnob,"click",{offsetX:43,offsetY:43}),
+  type=s=>{for(const ch of s)api.wpeType(ch);},soft=n=>api.onSoftkey("MFD",api.mfdSoftLabels().indexOf(n)),
+  sel=()=>(api.wptRows(S.mfd.page)[S.wptCursor]||{}).id,W=()=>S.mfd.wpt,
+  open=(p,id)=>{S.wpe=S.num=S.fmsAsk=S.dtoWin=null;S.mfdSoft=0;S.mfd.chart=false;api.setMfdPage("NAVMAP");api.setMfdPage(p);if(id)S.wptCursor=api.wptRows(p).findIndex(w=>w.id===id);},
+  see=()=>{globalThis.__glyphLog=[];const cb=rafCb;rafCb=null;if(cb)cb(clock+=100);const l=globalThis.__glyphLog;globalThis.__glyphLog=null;return l.map(String);},
+  shows=(l,...w)=>w.every(x=>l.includes(x));
+ api.clearPlan();S.mfd.orient="HDG-UP";
+ // Intersection [Fig 5-39]
+ open("WPTINT","DOWDY");let l=see();
+ A(shows(l,"WPT - INTERSECTION INFORMATION","INTERSECTION","DOWDY","INFORMATION","N 41°00.78'","W074°10.63'","NEAREST VOR","RAD","DIS"),"WPT INT boxes and fields");
+ A(shows(l,"NORTH UP","15","NM"),"its map is north up and 15NM from top to bottom");A(S.mfd.orient==="HDG-UP","the navigation map's own orientation stays");
+ A(api.mfdSoftLabels().filter(Boolean).join()==="ENGINE,MAP,CHKLIST","WPT INT softkeys "+api.mfdSoftLabels().join("|"));
+ {const r=S.mfd.rangeIdx;api.turnRange(false,1);A(W().k.WPTINT===16&&S.mfd.rangeIdx===r&&shows(see(),"20"),"RANGE is this map's own");W().k={};}
+ push();A(S.mfd.cursorOn,"FMS push: cursor");big(1,3);A(sel()==="DOWDY","the large knob doesn't leave the waypoint");
+ small(1);small(1);A(S.wpe&&S.wpe.use==="WPT"&&S.wpe.text==="A","the small knob enters an identifier");
+ {const m=api.wpeMatch();A(m.kind==="FIX"&&m.id[0]==="A","only intersections: "+m.id);A(!see().includes("WAYPOINT INFORMATION"),"in the page's own box, no window");}
+ push();A(!S.wpe&&!S.mfd.cursorOn&&sel()==="DOWDY","FMS push drops an unfinished entry");
+ push();small(1);type("SAX");A(!api.wpeMatch(),"SAX the VOR is not found here");S.wpe.text="";S.wpe.pos=0;type("COATE");key("ENT");
+ A(!S.wpe&&sel()==="COATE"&&S.mfd.cursorOn&&shows(see(),"COATE"),"ENT takes it: "+sel());
+ keydown("d");A(S.wpe&&S.wpe.text==="D","typed letters go into it");push();
+ api.setMfdPage("WPTNDB");api.setMfdPage("WPTINT");A(sel()==="COATE"&&!S.mfd.cursorOn,"the page keeps its waypoint");
+ console.log("ALL PASS (WPT intersection)");
+ S.mfd.orient="N-UP";S.mfd.page="NAVMAP";S.mfd.cursorOn=false;}

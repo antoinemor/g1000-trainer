@@ -1189,7 +1189,7 @@ function drawMapSymbol(c,p,x,y,scale,mapUp){
 // Exact label placement is not in the guide/oracle extraction [U].
 function placeMapLabels(c,items,syms,obstacles,clip,size,offByKind){
  const dest=mapRoute?null:activeDest();
- const rank=p=>dest&&p.id===dest.id?0:(mapRoute?mapRoute.pts.some(q=>q.id===p.id):p.par||S.fpl.includes(p.id))?1:
+ const rank=p=>mapFocus&&p.id===mapFocus.id?.5:dest&&p.id===dest.id?0:(mapRoute?mapRoute.pts.some(q=>q.id===p.id):p.par||S.fpl.includes(p.id))?1:
   p.kind==="APT"?{LARGE:2,MEDIUM:3,SMALL:4}[aptSizeClass(p)]:
   p.kind==="VOR"?5:p.kind==="NDB"?6:7;
  const sorted=[...items].sort((a,b)=>rank(a.p)-rank(b.p)||
@@ -1208,6 +1208,7 @@ function placeMapLabels(c,items,syms,obstacles,clip,size,offByKind){
    [off,-stack,"l"],[off,stack,"l"],[-off,-stack,"r"],[-off,stack,"r"],
    [off,-2*stack,"l"],[off,2*stack,"l"],[-off,-2*stack,"r"],[-off,2*stack,"r"],
    [0,-dyV-stack,"c"],[0,dyV+stack,"c"]];
+  if(mapFocus&&it.p.id===mapFocus.id)cands.unshift([0,-dyV-6,"c"]); // over its symbol [guide Fig 5-33 to 5-45]
   let fallback=null;
   for(const[dx,dy,al]of cands){
    const tx=it.x+dx,ty=it.y+dy;

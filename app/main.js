@@ -96,6 +96,7 @@ window.addEventListener("keydown",e=>{
  if(S.proc.chan&&/^[0-9]$/.test(e.key)){const ch=S.proc.chan;ch.text=ch.text.slice(0,ch.pos)+e.key;ch.pos=Math.min(ch.text.length,4);return;}
  if(S.num&&(/^[0-9]$/.test(e.key)||S.num.key==="name"&&/^[a-zA-Z /-]$/.test(e.key))){numType(e.key.toUpperCase());return;}
  const onPfd=!!(S.dtoWin&&S.dtoWin.unit==="PFD"||S.pfd.fplWindow||S.pfd.procWindow||fmsWin("PFD"));
+ if(/^[a-zA-Z0-9]$/.test(e.key)&&!S.wpe&&!S.dtoWin)wptKey();
  if((/^[a-zA-Z0-9]$/.test(e.key)||e.key===" "&&S.wpe&&S.wpe.fac)&&(S.wpe||S.dtoWin||S.pfd.fplWindow||S.mfd.page==="FPL"||S.mfd.page==="FPLCAT"&&S.mfd.catEdit||procAptField())){
   if(!S.wpe&&!S.dtoWin&&procAptField())wpeOpen(procAptField(),1,"PROC");
   if(!S.wpe){const pfd=S.dtoWin?S.dtoWin.unit==="PFD":S.pfd.fplWindow; if(!S.dtoWin&&S.fplHead!=null)return; wpeOpen(pfd?"PFD":"MFD",1,S.dtoWin?"DTO":!pfd&&S.mfd.page==="FPLCAT"?"CAT":"FPL");}
