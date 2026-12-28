@@ -101,7 +101,7 @@ const S={
   layers:{TRAFFIC:false,TOPO:true,TERRAIN:false,AIRWAYS:false,STRMSCP:false,NEXRAD:false,"XM LTNG":false,RADAR:false},
   autoZoom:false,eis:null,mapSetup:false,fplView:"NARROW",fplCols:"LEG-LEG",atkOfst:0,atkEdit:false,
   catalog:[{legs:["KCDW","DOWDY","KTEB"]},{legs:["KCDW","GREKI","KHPN"]}],catCursor:0,
-  legAlt:{},wptTab:"APT",chkCat:0,chkItem:0,chkDone:{},trip:{odo:0,tripOdo:0,tripTime:0,maxGs:0},util:{timer:0,flightCrit:"PWR-ON",depCrit:"PWR-ON",depTime:null},xm:{ch:1,vol:40,cat:"All Categories"},
+  legAlt:{},chkCat:0,chkItem:0,chkDone:{},trip:{odo:0,tripOdo:0,tripTime:0,maxGs:0},util:{timer:0,flightCrit:"PWR-ON",depCrit:"PWR-ON",depTime:null},xm:{ch:1,vol:40,cat:"All Categories"},
   trafficMode:"OPERATE",strmMode:"CELL",wxMode:"METAR"},
  setup:{...SETUP_DEFAULTS},
  vnv:{wpt:null,alt:null,offset:0,fpa:2.5,now:null,at:null,down:null,seen:[],edit:false,field:0,active:true,set:false,plan:false,on:null,done:null,ack:false,immediate:false,nonPathAt:0,nonPathDev:0,prevVdev:null}, // active = VNV guidance enabled (ENBL VNV); on until canceled [guide p. 231]; set = waypoint chosen by hand, plan = at the altitude it has in the plan; on = being descended to; done = the last one leveled off at
@@ -1757,16 +1757,9 @@ function vnvAdvance(){const a=S.afcs,v=S.vnv;
  Object.assign(v,{done:v.wpt+v.alt,set:false,ack:false});
  if(vnvConstraint()){vnvCalc();a.pitchArmed="VPTH";return;}
  if(a.pitchArmed==="VPTH")a.pitchArmed=""; a.pitchArmedV=""; }
-function nearestApt(){let rows=nearest("APT");
- const minL=parseInt(S.setup.minLen)||0;
- rows=rows.filter(w=>{const len=parseInt((w.rwy||"").match(/(\d+)FT/)?.[1]||"0");
-  return len>=minL&&w.dist<=200&&
-   (S.setup.rwySurf!=="HARD ONLY"||!w.soft);}); // guide p.173 criteria
- return rows.slice(0,25);} // 25 nearest [guide pp.170-171]
+const nearestApt=()=>nearest("APT").filter(nrstFits).slice(0,25); // 25 nearest [guide pp.170-171]
 // Real airspace (FAA CIFP UC/UR, app/data-map.js): polygon areas with
-// floor/ceiling. Alerts: inside or within 2 NM laterally, altitude within
-// buffer of an area whose class alert is ON [guide 5.4/Table 5-6 wording
-// simplified to existing message format].
+// floor/ceiling.
 function ringContains(ring,lat,lon){ let inside=false;
  for(let i=0,j=ring.length-2;i<ring.length;j=i,i+=2){
   const xi=ring[i],yi=ring[i+1],xj=ring[j],yj=ring[j+1];
@@ -1779,15 +1772,6 @@ function ringDistNm(ring,lat,lon){ // min distance to boundary, NM (local plane)
   const dx=bx-ax,dy=by-ay,t=dx||dy?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/(dx*dx+dy*dy))):0;
   best=Math.min(best,Math.hypot(ax+t*dx,ay+t*dy));}
  return best; }
-function airspaceNear(lat,lon,alt,buf){
- const out=[];
- if(typeof MAP_DATA==="undefined")return out;
- for(const a of MAP_DATA.airspace)for(const ar of a.areas){
-  if(alt<(ar.f??0)-buf||alt>(ar.c??99999)+buf)continue;
-  const inside=ringContains(ar.r,lat,lon);
-  const d=inside?0:ringDistNm(ar.r,lat,lon);
-  if(inside||d<2)out.push({id:a.id,name:a.name,cls:a.cls,floor:ar.f,ceil:ar.c,inside,dist:d});}
- return out.sort((x,y)=>x.dist-y.dist); }
 // Traffic Advisory System [guide p. 410-418]. There is no traffic feed: these
 // are sample airplanes that fly straight and come back once out of range.
 // brg and trk from our heading, dh ft above us.
@@ -1826,6 +1810,7 @@ function turnRange(pfd,d){ // the map's range, or the rings of a Traffic Map
  const o=pfd?S.pfd:S.mfd;
  if(pfd?S.pfd.inset&&S.pfd.insetLayers.TRAFFIC===2:S.mfd.page==="TRAFFIC")o.rings=clamp((o.rings??1)+d,0,2);
  else if(!pfd&&WPT_KIND[o.page])wptZoom(d); // these maps have their own [I]
+ else if(!pfd&&nrstMine(o.page))nrstZoom(d);
  else if(pfd){S.pfd.insetRangeIdx=clamp(S.pfd.insetRangeIdx+d,0,RANGE_STEPS.length-1);
   autoZoomManualOverride("PFD");} // joystick override [guide Auto Zoom]
  else{S.mfd.rangeIdx=clamp(S.mfd.rangeIdx+d,0,RANGE_STEPS.length-1);S.mfd.range=RANGE_STEPS[S.mfd.rangeIdx];
@@ -1835,17 +1820,20 @@ function turnRange(pfd,d){ // the map's range, or the rings of a Traffic Map
 const ARSPC_MSG=["INSIDE ARSPC - Inside airspace.","ARSPC AHEAD - Airspace ahead - less than 10 minutes.",
  "ARSPC NEAR - Airspace near and ahead.","ARSPC NEAR - Airspace near - less than 2 nm."];
 const ARSPC_KEY={B:"clsB",C:"clsC",D:"clsD",M:"moa",R:"restr"};
-function airspaceMessages(){
- const out=new Set(),buf=parseInt(S.setup.altBuf)||200,far=S.gs/6,path=[];
- for(let d=0.5;d<=far;d+=0.5)path.push(destPt(S,S.trk,d));
- if(typeof MAP_DATA!=="undefined")for(const a of MAP_DATA.airspace){
-  if(S.setup[ARSPC_KEY[a.cls]||"other"]!=="ON")continue;
-  for(const ar of a.areas){const lo=ar.f??0,hi=ar.c??99999;
-   if(S.alt<lo-buf||S.alt>hi+buf)continue;
-   if(ringContains(ar.r,S.lat,S.lon)){out.add(S.alt>=lo&&S.alt<=hi?0:3);continue;}
-   const near=ringDistNm(ar.r,S.lat,S.lon)<2,ahead=path.some(p=>ringContains(ar.r,p.lat,p.lon));
-   if(near)out.add(ahead?2:3);else if(ahead)out.add(1);}}
- return[...out].sort().map(i=>ARSPC_MSG[i]); }
+// Every part of an airspace inside, ahead or near, the inside ones first, then as they come: `st` is the message, `hrs` the time to it
+let _arspc=null;
+function airspaceAlerts(){ const{lat,lon,alt,trk,gs,time}=S,b=parseInt(S.setup.altBuf)||200,o=_arspc; // once a second, or after a jump
+ if(o&&o.b===b&&Math.abs(time-o.time)<1&&Math.abs(lat-o.lat)+Math.abs(lon-o.lon)<.01&&Math.abs(alt-o.alt)<50&&Math.abs(trk-o.trk)<2&&Math.abs(gs-o.gs)<5)return o.out;
+ const out=[],far=gs/6,kx=60*Math.cos(lat*Math.PI/180),at=d=>destPt(S,trk,d),path=[]; for(let d=0.5;d<=far;d+=0.5)path.push([d,at(d)]);
+ if(typeof MAP_DATA!=="undefined")for(const a of MAP_DATA.airspace)a.areas.forEach((ar,i)=>{ const lo=ar.f??0,hi=ar.c??99999; if(alt<lo-b||alt>hi+b)return;
+  const B=ringBox(ar.r),ex=Math.max(B[0]-lon,lon-B[2],0)*kx,ny=Math.max(B[1]-lat,lat-B[3],0)*60; if(Math.max(ex,ny)>Math.max(far,2)+1)return;
+  let st=null,hrs=null;
+  if(ringContains(ar.r,lat,lon))st=alt>=lo&&alt<=hi?0:3;
+  else{ const near=ringDistNm(ar.r,lat,lon)<2,hit=path.find(([,p])=>ringContains(ar.r,p.lat,p.lon)); st=near?hit?2:3:hit?1:null;
+   if(hit){let x=hit[0]-0.5,y=hit[0];for(let n=0;n<6;n++){const m=(x+y)/2,p=at(m);if(ringContains(ar.r,p.lat,p.lon))y=m;else x=m;}hrs=y/gs;} }
+  if(st!=null)out.push({key:a.cls+a.id+"/"+i,id:a.id,name:a.name,cls:a.cls,floor:ar.f,ceil:ar.c,st,hrs}); });
+ out.sort((p,q)=>p.st-q.st||(p.hrs||0)-(q.hrs||0)); _arspc={lat,lon,alt,trk,gs,time,b,out}; return out; }
+const airspaceMessages=()=>[...new Set(airspaceAlerts().filter(a=>S.setup[ARSPC_KEY[a.cls]||"other"]==="ON").map(a=>a.st))].sort().map(i=>ARSPC_MSG[i]);
 let _alertT=0;
 function checkAlerts(ddis){_alertT+=1/40;if(_alertT<1)return;_alertT=0;
  const msgs=airspaceMessages();

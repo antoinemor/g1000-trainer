@@ -21,7 +21,7 @@ const stripVariant=s=>{const drop=VARIANT==="public"?"full":"public";return s.re
 const OVERLAY=(process.argv.find(a=>a.startsWith("--overlay="))||"").split("=")[1];
 const readApp=f=> (VARIANT==="full"&&OVERLAY&&(f.startsWith("font-")||f.startsWith("textures-")))
   ? fs.readFileSync(OVERLAY+"/"+f,"utf8") : fs.readFileSync(new URL(f,import.meta.url),"utf8");
-eval([`font-${VARIANT}.js`,`textures-${VARIANT}.js`,"aircraft.js","state.js","data-faa.js","data-map.js","data-obstacles.js","wx.js","charts-data.js","pfd.js","eis.js","mfd.js","wpt.js","aux-pages.js","bezel.js","main.js","mobile.js"].map(f=>stripVariant(readApp(f))).join("\n"));
+eval([`font-${VARIANT}.js`,`textures-${VARIANT}.js`,"aircraft.js","state.js","data-faa.js","data-map.js","data-obstacles.js","wx.js","charts-data.js","pfd.js","eis.js","mfd.js","wpt.js","aux-pages.js","nrst.js","bezel.js","main.js","mobile.js"].map(f=>stripVariant(readApp(f))).join("\n"));
 const G=global.window.__G1000||global.__G1000; // main.js sets window.__G1000 on global window object (same here)
 const api=global.__G1000||G; if(!api) throw new Error("no __G1000");
 const A=(cond,msg)=>{ if(!cond) throw new Error("ASSERT "+msg); console.log("ok -",msg); };
@@ -285,9 +285,10 @@ S.setup.clsD="ON";S.setup.clsB="ON";S.lat=40.895;S.lon=-74.30;S.alt=2500;
  A(nyb&&nyb.areas.length>=10&&nyb.areas.every(a=>a.c===7000),"NY Class B shelves ceil 7000, areas="+nyb.areas.length);
  A(nyb.areas.some(a=>a.f===0)&&nyb.areas.some(a=>a.f>=3000),"NY B surface + high shelves");
  // KEWR is inside NY B surface area; KCDW inside its D, below B shelf there
- A(api.airspaceNear(40.6925,-74.1687,2000,0).some(a=>a.cls==="B"&&a.inside),"KEWR inside Class B");
- A(api.airspaceNear(40.8752,-74.2814,2000,0).some(a=>a.id==="KCDW"&&a.cls==="D"&&a.inside),"KCDW inside Class D");
- A(!api.airspaceNear(40.8752,-74.2814,2000,0).some(a=>a.cls==="B"&&a.inside),"KCDW not inside B at 2000 (shelf above)");
+ const inside=(lat,lon,alt,cls,id)=>{const was=[S.lat,S.lon,S.alt];Object.assign(S,{lat,lon,alt});const r=api.airspaceAlerts().some(a=>a.st===0&&a.cls===cls&&(!id||a.id===id));[S.lat,S.lon,S.alt]=was;return r;};
+ A(inside(40.6925,-74.1687,2000,"B"),"KEWR inside Class B");
+ A(inside(40.8752,-74.2814,2000,"D","KCDW"),"KCDW inside Class D");
+ A(!inside(40.8752,-74.2814,2000,"B"),"KCDW not inside B at 2000 (shelf above)");
  A(MD.airspace.some(a=>a.cls==="M")&&MD.airspace.some(a=>a.cls==="R"),"SUA MOA + Restricted present");
  // declutter/range gates [guide Tables 5-2/5-3]
  S.declutterLevel=0;A(api.airspaceVisible("B",20)&&api.airspaceVisible("D",20)&&api.airspaceVisible("M",20),"declutter none: B/D/MOA shown");
@@ -600,9 +601,8 @@ S.mfd.wpt.f="id";api.entPress();A(!S.mfd.info&&!S.directTo,"WPT ENT: no window, 
 {S.mfd.page="WPTAPT";S.mfd.chart=false;S.mfd.eis=null;S.mfdSoft=0;
  S.wptCursor=api.wptRows("WPTAPT").findIndex(w=>w.id==="KCDW");
  const m=S.mfd;Object.assign(m.wpt,{v:"INFO-1",info:"INFO-1"});
- A(api.fmtLatLon(api.wpt("KCDW")).startsWith("N40°"),"WPT lat/long format "+api.fmtLatLon(api.wpt("KCDW")));
- const cdwF=api.aptFreqRows(api.wpt("KCDW"));
- A(cdwF.some(f=>f[0]==="Ground"&&f[1]==="121.9")&&cdwF.some(f=>f[0]==="CLNC DEL"&&f[1]==="121.1"),"KCDW GND/CLNC frequencies present "+JSON.stringify(cdwF));
+ const cdwF=api.nrstFreqs(api.wpt("KCDW"));
+ A(cdwF.some(f=>f[0]==="GROUND"&&f[1]===121.9)&&cdwF.some(f=>f[0]==="CLEARANCE"&&f[1]===121.1),"KCDW GND/CLNC frequencies present "+JSON.stringify(cdwF));
  api.onSoftkey("MFD",4);A(m.wpt.v==="INFO-2"&&api.mfdSoftLabels()[4]==="INFO-2","INFO softkey -> INFO-2 directory");
  api.onSoftkey("MFD",4);A(m.wpt.v==="INFO-1"&&api.mfdSoftLabels()[4]==="INFO-1","INFO softkey -> INFO-1");
  A(api.mfdSoftLabels()[5]==="DP","WPT DP softkey present");
@@ -652,7 +652,7 @@ S.mfd.wpt.f="id";api.entPress();A(!S.mfd.info&&!S.directTo,"WPT ENT: no window, 
    "NRSTFREQ","NRSTAIRSPACE"]){S.mfd.page=pg;S.wptCursor=0;
   const cb=rafCb;rafCb=null;if(cb)cb(5200);}
  A(true,"NRST APT/INT/NDB/VOR/USR/FREQ/AIRSPACE render");
- A(Array.isArray(api.airspaceRows()),"airspace alert rows derived");}
+ A(Array.isArray(api.airspaceAlerts()),"airspace alert rows derived");}
 S.mfd.page="NAVMAP";api.onSoftkey("MFD",0);A(S.mfd.eis==="ENGINE","ENGINE EIS strip subpage");
 api.onSoftkey("MFD",1);A(S.mfd.eis==="LEAN","LEAN strip subpage");
 api.onSoftkey("MFD",4);A(S.engine.cyl===1,"CYL SLCT");
@@ -806,7 +806,7 @@ console.log("ALL PASS");
   reset("TRAFFIC");A(SK()==="ENGINE||MAP||STANDBY|OPERATE|TEST|ALT MODE||||CHKLIST","TRAFFIC oracle TAS");
   press(7);A(S.mfdSoft===16,"TRAFFIC ALT MODE submenu");press(6);A(S.mfd.trafficAlt==="ABOVE","ALT MODE ABOVE");
   reset("WPTAPT");A(SK()==="ENGINE||MAP|CHRT|INFO-1|DP|STAR|APR|WX|NOTAM||CHKLIST","WPTAPT INFO-1 softkey [Fig 5-33, 8-50]");
-  reset("NRSTVOR");A(SK()==="ENGINE||MAP||VOR|FREQ|||||SHW CHRT|CHKLIST","NRST VOR: VOR, FREQ [guide Fig 4-25], SHW CHRT11");
+  reset("NRSTVOR");A(SK()==="ENGINE||MAP||VOR|FREQ||||||CHKLIST","NRST VOR: VOR, FREQ [guide Fig 4-25, 5-44]");
   reset("FPLCAT");A(SK()==="ENGINE||MAP|NEW|ACTIVE|INVERT|EDIT|COPY|DELETE|IMPORT|EXPORT|CHKLIST","FPLCAT exact");
   reset("TERRAIN");A(SK()==="ENGINE||MAP|||||||||CHKLIST","TERRAIN base only");
   reset("GPS");A(SK()==="ENGINE|||GPS1|GPS2||RAIM|SBAS||||CHKLIST","GPS receiver/RAIM/SBAS keys [Fig 1-20]");
@@ -1617,7 +1617,7 @@ console.log("ALL PASS (NRST/TMR)");
  go("KCDW","SAX","CMK");pfd("FPL");S.fplCursor=2;api.fplDo("Hold At Wpt","PFD");A(S.holdEdit.unit==="PFD"&&S.holdEdit.course===api.legStats(1).dtk&&S.mfd.page==="FPL","PFD hold, course "+S.holdEdit.course);for(let i=0;i<7;i++)pfd("ENT");A(S.hold&&S.hold.fix==="CMK"&&rows().join()==="KCDW,SAX,CMK,HOLD,_","HOLD row: "+rows());
  S.fplHead=null;S.fplCursor=2;api.fplTurn(1);pfd("CLR");A(S.fmsAsk.text==="Remove Holding Pattern?",S.fmsAsk.text);pfd("ENT");A(!S.hold,"removed");pfd("FPL");
  // LD APR from a nearest airport is about that airport
- S.mfd.page="NRSTAPT";S.mfdSoft=0;const k=api.nearestApt().findIndex((a,i)=>i&&api.procList(a.id,"APR").length);S.wptCursor=k;key("LD APR");A(S.procAirport===api.nearestApt()[k].id&&S.proc.kind==="APR","LD APR for "+S.procAirport);
+ S.mfd.page="NRSTAPT";S.mfdSoft=0;const k=api.nearestApt().findIndex((a,i)=>i&&api.procList(a.id,"APR").length);S.wptCursor=k;key("APR");key("LD APR");A(S.procAirport===api.nearestApt()[k].id&&S.proc.kind==="APR","LD APR for "+S.procAirport);
  // Altitudes entered in the plan give the vertical guidance, along the plan
  go("KCDW","SAX","CMK");S.alt=S.altTrue=6000;S.vnv.set=false;S.vnv.active=true;A(api.vnvCalc()===null,"no altitude: no vertical guidance");S.fplCursor=2;S.fplAlt=true;S.mfd.legAlt[2]=3000;S.vnv.seen=["CMK:3000"];
  {const x=api.vnvCalc();A(x.wpt==="CMK"&&x.alt===3000&&x.dis>api.distNm(S,api.wpt("CMK"))-.01&&x.vsReq<0,"3000 FT at CMK, "+x.dis.toFixed(1)+" NM along the plan");S.obs=true;A(api.vnvCalc()===null,"none in OBS mode [guide p. 230]");S.obs=false;}
@@ -2728,15 +2728,15 @@ const fmsPick=(label,pfd)=>{api.rightKey("MENU",pfd);const m=pfd?S.pfdMenu:S.mfd
  const m=S.mfd,key=k=>api.rightKey(k,false),soft=l=>api.onSoftkey("MFD",api.mfdSoftLabels().indexOf(l)),com=()=>S.com[S.tuneCom==="COM2"?1:0].s,nav=()=>S.nav[S.tuneNav==="NAV2"?1:0].s,was=JSON.stringify([S.com,S.nav]);
  const at=page=>{fmsClean(page);S.wptCursor=0;};
  for(const page of ["NRSTAPT","NRSTINT","NRSTNDB","NRSTVOR"]){at(page);if(api.wptRows(page).length<4)continue;fmsPush("MFD");fmsSmall("MFD",2);A(S.wptCursor===2&&S.mfd.page===page,page+" small knob scrolls");fmsBig("MFD",-1);A(S.wptCursor===1,page+" large knob too");key("ENT");A(S.wptCursor===2&&!S.mfd.info,page+" ENT goes to the next one");}
- at("NRSTAPT");const id=()=>api.wptRows("NRSTAPT")[S.wptCursor].id,first=id(),fr=api.aptFreqRows(api.wpt(first));
+ at("NRSTAPT");const id=()=>api.wptRows("NRSTAPT")[S.wptCursor].id,first=id(),fr=api.nrstFreqs(api.wpt(first));
  soft("RNWY");fmsSmall("MFD",2);fmsBig("MFD");key("ENT");A(id()===first&&m.nrstField==="RNWY"&&m.cursorOn,"in the RUNWAYS box the airport stays");
  soft("FREQ");fmsSmall("MFD");A(id()===first&&m.nrstFreq===1,"in the FREQUENCIES box the knob goes down the list");key("ENT");A((+fr[1][1]<118?nav():com())===+fr[1][1],"ENT puts "+fr[1].join(" ")+" in standby");
  fmsPush("MFD");A(!m.cursorOn,"FMS push removes the cursor");fmsPush("MFD");A(m.nrstField==="APT","and puts it back on the airports");
  at("NRSTAPT");fmsPick("Select Frequency Window",false);A(m.cursorOn&&m.nrstField==="FREQ","page menu: frequency window");fmsPick("Select Runway Window",false);A(m.nrstField==="RNWY","page menu: runway window");
  at("NRSTVOR");soft("FREQ");fmsSmall("MFD");key("ENT");const v=api.wptRows("NRSTVOR")[0];A(S.wptCursor===0&&nav()===+v.freq,"the VOR's frequency "+v.freq+" goes to NAV standby");soft("VOR");fmsSmall("MFD");A(S.wptCursor===1,"VOR softkey: back in the list");
- at("NRSTFREQ");fmsPick("Select WX Window",false);key("ENT");A(com()===132.85,"nearest weather frequency to COM standby");fmsSmall("MFD",-1);key("ENT");A(com()===122.2,"either knob goes to the next box");
+ at("NRSTFREQ");fmsPick("Select WX Window",false);key("ENT");{const f=api.nrstWx()[0][2];A(com()===f||nav()===f,"nearest weather frequency to standby");}fmsSmall("MFD",-1);key("ENT");A(com()===122.2,"either knob goes to the next box");
  for(const page of ["NRSTAPT","NRSTVOR","NRSTFREQ"]){api.setMfdPage(page);for(const b of ["RNWY","FREQ","APR","WX"]){m.nrstField=b;m.cursorOn=true;const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000);}}
- const [c0,n0]=JSON.parse(was);Object.assign(S,{com:c0,nav:n0});m.nrstField=m.wptTab="APT";m.nrstFreq=0;fmsClean();console.log("ALL PASS (nearest pages)");}
+ const [c0,n0]=JSON.parse(was);Object.assign(S,{com:c0,nav:n0});m.nrstField="APT";m.nrstFreq=0;fmsClean();console.log("ALL PASS (nearest pages)");}
 { // Utility: the small knob chooses, ENT enters; the starting time is a field of its own [guide p. 41-42]
  const m=S.mfd,T0=S.timer,u0={...m.util},ent=()=>api.rightKey("ENT",false),at=k=>{fmsClean("UTILITY",true);m.utilCursor=0;fmsBig("MFD",k);};
  const T=S.timer={running:false,elapsed:0,mode:"UP",preset:0};m.util.flightCrit=m.util.depCrit="PWR-ON";
@@ -3077,4 +3077,49 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  soft("INFO");A(keys()==="1ENGINE 3RADIO 4INFO 9MUTE 10LOCK 12CHKLIST","information softkeys "+keys());shows("AUX - XM INFORMATION","DATA RADIO ID","AUDIO RADIO ID","DATA SIGNAL STRENGTH","AUDIO SIGNAL STRENGTH","SERVICE CLASS","WEATHER PRODUCTS","NEXRAD","SCIT","INSTRUCTION");soft("LOCK");A(!!S.fmsAsk,"LOCK asks");key("CLR");soft("RADIO");A(m.xm.mode==="RADIO","RADIO");
  console.log("ALL PASS (AUX XM)");
  {const[setup,fpl,act,dto,cat,xm,timer,engine]=JSON.parse(keep);Object.assign(S,{setup,fpl,fplActive:act,directTo:dto,timer,engine});m.catalog=cat;m.xm=xm;[S.lat,S.lon,S.gs,S.ias,S.alt,S.paused]=pos;api.setBaro(pos[6]);S.alt=pos[4];S.sched=null;S.schedDue=[];S.alerts=[];}
+ fmsClean();}
+{ // The NRST pages, one by one against the guide's figures [guide p. 107-108, 116-118, 170-181, 186-188]
+ let clock=3e10;const m=S.mfd,key=k=>api.rightKey(k,false),ent=()=>key("ENT"),big=(d,n=1)=>{for(;n--;)api.fmsTurn(d,true);},small=(d,n=1)=>{for(;n--;)api.fmsTurn(d,false);},push=()=>fmsPush("MFD"),
+  keys=()=>api.mfdSoftLabels().map((l,i)=>l&&i+1+l).filter(Boolean).join(" "),soft=l=>{const i=api.mfdSoftLabels().indexOf(l);A(i>=0,"softkey "+l+" in "+keys());api.onSoftkey("MFD",i);},state=l=>api.mfdSoftState(l),
+  see=()=>{globalThis.__glyphLog=[];const cb=rafCb;rafCb=null;if(cb)cb(clock+=2000);const l=globalThis.__glyphLog;globalThis.__glyphLog=null;return l.map(String);},
+  shows=(...w)=>{const l=see();for(const x of w)A(l.includes(x),m.page+" shows "+x+" in "+l.filter(t=>!/^\d+$/.test(t)).slice(-150).join("~"));return l;},
+  open=p=>{fmsClean(p);Object.assign(m,{menu:null,mfdSoft:0,cursorOn:false,nrstField:"APT",nrstFreq:0,nrstApr:0});S.mfdSoft=0;m.eis=null;m.chart=false;S.wptCursor=0;},menu=()=>{key("MENU");const t=m.menu.items.join(),d=(m.menu.disabled||[]).join();key("CLR");return t+(d?" | "+d:"");},
+  com=()=>S.com[S.tuneCom==="COM2"?1:0].s,nav=()=>S.nav[S.tuneNav==="NAV2"?1:0].s,keep=JSON.stringify([S.setup,S.com,S.nav,S.fpl,S.fplActive,S.directTo]),pos=[S.lat,S.lon,S.gs,S.alt,S.trk,S.paused],put=(lat,lon,alt,trk,gs)=>Object.assign(S,{lat,lon,alt,trk,gs});
+ S.paused=true;Object.assign(S.setup,{rwySurf:"HARD/SOFT",minLen:"0FT",navAngle:"MAGNETIC",disSpd:"NM/KT"});const cdw=api.wpt("KCDW");put(cdw.lat+.01,cdw.lon,2500,90,120);
+ // Airports [Fig 5-37]
+ open("NRSTAPT");A(keys()==="1ENGINE 3MAP 5APT 6RNWY 7FREQ 8APR 10LD APR 11SHW CHRT 12CHKLIST","airport softkeys "+keys());
+ shows("NRST - NEAREST AIRPORTS","NEAREST AIRPORTS","KCDW","INFORMATION","ESSEX COUNTY","CALDWELL NJ","RUNWAYS","04-22","HARD SURFACE","x","FREQUENCIES","ATIS","APPROACHES","KCDW-LOC 22");A(state("LD APR")==="dim","LD APR only once an approach is highlighted [p. 172]");
+ push();big(1);const second=api.wptRows("NRSTAPT")[1].id;A(S.wptCursor===1,"the second one");{const w=api.wpt(second);put(w.lat+.3,w.lon+.4,2500,90,120);const r=api.wptRows("NRSTAPT");A(r[S.wptCursor].id===second&&r[0].id!==second,"it stays the one selected as the airplane moves [p. 171]: "+S.wptCursor);
+  put(37.9,-80,2500,90,120);const q=api.wptRows("NRSTAPT");A(q[S.wptCursor].id===second,"even when it is no longer among the nearest");put(cdw.lat+.01,cdw.lon,2500,90,120);}
+ open("NRSTAPT");soft("RNWY");small(1);shows("10-28");A(api.wptRows("NRSTAPT")[S.wptCursor].id==="KCDW","the small knob picks the runway [p. 173]");small(1);small(-1);shows("04-22");
+ soft("APR");A(state("LD APR")==="","an approach is highlighted");small(1);const L=api.procList("KCDW","APR");A(m.nrstApr===1&&L.length>1,"the next approach");push();A(state("LD APR")==="dim","cursor off: dim again");
+ A(menu()==="Select Airport Window,Select Runway Window,Select Frequency Window,Select Approach Window,Load Approach,Show Chart | Load Approach","airport menu "+menu());
+ {const no=api.wptRows("NRSTAPT").findIndex(w=>!api.chartHas(w.id));A(no>=0,"one without charts");S.wptCursor=no;A(state("SHW CHRT")==="dim","SHW CHRT needs a chart");S.wptCursor=0;A(state("SHW CHRT")==="","Caldwell has some");}
+ S.setup.rwySurf="WATER";A(api.wptRows("NRSTAPT").every(w=>(w.rwys||[]).some(r=>/^WATER/.test(r[3]))),"WATER");S.setup.rwySurf="HARD ONLY";A(api.wptRows("NRSTAPT").every(w=>w.rwys.some(r=>/^(ASPH|CONC|PEM)/.test(r[3]))),"HARD ONLY");S.setup.minLen="25000FT";A(!api.wptRows("NRSTAPT").length,"no runway that long");shows("NONE WITHIN 200NM");A(state("SHW CHRT")==="dim","nothing to show");S.setup.minLen="0FT";S.setup.rwySurf="HARD/SOFT";
+ console.log("ALL PASS (NRST airports)");
+ // Intersections, NDBs, VORs, user waypoints [Fig 5-40, 5-42, 5-44, 5-46]
+ open("NRSTINT");A(keys()==="1ENGINE 3MAP 12CHKLIST","intersection softkeys "+keys());shows("NRST - NEAREST INTERSECTIONS","NEAREST INT","INFORMATION","REFERENCE VOR");
+ open("NRSTNDB");A(keys()==="1ENGINE 3MAP 12CHKLIST","NDB softkeys");{const w=api.wptRows("NRSTNDB")[0];shows("NRST - NEAREST NDB","NEAREST NDB","INFORMATION","FREQUENCY",w.id,(+w.freq).toFixed(1));}
+ open("NRSTVOR");A(keys()==="1ENGINE 3MAP 5VOR 6FREQ 12CHKLIST","VOR softkeys "+keys());{const w=api.wptRows("NRSTVOR").findIndex(v=>/[LHT]$/.test(v.cls||"")&&v.var);S.wptCursor=w;const v=api.wptRows("NRSTVOR")[w];shows("NRST - NEAREST VOR",v.id,(+v.freq).toFixed(2),v.city);}
+ open("NRSTUSR");shows("NRST - NEAREST USER WPTS","NEAREST USR","REFERENCE WAYPOINTS","___._°");A(menu()==="No Options","no menu "+menu());
+ console.log("ALL PASS (NRST waypoints)");
+ // Frequencies [Fig 4-10, 4-12]
+ open("NRSTFREQ");A(keys()==="1ENGINE 3MAP 5ARTCC 6FSS 7WX 12CHKLIST","frequency softkeys "+keys());let l=shows("NRST - NEAREST FREQUENCIES","NEAREST ARTCC","NEAREST FSS","MILLVILLE","122.200","NEAREST WX","KCDW","ATIS","BRG","DIS");A(!l.some(x=>/New York (Center|Radio)/.test(x)),"no made-up center");
+ soft("WX");const wx=api.nrstWx();A(wx.length>8&&wx[0][0]==="KCDW"&&wx[0][2]===135.5,"weather frequencies, the nearest first "+wx[0]);small(1,2);ent();A(com()===wx[2][2]||nav()===wx[2][2],"ENT puts the one highlighted in standby");small(1,40);A(m.nrstWx===wx.length-1,"down to the last");
+ soft("FSS");ent();A(com()===122.2,"the FSS's");small(1);A(m.nrstField==="WX"&&m.nrstWx===0,"on into the next box");A(menu()==="Select ARTCC Window,Select FSS Window,Select WX Window","menu "+menu());
+ console.log("ALL PASS (NRST frequencies)");
+ // Airspaces [Fig 5-50, p. 186-188, Table 5-6]
+ Object.assign(S.setup,{clsB:"OFF",clsC:"OFF",clsD:"OFF"});open("NRSTAIRSPACE");A(keys().replace(" 8FREQ","")==="1ENGINE 3MAP 7ALERTS 12CHKLIST","airspace softkeys "+keys());
+ let a=api.airspaceAlerts();A(a[0].st===0&&a.some(x=>x.cls==="D"&&x.id==="KCDW"&&x.st===0),"inside Caldwell's class D: "+a.map(x=>x.id+x.st));A(!api.airspaceMessages().length,"the page lists them with the messages off [p. 186]");
+ shows("NRST - NEAREST AIRSPACES","AIRSPACE ALERTS","INSIDE","__:__:__","AIRSPACE, AGENCY","VERTICAL LIMITS","msl","FREQUENCIES");
+ S.wptCursor=a.findIndex(x=>x.id==="KCDW");shows("CL D","KCDW","ATIS","RX");A(keys().includes(" 8FREQ"),"it has frequencies: FREQ");soft("FREQ");small(1);const f=api.wptFreqs(cdw)[m.nrstFreq][1];ent();A(com()===f||nav()===f,"ENT puts it in standby "+f);
+ soft("ALERTS");const n0=S.wptCursor;small(1);A(S.wptCursor===Math.min(n0+1,a.length-1),"the next alert");A(menu()==="Select Alerts Window,Select Frequency Window"||/\| Select Frequency Window/.test(menu()),"menu "+menu());
+ {const n=()=>see().filter(t=>t==="27").length,av=api.mapCfg().aviation,was=av.classD,dc=S.declutterLevel;S.declutterLevel=0;const on=n();av.classD={...was,rng:0};A(on>n(),"the map has Caldwell's class D and its ceiling [p. 187]: "+on);av.classD=was;S.declutterLevel=dc;}
+ {const r=api.MAP_DATA.airspace.find(x=>x.cls==="R"&&x.areas.length===1&&x.areas[0].c>3000),ring=r.areas[0].r,lat=(Math.min(...ring.filter((_,i)=>i%2))+Math.max(...ring.filter((_,i)=>i%2)))/2,lon=Math.min(...ring.filter((_,i)=>!(i%2)));
+  S.gs=120;const at=api.destPt({lat,lon},270+13,12);put(at.lat,at.lon,Math.max(r.areas[0].f||0,1000)+200,90+13,120);a=api.airspaceAlerts();const x=a.find(q=>q.id===r.id&&q.cls==="R");
+  A(x&&x.st===1&&x.hrs>.07&&x.hrs<.2,"ahead: "+r.id+" in "+(x&&(x.hrs*60).toFixed(1))+" min");S.wptCursor=a.indexOf(x);l=shows("AHEAD","RESTRICTED");A(l.some(t=>/^00:0\d:\d\d$/.test(t))&&state("FREQ")==="dim","with its time, and no frequencies");
+  Object.assign(S.setup,{restr:"ON"});A(api.airspaceMessages().some(t=>/AHEAD/.test(t)),"the PFD's message agrees");S.setup.restr="OFF";}
+ put(40,-69.2,43000,90,120);S.wptCursor=0;if(!api.airspaceAlerts().length)shows("____________________","___");
+ console.log("ALL PASS (NRST airspaces)");
+ {const[setup,c,n,fpl,act,dto]=JSON.parse(keep);Object.assign(S,{setup,com:c,nav:n,fpl,fplActive:act,directTo:dto});[S.lat,S.lon,S.gs,S.alt,S.trk,S.paused]=pos;m.nrstField="APT";S.alerts=[];}
  fmsClean();}
