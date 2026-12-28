@@ -1345,6 +1345,12 @@ console.log("ALL PASS (weather)");
  const cb=rafCb;rafCb=null;if(cb)cb(3000);
  S.mfd.chart=false;S.mfdSoft=0;S.mfd.cursorOn=false;S.mfd.page="NAVMAP";}
 console.log("ALL PASS (charts)");
+{ // Another airplane: the fuel the last one used isn't its own
+ const e=S.engine,was=S.aircraft,k=["fuelUsed","galRem","fuelL","fuelR"],e0=k.map(x=>e[x]),refs=structuredClone(S.refs);
+ api.setAircraft("182T");Object.assign(e,{galRem:58.5,fuelUsed:1.5});
+ api.setAircraft("DA40");A(e.galRem===50&&e.fuelUsed===0,"182T to DA40: 50 GAL remain, none used: "+e.galRem+" "+e.fuelUsed);
+ Object.assign(e,{galRem:48.5,fuelUsed:1.5});api.setAircraft("DA40");A(e.galRem===48.5&&e.fuelUsed===1.5,"the same airplane again: its fuel stays");
+ api.setAircraft(was);k.forEach((x,i)=>{e[x]=e0[i];});Object.assign(S.refs,refs);console.log("ALL PASS (another airplane's fuel)");}
 // --- NRST window + TMR/REF (guide Fig 4-8 / 2-5, lower-right slot) ---
 {S.pfd.nrstWindow=true;S.pfd.nrstIdx=0;
  const fms=globalThis.KNOBS.find(k=>k.unit==="pfdUnit"&&k.label.startsWith("FMS")),turn=d=>{for(;d;d-=Math.sign(d))fms.turn(Math.sign(d),"inner",false);};

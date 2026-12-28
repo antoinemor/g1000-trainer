@@ -1582,7 +1582,9 @@ function wptSearch(q){ q=(q||"").toUpperCase(); if(!q)return WPTS.slice();
  return WPTS.filter(w=>w.id.startsWith(q)||w.name.toUpperCase().includes(q)); }
 function nrstSelect(i){ const kind=S.nrstTab==="FREQ"?"APT":S.nrstTab;
  const rows=nearest(kind); const t=rows[i]; if(!t)return false; return dtoActivate(t.id); }
-function setAircraft(id){ if(!Object.hasOwn(AIRCRAFT,id))return false; S.aircraft=id;
+function setAircraft(id){ if(!Object.hasOwn(AIRCRAFT,id))return false;
+ if(id!==S.aircraft)S.engine.fuelUsed=0; // what the last airplane used isn't this one's
+ S.aircraft=id;
  const{fuel,gauges,speeds}=acft(),side=gauges.fuel.scale[1],e=S.engine;
  e.fuelL=Math.min(e.fuelL,side); e.fuelR=Math.min(e.fuelR,side); e.galRem=Math.min(e.galRem??fuel.full,fuel.full);
  Object.assign(S.refs,speeds); return true; }
