@@ -809,9 +809,9 @@ console.log("ALL PASS");
   // Chart levels via SHW CHRT
   reset("NAVMAP");press(10);
   A(S.mfd.chart===true&&api.mfdSoftLabels()[2]==="CHRT OPT"&&api.mfdSoftLabels()[7]==="APR"&&api.mfdSoftLabels()[10]==="GO BACK","chart selection level");
-  press(2);A(SK()==="||ALL|||||FIT WDTH|FULL SCN||BACK|CHKLIST","FliteCharts options ALL/FIT/FULL only [Fig 8-50]");
+  press(2);A(SK()==="||ALL|HEADER|PLAN|PROFILE|MINIMUMS|FIT WDTH|FULL SCN||BACK|CHKLIST"&&["HEADER","PLAN","PROFILE","MINIMUMS"].every(k=>api.mfdSoftState(k)==="dim")&&api.mfdSoftState("ALL")==="sel","chart options: a FliteChart has no parts to show [Fig 8-62]");
   press(10);A(S.mfdSoft===20,"chart options BACK");
-  press(10);A(S.mfd.chart===false&&S.mfdSoft===0,"GO BACK exits chart");
+  press(10);A(S.mfd.chart===false&&S.mfdSoft===0&&S.mfd.page==="NAVMAP","GO BACK: the page before");
   // --- Batch 2 AUX pages [guide 190-00498-08] ---
   reset("TRIP");A(SK()==="ENGINE||MAP||AUTO|MANUAL|FPL|WPTS||||CHKLIST","TRIP AUTO/MANUAL/FPL/WPTS [p.252]");
   {S.fpl=["KCDW","DOWDY","KTEB"];S.fplActive=0;S.directTo=null;const t=api.tripCalc();A(t.dis>0&&t.dtk==="---","TRIP FPL REM multi-leg DTK dashed [p.250]");
@@ -1297,43 +1297,24 @@ console.log("ALL PASS (weather)");
  A(Object.values(CHART_IMGS).every(u=>u.startsWith("data:image/webp;base64,")),
    "plate images embedded webp "+Object.keys(CHART_IMGS).length);
  S.mfd.page="NAVMAP";S.fpl=["KCDW","KTEB"];
+ const apt=()=>(api.wptRows("WPTAPT")[S.wptCursor]||{}).id,now=()=>(globalThis.chartSel()||{}).name;
  api.chartOpen("KCDW");
- A(S.mfd.chart===true&&S.mfd.chartApt==="KCDW"&&!!S.mfd.chartPdf,"SHW CHRT opens KCDW chart "+S.mfd.chartPdf);
- S.mfd.chartTab="APR";const l=api.chartList();
- A(l.length===4&&l.every(c=>c.tab==="APR"),"chart APR tab list");
- const pick=n=>{Object.assign(S.mfd,{chartCur:true,chartBox:"APR",chartPick:false});api.fmsTurn(1,false);S.mfd.chartIdx=0;api.fmsTurn(n,false);};pick(1);
- A(S.mfd.chartIdx===1,"FMS scrolls chart list");api.entPress();
- A(S.mfd.chartPdf===l[1].pdf,"ENT selects chart "+S.mfd.chartPdf);
- api.chartOpen("KMMU");
- A(S.mfd.chartPdf===null,"no plates KMMU -> CHART NOT AVAILABLE state");
+ A(S.mfd.chart===true&&S.mfd.page==="WPTAPT"&&apt()==="KCDW"&&now()==="AIRPORT DIAGRAM","SHW CHRT: the airport diagram, on the Airport Information Page [guide p. 531] "+now());
  // regression: generic SHW CHRT with a FIX as active leg (default
  // KCDW-DOWDY-KTEB) must land on destination airport, not DOWDY
- S.mfd.page="NAVMAP";S.mfd.info=null;S.fpl=["KCDW","DOWDY","KTEB"];
+ api.setMfdPage("NAVMAP");S.fpl=["KCDW","DOWDY","KTEB"];
  S.fplActive=0;S.directTo=null;S.proc.loaded.APR=null;
  A(api.activeDest().id==="DOWDY","active leg is DOWDY fix");
  api.chartOpen();
- A(S.mfd.chartApt==="KTEB"&&!!S.mfd.chartPdf,
-   "generic SHW CHRT -> FPL destination KTEB plate "+S.mfd.chartPdf);
- A(S.mfd.chartCur===false,"the cursor is off until the FMS push [guide p. 510]");
- // ident normalization + stale empty tab recovery
- S.mfd.chartTab="WX";api.chartOpen("cdw");
- A(S.mfd.chartApt==="KCDW"&&S.mfd.chartTab==="APR"&&!!S.mfd.chartPdf,
-   "CDW normalized KCDW, WX tab -> APR "+S.mfd.chartPdf);
- // select LOC RWY 22 via FMS + ENT
- const locIdx=api.chartList().findIndex(c=>c.name==="LOC RWY 22");
- pick(locIdx);api.entPress();
- A(S.mfd.chartPdf==="05275L22.PDF","ENT selects KCDW LOC RWY 22 plate");
- // explicit unavailable airport -> chooser ENT recovers
- api.chartOpen("KMMU");S.mfd.chartIdx=0;api.entPress();
- A(S.mfd.chartApt==="KCDW"&&!!S.mfd.chartPdf,
-   "NOT AVAILABLE chooser ENT opens KCDW");
- // WPT/NRST context: selected row airport honoured
- S.mfd.page="NRSTAPT";S.mfd.chart=false;
- const rows=api.wptRows("NRSTAPT");
- const hp=rows.findIndex(w=>w.id==="KHPN");
- if(hp>=0){S.wptCursor=hp;api.onSoftkey("MFD",10); // SHW CHRT pos11
-  A(S.mfd.chartApt==="KHPN"&&!!S.mfd.chartPdf,
-    "NRST SHW CHRT opens selected KHPN "+S.mfd.chartPdf);}
+ A(apt()==="KTEB"&&now()==="AIRPORT DIAGRAM","generic SHW CHRT -> FPL destination KTEB");
+ api.setMfdPage("NAVMAP");api.chartOpen("cdw");A(apt()==="KCDW","CDW normalized KCDW");
+ api.setMfdPage("NAVMAP");api.chartOpen("KMMU");A(apt()==="KMMU"&&!globalThis.chartSel(),"no plates KMMU: CHART NOT AVAILABLE");
+ // the highlighted airport of a list, and back to it
+ api.setMfdPage("NRSTAPT");
+ const rows=api.wptRows("NRSTAPT"),hp=rows.findIndex(w=>w.id==="KHPN");
+ A(hp>=0,"KHPN is near");S.wptCursor=hp;api.onSoftkey("MFD",10); // SHW CHRT pos11
+ A(S.mfd.page==="WPTAPT"&&apt()==="KHPN"&&now()==="AIRPORT DIAGRAM","NRST SHW CHRT opens selected KHPN");
+ api.onSoftkey("MFD",10);A(S.mfd.page==="NRSTAPT"&&S.wptCursor===hp,"GO BACK: the same airport in the list");
  const cb=rafCb;rafCb=null;if(cb)cb(3000);
  S.mfd.chart=false;S.mfdSoft=0;S.mfd.cursorOn=false;S.mfd.page="NAVMAP";}
 console.log("ALL PASS (charts)");
@@ -2784,16 +2765,49 @@ const fmsPick=(label,pfd)=>{api.rightKey("MENU",pfd);const m=pfd?S.pfdMenu:S.mfd
 { // Page menus: either knob scrolls, a push only removes them, also over a chart or a window [guide p. 29]
  const m=S.mfd,menu=u=>{api.rightKey("MENU",u==="PFD");return u==="PFD"?S.pfdMenu:m.menu;};
  fmsClean("GPS");let w=menu("MFD");fmsSmall("MFD");A(w.idx===1,"the small knob scrolls too");fmsBig("MFD",-1);A(w.idx===0,"and the large one");fmsPush("MFD");A(!m.menu&&!m.cursorOn&&m.page==="GPS","a push removes it");
- fmsClean();api.chartOpen("KTEB");const at=[m.chartApt,m.chartIdx,m.chartPdf].join();w=menu("MFD");fmsBig("MFD");fmsSmall("MFD");A([m.chartApt,m.chartIdx,m.chartPdf].join()===at&&w.idx===Math.min(2,w.items.length-1),"over a chart the knob is the menu's");fmsPush("MFD");A(!m.menu&&m.chart,"a push leaves the chart");m.chart=false;
+ fmsClean();api.chartOpen("KTEB");const at=S.wptCursor;w=menu("MFD");fmsBig("MFD");fmsSmall("MFD");A(S.wptCursor===at&&!S.wpe&&w.idx>0,"over a chart the knob is the menu's");fmsPush("MFD");A(!m.menu&&m.chart,"a push leaves the chart");m.chart=false;
  fmsClean();api.rightKey("FPL",true);const on=S.pfd.fplCursorOn;menu("PFD");fmsSmall("PFD");fmsPush("PFD");A(!S.pfdMenu&&S.pfd.fplWindow&&S.pfd.fplCursorOn===on,"PFD: a push removes the menu and leaves the window's cursor");api.rightKey("FPL",true);
  api.rightKey("D\u2192",true);menu("PFD");fmsPush("PFD");A(!S.pfdMenu&&!!S.dtoWin,"over the Direct-To Window: only the menu");S.dtoWin=null;fmsClean();console.log("ALL PASS (page menus)");}
-{ // Charts: Airport Identifier Box and Approach Box [guide p. 510, 531]
- const m=S.mfd,ent=()=>api.rightKey("ENT",false),draw=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000);};fmsClean();m.chartTab="APR";api.chartOpen("KCDW");const first=m.chartPdf;
- fmsPush("MFD");A(m.chartCur&&m.chartBox==="APT"&&!m.chartPick,"the push turns the cursor on");draw();fmsSmall("MFD");A(S.wpe&&S.wpe.use==="CHART","small knob: an identifier");draw();fmsPush("MFD");A(!S.wpe&&m.chartApt==="KCDW"&&m.chartCur,"a push cancels it");
- fmsSmall("MFD");S.wpe.text="";S.wpe.pos=0;for(const ch of "KTEB")api.wpeType(ch);ent();A(m.chartApt==="KTEB"&&m.chartCur&&!!m.chartPdf,"ENT: the other airport's chart");fmsSmall("MFD");for(const ch of "DOWDY")api.wpeType(ch);S.wpe.text="DOWDY";ent();A(!!S.wpe&&m.chartApt==="KTEB","an intersection has none");S.wpe=null;
- api.chartOpen("KCDW");fmsPush("MFD");fmsBig("MFD");A(m.chartBox==="APR"&&!m.chartPick,"large knob: the Approach Box");fmsSmall("MFD");A(m.chartPick&&m.chartIdx===0&&m.chartPdf===first,"small knob: the list");fmsBig("MFD",2);fmsSmall("MFD",-1);A(m.chartIdx===1&&m.chartApt==="KCDW","either knob scrolls it");draw();
- fmsPush("MFD");A(!m.chartPick&&m.chartCur&&m.chartPdf===first,"a push closes the list");ent();A(m.chartPdf===first,"then ENT changes nothing");fmsSmall("MFD");fmsSmall("MFD");ent();A(m.chartPdf===api.chartList()[1].pdf&&!m.chartPick,"ENT shows the chart");
- fmsPush("MFD");S.setup.pageNav="ON";fmsBig("MFD");A(m.page==="WPTAPT"&&!m.chart,"without the cursor the knob turns the pages");m.chart=false;fmsClean();console.log("ALL PASS (chart boxes)");}
+{ // Charts take the place of the Airport page's map [guide 8.4, p. 528-543]
+ const m=S.mfd,W=()=>m.wpt,key=k=>api.rightKey(k,false),soft=n=>{const i=api.mfdSoftLabels().indexOf(n);A(i>=0,"softkey "+n);api.onSoftkey("MFD",i);},lit=k=>api.mfdSoftState(k)==="sel",
+  apt=()=>(api.wptRows("WPTAPT")[S.wptCursor]||{}).id,now=()=>(globalThis.chartSel()||{}).name,blank=()=>api.mfdSoftLabels().every(l=>!l),
+  see=()=>{globalThis.__glyphLog=[];const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000);const l=globalThis.__glyphLog;globalThis.__glyphLog=null;return l.map(String);},has=(l,...w)=>w.every(x=>l.includes(x));
+ fmsClean();api.chartOpen("KTEB");let l=see();
+ A(has(l,"WPT - AIRPORT INFORMATION","AIRPORT","KTEB","PUBLIC","INFO","AIRPORT DIAGRAM","RUNWAYS","FREQUENCIES","SCALE","NOT TO SCALE"),"the chart, and the airport's windows beside it [guide Fig 8-55]");
+ A(lit("CHRT")&&lit("INFO-1")&&!lit("APR"),"CHRT and INFO-1 are lit");
+ soft("APR");l=see();A(has(l,"WPT - APPROACH INFORMATION","APPROACH","KTEB",now(),"NOT TO SCALE")&&!l.includes("RUNWAYS")&&globalThis.chartList().length===8,"APR: an approach, as wide as the page [guide Fig 8-60] "+now());
+ const first=now();
+ fmsPush("MFD");A(m.cursorOn&&W().f==="id"&&!blank(),"the push turns the cursor on, on the airport [guide p. 531]");see();
+ fmsSmall("MFD");A(S.wpe&&S.wpe.use==="WPT","small knob: an identifier");see();fmsPush("MFD");A(!S.wpe&&apt()==="KTEB"&&m.cursorOn,"a push cancels it");
+ fmsSmall("MFD");S.wpe.text="";S.wpe.pos=0;for(const ch of "KHPN")api.wpeType(ch);key("ENT");A(apt()==="KHPN"&&m.chart&&/^ILS/.test(now()),"ENT: the other airport's chart "+now());
+ fmsBig("MFD");A(W().f==="ch"&&blank()&&!W().pick,"large knob: the Approach Box; the softkeys are blank [guide p. 532]");
+ fmsSmall("MFD");A(W().pick&&W().pick.at===0,"small knob: the list");fmsBig("MFD",2);fmsSmall("MFD",-1);A(W().pick.at===1&&apt()==="KHPN","either knob scrolls it");see();
+ fmsPush("MFD");A(!W().pick&&m.cursorOn&&now()==="ILS OR LOC RWY 16","a push closes the list");key("ENT");A(now()==="ILS OR LOC RWY 16","then ENT changes nothing");
+ fmsSmall("MFD");fmsSmall("MFD",2);key("ENT");A(now()===globalThis.chartList()[2].name&&!W().pick&&W().f==="ch","ENT shows the chart "+now());
+ fmsPush("MFD");A(!m.cursorOn&&api.mfdSoftLabels()[2]==="CHRT OPT","a push: the softkeys are back");
+ soft("CHRT");A(!m.chart&&m.page==="WPTAPT"&&W().v==="APR"&&apt()==="KHPN","CHRT: the map of the same page [guide p. 532]");soft("CHRT");A(m.chart&&W().v==="APR","and the chart again");
+ soft("INFO-1");A(now()==="AIRPORT DIAGRAM"&&/INFO/.test(W().v),"INFO-1: the airport diagram [guide p. 533]");
+ soft("WX");l=see();A(has(l,"METAR","TAF","SCALE","AIRPORT DIAGRAM"),"WX: the weather beside the diagram [guide Fig 8-61]");soft("INFO-1");
+ // chart options
+ const box=()=>globalThis.chartBox({naturalWidth:1000,naturalHeight:1600});let b=box();
+ soft("CHRT OPT");A(Math.abs(b.dh-672)<1&&b.dx>0,"ALL: the whole chart "+JSON.stringify(b));
+ soft("FIT WDTH");b=box();A(b.dw===575&&b.dx===0&&b.dy===0&&lit("FIT WDTH")&&lit("ALL"),"FIT WDTH: as wide as the window, from its top; ALL stays lit [guide Fig 8-63]");
+ m.chartZoom=2;m.chartPanX=0;m.chartPanY=0;box();m.chartPanY=-60;box();soft("FIT WDTH");b=box();A(m.chartZoom===1&&Math.abs(m.chartPanY+30)<1,"close up, FIT WDTH stays on what was looked at "+m.chartPanY);
+ soft("FULL SCN");b=box();A(b.dw===859&&lit("FULL SCN"),"FULL SCN: without the windows [guide Fig 8-64]");l=see();A(!l.includes("RUNWAYS")&&has(l,"INFO","AIRPORT DIAGRAM","NOT TO SCALE"),"its name in the line above");
+ soft("FULL SCN");A(!m.chartFull&&see().includes("RUNWAYS"),"and with them again");soft("ALL");A(Math.abs(box().dh-672)<1&&!lit("FIT WDTH"),"ALL again");soft("BACK");
+ m.chartZoom=3;m.chartPanX=1e5;m.chartPanY=-1e5;b=box();A(b.dx===0&&Math.abs(b.dy+b.dh-672)<.01&&m.chartPanX<1e4,"panned no further than its edges");
+ api.ptrToggle();A(!m.chartPanX&&!m.chartPanY&&!api.ptrOn(),"the joystick's push centers it [guide p. 532]");m.chartZoom=1;
+ // page menu and Chart Setup
+ key("MENU");A(m.menu.items.join()==="View Destination Airport,Show Departure Page,Show Arrival Page,Show Approach Page,Show Weather Page,View NOTAMs,Chart Mode Off,Chart Setup,Go Back To Previous Page","page menu [guide Fig 8-65]");
+ m.menu.idx=7;key("ENT");A(W().setup&&blank(),"Chart Setup; the softkeys are blank [guide p. 541]");A(has(see(),"CHART SETUP","FULL SCREEN","COLOR SCHEME","Off","Day"),"its window [guide Fig 8-65]");
+ fmsSmall("MFD");A(m.chartFull,"FULL SCREEN On");fmsSmall("MFD",-1);fmsBig("MFD");fmsSmall("MFD",2);A(m.chartScheme==="Night"&&globalThis.chartNight(),"COLOR SCHEME Night");
+ fmsBig("MFD");A(W().setup.f===1,"no percentage but for Auto");fmsSmall("MFD",-1);fmsBig("MFD");A(m.chartScheme==="Auto"&&W().setup.f===2,"Auto: its percentage");
+ const light=S.backlight["MFD DSPL"],was={...light};Object.assign(light,{mode:"MANUAL",pct:m.chartPct-1});A(globalThis.chartNight(),"a display darker than that: Night");light.pct=m.chartPct+1;A(!globalThis.chartNight(),"brighter: Day");Object.assign(light,was);
+ fmsPush("MFD");A(!W().setup&&m.chart&&!m.cursorOn,"a push removes the window [guide p. 541]");m.chartScheme="Day";
+ soft("APR");key("MENU");A(m.menu.items[1]==="Show Info Page"&&!m.menu.items.includes("Show Approach Page"),"on the approach's page: Show Info Page [guide Fig 8-66]");m.menu.idx=m.menu.items.indexOf("Chart Mode Off");key("ENT");A(!m.chart&&m.page==="WPTAPT","Chart Mode Off");
+ key("MENU");m.menu.idx=m.menu.items.length-1;key("ENT");A(m.page==="NAVMAP","Go Back To Previous Page");
+ api.chartOpen("KMMU");A(has(see(),"CHART NOT AVAILABLE"),"no chart: the banner [guide Fig 8-52]");soft("APR");A(m.wpt.v==="APR"&&has(see(),"CHART NOT AVAILABLE"),"nor of its approaches");
+ S.setup.pageNav="ON";fmsSmall("MFD");A(m.page==="WPTINT"&&!m.chart,"without the cursor the knob turns the pages");fmsClean();console.log("ALL PASS (charts on the Airport page)");}
 { // PFD Nearest Airports Window: the push activates the cursor [guide p. 172]
  const P=S.pfd,ent=()=>api.rightKey("ENT",true),nrst=()=>api.onSoftkey("PFD",10),L=api.nearestApt(),was=JSON.stringify(S.com);fmsClean();S.pfdSoft=0;P.nrstIdx=0;nrst();
  A(P.nrstWindow&&!P.nrstCur,"it opens without a cursor");ent();A(!P.nrstInfo,"so ENT does nothing");fmsPush("PFD");A(P.nrstCur&&P.nrstIdx===0&&!P.nrstFreq,"the push puts it on the first airport");{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000);}
@@ -2858,7 +2872,7 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  {const c0=S.com[0].s,c1=S.com[1].s;S.tuneCom="COM2";big(1);const f=+l[l.indexOf("FREQUENCIES")+2];key("ENT");A(S.com[1].s===f&&S.com[0].s===c0&&W().f==="f1","ENT on a frequency: "+f+" in COM2 standby, then the next "+W().f);S.tuneCom="COM1";S.com[1].s=c1;}
  big(1,20);{const n=S.nav[0].s;A(/^f/.test(W().f),"the last frequency");key("ENT");A(S.nav[0].s<118,"a localizer goes to the NAV radio "+S.nav[0].s);S.nav[0].s=n;}
  big(-1,30);A(W().f==="id","back at the identifier");small(1);type("KTEB");A(shows(see(),"KTEB","TETERBORO"),"the page follows what is entered");key("ENT");A(sel()==="KTEB","ENT "+sel());
- key("MENU");A(S.mfd.menu.items.join()==="View Destination Airport,Show Departure Page,Show Arrival Page,Show Approach Page,Show Weather Page,View NOTAMs,Chart Mode On,Chart Setup","menu [Fig 8-22]");key("ENT");A(sel()==="KCDW"&&!S.mfd.menu,"View Destination Airport");
+ key("MENU");A(S.mfd.menu.items.join()==="View Destination Airport,Show Departure Page,Show Arrival Page,Show Approach Page,Show Weather Page,View NOTAMs,Chart Mode On,Chart Setup,Go Back To Previous Page","menu [Fig 8-22, 8-66]");key("ENT");A(sel()==="KCDW"&&!S.mfd.menu,"View Destination Airport");
  api.setMfdPage("WPTINT");api.setMfdPage("WPTAPT");A(sel()==="KCDW","kept");S.fpl=["KMMU","DOWDY","KTEB"];open("WPTAPT");A(sel()==="KTEB","a new destination comes first: "+sel());
  console.log("ALL PASS (WPT airport)");
  // Airport Directory [Fig 5-34]
@@ -2936,7 +2950,7 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  key("CLR");A(S.mfd.page==="NAVMAP"&&U().length===n1,"CLR: back to the map, none made");key("ENT");type("OCEAN");key("ENT");A(u("OCEAN")&&near(u("OCEAN"),empty,1)&&W().f==="r0","made there, the cursor on the first reference "+W().f);
  push();soft("GO BACK");A(S.mfd.page==="NAVMAP","back to the map");open("WPTUSR");A(api.mfdSoftLabels()[10]==="","no GO BACK when not from a map");api.WPTS.splice(api.WPTS.indexOf(u("OCEAN")),1);
  // the chart's CHRT key shows that airport
- api.setMfdPage("NAVMAP");S.mfd.cursorOn=false;soft("SHW CHRT");S.mfd.chartApt="KTEB";soft("CHRT");A(S.mfd.page==="WPTAPT"&&sel()==="KTEB"&&!S.mfd.chart,"CHRT: the chart's airport "+sel());soft("GO BACK");A(S.mfd.page==="NAVMAP","GO BACK");
+ api.setMfdPage("NAVMAP");S.mfd.cursorOn=false;soft("SHW CHRT");api.chartOpen("KTEB");soft("CHRT");A(S.mfd.page==="WPTAPT"&&sel()==="KTEB"&&!S.mfd.chart,"CHRT: the chart's airport "+sel());soft("GO BACK");A(S.mfd.page==="NAVMAP","GO BACK");
  // the weather map: ENT on an airport opens its weather
  api.setMfdPage("WX");S.mfd.orient="N-UP";api.ptrToggle();for(let i=0;i<4;i++){const q=api.ptrSpot().at,w=api.wpt("KTEB"),k=686/Math.max(api.RANGE_STEPS[S.mfd.rangeIdx],.1);api.ptrMove((w.lon-q.lon)*54.6*k,-(w.lat-q.lat)*60*k);}key("ENT");A(S.mfd.page==="WPTAPT"&&sel()==="KTEB"&&W().v==="WX","ENT on the weather map: its weather "+[S.mfd.page,sel(),W().v]);soft("GO BACK");A(S.mfd.page==="WX","and back");S.mfd.cursorOn=false;
  console.log("ALL PASS (WPT from a map)");

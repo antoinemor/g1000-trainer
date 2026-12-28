@@ -1319,8 +1319,7 @@ function wpeEnt(){ if(S.wpe.tab!=null&&S.wpe.row<0){wpeTurn(1,true);return true;
  const w=wpeMatch(),u=S.wpe.use,D=S.wpe.dup?[]:wpeDups(w); if(D.length>1){S.wpe.dup={l:D,at:0};return true;}
  if(S.wpe.dup)_wptAt.set(w.id,WPTS.indexOf(w)); // that one, from now on wherever the identifier is used [I]
  if(/^WPT/.test(u))return wptGot(w,S.wpe);
- if(!w||u==="PROC"&&!PROCDB[w.id]||u==="CHART"&&w.kind!=="APT")return false; S.wpe=null;
- if(u==="CHART"){recall(w.id);chartOpen(w.id);S.mfd.chartCur=true;return true;}
+ if(!w||u==="PROC"&&!PROCDB[w.id])return false; S.wpe=null;
  if(u==="RAIM"){recall(w.id);return raimSet("wpt",w.id);}
  if(u==="CPF"){Object.assign(S.fplWin,{id:w.id,to:closestPoint(w.id)});recall(w.id);return true;}
  if(u==="PROC"){Object.assign(S.proc,{idx:0,trans:0,rwy:0,shut:false});S.procAirport=w.id;recall(w.id);if(procList(w.id,S.proc.kind).length)S.proc.stage=1;return true;}

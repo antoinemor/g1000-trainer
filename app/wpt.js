@@ -11,40 +11,41 @@ const wptSt=()=>S.mfd.wpt??={f:"id",k:{},id:{},v:"INFO-1",info:"INFO-1",rw:0,top
 function wptSel(p=S.mfd.page){ const r=wptRows(p); return r[clamp(S.wptCursor,0,Math.max(r.length-1,0))]||null; }
 const wptEntry=(use="WPT")=>S.wpe&&S.wpe.use===use?S.wpe:null;
 const wptShown=()=>wptEntry("WPTNEW")?{id:S.wpe.text,name:"",kind:"USER",...S.wpe.at}:wptEntry()?wpeMatch():wptSel(); // while one is entered, the first that begins that way [guide p. 166]
-function wptGo(id){ const i=wptRows(S.mfd.page).findIndex(w=>w.id===id); if(i>=0)S.wptCursor=i; Object.assign(wptSt(),{rw:0,top:0,at:0}); return i>=0; }
+function wptGo(id){ const i=wptRows(S.mfd.page).findIndex(w=>w.id===id); if(i>=0)S.wptCursor=i; Object.assign(wptSt(),{rw:0,top:0,at:0,ch:null}); return i>=0; }
 // The active waypoint if it is an airport, else the destination, else, without a plan, where the airplane is [guide p. 167]
 const wptDest=()=>[aprLoaded()&&wpt(aprLoaded().apt),...[...S.fpl].reverse().map(wpt)].find(w=>w&&w.kind==="APT");
 function wptHome(){ const d=activeDest(); return d&&d.kind==="APT"?d:wptDest()||nearest("APT")[0]; }
 // The page opens on the waypoint last looked at there, else on the one flown to, else on the nearest [I]
 function wptOpen(p){ const w=wptSt(); w.back=null; const r=wptRows(p),d=activeDest(),of=id=>r.findIndex(x=>x.id===id); w.f="id";
- let i=of(w.id[p]); if(p==="WPTAPT"){const h=(wptHome()||{}).id;Object.assign(w,{v:"INFO-1",info:"INFO-1",rw:0,top:0,at:0});if(h!==w.home)i=of(w.home=h);} // the one chosen stays until the airplane goes elsewhere [I]
+ let i=of(w.id[p]); if(p==="WPTAPT"){const h=(wptHome()||{}).id;Object.assign(w,{v:"INFO-1",info:"INFO-1",rw:0,top:0,at:0,ch:null});if(h!==w.home)i=of(w.home=h);} // the one chosen stays until the airplane goes elsewhere [I]
  if(i<0&&d)i=of(d.id); if(i<0)i=of((nearest(WPT_KIND[p])[0]||{}).id); S.wptCursor=Math.max(i,0); }
-function wptLeave(){ const s=wptSel(); wptSt().pick=null; wptSt().id[S.mfd.page]=s&&s.id; if(S.wpe&&/^WPT/.test(S.wpe.use))S.wpe=null; }
+function wptLeave(){ const s=wptSel(); wptSt().pick=wptSt().setup=null; wptSt().id[S.mfd.page]=s&&s.id; if(S.wpe&&/^WPT/.test(S.wpe.use))S.wpe=null; }
 // The fields the large knob goes through, top to bottom; "p" is all of a procedure's, "s" a text to scroll
 function wptFields(){ const p=S.mfd.page,w=wptSt(),n=(k,l)=>l.map((_,i)=>k+i); if(p==="WPTINT")return["id"]; if(p==="WPTUSR")return usrFields(); if(p!=="WPTAPT")return["id","fac","city",...p==="WPTVOR"?["f0"]:[]];
- const a=wptSel(); return["id","fac","city",...!a?[]:w.v==="INFO-1"?["rwy",...n("f",wptFreqs(a))]:WPT_PROC[w.v]?procList(a.id,WPT_PROC[w.v]).length?["p"]:[]:["s"]]; }
+ const a=wptSel(),ch=S.mfd.chart; if(ch&&chartStrip())return["id","ch"]; return["id","fac","city",...ch?["ch"]:[],...!a?[]:w.v==="INFO-1"?["rwy",...n("f",wptFreqs(a))]:WPT_PROC[w.v]?procList(a.id,WPT_PROC[w.v]).length?["p"]:[]:["s"]]; }
 const wptF=()=>{const F=wptFields(),f=wptSt().f;return F.includes(f)?f:F[0];};
-const wptAt=f=>S.mfd.cursorOn&&!S.wpe&&!S.num&&wptF()===f;
+const wptAt=f=>S.mfd.cursorOn&&!wptSt().setup&&!S.wpe&&!S.num&&wptF()===f;
 const wptText=f=>f==="fac"||f==="city"; // entered as text, not as an identifier
 function wptEdit(d,f){ const fac=wptText(f); const s=wptSel(); wpeOpen("MFD",d,"WPT"); S.wpe.only=["WPTINT","WPTUSR"].includes(S.mfd.page); // no facility name to enter
  if(fac)Object.assign(S.wpe,{tab:null,fac:"",fpos:0,was:s&&s.id,city:f==="city"}); }
 function wptKey(){ const f=wptF(); if(!WPT_KIND[S.mfd.page]||!S.mfd.cursorOn||S.mfd.menu||S.fmsAsk||S.num)return; if(f==="id"||wptText(f))wptEdit(1,f); else if(/^r\d$/.test(f))usrEdit(f,1); } // typed on the keyboard
-function wptTurn(d,outer){ const w=wptSt(),F=wptFields(),f=wptF(),s=Math.sign(d);
+function wptTurn(d,outer){ const w=wptSt(),F=wptFields(),f=wptF(),s=Math.sign(d); if(w.setup)return chartSetupTurn(d,outer);
  if(w.pick){w.pick.at=clamp(w.pick.at+s,0,w.pick.items.length-1);return;}
  if(f==="p"&&wptProc(P=>wptPTurn(P,s,outer)))return;
  if(f==="s"&&wptScroll(s))return; // the text: either knob
  if(outer){ w.f=F[clamp(F.indexOf(f)+s,0,F.length-1)]; if(w.f==="p"&&f!=="p")wptProc(P=>{P.stage=1;P.shut=true;}); }
  else if(f==="id"||wptText(f))wptEdit(d,f);
+ else if(f==="ch"){const l=chartList();if(l.length)w.pick={field:"ch",items:l.map(x=>[x.name,""]),at:l.indexOf(chartSel()),set:chartPut};} // the charts there are [guide p. 531]
  else if(f==="rwy")w.rw=clamp(w.rw+s,0,Math.max(wptRwys(wptSel()).length-1,0));
  else if(S.mfd.page==="WPTUSR")usrEdit(f,d); }
 // ENT on the identifier entered; it stays under the cursor [guide p. 169]
 function wptGot(w,e){ if(e.use!=="WPT"||!w&&S.mfd.page==="WPTUSR")return usrGot(w,e); if(!w)return false; S.wpe=null; wptGo(w.id); S.wptCursor=Math.max(wptRows(S.mfd.page).indexOf(w),0); recall(w.id); wptSt().f="id"; return true; }
 // A frequency goes to standby, of the radio with the tuning box [guide p. 108-109]
 function wptTune(f){ f=+f; if(!f)return; const nav=f<118; (nav?S.nav:S.com)[(nav?S.tuneNav||"NAV1":S.tuneCom||"COM1").endsWith("2")?1:0].s=f; }
-function wptEnt(){ const pk=wptSt().pick; if(pk){wptSt().pick=null;return pk.set(pk.items[pk.at][0]);} if(!S.mfd.cursorOn)return wptBack(); const s=wptSel(),f=wptF(),w=wptSt(); if(!s)return; if(S.mfd.page==="WPTUSR")return usrEnt(s,f);
+function wptEnt(){ const pk=wptSt().pick; if(pk){wptSt().pick=null;return pk.set(pk.items[pk.at][0]);} if(wptSt().setup)return chartSetupTurn(1,true); if(!S.mfd.cursorOn)return S.mfd.chart?false:wptBack(); const s=wptSel(),f=wptF(),w=wptSt(); if(!s)return; if(S.mfd.page==="WPTUSR")return usrEnt(s,f);
  if(f[0]==="f"&&f!=="fac"){ wptTune(S.mfd.page==="WPTAPT"?wptFreqs(s)[+f.slice(1)][1]:s.freq); const F=wptFields(); w.f=F[Math.min(F.indexOf(f)+1,F.length-1)]; } // and the cursor goes to the next one [guide p. 108]
  else if(f==="s")wptScroll(1); else if(f==="p")wptProc(P=>{if(P.stage<4)procEnt();P.shut=true;}); } // the next field, last the sequence [guide p. 237-243]
-function wptPush(){ const m=S.mfd,w=wptSt(); m.menu=null; m.tabsUntil=0; if(S.num||S.wpe||w.pick)S.num=S.wpe=w.pick=null; else{m.cursorOn=!m.cursorOn;w.f="id";} } // what is being entered is dropped, and nothing else [guide p. 122, I here]
+function wptPush(){ const m=S.mfd,w=wptSt(); m.menu=null; m.tabsUntil=0; if(w.setup){w.setup=null;m.cursorOn=false;} else if(S.num||S.wpe||w.pick)S.num=S.wpe=w.pick=null; else{m.cursorOn=!m.cursorOn;w.f="id";} } // what is being entered is dropped, and nothing else [guide p. 122, I here]
 const wptZoomKey=()=>S.mfd.page==="WPTAPT"&&!/INFO/.test(wptSt().v)?wptSt().v:S.mfd.page;
 const wptK=()=>wptSt().k[wptZoomKey()]??WPT_RANGE[wptZoomKey()]; // none for a procedure: all of it is shown
 function wptZoom(d){ wptSt().k[wptZoomKey()]=clamp((wptK()??wptSt().fit??18)+d,0,RANGE_STEPS.length-1); }
@@ -56,7 +57,7 @@ function wptProc(fn,a=wptSel()){ const w=wptSt(),P=S.proc,kind=WPT_PROC[w.v],was
  const keys=Object.keys(w.p).filter(k=>k!=="apt"),mine=w.p; for(const k of keys){was[k]=P[k];P[k]=mine[k];} S.procAirport=a.id; S.fmsUnit="MFD";
  try{return fn(P);}finally{ for(const k of keys){mine[k]=P[k];P[k]=was[k];} S.procAirport=apt;S.procCursor=cur;
   if(S.num&&S.num!==num){const set=S.num.set;S.num.set=v=>wptProc(()=>set(v));} } } // the minimums, entered digit by digit
-function wptClr(){ const w=wptSt(),p=w.p; if(w.pick){w.pick=null;return true;} if(S.mfd.page==="WPTUSR"&&S.mfd.cursorOn&&/^(id|u\d+)$/.test(wptF())&&wptSel()){usrDo("DELETE");return true;} if(!S.mfd.cursorOn)return wptBack(); if(wptF()!=="p"||p.shut)return false; p.shut=true; return true; } // closes the open list; on a user waypoint it is DELETE [guide p. 185]
+function wptClr(){ const w=wptSt(),p=w.p; if(w.setup){w.setup=null;S.mfd.cursorOn=false;return true;} if(w.pick){w.pick=null;return true;} if(S.mfd.page==="WPTUSR"&&S.mfd.cursorOn&&/^(id|u\d+)$/.test(wptF())&&wptSel()){usrDo("DELETE");return true;} if(!S.mfd.cursorOn)return wptBack(); if(wptF()!=="p"||!p||p.shut)return false; p.shut=true; return true; } // closes the open list; on a user waypoint it is DELETE [guide p. 185]
 function wptPTurn(P,d,outer){ const w=wptSt();
  if(procChoices()){procTurn(d);w.at=0;return true;} // either knob in an open list
  if(outer){ if(P.stage===4&&d>0)return true; procNextField(d); if(P.stage)return true; P.stage=1; return false; } // above the procedure: the airport
@@ -67,7 +68,7 @@ function wptVal(c,s,x,y,o={}){ const m=/^(.*[\d_])(NM|KM|FT|M)$/.exec(s),a=m?m[1
  if(o.on)rect(c,x0-2,y-10,w+4,20,C.cyn); txt(c,a,x0,y,17,col); if(m)txt(c,m[2],x0+wa,y+1.5,14,col); return x0+w; }
 const wptLL=(v,p,n,sp)=>{const s=dm(v,p,n,sp?2:3);return sp?s[0]+" "+s.slice(1):s;}; // "N 38°41.05'" [guide Fig 5-39]
 function wptPos(c,s,y){ txt(c,s?wptLL(s.lat,"N","S",1):"_ __°__.__'",WXT,y,17,C.cyn);txt(c,s?wptLL(s.lon,"E","W"):"____°__.__'",WXT,y+19,17,C.cyn); }
-function wptIdent(c,s,y,sx,x=WXT){ const e=wptEntry(),n=wptEntry("WPTNEW")||wptEntry("WPTREN"); if(e||n)wpeText(c,e||n,e&&s,x,y,17); else wptVal(c,s?s.id:wptNone(6),x,y,{on:wptAt("id")}); if(s&&s.lat!=null)drawMapSymbol(c,s,sx,y,.85); }
+function wptIdent(c,s,y,sx,x=WXT){ const e=wptEntry(),n=wptEntry("WPTNEW")||wptEntry("WPTREN"); if(e||n)wpeText(c,e||n,e&&s,x,y,17); else wptVal(c,s?s.id:wptNone(6),x,y,{on:wptAt("id")}); if(sx!=null&&s&&s.lat!=null)drawMapSymbol(c,s,sx,y,.85); }
 function wptFac(c,s,y,x=WXT){ const e=wptEntry(); if(e&&e.fac!=null&&!e.city)facText(c,e,s&&{...s,name:wptName(s)},x,y,25); else wptVal(c,s&&s.name?wptName(s).toUpperCase().slice(0,25):wptNone(20),x,y,{on:wptAt("fac")}); }
 function wptCity(c,s,y,x=WXT){ const e=wptEntry(); if(e&&e.city)cityText(c,e,s,x,y,25); else wptVal(c,s&&s.city||wptNone(20),x,y,{on:wptAt("city")}); }
 // The region, and the hours from UTC: all that is loaded here is in the northeast and on Eastern Time, standard as in Fig 5-33 [Fig 5-32 has a NE USA; its limits are I]
@@ -117,7 +118,7 @@ function drawWptDir(c,s,o){ wptAptBox(c,s,8,27,425,104); wptMap(c,s,{y:142,w:433
  const L=wptDirLines(s),top=wptSt().at; gbox(c,445,27,422,628,"AIRPORT DIRECTORY"); // [guide p. 168-169]
  L.slice(top,top+31).forEach((l,i)=>{if(l){txt(c,l[0],454,51+19.2*i,14,C.w);txt(c,l[1],454+txtW(c,l[0],14),51+19.2*i,14,C.cyn);}}); winScroll(c,47,635,top,31,L.length,856); }
 // Down or up a line of the text; false at its top, where the cursor goes back up. On the weather page the METAR first, then the TAF [guide p. 344]
-function wptScroll(d){ const w=wptSt(),a=wptSel(),wx=w.v==="WX",[n,m]=wx?wptWxLines(a).map(l=>Math.max(l.length-10,0)):[Math.max(wptDirLines(a).length-31,0),0],at=w.at; if(d<0&&!at)return false; w.at=clamp(at+d,0,n+m); return true; }
+function wptScroll(d){ const w=wptSt(),a=wptSel(),wx=w.v==="WX",[n,m]=wx?wptWxLines(a).map(l=>Math.max(l.length-wptWxVis(),0)):[Math.max(wptDirLines(a).length-31,0),0],at=w.at; if(d<0&&!at)return false; w.at=clamp(at+d,0,n+m); return true; }
 // METAR: in words, then as it was sent; TAF: only as sent [guide p. 343, Fig 6-80]. The words after the clouds are [I]
 const WX_WORDS={MI:"SHALLOW",PR:"PARTIAL",BC:"PATCHES",DR:"LOW DRIFTING",BL:"BLOWING",SH:"SHOWERS",TS:"THUNDERSTORM",FZ:"FREEZING",DZ:"DRIZZLE",RA:"RAIN",SN:"SNOW",SG:"SNOW GRAINS",IC:"ICE CRYSTALS",PL:"ICE PELLETS",GR:"HAIL",GS:"SMALL HAIL",UP:"UNKNOWN PRECIPITATION",BR:"MIST",FG:"FOG",FU:"SMOKE",VA:"VOLCANIC ASH",DU:"DUST",SA:"SAND",HZ:"HAZE",PY:"SPRAY",PO:"DUST WHIRLS",SQ:"SQUALLS",FC:"FUNNEL CLOUD",SS:"SANDSTORM",DS:"DUSTSTORM",VC:"IN VICINITY"};
 const WX_COVER={FEW:"FEW",SCT:"SCATTERED",BKN:"BROKEN",OVC:"OVERCAST",VV:"VERTICAL VISIBILITY",SKC:"CLEAR",CLR:"CLEAR",NSC:"CLEAR"};
@@ -131,15 +132,16 @@ function wptWxLines(a){ const m=a&&WX.metars[a.id],taf=a&&WX.tafs[a.id],L=[],T=[
   L.push("",...wrapLines(m.raw,24)); }
  if(taf)taf.replace(/\s+(?=(FM\d{4}|TEMPO|BECMG|PROB\d))/g,"\n").split("\n").forEach((g,i)=>T.push(...i?[""]:[],...wrapLines(g,24)));
  return [m?L:["NONE"],taf?T:["NONE"]]; }
-function drawWptWx(c,s){ const w=wptSt(),[M,T]=wptWxLines(s),n=Math.max(M.length-10,0),on=wptAt("s");
- wptAptBox(c,s,WX0,24,270,104);
- [["METAR",M,152,Math.min(w.at,n)],["TAF",T,400,Math.max(w.at-n,0)]].forEach(([t,l,y,top],i)=>{ gbox(c,WX0,y,270,224,t); if(!s)return;
+const wptWxVis=()=>S.mfd.chart?5:10; // lines to a window, beside a chart they are smaller [guide Fig 8-61]
+function drawWptWx(c,s){ const w=wptSt(),V=wptWxVis(),ch=S.mfd.chart,[M,T]=wptWxLines(s),n=Math.max(M.length-V,0),on=wptAt("s");
+ if(!ch)wptAptBox(c,s,WX0,24,270,104);
+ [["METAR",M,ch?221:152,Math.min(w.at,n)],["TAF",T,ch?379:400,Math.max(w.at-n,0)]].forEach(([t,l,y,top],i)=>{ gbox(c,WX0,y,270,ch?134:224,t); if(!s)return;
   const sent=i?0:l.indexOf(""); // in the words, units are small
-  l.slice(top,top+10).forEach((x,k)=>{const lit=on&&!k&&!i===w.at<=n,yy=y+26+19*k,s=x.trimStart(),col=lit?C.blk:C.cyn,parts=top+k<sent?s.split(/(?<=\d)(FT|KT|IN)(?= |$)/):[s];let px=WXT+(x.startsWith("  ")?16:0);
-   if(lit)rect(c,px-2,yy-10,parts.reduce((t,p,j)=>t+txtW(c,p,j%2?14:17),4),20,C.cyn);parts.forEach((p,j)=>{const z=j%2?14:17;txt(c,p,px,yy+(j%2?1.5:0),z,col);px+=txtW(c,p,z);});}); winScroll(c,y+22,y+206,top,10,l.length,861); }); }
+  l.slice(top,top+V).forEach((x,k)=>{const lit=on&&!k&&!i===w.at<=n,yy=y+26+19*k,s=x.trimStart(),col=lit?C.blk:C.cyn,parts=top+k<sent?s.split(/(?<=\d)(FT|KT|IN)(?= |$)/):[s];let px=WXT+(x.startsWith("  ")?16:0);
+   if(lit)rect(c,px-2,yy-10,parts.reduce((t,p,j)=>t+txtW(c,p,j%2?14:17),4),20,C.cyn);parts.forEach((p,j)=>{const z=j%2?14:17;txt(c,p,px,yy+(j%2?1.5:0),z,col);px+=txtW(c,p,z);});}); winScroll(c,y+22,y+(ch?116:206),top,V,l.length,861); }); }
 let c0=null; // the canvas the runways are drawn on
 function wptAptBox(c,s,x,y,w,h){ gbox(c,x,y,w,h,"AIRPORT"); if(s)txt(c,s.rstr?"PRIVATE":"PUBLIC",x+164,y+24,17,C.cyn); wptIdent(c,s,y+24,x+132,x+7); wptFac(c,s,y+54,x+7); wptCity(c,s,y+84,x+7); }
-function drawWptApt(c){ const w=wptSt(),s=wptShown(); c0=c;
+function drawWptApt(c){ const w=wptSt(),s=wptShown(); c0=c; if(S.mfd.chart)return drawChart(c,s);
  if(WPT_PROC[w.v]&&s)return wptProc(()=>drawPROC(c,{s,on:wptAt("p")}),s);
  const metar=s&&WX.metars[s.id],ru=wptRunways(s),flag=metar?{over:(cx,cy,sc)=>{if(ru.over)ru.over(cx,cy,sc);const[x,y]=proj(s,cx,cy,sc,rotForOrient());drawWptFlag(c,x,y,metar.cat);}}:{};
  if(w.v==="INFO-2")return drawWptDir(c,s,{...ru,...flag});
@@ -148,14 +150,15 @@ function drawWptApt(c){ const w=wptSt(),s=wptShown(); c0=c;
  wptAptBox(c,s,WX0,24,270,216); txt(c,wptRegion(s),WXT,138,17,C.cyn); wptVal(c,(s&&s.elev!=null?s.elev:"____")+"FT",837,138,{r:1}); wptPos(c,s,168);
  if(s)txt(c,wptFuel(s),840,168,17,C.cyn,"r");
  txt(c,wptUtc(s),WXT,220,17,C.cyn);
- const R=s?wptRwys(s):[],i=clamp(w.rw,0,Math.max(R.length-1,0)),r=R[i]; gbox(c,WX0,264,270,135,"RUNWAYS"); // [guide p. 168]
- { const n=r?r.n.join("-"):"___-___",x=619,e=wptVal(c,n,x,289,{on:wptAt("rwy")}); poly(c,[[604,289],[611,282.5],[611,295.5]],i>0?C.grn:"#505050"); poly(c,[[e+11,289],[e+4,282.5],[e+4,295.5]],i<R.length-1?C.grn:"#505050");
-  wptVal(c,(r&&r.len||"____")+"FT",x,320);txt(c,"x",702,320,17,C.cyn,"c");wptVal(c,(r&&r.wid||"___")+"FT",730,320);txt(c,r&&r.top[1]?r.top[0]+" SURFACE":"UNKNOWN",x,351,17,C.cyn);txt(c,r?r.light:"UNKNOWN",x,382,17,C.cyn); }
- const F=s?wptFreqs(s):[],f=wptF(),at=f[0]==="f"&&f!=="fac"?+f.slice(1):0,top=w.top=clamp(w.top,Math.max(at-6,0),at); gbox(c,WX0,422,270,225,"FREQUENCIES"); // [guide p. 170]
- F.slice(top,top+7).forEach(([n,q],j)=>{const y=446+30*j;txt(c,n,WXT,y,17,C.cyn);wptVal(c,wptFreq(q),852,y,{r:1,on:wptAt("f"+(top+j))});if(/^A(TIS|SOS|WOS)$/.test(n))txt(c,"RX",844-txtW(c,wptFreq(q),17),y+1.5,14,C.cyn,"r");}); if(s&&!F.length)txt(c,"NONE",WXT,446,17,C.cyn);
- winScroll(c,443,628,top,7,F.length,858); }
+ drawWptRwy(c,s,264); drawWptFreqs(c,s,422,225); }
+function drawWptRwy(c,s,y){ const w=wptSt(),R=s?wptRwys(s):[],i=clamp(w.rw,0,Math.max(R.length-1,0)),r=R[i]; gbox(c,WX0,y,270,135,"RUNWAYS"); // [guide p. 168]
+ const n=r?r.n.join("-"):"___-___",x=619,e=wptVal(c,n,x,y+25,{on:wptAt("rwy")}),tip=(a,b,more)=>poly(c,[[a,y+25],[b,y+18.5],[b,y+31.5]],more?C.grn:"#505050"); tip(604,611,i>0); tip(e+11,e+4,i<R.length-1);
+ wptVal(c,(r&&r.len||"____")+"FT",x,y+56);txt(c,"x",702,y+56,17,C.cyn,"c");wptVal(c,(r&&r.wid||"___")+"FT",730,y+56);txt(c,r&&r.top[1]?r.top[0]+" SURFACE":"UNKNOWN",x,y+87,17,C.cyn);txt(c,r?r.light:"UNKNOWN",x,y+118,17,C.cyn); }
+function drawWptFreqs(c,s,y0,h){ const w=wptSt(),n=Math.floor((h-14)/30),F=s?wptFreqs(s):[],f=wptF(),at=f[0]==="f"&&f!=="fac"?+f.slice(1):0,top=w.top=clamp(w.top,Math.max(at-n+1,0),at); gbox(c,WX0,y0,270,h,"FREQUENCIES"); // [guide p. 170]
+ F.slice(top,top+n).forEach(([k,q],j)=>{const y=y0+24+30*j;txt(c,k,WXT,y,17,C.cyn);wptVal(c,wptFreq(q),852,y,{r:1,on:wptAt("f"+(top+j))});if(/^A(TIS|SOS|WOS)$/.test(k))txt(c,"RX",844-txtW(c,wptFreq(q),17),y+1.5,14,C.cyn,"r");}); if(s&&!F.length)txt(c,"NONE",WXT,y0+24,17,C.cyn);
+ winScroll(c,y0+21,y0+h-19,top,n,F.length,858); }
 function drawWptFlag(c,x,y,cat){ LN(c,x-34,y-2,x-10,y-2,"#808080",1); poly(c,[[x-34,y-2],[x-22,y-2],[x-28,y+17]],WX_CAT_COL[cat]||WX_CAT_COL.UNKNOWN,C.blk,1); } // [guide Fig 5-34, 6-80]
-function drawWpt(c){ if(S.mfd.page==="WPTAPT")drawWptApt(c); else if(S.mfd.page==="WPTUSR")drawWptUsr(c); else drawWptNav(c); if(S.wpe&&/^WPT/.test(S.wpe.use)&&S.wpe.tab!=null)wpeList(c,S.wpe,S.mfd.page==="WPTAPT"&&wptSt().v==="INFO-2"?16:WXT,wptEntry("WPTREF")?275:60); }
+function drawWpt(c){ if(S.mfd.page==="WPTAPT"){drawWptApt(c);if(wptSt().setup)drawChartSetup(c);} else if(S.mfd.page==="WPTUSR")drawWptUsr(c); else drawWptNav(c); if(S.wpe&&/^WPT/.test(S.wpe.use)&&S.wpe.tab!=null)wpeList(c,S.wpe,S.mfd.chart&&chartStrip()?72:S.mfd.page==="WPTAPT"&&wptSt().v==="INFO-2"?16:WXT,S.mfd.chart&&chartStrip()?34:wptEntry("WPTREF")?275:60); }
 function drawWptNav(c){ const p=S.mfd.page,s=wptShown(),near=k=>s&&nearestOfKind(s,k);
  wptMap(c,s);
  if(p==="WPTINT"){ // [guide Fig 5-39]
@@ -172,11 +175,12 @@ const wptClass=(s,vor)=>vor?{L:"LOW ALTITUDE",H:"HIGH ALTITUDE",T:"TERMINAL"}[(s
 const wptVorType=s=>({"VOR/DME":"VOR-DME"})[s.sub]||s.sub||"VOR"; // [guide Fig 5-43]
 // INFO turns between the airport and its directory, or comes back to the one shown last; the others are views of their own [guide p. 168-169]
 function wptView(lb){ const w=wptSt(); if(/INFO/.test(lb))w.v=w.info=/INFO/.test(w.v)?w.v==="INFO-1"?"INFO-2":"INFO-1":w.info; else w.v=lb; Object.assign(w,{f:"id",at:0}); S.wpe=S.num=null; }
-// [guide Fig 8-22]; charts have no setup and no NOTAMs here
-const WPT_MENU=["View Destination Airport","Show Departure Page","Show Arrival Page","Show Approach Page","Show Weather Page","View NOTAMs","Chart Mode On","Chart Setup"];
-function wptMenuDo(it){ const i=WPT_MENU.indexOf(it); if(i<0)return false; S.mfd.cursorOn=false;
- if(!i)wptGo((wptDest()||{}).id); else if(i<5){const v=["DP","STAR","APR","WX"][i-1];if(wptSt().v!==v)onSoftkey("MFD",mfdSoftLabels().indexOf(v));} else if(i===6)chartOpen(chartContextApt()); return true; }
-const wptMenuDim=()=>{const a=wptSel(),no=k=>!a||!procList(a.id,k).length;return WPT_MENU.filter((_,i)=>[!wptDest(),no("DEP"),no("ARR"),no("APR"),false,true,false,true][i]);};
+// The page's menu: the views but the one shown, and the chart [guide Fig 8-22, 8-65, 8-66]; there are no NOTAMs here
+const WPT_MENU=["View Destination Airport","Show Info Page","Show Departure Page","Show Arrival Page","Show Approach Page","Show Weather Page","View NOTAMs","Chart Mode","Chart Setup","Go Back To Previous Page"],WPT_VIEWS=["","INFO-1","DP","STAR","APR","WX"];
+const wptMenu=()=>WPT_MENU.filter((_,i)=>WPT_VIEWS[i]!==(/INFO/.test(wptSt().v)?"INFO-1":wptSt().v)).map(t=>t==="Chart Mode"?t+(S.mfd.chart?" Off":" On"):t);
+function wptMenuDo(it){ const i=WPT_MENU.indexOf(it.replace(/ O(n|ff)$/,"")); if(i<0)return false; S.mfd.cursorOn=false;
+ if(!i)wptGo((wptDest()||{}).id); else if(WPT_VIEWS[i])onSoftkey("MFD",mfdSoftLabels().indexOf(i===1?wptSt().info:WPT_VIEWS[i])); else if(i===7)chartShow(!S.mfd.chart); else if(i===8){wptSt().setup={f:0};S.mfd.cursorOn=true;} else if(i===9&&!wptBack())setMfdPage(S.mfd.prevPage!=="WPTAPT"&&S.mfd.prevPage||"NAVMAP"); return true; }
+const wptMenuDim=()=>{const a=wptSel(),no=v=>!a||!procList(a.id,WPT_PROC[v]).length&&!chartList(v).length;return WPT_MENU.filter((t,i)=>!i?!wptDest():WPT_PROC[WPT_VIEWS[i]]?no(WPT_VIEWS[i]):t==="View NOTAMs");};
 const wptMine=()=>!!WPT_KIND[S.mfd.page];
 
 // ENT with the map pointer out: the page of what it is on, on the weather map an airport's weather, or a new user

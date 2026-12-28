@@ -123,8 +123,7 @@ function mfdSoftInit(){ const m=S.mfd; // lazy state (state.js untouched)
  m.xmPresetSel??=null; m.xmDir??="";
  m.wxProd??={}; m.wxSfc??="OFF"; m.wxWind??="OFF"; m.wxWindPage??=0;
  m.strmView??="360"; m.strmCleared??=false; m.airwy??=0;
- m.chartTab??="APR"; m.chartOpt??="ALL"; m.chartFit??="FIT WDTH";
- m.chartApt??=null; m.chartIdx??=0; m.chartPdf??=null; m.chartZoom??=1;
+ m.chartFit??=false; m.chartFull??=false; m.chartScheme??="Day"; m.chartPct??=14.4; m.chartZoom??=1;
  m.chartPanX??=0; m.chartPanY??=0; m.wxInfo??=null;
  if(!m.wxInit){m.wxInit=true;m.wxProd.NEXRAD=true;m.wxProd.METAR=true;} // guide Fig 6-2 default demo state
  m.trafficTis??=true; m.trafficMute??=false; m.chkEmerg??=false;
@@ -149,11 +148,11 @@ function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
   if(m.eis==="LEAN")return L({1:"ENGINE",2:"LEAN",3:"SYSTEM",5:"CYL SLCT",6:"ASSIST",11:"BACK",12:"CHKLIST"});
   if(m.eis==="SYSTEM")return acft().fuel.tabs===undefined?L({1:"ENGINE",2:"LEAN",3:"SYSTEM",4:"DEC FUEL",5:"INC FUEL",7:"RST FUEL",11:"BACK",12:"CHKLIST"}):L({1:"ENGINE",2:"LEAN",3:"SYSTEM",7:"RST FUEL",8:"GAL REM",11:"BACK",12:"CHKLIST"});
   return L({1:"ENGINE",2:"LEAN",3:"SYSTEM",11:"BACK",12:"CHKLIST"}); }
- if(m.chart){ // FliteCharts levels [guide Fig 8-50]: embedded FAA plates,
-  // not ChartView -- no HEADER/PLAN/PROFILE/MINIMUMS, INFO-1/INFO-2,
-  // NOTAM label subdued/disabled. CHRT OPT reverts after 45 s [p.529].
+ if(chartBoxed())return L({}); // the chart's box or its setup selected [guide p. 532, 533, 541]
+ if(m.chart){ // FliteCharts levels [guide Fig 8-50]; HEADER to MINIMUMS are ChartView's, subdued here [guide Fig 8-62].
+  // CHRT OPT reverts after 45 s [p.529].
   if(S.mfdSoft===21&&S.time-m.chartOptAt>45)S.mfdSoft=20;
-  if(S.mfdSoft===21)return L({3:"ALL",8:"FIT WDTH",9:"FULL SCN",11:"BACK",12:"CHKLIST"});
+  if(S.mfdSoft===21)return L({3:"ALL",4:"HEADER",5:"PLAN",6:"PROFILE",7:"MINIMUMS",8:"FIT WDTH",9:"FULL SCN",11:"BACK",12:"CHKLIST"});
   return L({1:"ENGINE",3:"CHRT OPT",4:"CHRT",5:"INFO-1",6:"DP",7:"STAR",8:"APR",
    9:"WX",10:"NOTAM",11:"GO BACK",12:"CHKLIST"}); }
  if(S.mfdSoft===1) // MAP layer submenu [tree2], any page with a MAP key
@@ -230,11 +229,13 @@ function mfdSoftStateOf(lb){ const p=S.mfd.page,m=mfdSoftInit();
   return m.layers[lb]?"sel":"";
  if(S.mfdSoft===1&&(lb==="AIRWAYS"||lb.startsWith("AIRWY")))return m.airwy?"sel":"";
  if(lb==="ENGINE"||lb==="LEAN"||lb==="SYSTEM")return m.eis===lb?"sel":"";
- if(m.chart&&["CHRT","INFO-1","INFO-2","DP","STAR","APR","WX","NOTAM"].includes(lb))
-  return m.chartTab===lb?"sel":chartList(lb).length?"":"dim"; // no such chart: not available
- if(m.chart&&lb==="ALL")
-  return m.chartOpt===lb?"sel":"";
- if(m.chart&&["FIT WDTH","FULL SCN"].includes(lb))return m.chartFit===lb?"sel":"";
+ if(m.chart&&["HEADER","PLAN","PROFILE","MINIMUMS","NOTAM"].includes(lb))return "dim";
+ if(m.chart&&lb==="CHRT")return "sel";
+ if(m.chart&&["INFO-1","DP","STAR","APR","WX"].includes(lb))
+  return wptSt().v===lb?"sel":!WPT_PROC[lb]||chartList(lb).length||wptSel()&&procList(wptSel().id,WPT_PROC[lb]).length?"":"dim";
+ if(m.chart&&lb==="ALL")return "sel"; // the view, with or without FIT WDTH [guide Fig 8-63]
+ if(m.chart&&lb==="FIT WDTH")return m.chartFit?"sel":"";
+ if(m.chart&&lb==="FULL SCN")return m.chartFull?"sel":"";
  if(lb==="WIDE"||lb==="NARROW")return m.fplView===lb?"sel":"";
  if(lb==="LEG-LEG"||lb==="CUM")return m.fplCols===lb?"sel":"";
  if(lb==="VNV PROF")return S.vnv.edit?"sel":""; // opens profile window, never dim
@@ -246,7 +247,7 @@ function mfdSoftStateOf(lb){ const p=S.mfd.page,m=mfdSoftInit();
  if(p==="FPLCAT"&&["ACTIVE","INVERT","EDIT","COPY","DELETE","EXPORT"].includes(lb))return catPlan()?"":"dim";
  if(lb==="NOTAM")return "dim";
  if(p==="WPTUSR"&&(lb==="DELETE"||lb==="RENAME"))return usrTarget()?"":"dim";
- if(p==="WPTAPT"&&!m.chart&&["INFO-1","INFO-2","DP","STAR","APR","WX"].includes(lb)){
+ if(p==="WPTAPT"&&["INFO-1","INFO-2","DP","STAR","APR","WX"].includes(lb)){
   if(lb===wptSt().v)return "sel";
   if(["DP","STAR","APR"].includes(lb)){const r=wptRows(p),t=r[clamp(S.wptCursor,0,Math.max(r.length-1,0))];
    return t&&procList(t.id,{DP:"DEP",STAR:"ARR",APR:"APR"}[lb]).length?"":"dim";}
@@ -1983,12 +1984,23 @@ function drawChecklist(c){ // [guide p.576-578] GROUP/CHECKLIST fields,
  txt(c,allDone?"*Checklist Finished*":"*CHECKLIST NOT FINISHED*",
   100,622,17,allDone?"#00C000":C.yel); // [guide p.577]
  c.restore();}
+// Terminal charts [guide 8.4, p. 528-543]: they take the place of the Airport page's map, and follow its views
 const _chartImgs={};
-function chartList(tab=mfdSoftInit().chartTab){const m=mfdSoftInit();
- if(typeof CHARTS==="undefined"||!m.chartApt||!CHARTS[m.chartApt])return[];
- if(tab==="WX"||tab==="NOTAM")return[]; // NOTAMs not in FliteCharts [p.529]
- const want=tab.startsWith("INFO")?"INFO":tab; // INFO-1/INFO-2 [Fig 8-50]
- return CHARTS[m.chartApt].filter(ch=>tab==="CHRT"||ch.tab===want);}
+const chartTab=()=>WPT_PROC[wptSt().v]?wptSt().v:"INFO"; // the weather is beside the airport diagram [guide Fig 8-61]
+function chartList(tab=chartTab()){const a=wptSel("WPTAPT"),l=a&&typeof CHARTS!=="undefined"&&CHARTS[a.id];
+ return l?l.filter(ch=>ch.tab===(/INFO|WX/.test(tab)?"INFO":tab)):[];}
+const chartSel=()=>{const l=chartList(),n=(wptSt().ch||{})[chartTab()];return l.find(ch=>ch.name===n)||l[0]||null;};
+function chartPut(name){(wptSt().ch??={})[chartTab()]=name;chartFresh();}
+function chartFresh(){Object.assign(S.mfd,{chartZoom:1,chartPanX:0,chartPanY:S.mfd.chartFit?1e6:0});} // a chart as wide as the window starts at its top
+const chartStrip=()=>S.mfd.chartFull||!!WPT_PROC[wptSt().v]; // the data in one line above the chart, else in the windows beside it [guide Fig 8-55, 8-60, 8-64]
+const chartBoxed=()=>S.mfd.page==="WPTAPT"&&!!(wptSt().setup||S.mfd.chart&&S.mfd.cursorOn&&!S.wpe&&wptF()==="ch");
+const chartArea=()=>chartStrip()?{x:0,y:35,w:859,h:623,b:673}:{x:0,y:0,w:575,h:672,b:673};
+// Where the chart goes in its area: all of it, or as wide as it; panned no further than its edges
+function chartBox(im){const m=mfdSoftInit(),a=chartArea(),iw=im.naturalWidth,ih=im.naturalHeight,k=(m.chartFit?a.w/iw:Math.min(a.w/iw,a.h/ih))*m.chartZoom,dw=iw*k,dh=ih*k;
+ const at=(room,size,pan)=>{const o=(room-size)/2,most=Math.max(-o,0);return[o+clamp(pan,-most,most),clamp(pan,-most,most)];};
+ const[dx,px]=at(a.w,dw,m.chartPanX),[dy,py]=at(a.h,dh,m.chartPanY);m.chartPanX=px;m.chartPanY=py;m.chartK=k;return{dx,dy,dw,dh};}
+// Auto: by night once the display is darker than the percentage [guide p. 541]
+function chartNight(){const m=mfdSoftInit(),l=S.backlight["MFD DSPL"];return m.chartScheme==="Night"||m.chartScheme==="Auto"&&l.mode==="MANUAL"&&l.pct<=m.chartPct;}
 function chartNormApt(id){ // CDW -> KCDW, case/space tolerant
  if(!id)return null; id=String(id).trim().toUpperCase();
  if(typeof CHARTS!=="undefined"&&CHARTS[id])return id;
@@ -2009,79 +2021,61 @@ function chartDefaultApt(){ // generic SHW CHRT: an AIRPORT, never the
  for(const c of cand)if(c&&chartHas(c))return chartNormApt(c);
  const near=nearest("APT").find(w=>chartHas(w.id));
  return near?near.id:(chartAptIds()[0]||"KCDW");}
-function chartOpen(apt){const m=mfdSoftInit();fmsDrop("MFD");
- // Explicit airport (WPT/NRST selected row, chooser): honour it even
- // if no plates -> CHART NOT AVAILABLE + embedded-airport chooser.
- // Generic SHW CHRT (no arg): destination/FPL airport with plates.
- m.chartApt=apt?chartNormApt(apt):chartDefaultApt();
- m.chart=true;S.mfdSoft=20;m.chartIdx=0;m.chartZoom=1;m.chartPanX=0;m.chartPanY=0;
- m.chartCur=m.chartPick=false;m.chartBox="APT"; // the push turns the cursor on [guide p. 510, 531]
- if(!chartList().length&&chartHas(m.chartApt)){
-  // stale tab with no plates here (WX/NOTAM/DP at KCDW): land on APR
-  for(const t of["APR","INFO-1","STAR","DP","CHRT"]){m.chartTab=t;
-   if(chartList().length)break;}}
- const list=chartList();
- const info=list[0];
- m.chartPdf=info?info.pdf:null; return m.chartApt;}
-function drawChart(c){const m=mfdSoftInit();
- c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");
- const list=chartList();
- const sel=list.find(ch=>ch.pdf===m.chartPdf)||list[0];
- // Airport Identifier Box + Approach Box [guide Fig 8-50/8-52];
- // no cycle strip on the real page (database cycle is on AUX
- // System Status DATABASE window)
- rect(c,0,0,873,52,"#202020");
- const box=(b,x,w)=>{rect(c,x,6,w,40,C.blk,C.w);if(m.chartCur&&m.chartBox===b)rect(c,x+3,9,w-6,34,"rgba(0,255,255,0.25)");};
- box("APT",8,120);
- txt(c,m.chartApt||"----",68,32,20,C.cyn,"c");
- box("APR",140,520);
- txt(c,sel?sel.name:(m.chartTab==="WX"?"WEATHER":m.chartTab==="NOTAM"?"NOTAM":""),152,32,17,C.w);
- if(!sel){ // CHART NOT AVAILABLE banner [guide Fig 8-22] + chooser
-  rect(c,186,240,500,54,C.blk,C.yel);
-  txt(c,"CHART NOT AVAILABLE",436,267,22,C.yel,"c");
-  txt(c,m.chartTab==="NOTAM"?"NOTAMs are not available with FliteCharts":
-   "No plates embedded for "+(m.chartApt||"----")+" "+m.chartTab,
-    436,322,14,"#C0C0C0","c");
-  const ids=chartAptIds();
-  txt(c,"SELECT AIRPORT (FMS + ENT):",436,362,14,C.cyn,"c");
-  ids.forEach((id,i)=>{const y=398+i*34;
-   if(i===m.chartIdx)rect(c,336,y-20,200,28,"rgba(0,255,255,0.20)");
-   txt(c,id,436,y-6,17,i===m.chartIdx?C.cyn:C.w,"c");});
-  c.restore();return;}
- let im=_chartImgs[sel.pdf];
- if(!im&&typeof Image!=="undefined"&&typeof CHART_IMGS!=="undefined"){
-  im=new Image();im.src=CHART_IMGS[sel.pdf];_chartImgs[sel.pdf]=im;}
- // view crops [CHRT OPT]: ALL/HEADER/PLAN/PROFILE/MINIMUMS fractions
- const crop=[0,1]; // FliteCharts: ALL view only [guide Fig 8-50]
- const viewH=686-52,fullW=m.chartFit==="FULL SCN"?873:560;
- if(im&&im.complete&&im.naturalWidth){
-  const iw=im.naturalWidth,ih=im.naturalHeight;
-  const srcY=crop[0]*ih,srcH=(crop[1]-crop[0])*ih;
-  let dw=fullW*m.chartZoom,dh=dw*srcH/iw;
-  if(dh>viewH*m.chartZoom&&m.chartOpt==="ALL"){dh=viewH*m.chartZoom;dw=dh*iw/srcH;}
-  const dx=clamp((873-dw)/2+m.chartPanX,Math.min(0,873-dw),Math.max(0,873-dw));
-  const dy=52+clamp((viewH-dh)/2+m.chartPanY,Math.min(0,viewH-dh),Math.max(0,viewH-dh));
-  c.save();c.beginPath();c.rect(0,52,873,viewH);c.clip();
-  rect(c,0,52,873,viewH,"#FFFFFF");
-  c.drawImage(im,0,srcY,iw,srcH,dx,dy,dw,dh);c.restore();
- } else txt(c,"LOADING CHART...",436,360,17,C.cyn,"c");
- // scale box: FAA plates embedded un-georeferenced -> NOT TO SCALE,
- // aircraft-not-shown [guide Fig 8-28]
- rect(c,8,646,190,32,C.blk,C.w);
- txt(c,"NOT TO SCALE",16,662,14,C.yel);
- drawOwnshipMap(c,168,662,0);
- LN(c,156,650,180,674,"#FF2020",3);
- // the charts to choose from, once the small knob turns on the Approach Box [guide Fig 8-25]
- if(m.chartPick&&list.length){
-  const lw=330,lh=Math.min(560,44+list.length*30);
-  rect(c,873-lw-8,48,lw,lh,"rgba(32,32,32,0.95)",C.w);
-  txt(c,m.chartApt+" "+m.chartTab,873-lw+6,68,14,C.cyn);
-  list.forEach((ch,i)=>{const y=98+i*30;if(y>48+lh-16)return;
-   if(i===m.chartIdx)rect(c,873-lw-2,y-19,lw-12,26,"rgba(0,255,255,0.20)");
-   txt(c,ch.name.slice(0,34),873-lw+6,y-6,14,ch.pdf===m.chartPdf?C.cyn:C.w);});}
- c.restore();}
+// The airport's page, with the chart that belongs to it: its diagram, else an approach [guide p. 531]
+function chartOpen(apt){const m=mfdSoftInit(),id=apt?chartNormApt(apt):chartDefaultApt();fmsDrop("MFD");
+ if(m.page!=="WPTAPT"){const back={page:m.page,set:{ptr:[...m.ptr],panX:m.panX,panY:m.panY,cursorOn:m.cursorOn,fplPtr:m.fplPtr,catEdit:m.catEdit}};setMfdPage("WPTAPT");wptSt().back=back;}
+ const w=wptSt();if((wptSel()||{}).id!==id)wptGo(id);Object.assign(w,{v:"INFO-1",info:"INFO-1",f:"id",at:0,ch:null});
+ if(!chartList("INFO").length&&chartList("APR").length)w.v="APR";
+ chartShow(true);return id;}
+function chartShow(on){const m=mfdSoftInit(),w=wptSt();m.chart=on;S.mfdSoft=on?20:0;m.cursorOn=false;m.menu=null;w.pick=w.setup=null;w.at=0;if(on){if(/INFO/.test(w.v))w.v=w.info="INFO-1";chartFresh();}}
+// Its setup: large knob the field, small one its value [guide p. 540-541]
+function chartFitKey(on){const m=mfdSoftInit(),k=m.chartK,close=m.chartZoom>1,im=(chartSel()&&_chartImgs[chartSel().pdf])||{};m.chartFit=on;if(!on||!close||!k)return chartFresh();
+ const a=chartArea(),q=im.naturalWidth?a.w/im.naturalWidth/k:1/m.chartZoom;m.chartZoom=1;m.chartPanX*=q;m.chartPanY*=q;} // what was looked at close up stays there [guide Fig 8-63]
+function chartSetupTurn(d,outer){const m=mfdSoftInit(),w=wptSt().setup,s=Math.sign(d),l=["Day","Auto","Night"];
+ if(outer)w.f=clamp(w.f+s,0,m.chartScheme==="Auto"?2:1);
+ else if(w.f===0){m.chartFull=d>0;chartFresh();}
+ else if(w.f===1)m.chartScheme=l[clamp(l.indexOf(m.chartScheme)+d,0,2)];
+ else m.chartPct=clamp(+(m.chartPct+d*.5).toFixed(2),0,100);} // the step is [I]
+function drawChartSetup(c){const m=mfdSoftInit(),w=wptSt().setup,x=608,y=0;raised(c,x,y,265,231);txt(c,"CHART SETUP",x+132,y+17,14,C.w,"c");
+ rect(c,x+130,y+37,125,51,C.blk,C.w);
+ [["FULL SCREEN",m.chartFull?"On":"Off",m.chartFull,!m.chartFull],["COLOR SCHEME",m.chartScheme,m.chartScheme!=="Day",m.chartScheme!=="Night"]].forEach(([n,v,less,more],i)=>{const yy=y+49+23*i,on=w.f===i;
+  txt(c,n,x+10,yy,14,C.w);poly(c,[[x+133,yy],[x+140,yy-6],[x+140,yy+6]],less?C.grn:"#505050");poly(c,[[x+193,yy],[x+186,yy-6],[x+186,yy+6]],more?C.grn:"#505050");
+  if(on)rect(c,x+142,yy-9,42,18,C.cyn);txt(c,v,x+144,yy,14,on?C.blk:C.cyn);});
+ if(m.chartScheme==="Auto"){const t=m.chartPct.toFixed(2)+"%",tw=txtW(c,t,14);if(w.f===2)rect(c,x+251-tw,y+63,tw+2,18,C.cyn);txt(c,t,x+252,y+72,14,w.f===2?C.blk:C.cyn,"r");}
+ txt(c,"Press the FMS CRSR knob to",x+132,y+163,14,C.w,"c");txt(c,"return to base page",x+132,y+184,14,C.w,"c");}
+// A scroll bar the way the guide draws it: an arrow at each end, and what is seen of the whole [guide Fig 8-55, 8-64]
+function chartBar(c,x,y,len,down,off,seen,all){const w=14,n=len-16,t=Math.max(n*Math.min(seen/all,1),16),a=8+(all>seen?(n-t)*off/(all-seen):0);
+ const R=(p,q,b,h,col)=>down?rect(c,x+q,y+p,h,b,col):rect(c,x+p,y+q,b,h,col),T=l=>poly(c,l.map(([p,q])=>down?[x+q,y+p]:[x+p,y+q]),"#464A4A");
+ R(0,0,len,w,C.blk);R(8,1,n,w-2,"#BDBFC1");T([[1,w/2],[7,1],[7,w-1]]);T([[len-1,w/2],[len-7,1],[len-7,w-1]]);
+ R(a,1,t,w-2,"#2E3233");R(a,1,t-1,w-3,C.w);R(a+1,2,t-2,w-4,"#7B7F82");}
+// The airplane isn't on a chart that isn't to scale [guide p. 535]
+function drawNotShown(c,x,y){rect(c,x,y,31,29,"#7B7F82");rect(c,x+1.5,y+1.5,28,26,C.w);rect(c,x+1.5,y+1.5,26.5,24.5,"#2E3233");
+ const cx=x+14.5,cy=y+13;for(const[a,b,w,h]of[[-9,-1.5,18,3],[-1.5,-4,3,13],[-3,6,6,2]])rect(c,cx+a,cy+b,w,h,"#A070B0");
+ LN(c,cx-9.5,cy-9.5,cx+9.5,cy+9.5,C.w,2.5);LN(c,cx-9.5,cy+9.5,cx+9.5,cy-9.5,C.w,2.5);}
+function chartImage(ch){let im=_chartImgs[ch.pdf];
+ if(!im&&typeof Image!=="undefined"&&typeof CHART_IMGS!=="undefined"){im=new Image();im.onerror=()=>{im.bad=true;};im.src=CHART_IMGS[ch.pdf];_chartImgs[ch.pdf]=im;}
+ return im;}
+const CHART_BOXES={INFO:"INFO",DP:"DEPARTURE",STAR:"ARRIVAL",APR:"APPROACH"};
+function drawChart(c,s){const w=wptSt(),a=chartArea(),sel=chartSel(),strip=chartStrip(),on=wptAt("ch"),im=sel&&chartImage(sel);
+ rect(c,0,a.y,a.w+14,686-a.y,C.blk);let b=null;
+ if(im&&im.complete&&im.naturalWidth){b=chartBox(im);c.save();c.beginPath();c.rect(a.x,a.y,a.w,a.h);c.clip();
+  c.drawImage(im,a.x+b.dx,a.y+b.dy,b.dw,b.dh);
+  if(chartNight()){c.globalCompositeOperation="difference";rect(c,a.x+b.dx,a.y+b.dy,b.dw,b.dh,"#FFFFFF");} // black for white [guide Fig 8-68]
+  c.restore();}
+ else if(!sel||im&&im.bad){const t=sel?"UNABLE TO DISPLAY CHART":"CHART NOT AVAILABLE",tw=txtW(c,t,17)+8; // [guide Fig 8-52, 8-53]; where on the page is [I]
+  rect(c,a.x+(a.w-tw)/2,a.y+a.h/2-12,tw,24,C.w);txt(c,t,a.x+a.w/2,a.y+a.h/2,17,C.blk,"c");}
+ chartBar(c,a.w,a.y,a.b-a.y,true,b?Math.max(-b.dy,0):0,a.h,b?b.dh:1);chartBar(c,0,a.b,a.w,false,b?Math.max(-b.dx,0):0,a.w,b?b.dw:1);
+ if(sel)drawNotShown(c,a.w-31,a.y+a.h-29);
+ const name=sel?sel.name:"";let list;
+ if(strip){rect(c,0,0,873,35,"#2E3233");for(const x of[481,561])LN(c,x,0,x,34,"#AAB0B4",1);LN(c,0,34.5,873,34.5,"#AAB0B4",1);
+  txt(c,"AIRPORT",7,17,14,C.w);wptIdent(c,s,17,null,81);txt(c,CHART_BOXES[chartTab()],139,17,14,C.w);
+  if(on)rect(c,226,7,250,20,C.cyn);txt(c,name,228,17,17,on?C.blk:C.cyn);if(sel)txt(c,"NOT TO SCALE",575,17,17,C.cyn);list=[231,34];}
+ else{wptAptBox(c,s,WX0,24,270,105);gbox(c,WX0,154,270,43,"INFO");if(on)rect(c,WXT-2,167,252,20,C.cyn);txt(c,name,WXT,177,17,on?C.blk:C.cyn);
+  if(w.v==="WX")drawWptWx(c,s);else{drawWptRwy(c,s,221);drawWptFreqs(c,s,379,134);}
+  gbox(c,WX0,537,270,75,"SCALE");if(sel)txt(c,"NOT TO SCALE",611,577,17,C.cyn);list=[WXT+4,192];}
+ if(w.pick&&w.pick.field==="ch")pickList(c,...list,w.pick,10,686);}
+if(typeof globalThis!=="undefined")Object.assign(globalThis,{chartSel,chartList,chartBox,chartNight});
 function drawOverlays(c){
- if(S.mfd.chart)drawChart(c);
  if(mfdSoftInit().wxInfo)drawWxInfo(c,mfdSoftInit().wxInfo);
  if(S.mfd.info){const w=wpt(S.mfd.info);if(w){c.save();c.translate(151+577,56);
   rect(c,0,0,296,686,"#404040",C.w);txt(c,"INFORMATION",148,28,17,C.w,"c");
@@ -2157,8 +2151,7 @@ function drawMfdContent(c,page){
  else drawAux(c,page);
 }
 // The page selection window, up for a few seconds once the FMS knob turns: the pages of the group over the page group tabs [guide Fig 1-22, p. 38]
-const mfdCur=()=>S.mfd.chart?S.mfd.chartCur:S.mfd.cursorOn; // a chart has a cursor of its own
-const pageTabs=()=>S.mfd.tabsUntil>Date.now()&&!mfdCur()&&!S.mfd.menu&&!fmsWin("MFD")&&!(S.dtoWin&&S.dtoWin.unit!=="PFD");
+const pageTabs=()=>S.mfd.tabsUntil>Date.now()&&!S.mfd.cursorOn&&!S.mfd.menu&&!fmsWin("MFD")&&!(S.dtoWin&&S.dtoWin.unit!=="PFD");
 // The page list over the page group tabs, as large as the guide's picture of it [guide Fig 1-22]
 const tabName=n=>n==="LST"?"\u2713LST":n;
 function pageTabsBox(n){ const w=Math.max(256,FMS_GROUPS.reduce((a,[g])=>a+txtW(null,tabName(g),14)+7,25)),h=35+20*n; return{x:1024-w,y:742-h,w,h,tabs:742-28}; }
