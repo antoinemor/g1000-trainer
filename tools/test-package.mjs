@@ -361,7 +361,13 @@ A(true, "softkey/key/afcs/step do not throw");
     createG1000(font && { font }).drawPFD(ctx);
     return { lit, boxes: boxes.join(" ") };
   };
-  const plain = pixels(), noto = pixels("noto"), other = pixels("inconsolata");
+  // Freeze the clock: the PFD system-time box shows seconds, so lit-pixel
+  // counts otherwise differ when a second ticks between the two draws.
+  const RealDate = Date, frozen = RealDate.UTC(2026, 11, 28, 12, 0, 0);
+  globalThis.Date = class extends RealDate { constructor(...a) { super(...(a.length ? a : [frozen])); } static now() { return frozen; } };
+  let plain, noto, other;
+  try { plain = pixels(); noto = pixels("noto"); other = pixels("inconsolata"); }
+  finally { globalThis.Date = RealDate; }
   A(plain.lit === other.lit, "default font is inconsolata");
   A(noto.lit > 1000 && noto.lit !== plain.lit, "font option changes the letters (" + plain.lit + " -> " + noto.lit + " pixels)");
   A(noto.boxes === plain.boxes, "font option moves no box");

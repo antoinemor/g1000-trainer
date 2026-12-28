@@ -1,0 +1,23 @@
+// Single source of truth for the test suite: `npm test` and CI both run
+// exactly this, so a green local run means a green CI run (and vice versa).
+// DCO sign-off stays in the workflow (needs PR context).
+import { spawnSync } from "child_process";
+
+const steps = [
+  ["node", ["app/harness.mjs"]],
+  ["node", ["tools/build-demo.mjs", "/tmp/g1000-demo-test.html", "--variant=public"]],
+  ["node", ["tools/test-perspective.mjs"]],
+  ["node", ["tools/perspective-geometry-audit.mjs"]],
+  ["node", ["tools/build-perspective.mjs", "/tmp/perspective/index.html", "--variant=public"]],
+  ["node", ["tools/build-package.mjs"]],
+  ["node", ["tools/test-package.mjs"]],
+  ["npm", ["pack", "--dry-run"]],
+  ["node", ["tools/check-screenshots.mjs"]],
+  ["node", ["tools/leak-audit.mjs", "."]],
+];
+for (const [cmd, args] of steps) {
+  console.log("\n== " + cmd + " " + args.join(" "));
+  const r = spawnSync(cmd, args, { stdio: "inherit" });
+  if (r.status !== 0) { console.error("FAILED: " + cmd + " " + args.join(" ")); process.exit(r.status ?? 1); }
+}
+console.log("\nALL CHECKS PASS");
