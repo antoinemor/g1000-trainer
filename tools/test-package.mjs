@@ -638,6 +638,37 @@ A(true, "global build instance renders");
 }
 
 
+// null: not known by the host, so left out of the screens.
+{
+  let parts = [], path = [];
+  const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => {
+    if (args.some(Number.isNaN)) parts.push("NaN");
+    if (k === "beginPath") path = [];
+    if (k === "moveTo" || k === "lineTo") path.push(args);
+    if (k === "fill") parts.push([t.fillStyle, "path", path.length].join());
+    if (k === "fillRect" || k === "strokeRect") parts.push([k, k === "fillRect" ? t.fillStyle : t.strokeStyle, ...args].join());
+  }) });
+  const draw = (state, unit = "drawPFD") => { const x = createG1000({ state }); parts = []; x[unit](ctx); return parts; };
+  const at = (list, x0, y0, x1, y1, color) => list.some(p => { const [, col, x, y] = p.split(","); return x >= x0 && x < x1 && y >= y0 && y < y1 && (!color || col === color); });
+  const cyan = "#00FFFF", bugs = (l) => l.filter(p => p === cyan + ",path,7").length;
+  const all = draw({ hdgBug: 40, altBug: 3000 });
+  const none = draw({ hdgBug: null, altBug: null, iasBug: null, xpdr: null, softkeys: false, nav: [{ a: 110.1, s: null }, { a: null, s: null }], com: [{ a: 118.5, s: null }, { a: null, s: null }] });
+  A(!none.includes("NaN"), "null: nothing drawn at NaN");
+  A(bugs(all) === 2 && bugs(none) === 1, "null: no altitude bug, only the sign in its box");
+  A(at(all, 273, 371, 358, 398, cyan) && !at(none, 273, 371, 358, 398), "null: no selected heading");
+  A(at(all, 50, 0, 118, 56, "#FFFFFF") && at(all, 42, 0, 50, 56, cyan) && !at(none, 50, 0, 118, 56, "#FFFFFF") && !at(none, 42, 0, 50, 56, cyan), "null: no standby frequency, nor its box");
+  A(at(none, 140, 0, 218, 28, "#FFFFFF") && !at(none, 140, 28, 218, 56, "#FFFFFF"), "null: a known frequency stays, an unknown one is empty");
+  A(at(all, 700, 660, 890, 687) && !at(none, 772, 664, 880, 684), "null: no transponder");
+  A(at(all, 0, 742, 1024, 768, "#FFFFFF") && !at(none, 0, 742, 1024, 768, "#FFFFFF"), "softkeys: false, no labels");
+  A(at(none, 735, 30, 795, 52, cyan), "null: --- for the Selected Altitude");
+  const arc = createG1000({ state: { hdgBug: null } }); arc.state.pfd.hsiFormat = "ARC"; parts = []; arc.drawPFD(ctx);
+  A(!parts.includes("NaN"), "null: no heading bug on the arc HSI");
+  for (const mode of ["VS", "FLC"]) { const x = createG1000({ state: { iasBug: null, altBug: null } }); Object.assign(x.state.afcs, { pitchCoupled: mode, vsRef: null }); parts = []; x.drawPFD(ctx);
+    A(!parts.includes("NaN") && bugs(parts) <= 1, "null: no " + mode + " reference"); }
+  const green = (lat) => { const l = draw({ lat, lon: -74, cdiSource: "VOR1", nav: [{ a: 108.4, s: 112.9 }, { a: 110.6, s: 108.2 }] }); return at(l, 220, 0, 262, 28, "#00FF00"); };
+  A(green(41) && !green(30), "no identifier for a station too far to be received");
+}
+
 // Transponder: a code being entered is black on green, in a green frame [guide Fig 4-37].
 {
   const drawn = [];
