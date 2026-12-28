@@ -26,18 +26,22 @@ nominatively.
   object for others (speeds, ASI bands, EIS gauges/pages, fuel,
   performance). DA40 gets its rotary-dial full-page ENGINE display
   (dual-needle OIL/FUEL), corrected strip scales/order, fuel
-  dead-zone, and SVT-lite synthetic vision (below).
+  dead-zone.
 - **Navigation** — flight-plan pages/windows, stored plans and catalog,
   DP/STAR/airways, procedure loading with transitions, approaches flown
   from FAA CIFP data (FAF, missed, LPV/LNAV service levels, turn
   anticipation, holds), altitude restrictions pre-populated from the
   published procedure into FPL/VNV, VNV with TOD, direct-to with
   course/altitude/offset entry, OBS/SUSP, parallel track.
-- **Map** — airport size classes and range gates (Guide Table 5-2),
-  runway-aligned symbols, DOF obstacles, airspace with plain ceiling
+- **Map** — Navigation Map with Map Setup groups, Auto Zoom, pointer
+  info box, Measure Bearing/Distance, track/wind vectors, selected-
+  altitude arc, fuel range rings and Profile View; topography and
+  terrain in the guide's colours, airspace drawn along the FAA's own
+  arcs with alerts, airport size classes and range gates (Guide
+  Table 5-2), runway-aligned symbols, DOF obstacles, plain ceiling
   labels, VOR subtypes and compass roses, MUTCD interstate shields
-  (US/state routes get their own glyphs), XM METAR flags, Map Setup
-  groups and Auto Zoom, priority label declutter.
+  (US/state routes get their own glyphs), XM METAR flags, priority
+  label declutter. Airport maps open fitted to all runways.
 - **Pages** — WPT (Airport/DP/STAR/APR/WX, Intersection/NDB/VOR/User)
   and NRST with full published frequency lists (ATIS, CLNC DEL,
   Ground, Tower, Approach…), AUX trip planning with computed
@@ -51,18 +55,30 @@ nominatively.
   per-cylinder engine red-X, per-wing fuel quantity, display
   reversion. Instructor Failures panel in the trainer; `fail()` API
   in the package.
-- **DA40 SVT-lite** — flat ground plane with 1 arc-minute lat/lon
-  gridlines, flight path marker, horizon heading, runway highlighting,
-  airport signs (PFD > SYN VIS). No terrain database/DEM, no Pathways.
+- **Synthetic vision** — terrain, Pathways, flight path marker,
+  horizon headings, airport signs, runways, obstacles and traffic on
+  the PFD, field of view on the MFD, Terrain-SVS alerts (PFD > SYN
+  VIS). Terrain is an opt-in package entry point
+  (`g1000-trainer/terrain`, USGS/FAA data, 100 NM around KCDW) and
+  needs WebGL 2; without it the DA40 falls back to SVT-lite (flat
+  ground plane, 1 arc-minute gridlines, no Pathways) and the Cessnas
+  have no SYN VIS. Perspective+ has SVT-lite.
+- **Weather Data Link** — XM-style product suite (radar, echo tops,
+  lightning, cloud tops, SIGMET/AIRMET, fronts, freezing levels,
+  county warnings, cyclones) from NOAA/NWS and Iowa State IEM open
+  sources, with legends, ages and Weather Setup, on the nav map,
+  inset, WX page and Perspective+. Live fetch is opt-in in the
+  package; offline it is labelled SAMPLE DATA.
 
 ![DA40 rotary-dial ENGINE page](https://raw.githubusercontent.com/gdickinson/g1000-trainer/main/docs/da40-engine.png)
 
-![DA40 SVT-lite synthetic vision on the PFD](https://raw.githubusercontent.com/gdickinson/g1000-trainer/main/docs/da40-svt-pfd.png)
+![DA40 synthetic vision on the PFD](https://raw.githubusercontent.com/gdickinson/g1000-trainer/main/docs/da40-svt-pfd.png)
 
 Known limits are labelled in-sim and in the docs: regional data
-(KCDW area), static FAA cycle, synthetic SAMPLE lightning/cloud tops,
-no DEM terrain shading or SafeTaxi, Perspective+ candidate pages and
-SR22 numerics still being verified against the real thing.
+(KCDW area), static FAA cycle, no SafeTaxi, some weather products
+(icing/turbulence/AIREP/TFR) not available from open sources,
+Perspective+ candidate pages and SR22 numerics still being verified
+against the real thing.
 
 ## Embed in your app (npm)
 
@@ -103,14 +119,18 @@ g.ga();                      // go-around switch
 ```
 
 Entry points: `g1000-trainer` (with bundled regional nav/map data,
-~445 KB gzip), `g1000-trainer/core` (displays only, ~232 KB gzip),
-`g1000-trainer/charts` (opt-in approach plates),
+~741 KB gzip), `g1000-trainer/core` (displays only, ~315 KB gzip),
+`g1000-trainer/charts` (opt-in approach plates, ~1.97 MB gzip),
+`g1000-trainer/terrain` (opt-in synthetic-vision terrain, ~1.12 MB gzip),
 `g1000-trainer/global` (CDN classic script, `window.G1000Trainer`).
 TypeScript types included; importing in Node/SSR is safe (mounting
 needs a DOM). API surface: `setState`/`setFlightPlan`/`addWaypoints`,
 `setAircraft`/`aircraft`, `softkey`/`key`/`knob`/`afcs`,
 `audio`/`ga`/`cws`/`apDisc`, `fail`/`failures`, `step`, optional
-`start`/`stop`, `registerCharts`, opt-in `fetchWeather`, `destroy`.
+`start`/`stop`, `registerCharts`, `registerTerrain`, opt-in
+`fetchWeather`, `destroy`. Hosts replaying a flight can feed
+`measured` readings, set unknown fields to `null` to leave them out
+rather than invented, and supply their own bitmap font faces.
 
 Full API, React example, sizing guidance, licensing notes and migration
 guide: [docs/embedding.md](https://github.com/gdickinson/g1000-trainer/blob/main/docs/embedding.md).

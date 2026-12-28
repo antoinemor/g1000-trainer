@@ -25,11 +25,11 @@ Entry points:
 
 | Import | Contents | Size (gzip) |
 |---|---|---|
-| `g1000-trainer` | Displays + bundled FAA/nav/map data (KCDW region) | ~258 KB |
-| `g1000-trainer/core` | Displays only; you supply waypoints/flight plan | ~122 KB |
-| `g1000-trainer/charts` | Opt-in FAA chart plates (KCDW/KTEB/KHPN) | ~1.96 MB |
-| `g1000-trainer/terrain` | Opt-in terrain for synthetic vision (KCDW region) | ~1.0 MB |
-| `g1000-trainer/global` | Classic-script build (`window.G1000Trainer`) | ~258 KB |
+| `g1000-trainer` | Displays + bundled FAA/nav/map data (KCDW region) | ~741 KB |
+| `g1000-trainer/core` | Displays only; you supply waypoints/flight plan | ~315 KB |
+| `g1000-trainer/charts` | Opt-in FAA chart plates (KCDW/KTEB/KHPN) | ~1.97 MB |
+| `g1000-trainer/terrain` | Opt-in terrain for synthetic vision (KCDW region) | ~1.12 MB |
+| `g1000-trainer/global` | Classic-script build (`window.G1000Trainer`) | ~741 KB |
 
 Bundled data covers roughly −80…−68.6° lon, 37.7…44.4° lat (FAA
 CIFP/NASR + Natural Earth, public domain, static cycle — may be
