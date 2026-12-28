@@ -338,7 +338,7 @@ const S = { // interaction state
   alertsAck: false, aoa: "Off", detail: "All", dmeInfo: true,
   altUnits: "IN", baro: "29.92IN", identUntil: 0, lastPressMs: 0,
   afcs: { ap: false, fd: false, lat: null, vert: null, armed: null,
-          flashUntil: 0 },
+          vertArmed: null, flashUntil: 0 },
   // Slice 25 candidate-page navigation: selected sublevel per
   // candidate page, Airport Info subpage, Nav Map Map Opt overlay
   // toggles (manual labels, candidate positions), FPL view.
@@ -357,7 +357,8 @@ const S = { // interaction state
          vnv: { wpt: null, alt: null, offset: 0, fpa: 3.0,
                 active: false }, atkOfs: 0, legAlt: {}, legAltDesc: {},
          editTarget: "active", cursorOn: false, preview: null,
-         susp: false, missed: false, dtoFrom: null },
+         susp: false, missed: false, dtoFrom: null, vtf: false,
+         hold: null },
   procWin: null,
   // Slice 28 radio/nav state.
   radio: { comSel: 1, navSel: 1, comVol: [0.6, 0.6],
@@ -503,6 +504,28 @@ function perspDtoCancel() {
 // Returns {dest, dtk, dis, xtk, eteMin} or null.
 function navGuidance(force) {
   const m = S.sim;
+  const hold = S.nav.hold;
+  if (hold && hold.active && perspWpt(hold.fix)) {
+    // Racetrack guidance (candidate): inbound leg on the published
+    // course line to the fix, outbound leg parallel offset by the
+    // turn direction; part flips in perspSimStep.
+    const fix = perspWpt(hold.fix), inb = hold.course;
+    const side = hold.turn === "LEFT" ? -1 : 1;
+    const off = (hold.mode === "DIST" ? Math.min(hold.len, 4) : 2) * 0.55;
+    const pt = (brg, nm) => ({ lat: fix.lat + nm * Math.cos(brg * Math.PI / 180) / 60,
+      lon: fix.lon + nm * Math.sin(brg * Math.PI / 180) /
+        (60 * Math.cos(fix.lat * Math.PI / 180)) });
+    const from = hold.part === "IN" ? pt(inb + 180, 10)
+      : pt(inb + 180 + side * 90, off);
+    const to = hold.part === "IN" ? fix : pt(inb + side * 90, off);
+    const dtk = brgTo(from, to), dis = distNm(m, to);
+    const d13 = distNm(from, m) / 3440;
+    const xtk = Math.asin(clamp(Math.sin(d13) *
+      Math.sin((brgTo(from, m) - dtk) * Math.PI / 180), -1, 1)) * 3440;
+    m.crs = Math.round(dtk); m.navXtk = xtk;
+    return { dest: hold.fix, dtk: Math.round(dtk), dis, xtk,
+      eteMin: m.gs > 20 ? dis / m.gs * 60 : null, hold: hold.part };
+  }
   let from = null, to = null;
   if (m.dto && perspWpt(m.dto)) {
     from = S.nav.dtoFrom || { lat: m.lat, lon: m.lon };
@@ -513,6 +536,21 @@ function navGuidance(force) {
     from = i > 0 ? perspWpt(S.nav.active[i - 1])
       : { lat: m.lat, lon: m.lon };
     if (!from) from = { lat: m.lat, lon: m.lon };
+    // Vectors-to-final: guidance is the extended final course
+    // line through the FAF, not the preceding approach leg. Past
+    // the FAF the final leg guides to the runway threshold on
+    // the final course, not to the airport reference point.
+    const apr = aprInfo();
+    if (apr && !S.nav.missed && i === apr.mapIdx && apr.rw &&
+        perspWpt(apr.faf)) {
+      from = perspWpt(apr.faf);
+      to = { id: apr.apt, lat: apr.rw[0], lon: apr.rw[1] };
+    }
+    if (S.nav.vtf && apr && i === apr.fafIdx && to &&
+        apr.finalTrue !== null)
+      from = { lat: to.lat - 15 * Math.cos(apr.finalTrue * D2R) / 60,
+        lon: to.lon - 15 * Math.sin(apr.finalTrue * D2R) /
+          (60 * Math.cos(to.lat * D2R)) };
   }
   if (!to) return null;
   const dtk = brgTo(from, to);
@@ -530,21 +568,71 @@ function navGuidance(force) {
     eteMin: m.gs > 20 ? dis / m.gs * 60 : null };
 }
 function navSequence() {
-  // Sequence active leg when close to / abeam the destination.
+  // Sequence active leg when close to / abeam the destination. At
+  // the missed approach point sequencing suspends (SUSP) until the
+  // pilot activates the missed approach [guide: missed waits];
+  // at the missed holding fix the published hold becomes active.
   const m = S.sim;
   if (m.dto || S.nav.susp || !S.nav.active.length) return false;
   const i = S.nav.activeLeg;
   const to = perspWpt(S.nav.active[i]);
-  if (!to || i >= S.nav.active.length - 1) return false;
+  if (!to) return false;
   const dis = distNm(m, to);
   const brg = brgTo(m, to);
   const abeam = Math.abs(angDiff(brg, m.crs)) > 100;
-  if (dis < 0.6 || (dis < 2 && abeam)) {
+  const reached = dis < 0.6 || (dis < 2 && abeam);
+  const apr = S.nav.proc.APR;
+  if (reached && apr && !S.nav.missed && S.nav.active[i] === apr.apt &&
+      i >= S.nav.active.indexOf(apr.faf)) {
+    S.nav.susp = true;
+    setStatus("SUSP at missed approach point — GA / activate missed.");
+    return true;
+  }
+  if (reached && S.nav.missed && S.nav.hold && !S.nav.hold.active &&
+      S.nav.active[i] === S.nav.hold.fix) {
+    S.nav.hold.active = true; S.nav.hold.part = "OUT";
+    S.nav.susp = true;
+    setStatus("Holding at " + S.nav.hold.fix + " (published missed hold, candidate steering).");
+    return true;
+  }
+  if (i >= S.nav.active.length - 1) return false;
+  if (reached) {
     S.nav.activeLeg = i + 1;
     setStatus("Sequenced -> " + S.nav.active[S.nav.activeLeg] + ".");
     return true;
   }
   return false;
+}
+// The loaded approach, classified for AFCS/CDI purposes. RNAV rows
+// of a runway with an ILS carry that ILS frequency in CIFP; it is
+// not this approach's frequency (legacy procApply rule).
+function aprInfo() {
+  const apr = S.nav.proc.APR;
+  if (!apr) return null;
+  const cifp = apr.cifp || "";
+  const isLoc = /^[IL]/.test(cifp), isIls = /^I/.test(cifp);
+  const vert = isIls ? "GS"
+    : ["LPV", "L/VNAV"].includes(apr.level) ? "GP" : null;
+  const faf = perspWpt(apr.faf), apt = perspWpt(apr.apt);
+  const finalCrs = apr.crs != null ? apr.crs
+    : faf && apt ? brgTo(faf, apt) : null;
+  // CIFP crs is magnetic; sim geometry/headings are true, so
+  // steering/capture/deviation use the FAF->threshold bearing.
+  const finalTrue = faf && apr.rw
+    ? brgTo(faf, { lat: apr.rw[0], lon: apr.rw[1] })
+    : faf && apt ? brgTo(faf, apt) : finalCrs;
+  return { ...apr, isLoc, isIls, vert, finalCrs, finalTrue,
+    fafIdx: S.nav.active.indexOf(apr.faf),
+    mapIdx: S.nav.active.lastIndexOf(apr.apt) };
+}
+// Glidepath/glideslope profile altitude here: TCH altitude plus
+// the published angle over distance to the threshold [CIFP gp].
+function aprProfileAlt() {
+  const apr = aprInfo();
+  if (!apr || !apr.rw) return null;
+  const [tchAlt, ang] = apr.gp || [apr.rw[2] + 50, 3.0];
+  const dis = distNm(S.sim, { lat: apr.rw[0], lon: apr.rw[1] });
+  return tchAlt + Math.tan(ang * Math.PI / 180) * dis * 6076;
 }
 // First upcoming FPL ALT constraint at/after the active leg
 // (legacy vnvConstraint): published restrictions pre-populated
@@ -651,8 +739,20 @@ function perspProcLoad(transName) {
     else delete S.nav.legAltDesc[id];
   }
   S.nav.proc[pw.kind] = { apt: pw.apt, name: pr.name, trans,
-    rwy: pr.rwy, freq: pr.freq || null,
+    rwy: pr.rwy, cifp: pr.cifp || null, faf: pr.faf || null,
+    level: pr.level || null, gp: pr.gp || null, crs: pr.crs ?? null,
+    rw: pr.rw || null, hold: pr.hold || null,
+    freq: /^[HPR]/.test(pr.cifp || "") ? null : pr.freq || null,
     missed: (pr.missed || []).slice(), legs };
+  if (pw.kind === "APR") {
+    S.nav.vtf = false; S.nav.missed = false; S.nav.hold = null;
+    const apr = aprInfo();
+    if (apr && apr.freq) { // loading a LOC/ILS tunes it [legacy guide p.120]
+      const f = +apr.freq, m = S.sim;
+      if (Math.abs(m.nav1 - f) >= 0.005) [m.nav1Stby, m.nav1] = [m.nav1, f];
+      if (apr.finalTrue != null) m.crs = Math.round(apr.finalTrue);
+    }
+  }
   S.popup = null; S.procWin = null;
   navGuidance(true);
   setStatus("Loaded " + pw.kind + " " + pr.name +
@@ -660,17 +760,40 @@ function perspProcLoad(transName) {
     " legs, CIFP).");
   perspRender(); return true;
 }
-function perspProcActivate() {
-  const apr = S.nav.proc.APR;
+function perspProcActivate(vtf) {
+  const apr = aprInfo();
   if (!apr) { setStatus("No approach loaded."); return false; }
-  const idx = S.nav.active.indexOf(apr.legs[apr.legs.length - 2] ||
-    apr.legs[0]);
-  S.nav.activeLeg = idx >= 0 ? idx : S.nav.active.length - 1;
-  S.nav.missed = false; S.nav.susp = false;
-  S.cdi = "GPS"; S.afcs.lat = "APR"; S.afcs.armed = null;
-  S.afcs.fd = true;
+  if (vtf || apr.trans === "VECTORS") return perspVectorToFinal();
+  // Activating sequences the approach legs; it does not capture
+  // APR -- the pilot arms APR on the GMC when cleared [NXi AFCS].
+  S.nav.activeLeg = Math.max(0, S.nav.active.indexOf(apr.legs[0]));
+  S.nav.missed = false; S.nav.susp = false; S.nav.vtf = false;
+  S.nav.hold = null; S.cdi = "GPS";
   navGuidance(true);
   setStatus("Approach active: " + apr.name + " (candidate).");
+  perspRender(); return true;
+}
+function perspVectorToFinal() {
+  const apr = aprInfo();
+  if (!apr || apr.fafIdx < 0) { setStatus("No approach loaded."); return false; }
+  // Final approach course leg becomes active (guidance on the
+  // extended final, not direct-to the FAF). Activating VTF with
+  // APR active reverts the FD to roll hold [NXi guide AFCS].
+  if (S.afcs.lat === "APR") {
+    S.afcs.lat = null; S.afcs.armed = null; S.afcs.vertArmed = null;
+    if (["GS", "GP"].includes(S.afcs.vert)) S.afcs.vert = null;
+  }
+  S.nav.activeLeg = apr.fafIdx;
+  S.nav.missed = false; S.nav.susp = false; S.nav.vtf = true;
+  S.nav.hold = null; S.sim.dto = null;
+  if (apr.isLoc && apr.freq) { // VTF puts LOC on the CDI [legacy guide p.63]
+    const f = +apr.freq, m = S.sim;
+    if (Math.abs(m.nav1 - f) >= 0.005) [m.nav1Stby, m.nav1] = [m.nav1, f];
+    S.cdi = "VOR1";
+    if (apr.finalTrue != null) m.crs = Math.round(apr.finalTrue);
+  } else S.cdi = "GPS";
+  navGuidance(true);
+  setStatus("Vectors-to-final: " + apr.name + " (candidate).");
   perspRender(); return true;
 }
 function perspProcRemove(kind) {
@@ -681,23 +804,33 @@ function perspProcRemove(kind) {
   [...pr.legs, ...pr.missed].forEach(id => {
     delete S.nav.legAlt[id]; delete S.nav.legAltDesc[id]; });
   S.nav.proc[kind] = null;
+  if (kind === "APR") { S.nav.vtf = false; S.nav.hold = null;
+    S.afcs.armed = null; S.afcs.vertArmed = null; }
   S.nav.activeLeg = clamp(S.nav.activeLeg, 0,
     Math.max(0, S.nav.active.length - 1));
   setStatus("Removed " + kind + " " + pr.name + ".");
   perspRender(); return true;
 }
 function perspMissed() {
-  const apr = S.nav.proc.APR;
+  // GA button: AP disconnects, FD gives TO/GA guidance, missed
+  // approach activates [NXi AFCS; annunciation candidate].
+  const apr = aprInfo();
   if (!apr || !apr.missed.length) {
     setStatus("No missed-approach legs loaded."); return false; }
-  S.nav.missed = true; S.nav.susp = false;
+  S.nav.missed = true; S.nav.susp = false; S.nav.vtf = false;
   apr.missed.forEach(id => {
     if (!S.nav.active.includes(id)) S.nav.active.push(id); });
   S.nav.activeLeg = S.nav.active.indexOf(apr.missed[0]);
+  S.nav.hold = apr.hold ? { ...apr.hold, active: false, part: "OUT" } : null;
+  S.cdi = "GPS";
+  Object.assign(S.afcs, { ap: false, fd: true, lat: "NAV",
+    vert: "TOGA", armed: null, vertArmed: null });
   navGuidance(true);
-  setStatus("Missed approach -> " + apr.missed.join(" ") + ".");
+  setStatus("Missed approach -> " + apr.missed.join(" ") +
+    " (GA: AP off, FD TO/GA candidate).");
   perspRender(); return true;
 }
+const perspGoAround = perspMissed;
 function perspNewUserWpt(id) {
   id = (id || "").toUpperCase().trim() ||
     ("USR" + String(S.userWpts.length + 1).padStart(2, "0"));
@@ -823,8 +956,21 @@ function cdiInfo() {
   }
   const sel = S.cdi === "VOR2" ? 2 : 1;
   const f = m[radioFreqKey("NAV", sel, false)];
-  const apr = S.nav.proc.APR;
-  const isLoc = apr && apr.freq && Math.abs(+apr.freq - f) < 0.005;
+  const apr = aprInfo();
+  const isLoc = apr && apr.isLoc && apr.freq &&
+    Math.abs(+apr.freq - f) < 0.005;
+  if (isLoc && apr.rw) {
+    // Localizer deviation: cross-track from the final course line
+    // as an angle at the threshold (full scale ~2.5 deg).
+    const thr = { lat: apr.rw[0], lon: apr.rw[1] };
+    const dis = Math.max(distNm(m, thr), 0.5);
+    const xtk = Math.sin(angDiff(brgTo(thr, m),
+      apr.finalTrue + 180) * Math.PI / 180) * dis;
+    const dev = Math.atan2(xtk, dis) * 180 / Math.PI;
+    return { source: S.cdi, label: "LOC",
+      devDeg: clamp(dev, -2.5, 2.5), rawDev: dev, toFrom: "TO",
+      station: null, dis, xtk, freq: f };
+  }
   const stn = navStation(sel);
   if (!stn) return { source: S.cdi, label: isLoc ? "LOC" : S.cdi,
     devDeg: null, station: null, dis: null, freq: f };
@@ -1157,17 +1303,15 @@ function afcsAnnunciations(nowMs) {
   else if (a.lat === "HDG")
     lat = { text: "HDG", ref: ang3(m.hdgBug), state: "active" };
   else if (a.lat === "NAV") lat = { text: navSrc, state: "active" };
-  else if (a.lat === "APR") {
+  else if (a.lat === "APR")
     lat = { text: S.cdi === "GPS" ? "GPS" : "LOC", state: "active" };
-    armed.push(S.cdi === "GPS" ? "GP" : "GS");
-  } else if (a.fd || a.ap) lat = { text: "ROL", state: "active" };
-  // APR armed (not captured): GPS/LOC + GP/GS annunciate white
-  // armed; the coupled lateral mode stays active green and is
-  // not disturbed (legacy APR arming, guide p.465).
-  if (a.armed && a.lat !== "APR") {
-    armed.push(a.armed);
-    armed.push(a.armed === "GPS" ? "GP" : "GS");
-  }
+  else if (a.fd || a.ap) lat = { text: "ROL", state: "active" };
+  // APR armed (not captured): GPS/LOC + the approach's GS/GP (none
+  // on LNAV/LP/LOC-only) annunciate white armed; the coupled
+  // lateral mode stays active green (legacy APR arming, p.465).
+  if (a.armed && a.lat !== "APR") armed.push(a.armed);
+  if (a.vertArmed && !["GS", "GP"].includes(a.vert))
+    armed.push(a.vertArmed);
   const towardSel = Math.sign(m.altSel - m.alt) === Math.sign(m.vs) && m.vs !== 0;
   if (a.vert === "LVL") vert = { text: "LVL", state: "active" };
   else if (a.vert === "ALT")
@@ -1180,9 +1324,10 @@ function afcsAnnunciations(nowMs) {
     if (towardSel) armed.push("ALTS");
   } else if (a.vert === "VNV") {
     vert = { text: "VPTH", state: "active" }; armed.push("ALTV");
-  } else if (a.lat === "APR" || a.armed)
-    vert = { text: armed.find(t => t === "GP" || t === "GS"),
-             state: "armed" };
+  } else if (["GS", "GP", "TOGA"].includes(a.vert))
+    vert = { text: a.vert === "TOGA" ? "TO/GA" : a.vert, state: "active" };
+  else if (a.vertArmed)
+    vert = { text: a.vertArmed, state: "armed" };
   else if (a.fd || a.ap) vert = { text: "PIT", state: "active" };
   const now = nowMs === undefined ? Date.now() : nowMs;
   return { lat, vert, centre: a.ap ? "AP" : a.fd ? "FD" : null,
@@ -1261,7 +1406,7 @@ const SCENARIOS = {
   approach: { label: "Approach", onGround: false, alt: 2500, ias: 85,
     pitch: -3, roll: 0, throttle: 0.28, trimPitch: -1,
     windDir: 350, windKt: 10, fuelRem: 18, vsSel: -500, altSel: 1100,
-    afcs: { ap: true, fd: true, lat: "APR", vert: null } },
+    afcs: { ap: true, fd: true, lat: "APR", vert: "GP" } },
   steep: { label: "Steep turn", onGround: false, alt: 4500, ias: 110,
     pitch: 2, roll: 35, throttle: 0.75, trimPitch: -1,
     yokeRoll: 0.55, yokePitch: 0.14, rudder: 0.3,
@@ -1288,7 +1433,7 @@ function perspScenario(name) {
   m.ff = 1.0 + 12.5 * Math.pow(m.power, 1.2);
   seedFuel(sc.fuelRem === null ? undefined : sc.fuelRem);
   S.afcs = Object.assign({ ap: false, fd: false, lat: null, vert: null,
-    armed: null }, sc.afcs);
+    armed: null, vertArmed: null }, sc.afcs);
   if (name === "stall") S.aoa = "On";
   m.loadFactor = clamp(1 / Math.max(Math.cos(m.roll * D2R), 0.35), 0.2, 3.5);
   m.aoaPct = m.onGround ? 0 : clamp(m.loadFactor *
@@ -1371,7 +1516,13 @@ function perspSimStep(dt) {
       vc.vsReq !== null ? clamp(vc.vsReq, -1500, 0)
       : clamp((m.altSel - m.alt) * 0.8, -900, 500));
   }
-  else if (a.lat === "APR") pitchT = pitchForVs(-m.gs * 5.3); // ~3deg path
+  else if (a.vert === "GS" || a.vert === "GP") {
+    // Captured path: fly the published profile (candidate gains).
+    const prof = aprProfileAlt();
+    pitchT = pitchForVs(prof === null ? -m.gs * 5.3
+      : clamp(-m.gs * 5.3 + (prof - m.alt) * 2, -1400, 200));
+  }
+  else if (a.vert === "TOGA") pitchT = 7; // GA pitch-up (candidate)
   m.fdRoll = rollT; m.fdPitch = pitchT;
   // Attitude: AP servos drive to FD targets; FD alone only
   // displays them. Manual: yoke axes vs stability/trim, with
@@ -1506,14 +1657,54 @@ function perspSimStep(dt) {
         m.gs * dt / 3600;
     navSequence();
   }
-  // APR capture: armed GPS/LOC captures when established on the
-  // leg (candidate cross-track criterion; exact intercept gate
-  // uncaptured). GP/GS stays armed in the vertical cell.
-  if (a.armed && Math.abs(m.navXtk || 0) < 0.5 &&
-      (m.dto || S.nav.active.length)) {
+  // Approach capture logic [NXi AFCS; gates candidate]. Auto
+  // GPS->LOC switch: LOC approach loaded, LOC tuned, FAF is the
+  // to-fix within 15 NM and closing (legacy guide criteria).
+  const apr = aprInfo();
+  if (apr && apr.isLoc && S.cdi === "GPS" && apr.fafIdx >= 0 &&
+      S.nav.activeLeg === apr.fafIdx && apr.freq &&
+      Math.abs(m.nav1 - +apr.freq) < 0.005 && perspWpt(apr.faf)) {
+    const faf = perspWpt(apr.faf), disF = distNm(m, faf);
+    if (disF < 15 && Math.abs(angDiff(brgTo(m, faf), m.hdg)) < 90) {
+      S.cdi = "VOR1";
+      if (apr.finalTrue != null) m.crs = Math.round(apr.finalTrue);
+      setStatus("CDI auto-switched GPS -> LOC (candidate).");
+    }
+  }
+  // APR lateral capture: only on the final-course leg (inbound to
+  // or past the FAF), established, and not intercepting from
+  // behind -- LOC capture is inhibited >105 deg off course [NXi].
+  if (a.armed && apr && apr.fafIdx >= 0 && !S.nav.missed &&
+      S.nav.activeLeg >= apr.fafIdx &&
+      Math.abs(m.navXtk || 0) < 0.5 && apr.finalTrue !== null &&
+      Math.abs(angDiff(m.hdg, apr.finalTrue)) <= 105 &&
+      (S.nav.activeLeg > apr.fafIdx || !perspWpt(apr.faf) ||
+       distNm(m, perspWpt(apr.faf)) < 15)) {
     a.lat = "APR"; a.armed = null;
     a.flashUntil = Date.now() + PERSP.afcsLimits.flashMs;
     setStatus("AFCS APR capture (candidate annunciation).");
+  }
+  // GS/GP capture: lateral APR active, on final, profile
+  // intersecting from below. Joining well above the path does
+  // not capture (no dive to the profile).
+  if (a.vertArmed && a.lat === "APR" && apr && apr.fafIdx >= 0 &&
+      S.nav.activeLeg >= apr.fafIdx && Math.abs(m.navXtk || 0) < 0.5) {
+    const prof = aprProfileAlt();
+    if (prof !== null && m.alt <= prof + 75 && m.alt >= prof - 400 &&
+        (S.nav.activeLeg > apr.fafIdx || !perspWpt(apr.faf) ||
+         distNm(m, perspWpt(apr.faf)) < 1.5)) {
+      a.vert = a.vertArmed; a.vertArmed = null;
+      a.flashUntil = Date.now() + PERSP.afcsLimits.flashMs;
+      setStatus("AFCS " + a.vert + " capture (candidate annunciation).");
+    }
+  }
+  // Missed hold racetrack part flips (candidate steering).
+  const hold = S.nav.hold;
+  if (hold && hold.active && perspWpt(hold.fix)) {
+    const disH = distNm(m, perspWpt(hold.fix));
+    const outLen = hold.mode === "DIST" ? hold.len : 3;
+    if (hold.part === "OUT" && disH > outLen) hold.part = "IN";
+    else if (hold.part === "IN" && disH < 0.6) hold.part = "OUT";
   }
   // Traffic: own velocity (GS/track) vs traffic velocity/alt.
   const ownE = Math.sin(tr) * m.gs, ownN = Math.cos(tr) * m.gs;
@@ -1847,28 +2038,36 @@ function perspPressGMC(k) {
     if (a.ap) { a.fd = true; m.apPitchHold = m.pitch; }
   }
   else if (k === "FD") { a.fd = !a.fd;
-    if (!a.fd) { a.ap = false; a.armed = null; } }
+    if (!a.fd) { a.ap = false; a.armed = null; a.vertArmed = null; } }
   else if (k === "LVL") {
     const on = a.lat !== "LVL";
     a.lat = on ? "LVL" : null; a.vert = on ? "LVL" : null;
-    a.armed = null;
+    a.armed = null; a.vertArmed = null;
     a.ap = on; a.fd = on || a.fd;
     if (on) m.altSel = Math.round(m.alt / 100) * 100;
   }
   else if (k === "APR") {
-    // APR arms the approach without disturbing the coupled
-    // lateral mode; second press disarms (legacy/guide p.465).
-    // Capture is in perspSimStep (cross-track) / proc activate.
+    // APR arms the loaded approach (LOC+GS for ILS, GPS+GP for
+    // LPV, lateral only for LNAV/LP/LOC) without disturbing the
+    // coupled lateral mode; second press disarms [NXi AFCS].
+    // Capture is in perspSimStep, gated on final-course geometry.
     if (a.armed || a.lat === "APR") {
-      a.armed = null; if (a.lat === "APR") a.lat = null;
+      a.armed = null; a.vertArmed = null;
+      if (a.lat === "APR") a.lat = null;
+      if (["GS", "GP"].includes(a.vert)) a.vert = null;
     } else {
-      a.armed = S.cdi === "GPS" ? "GPS" : "LOC";
+      const apr = aprInfo();
+      a.armed = apr ? (apr.isLoc ? "LOC" : "GPS")
+        : S.cdi === "GPS" ? "GPS" : "LOC";
+      a.vertArmed = apr ? apr.vert : a.armed === "LOC" ? "GS" : "GP";
       a.fd = true; m.navXtk = m.navXtk || 0;
     }
   }
   else if (["HDG", "NAV"].includes(k)) {
-    a.lat = a.lat === k ? null : k; a.armed = null;
+    // Selecting HDG for vectors (or NAV) does not disarm APR.
+    a.lat = a.lat === k ? null : k;
     if (a.lat) { a.fd = true; if (k !== "HDG") m.navXtk = m.navXtk || 0; }
+    if (["GS", "GP"].includes(a.vert)) a.vert = null;
   }
   else if (["ALT", "VS", "FLC", "VNV"].includes(k)) {
     a.vert = a.vert === k ? null : k;
@@ -6747,7 +6946,8 @@ if (typeof globalThis !== "undefined") globalThis.__PERSP = {
   perspDto, perspDtoCancel, navGuidance, navSequence, vnvCalc,
   perspVnvConstraint, perspFreqRows, ang3, altTarget,
   perspVnvSet, perspProcOpen, perspProcCycleKind, perspProcLoad,
-  perspProcActivate, perspProcRemove, perspMissed, perspNewUserWpt,
+  perspProcActivate, perspVectorToFinal, perspProcRemove, perspMissed,
+  perspGoAround, aprInfo, aprProfileAlt, perspNewUserWpt,
   perspTune, perspFlipFlop, perspSelectRadio, perspFreqEntry,
   sunTimes, tripSun, fitTextSize, textWNative, CHK_GROUPS, CHK_VIEW,
   chkCheck, chkUncheck, chkEnt, chkScroll, chkCycleGroup,

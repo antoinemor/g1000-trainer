@@ -850,8 +850,8 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
     S.nav.proc.APR.missed.length > 0,
     "slice27 approach loaded with missed legs: " +
     S.nav.proc.APR.name);
-  A(P.perspProcActivate() && S.afcs.lat === "APR",
-    "slice27 approach activate");
+  A(P.perspProcActivate() && S.afcs.lat !== "APR",
+    "slice27 approach activate sequences legs, does not capture APR");
   A(P.perspMissed() && S.nav.missed, "slice27 missed approach");
   A(P.perspProcRemove("APR") && !S.nav.proc.APR,
     "slice27 procedure remove");
@@ -1095,8 +1095,17 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
   A(P.nrstRows("FREQ").every(w => w.freq) &&
     P.nrstRows("FREQ").some(w => (w.freqs || []).length > 2),
     "batchB NRST FREQ rows carry freqs[]");
-  // APR capture from armed when established on the leg.
-  S.nav.active = ["KCDW", "KTEB"]; S.nav.activeLeg = 0;
+  // APR capture from armed when established on the final leg of a
+  // loaded approach (KCDW RNAV 22 LPV, inbound to FAF FAAIR).
+  P.perspProcOpen("APR", "KCDW");
+  S.procWin.idx = P.perspProcs("KCDW", "APR")
+    .findIndex(p => p.cifp === "R22");
+  P.perspProcLoad("VECTORS"); P.perspProcActivate();
+  { const f = P.perspWpt("FAAIR"), fc = P.aprInfo().finalCrs;
+    S.sim.lat = f.lat - 4 * Math.cos(fc * Math.PI / 180) / 60;
+    S.sim.lon = f.lon - 4 * Math.sin(fc * Math.PI / 180) /
+      (60 * Math.cos(f.lat * Math.PI / 180));
+    S.sim.hdg = Math.round(fc); }
   S.afcs = { ap: true, fd: true, lat: "HDG", vert: "ALT", armed: null };
   S.cdi = "GPS"; S.sim.dto = null; S.sim.navXtk = 2.5;
   P.perspPressGMC("APR");
@@ -1443,5 +1452,219 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
     jsC.includes("Math.min(hyy + rLabY - 64, Y(g.softY) - 64)") &&
     jsC.includes("Math.max(254, 368 - 112 * frac"),
     "phaseC text-fit recorder + HSI-arc/EIS label clamps");
+}
+// Approach matrix (Dec 28, 2026): ILS / RNAV LPV / RNAV LP / VTF /
+// HDG vectors / missed / hold, flown headless through perspSimStep
+// against real CIFP procedures. Guide: G1000 NXi AFCS (APR arming,
+// LOC capture inhibit >105 deg, GS/GP capture on profile, VTF
+// reversion, GA). Annunciation form + capture gates candidate.
+{
+  const D2R = Math.PI / 180;
+  const off = (w, brg, nm) => ({ lat: w.lat + nm * Math.cos(brg * D2R) / 60,
+    lon: w.lon + nm * Math.sin(brg * D2R) / (60 * Math.cos(w.lat * D2R)) });
+  const load = (apt, cifp, trans) => {
+    S.sim = P.SIM0(); S.cdi = "GPS";
+    S.nav.active = []; S.nav.standby = []; S.nav.legAlt = {};
+    S.nav.legAltDesc = {}; S.nav.susp = false; S.nav.missed = false;
+    S.nav.vtf = false; S.nav.hold = null; S.nav.dtoFrom = null;
+    S.nav.proc = { APR: null, ARR: null, DEP: null };
+    S.afcs = { ap: false, fd: false, lat: null, vert: null,
+      armed: null, vertArmed: null, flashUntil: 0 };
+    P.perspProcOpen("APR", apt);
+    S.procWin.idx = P.perspProcs(apt, "APR")
+      .findIndex(p => p.cifp === cifp);
+    A(S.procWin.idx >= 0, "matrix " + apt + " " + cifp + " in CIFP");
+    P.perspProcLoad(trans); P.perspProcActivate();
+    return P.aprInfo();
+  };
+  const place = (pos, alt, hdg) => {
+    Object.assign(S.sim, { lat: pos.lat, lon: pos.lon, alt,
+      altSel: alt, hdg, hdgBug: hdg, trk: hdg, pitch: 0, roll: 0,
+      vs: 0, ias: 90, tas: 90, gs: 90, throttle: 0.55, power: 0.55,
+      windKt: 0, onGround: false, running: true, dto: null });
+  };
+  const fly = (sec, until) => {
+    for (let t = 0; t < sec; t += 0.25) {
+      P.perspSimStep(0.25);
+      if (until && until()) return t;
+    }
+    return -1;
+  };
+  const onFinal = (apr, nmBeforeFaf, rightNm) => {
+    const faf = P.perspWpt(apr.faf);
+    let pos = off(faf, apr.finalTrue + 180, nmBeforeFaf);
+    if (rightNm) pos = off(pos, apr.finalTrue + 90, rightNm);
+    return pos;
+  };
+
+  // --- ILS: KTEB ILS OR LOC RWY 19 via VECTORS, HDG intercept ---
+  let apr = load("KTEB", "I19", "VECTORS");
+  A(apr.isIls && apr.vert === "GS" && S.nav.vtf &&
+    S.nav.active[S.nav.activeLeg] === "TUGGZ" && S.cdi === "VOR1" &&
+    Math.abs(S.sim.nav1 - 110.15) < 0.005,
+    "matrix ILS VTF: FAF leg active, LOC on CDI, 110.15 tuned");
+  place(onFinal(apr, 6, 1.2), 2000, 150); S.sim.hdgBug = 150;
+  S.afcs = { ap: true, fd: true, lat: "HDG", vert: "ALT",
+    armed: null, vertArmed: null, flashUntil: 0 };
+  P.perspPressGMC("APR");
+  let ann = P.afcsAnnunciations();
+  A(S.afcs.lat === "HDG" && S.afcs.armed === "LOC" &&
+    S.afcs.vertArmed === "GS" && ann.armed.includes("LOC") &&
+    ann.armed.includes("GS"),
+    "matrix ILS APR arms LOC+GS white, HDG stays coupled");
+  fly(20);
+  A(S.afcs.lat === "HDG" && S.afcs.armed === "LOC",
+    "matrix ILS no capture while still intercepting (xtk " +
+    S.sim.navXtk.toFixed(2) + ")");
+  A(fly(240, () => S.afcs.lat === "APR") >= 0 && !S.afcs.armed,
+    "matrix ILS LOC captures on intercept, hdg " +
+    Math.round(S.sim.hdg) + " xtk " + S.sim.navXtk.toFixed(2));
+  fly(300, () => Math.abs(S.sim.navXtk) < 0.08);
+  const ci = P.cdiInfo();
+  A(ci.label === "LOC" && Math.abs(ci.devDeg) < 1,
+    "matrix ILS LOC deviation live (" + ci.devDeg.toFixed(2) + " deg)");
+  A(fly(300, () => S.afcs.vert === "GS") >= 0 && !S.afcs.vertArmed,
+    "matrix ILS GS captures on profile at " + Math.round(S.sim.alt));
+  const altGs = S.sim.alt; S.sim.throttle = 0.3;
+  let minVs = 0; fly(60, () => (minVs = Math.min(minVs, S.sim.vs), false));
+  A(S.sim.alt < altGs - 100 && minVs < -200,
+    "matrix ILS GS descent " + Math.round(altGs) + " -> " +
+    Math.round(S.sim.alt) + " minVs " + Math.round(minVs));
+  A(fly(600, () => S.nav.susp) >= 0 &&
+    S.nav.active[S.nav.activeLeg] === "KTEB",
+    "matrix ILS SUSP at MAP, sequencing stopped");
+  // GA / missed
+  A(P.perspGoAround() && !S.afcs.ap && S.afcs.fd &&
+    S.afcs.vert === "TOGA" && S.afcs.lat === "NAV" && S.nav.missed &&
+    !S.nav.susp && S.nav.active[S.nav.activeLeg] === "BUBGE" &&
+    S.nav.hold && S.nav.hold.fix === "EXAMM",
+    "matrix GA: AP off, FD TO/GA, missed BUBGE EXAMM, hold armed");
+  ann = P.afcsAnnunciations();
+  A(ann.vert.text === "TO/GA" && ann.centre === "FD",
+    "matrix GA annunciation TO/GA + FD (candidate)");
+  S.sim.throttle = 0.9; P.perspYokeInput({ pitch: 0.5 });
+  const altGa = S.sim.alt; fly(60);
+  A(S.sim.alt > altGa + 50,
+    "matrix GA climb " + Math.round(altGa) + " -> " +
+    Math.round(S.sim.alt));
+  P.perspYokeInput({ pitch: 0 });
+  // Missed hold at EXAMM
+  { const fix = P.perspWpt("EXAMM");
+    place(fix, 3000, 132); S.sim.altSel = 3000;
+    S.nav.activeLeg = S.nav.active.indexOf("EXAMM");
+    S.afcs = { ap: true, fd: true, lat: "NAV", vert: "ALT",
+      armed: null, vertArmed: null, flashUntil: 0 };
+    fly(10);
+    A(S.nav.hold.active && S.nav.susp,
+      "matrix missed hold activates at EXAMM, SUSP");
+    let sawIn = false, maxDis = 0;
+    for (let t = 0; t < 360; t += 0.25) {
+      P.perspSimStep(0.25);
+      if (S.nav.hold.part === "IN") sawIn = true;
+      maxDis = Math.max(maxDis, P.distNm(S.sim, fix));
+    }
+    A(sawIn && maxDis < 7,
+      "matrix hold racetrack steers OUT->IN, max " +
+      maxDis.toFixed(1) + " NM from fix (candidate steering)");
+  }
+  // Auto GPS->LOC switch (non-VTF ILS, FAF to-fix)
+  apr = load("KTEB", "I19", "STRAD");
+  A(S.cdi === "GPS" && !S.nav.vtf && S.afcs.lat !== "APR" &&
+    S.nav.activeLeg < apr.fafIdx,
+    "matrix ILS transition activate: GPS CDI, pre-FAF leg " +
+    S.nav.active[S.nav.activeLeg] + ", no APR capture");
+  S.nav.activeLeg = apr.fafIdx;
+  place(onFinal(apr, 10, 0), 2500, Math.round(apr.finalTrue));
+  fly(5);
+  A(S.cdi === "VOR1", "matrix ILS CDI auto-switch GPS -> LOC inside 15 NM of FAF");
+  // VTF while APR active reverts to roll hold [NXi]
+  S.afcs = { ap: true, fd: true, lat: "APR", vert: "GS",
+    armed: null, vertArmed: null, flashUntil: 0 };
+  P.perspVectorToFinal();
+  A(S.afcs.lat === null && S.afcs.vert === null && S.nav.vtf &&
+    S.nav.active[S.nav.activeLeg] === "TUGGZ",
+    "matrix VTF with APR active reverts FD to roll hold");
+  // LOC capture inhibited >105 deg off final course [NXi]
+  place(onFinal(apr, 4, 0), 2000, 345); S.sim.hdgBug = 345;
+  S.afcs = { ap: true, fd: true, lat: "HDG", vert: "ALT",
+    armed: null, vertArmed: null, flashUntil: 0 };
+  P.perspPressGMC("APR"); fly(20);
+  A(S.afcs.lat === "HDG" && S.afcs.armed === "LOC",
+    "matrix LOC capture inhibited 150 deg off course");
+  P.perspPressGMC("APR");
+  A(!S.afcs.armed && !S.afcs.vertArmed && S.afcs.lat === "HDG",
+    "matrix second APR press disarms LOC+GS, HDG undisturbed");
+
+  // --- RNAV LPV: KCDW RNAV (GPS) RWY 22 via VECTORS ---
+  apr = load("KCDW", "R22", "VECTORS");
+  A(!apr.isLoc && apr.vert === "GP" && apr.freq === null &&
+    S.cdi === "GPS" && S.nav.active[S.nav.activeLeg] === "FAAIR",
+    "matrix RNAV LPV VTF: GPS CDI, CIFP LOC freq not adopted");
+  place(onFinal(apr, 5, 0), 2000, Math.round(apr.finalTrue));
+  S.afcs = { ap: true, fd: true, lat: "HDG", vert: "ALT",
+    armed: null, vertArmed: null, flashUntil: 0 };
+  P.perspPressGMC("APR");
+  ann = P.afcsAnnunciations();
+  A(S.afcs.armed === "GPS" && S.afcs.vertArmed === "GP" &&
+    ann.armed.includes("GP"),
+    "matrix RNAV LPV APR arms GPS+GP");
+  A(fly(120, () => S.afcs.lat === "APR") >= 0,
+    "matrix RNAV GPS lateral captures on final");
+  A(fly(300, () => S.afcs.vert === "GP") >= 0,
+    "matrix RNAV GP captures on profile at " + Math.round(S.sim.alt));
+  const altGp = S.sim.alt; S.sim.throttle = 0.3; fly(60);
+  A(S.sim.alt < altGp - 100,
+    "matrix RNAV GP descent " + Math.round(altGp) + " -> " +
+    Math.round(S.sim.alt));
+  A(fly(600, () => S.nav.susp) >= 0,
+    "matrix RNAV SUSP at MAP");
+  A(P.perspGoAround() && S.nav.active[S.nav.activeLeg] === "YOVUN" &&
+    S.nav.hold.fix === "YOVUN",
+    "matrix RNAV missed to YOVUN hold fix");
+  S.sim.throttle = 0.7; S.afcs.ap = true; S.afcs.vert = "ALT";
+  S.sim.altSel = 2000;
+  A(fly(900, () => S.nav.hold.active) >= 0,
+    "matrix RNAV missed hold activates at YOVUN");
+
+  // --- RNAV LP (no vertical): KCDW RNAV (GPS) RWY 04 ---
+  apr = load("KCDW", "R04", "VECTORS");
+  A(apr.level === "LP" && apr.vert === null,
+    "matrix RNAV LP has no vertical guidance");
+  place(onFinal(apr, 5, 0), 2000, Math.round(apr.finalTrue));
+  S.afcs = { ap: true, fd: true, lat: "HDG", vert: "ALT",
+    armed: null, vertArmed: null, flashUntil: 0 };
+  P.perspPressGMC("APR");
+  ann = P.afcsAnnunciations();
+  A(S.afcs.armed === "GPS" && !S.afcs.vertArmed &&
+    !ann.armed.includes("GP") && !ann.armed.includes("GS"),
+    "matrix RNAV LP arms GPS only, no GP/GS");
+  A(fly(120, () => S.afcs.lat === "APR") >= 0,
+    "matrix RNAV LP lateral captures");
+  fly(240);
+  A(S.afcs.vert === "ALT" && Math.abs(S.sim.alt - 2000) < 150,
+    "matrix RNAV LP no profile descent, ALT holds " +
+    Math.round(S.sim.alt));
+
+  // --- HDG vectors: APR armed survives HDG, no far capture ---
+  apr = load("KTEB", "I19", "VECTORS");
+  place(onFinal(apr, 10, 3), 3000, Math.round(apr.finalTrue));
+  S.sim.hdgBug = Math.round(apr.finalTrue);
+  S.afcs = { ap: true, fd: true, lat: null, vert: "ALT",
+    armed: null, vertArmed: null, flashUntil: 0 };
+  P.perspPressGMC("APR"); P.perspPressGMC("HDG");
+  A(S.afcs.lat === "HDG" && S.afcs.armed === "LOC" &&
+    S.afcs.vertArmed === "GS",
+    "matrix HDG press for vectors keeps APR armed");
+  fly(60);
+  A(S.afcs.lat === "HDG" && S.afcs.armed === "LOC",
+    "matrix HDG vector parallel 3 NM off final: no capture");
+
+  // Restore a neutral state for anything after this block.
+  S.sim = P.SIM0(); S.nav.active = []; S.nav.standby = [];
+  S.nav.proc = { APR: null, ARR: null, DEP: null };
+  S.nav.susp = false; S.nav.missed = false; S.nav.vtf = false;
+  S.nav.hold = null; S.cdi = "GPS";
+  S.afcs = { ap: false, fd: false, lat: null, vert: null,
+    armed: null, vertArmed: null, flashUntil: 0 };
 }
 console.log("ALL PASS (perspective)");
