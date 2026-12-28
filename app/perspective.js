@@ -2488,7 +2488,7 @@ const RY = 902 / 768; // raster px per guest px, vertical
 const X = f => 1.25 * (f * PERSP.guest.w);
 const Y = f => RY * (f * PERSP.guest.h);
 const gX = gx => 1.25 * gx, gY = gy => RY * gy;
-const CYAN = "#00f0f1", MAG = "#c605c9", GRN = "#00c853", YEL = "#ffe600";
+const CYAN = "#00f0f1", MAG = "#c605c9", GRN = "#00e065", YEL = "#ffe600";
 function ptxt(c, s, x, y, size, color, align, advCap, opts) {
   const f = PERSP.geom.font; // condensed OFL stack, PFD
   return gtxt(c, s, x, y, size, color, align, 1.25, true, f.stack, f.weight, advCap, opts);
@@ -2504,10 +2504,10 @@ function pline(c, pts, color, w, dash) {
 }
 // ---- Phase B design tokens + component kit (guide 190-02183-03
 // figures: measured proportions/colours, original drawing) ----
-const PT = { panelTop:"#16161f", panelBot:"#050508", panelEdge:"#6a6a72",
-  titleTab:"#23232e", track:"#101014", trackEdge:"#4a4a52",
-  green:"#00c853", greenDim:"#00913d", red:"#d81f26", yellow:"#e8d832",
-  label:"#ddd", value:"#fff", radius:7,
+const PT = { panelTop:"#26262f", panelBot:"#0a0a10", panelEdge:"#9a9aa2",
+  titleTab:"#34343f", track:"#18181e", trackEdge:"#7a7a84",
+  green:"#00e065", greenDim:"#00b34d", red:"#d81f26", yellow:"#e8d832",
+  label:"#fff", value:"#fff", radius:7,
   txt:{ title:15, label:15, small:13, tick:15, value:26, valueSm:19 } };
 function rrect(c,x,y,w,h,r){ r=Math.min(r,w/2,h/2); c.beginPath();
   c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r);
@@ -3528,7 +3528,7 @@ function nGauge(c, cx, cy, r, label, value, min, max, ticks, fmt) {
   const ang = v => a0 + sweep * Math.min(1, Math.max(0, (v - min) / (max - min)));
   const ry = r * (PERSP.guest.sy / PERSP.guest.sx); // guest circle, display ellipse
   const fg = c.createRadialGradient(cx, cy - ry * 0.3, r * 0.1, cx, cy, r);
-  fg.addColorStop(0, "#1b1b24"); fg.addColorStop(1, "#000");
+  fg.addColorStop(0, "#2a2a34"); fg.addColorStop(1, "#000");
   c.fillStyle = fg; c.strokeStyle = PT.panelEdge; c.lineWidth = 2;
   c.beginPath(); c.ellipse(cx, cy, r, ry, 0, 0, 7); c.fill(); c.stroke();
   // Colour band arc: 49-segment polyline at 0.93r (measured band
