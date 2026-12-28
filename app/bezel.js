@@ -733,6 +733,9 @@ function openPageMenu(){ if(S.mfd.mapSetup){mapSetupClose();S.mfd.cursorOn=false
  else if(p==="SETUP")items=["Restore Defaults","Save Profile","Load Profile","Next Profile"];
  else if(p==="TRIP")items=["Auto Mode","Manual Mode","Flight Plan Mode","Waypoints Mode",
   "Set WPT to Present Position"]; // [guide p.252]
+ else if(p==="TRAFFIC"){const m=mfdSoftInit(),alt={BELOW:"Below",NORMAL:"Normal",ABOVE:"Above"}[m.trafficAlt]||"Unrestricted"; // [guide Fig 6-167]
+  items=[m.trafficMode==="OPERATE"?"Standby Mode":"Operate Mode",m.trafficId?"Hide Flight IDs":"Show Flight IDs","Test Mode","Below","Normal","Above","Unrestricted"];
+  disabled=[...m.trafficMode==="STANDBY"?[]:["Test Mode"],alt];}
  else if(p==="UTILITY")items=["Reset Flight Timer","Reset Departure Time",
   "Reset Trip ODOM/AVG GS","Reset Odometer","Reset Maximum Speed","Reset All"]; // [p.41-42]
  else if(p==="GPS")items=["Select GPS1","Select GPS2","Set WPT to Present Position"];
@@ -785,6 +788,8 @@ function menuChoose(){ const m=S.mfd.menu; if(!m)return; const it=m.items[m.idx]
  else if(it==="Measure Bearing/Distance"){S.mfd.cursorOn=true;}
  else if(it.startsWith("Clear Stormscope")){mfdSoftInit().strmCleared=true;}
  else if(it==="Show Chart")chartOpen(chartContextApt());
+ else if(S.mfd.page==="TRAFFIC"){const m=S.mfd,mode=/^(Standby|Operate|Test) Mode$/.exec(it); if(mode)m.trafficMode=mode[1].toUpperCase();
+  else if(/Flight IDs$/.test(it))m.trafficId=it[0]==="S"; else if(it!=="No Options")m.trafficAlt=it==="Unrestricted"?"UNREST":it.toUpperCase();}
  else if(dtoMenuDo(it)){}
  else if(S.mfd.page==="FPL"&&fplDo(it,"MFD")){}
  else if(S.mfd.page==="FPLCAT"&&S.mfd.catEdit&&it[0]!=="A"){const k={D:"DEP",A:"ARR"}[(it.split(" ")[1]||"")[0]],kind=/Approach/.test(it)?"APR":k;
@@ -1162,6 +1167,7 @@ function onSoftkey(unit,i){
   else if(lb==="TIS")m.trafficTis=!m.trafficTis;
   else if(lb==="MUTE"&&page==="TRAFFIC")m.trafficMute=!m.trafficMute;
   else if(["STANDBY","OPERATE","TEST"].includes(lb))m.trafficMode=lb;
+  else if(lb==="FLT ID")m.trafficId=!m.trafficId;
   else if(lb==="ALT MODE")S.mfdSoft=16;
   else if(["BELOW","NORMAL","ABOVE","UNREST"].includes(lb)){m.trafficAlt=lb;S.mfdSoft=0;}
   else if(lb==="EXIT"&&page==="CHKLIST")setMfdPage("NAVMAP"); // oracle EXIT->MAP

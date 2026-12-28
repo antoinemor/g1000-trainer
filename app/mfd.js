@@ -187,7 +187,7 @@ function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
  // Page top levels: base ENGINE1/MAP3/CHKLIST12 + page fragment
  if(p==="NAVMAP")return L({1:"ENGINE",3:"MAP",10:S.declutterLevel===0?"DCLTR":"DCLTR-"+S.declutterLevel,11:"SHW CHRT",12:"CHKLIST"});
  if(p==="TRAFFIC"&&S.mfdSoft===16)return L({1:"ENGINE",3:"MAP",5:"BELOW",6:"NORMAL",7:"ABOVE",8:"UNREST",11:"BACK",12:"CHKLIST"});
- if(p==="TRAFFIC")return L({1:"ENGINE",3:"MAP",5:"STANDBY",6:"OPERATE",7:"TEST",8:"ALT MODE",12:"CHKLIST"}); // oracle TAS
+ if(p==="TRAFFIC")return L({1:"ENGINE",3:"MAP",6:"STANDBY",7:"OPERATE",8:"TEST",9:"FLT ID",10:"ALT MODE",12:"CHKLIST"}); // [guide Fig 6-165]
  if(p==="STRMSCP")return L({1:"ENGINE",3:"MAP",5:"MODE",6:"VIEW",8:"CLEAR",12:"CHKLIST"});
  if(p==="WX")return L({1:"ENGINE",3:"NEXRAD",4:"ECHO TOP",5:"CLD TOP",6:"LTNG",
   7:"CELL MOV",8:"SIG/AIR",9:"METAR",10:"LEGEND",11:"MORE WX",12:"CHKLIST"}); // guide Fig 6-3
@@ -265,7 +265,9 @@ function mfdSoftState(lb){ const p=S.mfd.page,m=mfdSoftInit();
  if(["APT","RNWY","FREQ","APR"].includes(lb))return m.wptTab===lb?"sel":"";
  if(lb==="TIS")return m.trafficTis?"sel":"";
  if(lb==="MUTE"&&p==="TRAFFIC")return m.trafficMute?"sel":"";
+ if(lb==="TEST"&&m.trafficMode==="OPERATE")return "dim"; // tested from standby [guide p. 415, Fig 6-165]
  if(["STANDBY","OPERATE","TEST"].includes(lb))return m.trafficMode===lb?"sel":"";
+ if(lb==="FLT ID")return m.trafficId?"sel":"";
  if(lb==="CELL"||lb==="STRIKE")return m.strmMode===lb?"sel":"";
  if(lb==="360"||lb==="ARC")return m.strmView===lb?"sel":"";
  if(p==="WX"&&["NEXRAD","ECHO TOP","CLD TOP","LTNG","CELL MOV","SIG/AIR","METAR",
@@ -881,7 +883,10 @@ function drawOwnshipMap(c,x,y,deg){const low=acft().symbol==="low",half=OWNSHIP[
    other traffic hollow. An arrowhead with a line along the track when it
    sends one (ADS-B), else a circle or a diamond. Hundreds of feet above or
    below, and an arrow past 500 fpm. ---- */
-function drawTarget(c,x,y,t,rot,onMap,half){
+// The flight IDs of other airplanes: on the Traffic Map Page only, when asked for [guide p. 418]
+const flightIds=()=>S.mfd.page==="TRAFFIC"&&!!S.mfd.trafficId;
+if(typeof globalThis!=="undefined"){globalThis.flightIds=flightIds;globalThis.mfdSoftState=mfdSoftState;}
+function drawTarget(c,x,y,t,rot,onMap,half,ids){
  const ta=t.kind==="TA",col=ta?C.yel:C.w,s=(t.dh<0?"-":"+")+String(Math.min(99,Math.round(Math.abs(t.dh)/100))).padStart(2,"0");
  if(t.adsb!==false&&half==null){const tip=(q,k)=>[[0,-15+k],[10-k*0.8,11-k*0.5],[0,5-k*0.3],[-10+k*0.8,11-k*0.5]].map(([u,v])=>[u*q,v*q]);
   c.save();c.translate(x,y);c.rotate((t.trk-rot)*Math.PI/180);LN(c,0,-10,0,-62,col,2);
@@ -892,6 +897,7 @@ function drawTarget(c,x,y,t,rot,onMap,half){
   if(onMap)poly(c,d(15),C.blk);poly(c,d(12),col);if(t.kind!=="PA")poly(c,d(8),C.blk);}
  const ly=t.dh<0?y+22:y-22,w=txtW(c,s,17);
  rect(c,x-w/2-1,ly-8,w+2,16,C.blk);txt(c,s,x,ly,17,col,"c");
+ if(ids&&t.id)txt(c,t.id,x,t.dh<0?ly+20:ly-20,14,col,"c"); // beyond its altitude [guide Fig 6-165, 6-166]
  if(Math.abs(t.vs)>500){const u=t.vs>0?-1:1,ax=x+20;
   if(onMap)rect(c,ax-3,y-8,6,16,C.blk);
   LN(c,ax,y-7*u,ax,y+6*u,col,2);LN(c,ax-4,y+3*u,ax,y+7*u,col,2);LN(c,ax+4,y+3*u,ax,y+7*u,col,2);} }
@@ -912,7 +918,7 @@ function drawTrafficMap(c,x,y,w,h,r,ringIdx){ // heading up, r px to the outer r
   const s=nm+"NM",bw=txtW(c,s,14)+6,bx=cx+q*0.707-bw/2,by=cy-q*0.707-9;mapBox(c,bx,by,bw,18);txt(c,s,bx+bw/2,by+9,14,C.w,"c");}
  drawOwnshipMap(c,cx,cy,0);
  for(const t of trafficTargets().reverse()){const b=(brgTo(S,t)-S.hdg-90)*Math.PI/180,q=Math.min(t.nm/far,1)*r;
-  if(t.nm<=far||t.kind==="TA")drawTarget(c,cx+Math.cos(b)*q,cy+Math.sin(b)*q,t,S.hdg,false,t.nm>far?b:null);}
+  if(t.nm<=far||t.kind==="TA")drawTarget(c,cx+Math.cos(b)*q,cy+Math.sin(b)*q,t,S.hdg,false,t.nm>far?b:null,w>400&&flightIds());}
  const mode={OPERATE:"OPERATING"}[S.mfd.trafficMode]||S.mfd.trafficMode,m=S.mfd.trafficAlt||"UNREST";
  const bw=w>400?138:112,bh=w>400?30:19;
  [mode,m==="UNREST"?"UNRESTRICTED":m].forEach((s,i)=>{mapBox(c,x+1,y+1+i*bh,bw,bh);txt(c,s,x+1+bw/2,y+1+(i+.5)*bh,w>400?14:12,C.cyn,"c");});

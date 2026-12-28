@@ -1775,10 +1775,10 @@ function airspaceNear(lat,lon,alt,buf){
 // Traffic Advisory System [guide p. 410-418]. There is no traffic feed: these
 // are sample airplanes that fly straight and come back once out of range.
 // brg and trk from our heading, dh ft above us.
-const SAMPLE_TRAFFIC=[{brg:40,nm:3,dh:1100,trk:-80,gs:110,vs:600},{brg:-70,nm:4,dh:-900,trk:15,gs:125,vs:0},
- {brg:165,nm:5,dh:2500,trk:25,gs:140,vs:-600,adsb:false},{brg:-25,nm:8,dh:-2000,trk:170,gs:120,vs:0}];
+const SAMPLE_TRAFFIC=[{id:"N4450C",brg:40,nm:3,dh:1100,trk:-80,gs:110,vs:600},{id:"N215DP",brg:-70,nm:4,dh:-900,trk:15,gs:125,vs:0},
+ {brg:165,nm:5,dh:2500,trk:25,gs:140,vs:-600,adsb:false},{id:"SIM418",brg:-25,nm:8,dh:-2000,trk:170,gs:120,vs:0}];
 function placeTraffic(t,nm,trk){const at=destPt(S,S.hdg+t.brg,nm);
- return{...at,alt:S.altTrue+t.dh,trk:wrap360(S.hdg+trk),gs:t.gs,vs:t.vs,adsb:t.adsb};}
+ return{...at,alt:S.altTrue+t.dh,trk:wrap360(S.hdg+trk),gs:t.gs,vs:t.vs,adsb:t.adsb,id:t.id};}
 function stepTraffic(h){
  S.traffic??=SAMPLE_TRAFFIC.map(t=>placeTraffic(t,t.nm,t.trk));
  S.traffic.forEach((t,i)=>{Object.assign(t,destPt(t,t.trk,t.gs*h/3600));t.alt+=t.vs*h/60;
