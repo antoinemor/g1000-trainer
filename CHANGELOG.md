@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0 — 2026-12-27
+
+Antoine Moreau stack #80-#85: approaches flown from CIFP,
+FPL pages/windows, procedure loading, VNV/DTO/holds digit
+entry, FPL maps/catalog, References cursor. DA40 SVT-lite.
+
 ## 0.7.0 — 2026-12-27
 
 DA40 full-page rotary ENGINE display + strip corrections,
