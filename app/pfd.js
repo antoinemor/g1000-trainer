@@ -923,7 +923,7 @@ function drawNearest(c){const rows=nearestApt().slice(0,25),info=S.pfd.nrstInfo&
  if(!rows.length)return winVal(c,"NONE WITHIN 200NM",7,y+33);
  const idx=clamp(S.pfd.nrstIdx||0,0,rows.length-1),first=clamp(idx-1,0,Math.max(rows.length-3,0));
  rows.slice(first,first+3).forEach((a,i)=>{const yy=y+33+63*i;
-  const cur=first+i===idx;winVal(c,a.id,7,yy,{on:cur&&!S.pfd.nrstFreq});drawMapSymbol(c,a,WIN.x+70,yy,.85);
+  const cur=first+i===idx&&S.pfd.nrstCur;winVal(c,a.id,7,yy,{on:cur&&!S.pfd.nrstFreq});drawMapSymbol(c,a,WIN.x+70,yy,.85);
   winVal(c,ang3(dispAngle(a.brg)),126,yy,{align:"r"});winVal(c,U.dis(a.dist),209,yy,{align:"r"});
   winVal(c,approachAt(a.id),287,yy,{align:"r"});
   winLab(c,a.towered?"TOWER":"CTAF",8,yy+24);winVal(c,a.freq?(+a.freq).toFixed(3):"_______",153,yy+24,{align:"r",on:cur&&!!S.pfd.nrstFreq});
@@ -931,7 +931,8 @@ function drawNearest(c){const rows=nearestApt().slice(0,25),info=S.pfd.nrstInfo&
   rect(c,WIN.x+8,yy+41,282,1,"#808080");});
  winScroll(c,y+26,y+206,first,3,rows.length);}
 
-function drawFlightPlan(c){const y=pfdWin(c,"FLIGHT PLAN"),L=aprLoaded(),rows=fplRows(),n=5,at=i=>y+75+29*i,to=legTo();
+function drawFlightPlan(c){onUnit("PFD",()=>drawPlanWindow(c));}
+function drawPlanWindow(c){const y=pfdWin(c,"FLIGHT PLAN"),L=aprLoaded(),rows=fplRows(),n=5,at=i=>y+75+29*i,to=legTo();
  winVal(c,(S.fpl[0]||"_____")+" / "+(L?L.apt:S.fpl.length>1?S.fpl[S.fpl.length-1]:"_____"),47,y+33);winRule(c,y+44);
  txt(c,"DTK",WIN.x+204,y+56.5,14,C.w,"r");txt(c,"DIS",WIN.x+284,y+56.5,14,C.w,"r");
  const cur=fplAt(),first=clamp(cur-n+2,0,Math.max(rows.length-n,0));
@@ -1044,6 +1045,7 @@ function drawPFD(c){
   redX(c,312,184,400,400);return;}
  if((S.pfdSoft===3||S.pfdSoft===4)&&S.xpdrSoftAt!=null&&S.time-S.xpdrSoftAt>45){
   S.pfdSoft=0;S.xpdr.entry=null;S.xpdrSoftAt=null;} // 45s XPDR softkey inactivity -> top [guide]
+ if(codeOn()&&S.xpdr.entry.length===4&&S.time-S.xpdr.at>10)codeEnt(); // a code entered by knob, 10 s later [guide p. 127]
  c.clearRect(0,0,1024,768);rect(c,0,0,1024,768,C.blk);
  c.save();c.translate(0,56);
  drawAttitude(c);

@@ -105,8 +105,8 @@ const S={
  com:[{a:118.1,s:124.85},{a:121.9,s:118.0}],nav:[{a:115.7,s:110.3},{a:112.9,s:108.4}],
  tune:"COM1",xpdr:{mode:"ALT",code:1200,ident:0,entry:null,reply:0},
  cdiSource:"GPS",obs:false,phase:"TERM",brgSrc:["NAV1","GPS"],xpdrSel:1,
- fpl:["KCDW","DOWDY","KTEB"],fplActive:0,fplCursor:1,directTo:null,dtoInput:"",dtoSearch:"",procAirport:"KCDW",procCursor:0,proc:{view:"window",kind:"APR",option:3,stage:0,idx:0,trans:0,mf:0,loaded:{APR:null,ARR:null,DEP:null},active:false,susp:false,vtf:false,missedActive:false},wptCursor:0,wptKind:"APT",setupCursor:0,
- wpe:null,awy:null,recent:[],fmsUnit:"MFD",fplHead:null,fplAlt:false,dtoWin:null,fmsAsk:null,airways:[],hold:null,holds:[],obsLeg:null,fmsChapter:0, // FMS outer=chapter inner=cursor
+ fpl:["KCDW","DOWDY","KTEB"],fplActive:0,fplCur:{PFD:{fplCursor:1,fplHead:null,fplAlt:false},MFD:{fplCursor:1,fplHead:null,fplAlt:false}},directTo:null,dtoInput:"",dtoSearch:"",procAirport:"KCDW",procCursor:0,proc:{view:"window",kind:"APR",option:3,stage:0,idx:0,trans:0,mf:0,loaded:{APR:null,ARR:null,DEP:null},active:false,susp:false,vtf:false,missedActive:false},wptCursor:0,wptKind:"APT",setupCursor:0,
+ wpe:null,awy:null,recent:[],fmsUnit:"MFD",dtoWin:null,fmsAsk:null,airways:[],hold:null,holds:[],obsLeg:null,fmsChapter:0, // FMS outer=chapter inner=cursor
  nrstTab:"APT", // APT VOR NDB FIX FREQ
  declutterLevel:1, // default DCLTR-1: wide-range map readable (Guy video). declutter: 0=No,1,2,3 [guide Table 5-3], DCLTR softkey cycles
  afcs:{fd:true,ap:false,yd:false,rollCoupled:"ROL",rollLost:"",rollLostAt:0,pitchLost:"",pitchLostAt:0,rollAuto:"",rollAutoAt:0,pitchAuto:"",pitchAutoAt:0,rollArmed:"",pitchCoupled:"PIT",pitchArmed:"ALTS",pitchArmedV:"",pitchArmed2:"",vsRef:0,altRef:3000,apDiscUntil:0,cws:false}, // GFC700 kept per Guy; no WINGS mode exists
@@ -133,6 +133,10 @@ const S={
  displayBackup:false, // red DISPLAY BACKUP button: manual reversionary
  fail:{},keys:{},engine:{rpm:1750,man:20.4,ff:8.7,oilP:75,oilT:180,cht:360,egt:1350,fuelL:30,fuelR:30,volts:28.2,amps:14,vac:5.0,engHrs:1245.6,cyl:0,assist:false,leanPeak:null,fuelUsed:0,galRem:60,co:32,fuelPres:25,essVolts:28.0,sbyAmps:0.0}, // synthetic values
 };
+// Each display has its own cursor in the flight plan: S.fplCursor, fplHead and fplAlt are those of the one in use, S.fmsUnit
+for(const k of ["fplCursor","fplHead","fplAlt"])Object.defineProperty(S,k,{get:()=>S.fplCur[S.fmsUnit][k],set:v=>{S.fplCur[S.fmsUnit][k]=v;}});
+function onUnit(unit,f){ const was=S.fmsUnit; S.fmsUnit=unit; try{return f();}finally{S.fmsUnit=was;} }
+const fplCursors=f=>{for(const u in S.fplCur)f(S.fplCur[u]);}; // the plan changed: both
 
 // --- Failure modes [Pilot's Guide 190-00498-08 App A; DA40 AFMS wording].
 // S.fail is a boolean map; setFail() is the only entry point so side
@@ -808,7 +812,7 @@ function nearest(kind){ const o={lat:S.lat,lon:S.lon}; return WPTS.filter(w=>kin
 function fplSplice(at,del,...ids){
  const L=aprLoaded(),{DEP,ARR}=S.proc.loaded,whole=L&&L.legs===L.all;
  const step=d=>{ const to=i=>i==null?i:d>0?(i>=at?i+d:i):i>=at-d?i+d:i>=at?null:i,was=S.fplActive,first=d<0&&at===0&&was===0&&!S.directTo;
-  S.fplActive=to(was)??Math.max(at-1,0); S.dtoIndex=to(S.dtoIndex); S.fplCursor=to(S.fplCursor)??at;
+  S.fplActive=to(was)??Math.max(at-1,0); S.dtoIndex=to(S.dtoIndex); fplCursors(c=>{c.fplCursor=to(c.fplCursor)??at;});
   S.mfd.legAlt=Object.fromEntries(Object.entries(S.mfd.legAlt).map(([k,v])=>[to(+k),v]).filter(([k])=>k!=null));
   if(S.hold&&S.hold.idx!=null){S.hold.idx=to(S.hold.idx);if(S.hold.idx==null)S.hold=null;}
   S.holds=S.holds.filter(h=>(h.idx=to(h.idx))!=null);
@@ -824,7 +828,7 @@ function fplSplice(at,del,...ids){
  S.airways=S.airways.filter(a=>a.len>0);
  if(L){L.legs=S.fpl.slice(L.start,L.missedStart);if(whole)L.all=L.legs;L.missed=S.fpl.slice(L.missedStart);if(L.hold&&!L.missed.includes(L.hold.fix))L.hold=null;} // no hold without its fix
  dropAtk();
- S.fplActive=clamp(S.fplActive,0,Math.max(S.fpl.length-2,0)); S.fplCursor=clamp(S.fplCursor,0,S.fpl.length); S.fplHead=null;
+ S.fplActive=clamp(S.fplActive,0,Math.max(S.fpl.length-2,0)); fplCursors(c=>{c.fplCursor=clamp(c.fplCursor,0,S.fpl.length);c.fplHead=null;});
  for(const k of ["DEP","ARR"])if(S.proc.loaded[k]&&!S.proc.loaded[k].len)S.proc.loaded[k]=null;
  gpsCrs(); }
 let mapRoute=null; // on a small map, the plan or procedure to be looked at, in place of the active one
@@ -863,8 +867,8 @@ function fplAdd(id,at=fplEnd()){ if(!wpt(id))return false; const L=aprLoaded(); 
  fplSplice(at,0,id); recall(id); return true; }
 // Nothing left of the old plan: navigation stops [guide p. 214]
 function clearPlan(){ const L=aprLoaded(); if(L)aprWpts(L.apt,L.p,false);
- Object.assign(S,{fpl:[],fplActive:0,fplCursor:0,directTo:null,dtoFrom:null,dtoIndex:null,obsLeg:null,obs:false,hold:null,holds:[],airways:[],seqSuspended:false}); S.mfd.legAlt={}; dropAtk();
- S.fplHead=null; S.fplName=""; S.ptk=S.comp=null; S.proc.loaded={APR:null,ARR:null,DEP:null}; Object.assign(S.proc,{active:false,susp:false,vtf:false,missedActive:false}); vnvCancel(); Object.assign(S.vnv,{active:true,wpt:null,alt:null,offset:0,set:false,plan:false,at:null,seen:[]}); } // on until canceled [guide p. 230]
+ Object.assign(S,{fpl:[],fplActive:0,directTo:null,dtoFrom:null,dtoIndex:null,obsLeg:null,obs:false,hold:null,holds:[],airways:[],seqSuspended:false}); S.mfd.legAlt={}; dropAtk();
+ fplCursors(c=>{c.fplCursor=0;c.fplHead=null;}); S.fplName=""; S.ptk=S.comp=null; S.proc.loaded={APR:null,ARR:null,DEP:null}; Object.assign(S.proc,{active:false,susp:false,vtf:false,missedActive:false}); vnvCancel(); Object.assign(S.vnv,{active:true,wpt:null,alt:null,offset:0,set:false,plan:false,at:null,seen:[]}); } // on until canceled [guide p. 230]
 // Airways from FAA CIFP ER records (data-faa.js FAA_AIRWAYS, fix-id
 // sequences). Expand route between two fixes for FPL entry.
 function airwayFixes(route,from,to){
@@ -939,7 +943,7 @@ function publishedHold(apt,cifp){ const e=PROCDB[apt]; if(!e)return null;
 function fplDelete(i){ const L=aprLoaded(); if(S.fpl.length<=1||i<0||i>=S.fpl.length)return false;
  if(L&&(i>=fafIdx()&&i<=L.mapIdx||(wpt(S.fpl[i])||{}).kind==="ALT"))return fmsNote("Invalid flight plan modification."); // [guide p. 214]
  if(S.fpl[i]==="PPOS-H")return removeHold(i);
- fplSplice(i,1); S.fplCursor=clamp(S.fplCursor,0,Math.max(S.fpl.length-1,0)); return true; }
+ fplSplice(i,1); fplCursors(c=>{c.fplCursor=clamp(c.fplCursor,0,Math.max(S.fpl.length-1,0));}); return true; }
 function activateLeg(i){ if(i<0||i>=S.fpl.length-1)return false; S.ptk=null;
  S.fplActive=i; S.directTo=S.dtoFrom=S.dtoIndex=S.obsLeg=null; S.seqSuspended=false; leaveHold();
  const L=aprLoaded();
@@ -997,7 +1001,7 @@ function setAprLegs(legs){ const L=aprLoaded(),alt=S.mfd.legAlt,d=legs.length-L.
  for(const k in alt){const i=+k; if(i>=L.start&&i<L.missedStart)L.alt[S.fpl[i]]=alt[k]; else next[i<L.start?i:i+d]=alt[k];}
  S.fpl.splice(L.start,L.legs.length,...legs);
  legs.forEach((id,i)=>{if(L.alt[id]!=null)next[L.start+i]=L.alt[id];}); S.mfd.legAlt=next;
- L.legs=legs; L.mapIdx+=d; L.missedStart+=d; S.fplCursor=clamp(S.fplCursor,0,S.fpl.length-1); }
+ L.legs=legs; L.mapIdx+=d; L.missedStart+=d; fplCursors(c=>{c.fplCursor=clamp(c.fplCursor,0,S.fpl.length-1);}); }
 function procLegs(p,trans,kind){ if(!p)return[]; let legs=[...p.legs];
  if(trans==="VECTORS")return onFinal(legs,p.faf||legs[legs.length-2]);
  const tl=p.transLegs&&p.transLegs[trans];
@@ -1015,11 +1019,11 @@ function procService(p){ return p.level==="LNAV"&&p.gp?"LNAV+V":p.level||(/^(RNA
 // ACTIVATE goes direct to the first approach fix (IAF/transition).
 function procRemoveApproach(){ const L=aprLoaded(); if(!L)return false;
  for(const k in S.mfd.legAlt)if(+k>=L.start)delete S.mfd.legAlt[k];
- S.fpl.splice(L.start); if(S.fpl[S.fpl.length-1]!==L.apt)S.fpl.push(L.apt); aprWpts(L.apt,L.p,false); S.fplHead=null; if(S.hold&&S.hold.idx>=S.fpl.length)S.hold=null; S.holds=S.holds.filter(h=>h.idx<S.fpl.length); S.proc.loaded.APR=null; S.proc.active=false;
+ S.fpl.splice(L.start); if(S.fpl[S.fpl.length-1]!==L.apt)S.fpl.push(L.apt); aprWpts(L.apt,L.p,false); fplCursors(c=>{c.fplHead=null;}); if(S.hold&&S.hold.idx>=S.fpl.length)S.hold=null; S.holds=S.holds.filter(h=>h.idx<S.fpl.length); S.proc.loaded.APR=null; S.proc.active=false;
  S.proc.susp=false; S.proc.vtf=false; S.proc.missedActive=false;
  if(S.directTo&&S.dtoIndex!=null&&S.dtoIndex>=L.start){S.directTo=null;S.dtoFrom=null;S.dtoIndex=null;S.dtoCourse=null;}
  S.fplActive=clamp(S.fplActive,0,Math.max(S.fpl.length-2,0));
- S.fplCursor=clamp(S.fplCursor,0,Math.max(S.fpl.length-1,0)); return true; }
+ fplCursors(c=>{c.fplCursor=clamp(c.fplCursor,0,Math.max(S.fpl.length-1,0));}); return true; }
 const rwysOf=p=>{const r=Object.keys(p&&p.rwys||{});return r.length?r:["ALL"];};
 // Two parts of a route put end to end: a fix they share is there once
 function joinLegs(...parts){ return parts.reduce((a,b)=>{const i=b.lastIndexOf(a[a.length-1]);return [...a,...i>=0?b.slice(i+1):b];}); }
@@ -1208,11 +1212,11 @@ function fplClear(){ if(S.fplHead==="NAME"){S.fplName="";return true;}
 // ENT on a waypoint, or ACT LEG: the leg TO it [guide p. 222]
 function askLeg(i){ if(!(i>0)||i>=S.fpl.length)return false; return fmsConfirm(S.fpl[i-1]+" \u2192 "+S.fpl[i],()=>activateLeg(i-1),"ACTIVATE"); }
 function invertPlan(){ if(aprLoaded())procRemoveApproach(); if(S.fpl.length<2)return false; // the airways' titles go [guide p. 204]; an arrival's and a departure's too [I]
- const legs=[...S.fpl].reverse(); clearPlan(); S.fpl=legs; S.fplCursor=1; gpsCrs(); return true; }
+ const legs=[...S.fpl].reverse(); clearPlan(); S.fpl=legs; fplCursors(c=>{c.fplCursor=1;}); gpsCrs(); return true; }
 // Stored flight plans keep their airways and procedures, not their altitudes [guide p. 230]
 function planSave(){ const L=aprLoaded(),{DEP,ARR}=S.proc.loaded,copy=o=>o&&{...o};
  return{...S.fplName?{name:S.fplName}:{},alt:{...S.mfd.legAlt},atk:S.fpl.map(atkAt).filter(Boolean).map(copy),holds:[...S.hold&&S.hold.idx!=null&&!S.hold.once?[S.hold]:[],...S.holds].map(h=>({...h,active:false})),legs:L?[...S.fpl.slice(0,L.start),...ARR?[L.apt]:[]]:[...S.fpl],airways:S.airways.map(copy),DEP:copy(DEP),ARR:copy(ARR),APR:L&&{apt:L.apt,cifp:L.p.cifp,trans:L.trans}}; }
-function planLoad(p){ clearPlan(); S.fplName=p.name||""; for(const w of p.atk||[])if(!wpt(w.id))WPTS.push({...w}); S.fpl=[...p.legs]; S.airways=(p.airways||[]).map(a=>({...a})); for(const k of ["DEP","ARR"])S.proc.loaded[k]=p[k]?{...p[k]}:null; S.fplCursor=Math.min(1,S.fpl.length);
+function planLoad(p){ clearPlan(); S.fplName=p.name||""; for(const w of p.atk||[])if(!wpt(w.id))WPTS.push({...w}); S.fpl=[...p.legs]; S.airways=(p.airways||[]).map(a=>({...a})); for(const k of ["DEP","ARR"])S.proc.loaded[k]=p[k]?{...p[k]}:null; fplCursors(c=>{c.fplCursor=Math.min(1,S.fpl.length);});
  if(p.APR)procApply("APR",p.APR.apt,procList(p.APR.apt,"APR").find(x=>x.cifp===p.APR.cifp),p.APR.trans); S.mfd.legAlt={...p.alt}; S.holds=(p.holds||[]).filter(h=>h.idx<S.fpl.length).map(h=>({...h})); gpsCrs(); return true; }
 const planName=p=>p&&p.name||[p&&p.legs[0],p&&p.legs.length>1&&p.legs[p.legs.length-1]].map(id=>id||"_____").join(" / ");
 // The Flight Plan Catalog: 99 places, a deleted plan leaves its own empty [guide p. 194, 212]
@@ -1240,7 +1244,7 @@ function fplParse(xml){ const un=s=>s.replace(/&lt;/g,"<").replace(/&gt;/g,">").
 // of `fn`, so everything that edits or reads the active plan does for a stored one too
 function inPlan(p,fn){ const keep={},mfd={},was={proc:{...S.proc},vnv:{...S.vnv},refs:{...S.refs},com:JSON.stringify(S.nav||null)},w=[...WPTS];
  for(const k of Object.keys(S))if(!["fmsAsk","mfd","proc","vnv","refs","nav"].includes(k))keep[k]=S[k]; for(const k of ["legAlt","page","cursorOn","menu","prevPage"])mfd[k]=S.mfd[k];
- S.recent=[...S.recent];
+ S.recent=[...S.recent]; keep.fplCur=JSON.parse(JSON.stringify(S.fplCur));
  try{ planLoad(p); return fn(); }
  finally{ const recent=S.recent; Object.assign(S,keep); S.recent=recent; Object.assign(S.mfd,mfd); Object.assign(S.proc,was.proc); Object.assign(S.vnv,was.vnv); Object.assign(S.refs,was.refs); if(S.nav)Object.assign(S.nav,JSON.parse(was.com)); WPTS.length=0; for(const x of w)WPTS.push(x); } }
 // What the catalog and the Stored Flight Plan page show of one
@@ -1302,7 +1306,9 @@ function wpeMatch(){ const e=S.wpe; if(!e)return null; if(e.tab!=null)return wpt
 function facMatch(s,apt){ const own={lat:S.lat,lon:S.lon},up=w=>w.name.toUpperCase(); let best=null;
  for(const w of WPTS){if(!w.name||!["APT","VOR","NDB","USER"].includes(w.kind)||apt&&!PROCDB[w.id]||!up(w).startsWith(s))continue;if(!best||up(w)<up(best)||up(w)===up(best)&&distNm(own,w)<distNm(own,best))best=w;} return best; }
 function wpeEnt(){ if(S.wpe.tab!=null&&S.wpe.row<0){wpeTurn(1,true);return true;} // from the list's name into the list [I]
- const w=wpeMatch(),u=S.wpe.use; if(!w||u==="PROC"&&!PROCDB[w.id])return false; S.wpe=null;
+ const w=wpeMatch(),u=S.wpe.use; if(!w||u==="PROC"&&!PROCDB[w.id]||u==="CHART"&&w.kind!=="APT")return false; S.wpe=null;
+ if(u==="CHART"){recall(w.id);chartOpen(w.id);S.mfd.chartCur=true;return true;}
+ if(u==="RAIM"){recall(w.id);return raimSet("wpt",w.id);}
  if(u==="CPF"){Object.assign(S.fplWin,{id:w.id,to:closestPoint(w.id)});recall(w.id);return true;}
  if(u==="PROC"){Object.assign(S.proc,{idx:0,trans:0,rwy:0,shut:false});S.procAirport=w.id;recall(w.id);if(procList(w.id,S.proc.kind).length)S.proc.stage=1;return true;}
  if(u==="DTO"){const same=S.dtoWin.id===w.id;Object.assign(S.dtoWin,{id:w.id,stage:"activate",hold:false,...same?{}:{idx:null,crs:null}});return true;}
@@ -1362,7 +1368,18 @@ function procEnt(){ const P=S.proc; if(P.chan&&P.view==="load")return chanEnt();
  const ok=procApply(P.kind,S.procAirport,p,trans,P.kind==="APR"&&S.procCursor===1,procRwy());
  P.view="window"; if(ok&&P.kind==="APR"&&!procService(p))fmsNote("NOT APPROVED FOR GPS"); // a message as it is loaded, not a label [guide p. 243]
  return ok?"loaded":false; }
-function setupCycle(i,dir){ const f=SETUP_FIELDS[i]; if(!f)return false; const cur=f.opts.indexOf(S.setup[f.key]); S.setup[f.key]=f.opts[(cur+dir+f.opts.length)%f.opts.length]; // effects: units / CDI / data-bar take effect immediately where feasible
+const setupNext=(f,v,dir)=>f.opts[(f.opts.indexOf(v)+dir+f.opts.length)%f.opts.length];
+function setupCycle(i,dir){ const f=SETUP_FIELDS[i]; return f?setupSet(f,setupNext(f,S.setup[f.key],dir)):false; }
+// The small knob on the System Setup page: a value from the list waits for ENT in S.mfd.editing, {key,value} [guide p. 35-40],
+// a number is entered place by place, an alert and Page Navigation change at once, clockwise ON [guide p. 37-38]
+const SETUP_NUMS={timeOff:["+00...",(v,s)=>{const h=parseInt(s);return signed(Math.sign(h)*Math.min(Math.abs(h),14),2)+":00";}], // hours [guide p. 35]; how many [U]
+ altBuf:["0000..",v=>v+"FT"],arvDist:["00.0..",v=>v.toFixed(1)+"NM"],minLen:["00000..",v=>v+"FT"]}; // up to 99.9 NM and 99,999 FT [guide p. 37, 40]
+function setupPick(d){ const f=SETUP_FIELDS[S.setupCursor],v=S.setup[f.key],num=SETUP_NUMS[f.key];
+ if(num)numOpen("MFD",f.key,num[0],f.key==="timeOff"?v:v.padStart(num[0].length,"0"),(n,s)=>setupSet(f,num[1](n,s)));
+ else if(f.box==="AIRSPACE ALERTS"||f.key==="arvAlert"||f.key==="pageNav")setupSet(f,d>0?"ON":"OFF");
+ else if(f.key==="pageNavTimeout")setupSet(f,f.opts[clamp(f.opts.indexOf(v)+d,0,f.opts.length-1)]);
+ else if(f.opts.length>1)S.mfd.editing={key:f.key,value:setupNext(f,S.mfd.editing?S.mfd.editing.value:v,d)}; }
+function setupSet(f,v){ S.setup[f.key]=v; // units, CDI and data bar take effect at once
  if(f.key==="fdFmt")S.pfd.fdFormat=S.setup.fdFmt==="CROSS POINTER"?"XPOINTR":"SNGL"; return true; }
 // Identifiers first, the nearest first; then facility names
 // Along track offset waypoints [guide p. 218]: some miles before (-) or after (+) one of the plan,
@@ -1502,7 +1519,7 @@ function mapSetupFields(){ const c=mapCfg(),F=[];
  }
  return F; }
 function mapSetupOpen(){ const c=mapCfg(); S.mfd.mapSetup=true;
- c.group="MAP"; c.cursor=0; S.mfd.cursorOn=true; return true; }
+ c.group="MAP"; c.cursor=0; return true; }
 function mapSetupClose(){ S.mfd.mapSetup=false; return false; }
 function mapSetupTurn(d,outer){ const c=mapCfg(),F=mapSetupFields();
  if(outer)c.cursor=clamp(c.cursor+d,0,F.length-1); // large knob: highlight field

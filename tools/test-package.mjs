@@ -338,7 +338,7 @@ A(true, "softkey/key/afcs/step do not throw");
     ["DME TUNING", () => x.softkey("PFD", 6), 434], ["FLIGHT PLAN", () => x.key("PFD", "FPL"), 434],
     ["PROCEDURES", () => x.key("PFD", "PROC"), 434], ["DIRECT TO", () => x.key("PFD", "D→"), 434]]) {
     open(); draw();
-    A(fill("#000000", (...at) => at.join() === [708, top, 306, 655 - top].join()) && fill("#FFFFFF", (bx, by, w) => by === top + 18 && w === 300) && cursor(), name + " window");
+    A(fill("#000000", (...at) => at.join() === [708, top, 306, 655 - top].join()) && fill("#FFFFFF", (bx, by, w) => by === top + 18 && w === 300) && cursor() === (name !== "NEAREST AIRPORTS"), name + " window"); // its cursor waits for the FMS push [guide p. 172]
   }
 }
 

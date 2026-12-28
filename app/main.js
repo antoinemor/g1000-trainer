@@ -98,7 +98,7 @@ window.addEventListener("keydown",e=>{
  const onPfd=!!(S.dtoWin&&S.dtoWin.unit==="PFD"||S.pfd.fplWindow||S.pfd.procWindow||fmsWin("PFD"));
  if((/^[a-zA-Z0-9]$/.test(e.key)||e.key===" "&&S.wpe&&S.wpe.fac)&&(S.wpe||S.dtoWin||S.pfd.fplWindow||S.mfd.page==="FPL"||S.mfd.page==="FPLCAT"&&S.mfd.catEdit||procAptField())){
   if(!S.wpe&&!S.dtoWin&&procAptField())wpeOpen(procAptField(),1,"PROC");
-  if(!S.wpe){const pfd=S.dtoWin?S.dtoWin.unit==="PFD":S.pfd.fplWindow; if(!S.dtoWin&&S.fplHead!=null)return; wpeOpen(pfd?"PFD":"MFD",1,S.dtoWin?"DTO":!pfd&&S.mfd.page==="FPLCAT"?"CAT":"FPL");}
+  if(!S.wpe){const pfd=S.dtoWin?S.dtoWin.unit==="PFD":S.pfd.fplWindow; S.fmsUnit=pfd?"PFD":"MFD"; if(!S.dtoWin&&S.fplHead!=null)return; wpeOpen(pfd?"PFD":"MFD",1,S.dtoWin?"DTO":!pfd&&S.mfd.page==="FPLCAT"?"CAT":"FPL");}
   wpeType(e.key.toUpperCase()); return; }
  if(e.key==="Enter"){ if(onPfd)rightKey("ENT",true); else entPress(); return; }
  if(e.key==="Backspace"){ if(S.wpe)wpeBack(); return; }
