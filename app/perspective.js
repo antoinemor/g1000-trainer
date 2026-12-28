@@ -2609,10 +2609,26 @@ function gtxt(c, s, x, y, fontPx, color, align, unit, condensed, stack, weight, 
     ? opts.maxW / target0 : 1;
   target0 *= fit;
   if (globalThis.__PERSP_TEXT_BOXES__) {
-    const x0 = align === "center" ? x - target0 / 2 :
+    // Phase C text-fit audit record (tools/perspective-geometry-
+    // audit.mjs): rendered box plus natural (unsqueezed) width, the
+    // maxW fit ratio actually applied, and the declared maxW, so
+    // over-squeeze is assertable, not just final-box bounds.
+    // opts.rotatedAt [cx,cy] = centre of a -90deg rotated label
+    // (W&B axis title): record the true rotated bbox, not the
+    // unrotated pen box at the origin.
+    let x0 = align === "center" ? x - target0 / 2 :
                align === "right" ? x - target0 : x;
-    globalThis.__PERSP_TEXT_BOXES__.push({ s: String(s), x0, x1: x0 + target0,
-      y0: y - fontPx * 0.36, y1: y + fontPx * 0.36, y, unit, fontPx });
+    let y0 = y - fontPx * 0.36, y1 = y + fontPx * 0.36, x1 = x0 + target0;
+    if (opts && opts.rotatedAt) {
+      const [cx, cy] = opts.rotatedAt, hh = fontPx * 0.36;
+      x0 = cx - hh; x1 = cx + hh; y0 = cy - target0 / 2; y1 = cy + target0 / 2;
+    }
+    globalThis.__PERSP_TEXT_BOXES__.push({ s: String(s), x0, x1, y0, y1,
+      seq: (globalThis.__PERSP_SEQ__ =
+            (globalThis.__PERSP_SEQ__ || 0) + 1),
+      y: opts && opts.rotatedAt ? opts.rotatedAt[1] : y, unit, fontPx,
+      naturalW: fit > 0 ? target0 / fit : target0, fit,
+      maxW: opts && opts.maxW ? opts.maxW : null });
   }
   if (PERSP_ASSETS && perspAtlasText(c, s, x, y, fontPx, color, align,
       unit, condensed, stack, weight, advCap, capGuest, target0))
@@ -2649,12 +2665,37 @@ function ptxt(c, s, x, y, size, color, align, advCap, opts) {
   const f = PERSP.geom.font; // condensed OFL stack, PFD
   return gtxt(c, s, x, y, size, color, align, 1.25, true, f.stack, f.weight, advCap, opts);
 }
+// Phase C pixel-snap rule (legacy lesson, formalised): an axis-
+// aligned hairline (lineWidth <= 1.5 inner units) must land its
+// stroke edges on pixel boundaries of the frame it is drawn in
+// (PFD raster px / MFD native 840x592 px), or it renders as a
+// blurred 2px grey smear instead of a crisp 1px line. Centre is
+// snapped onto the w/2 grid (centre - w/2 integer): w=1 ->
+// half-integer centre (both edges on boundaries), w=1.5 -> .25/.75
+// centre (one edge on a boundary; 1.5px cannot align both), w=2
+// -> integer centre.
+// Diagonal/curved/map geometry and thicker strokes are exempt
+// (anti-aliasing intended there). Audit: tools/perspective-
+// geometry-audit.mjs records every thin axis stroke and asserts
+// snapped centres across all pages.
+function snapStroke(v, w) { return Math.round(v - w / 2) + w / 2; }
+function hairRect(c, x, y, w, h, color, lw) {
+  lw = lw || 1;
+  const x0 = snapStroke(x, lw), y0 = snapStroke(y, lw);
+  c.strokeStyle = color; c.lineWidth = lw;
+  c.strokeRect(x0, y0, snapStroke(x + w, lw) - x0,
+               snapStroke(y + h, lw) - y0);
+}
 function prect(c, x, y, w, h, fill, stroke) {
   if (fill) { c.fillStyle = fill; c.fillRect(x, y, w, h); }
-  if (stroke) { c.strokeStyle = stroke; c.lineWidth = 1.5; c.strokeRect(x, y, w, h); }
+  if (stroke) hairRect(c, x, y, w, h, stroke, 1.5);
 }
 function pline(c, pts, color, w, dash) {
-  c.strokeStyle = color; c.lineWidth = w || 2; c.setLineDash(dash || []);
+  w = w || 2;
+  if (w <= 1.5 && pts.length === 2 &&
+      (pts[0][0] === pts[1][0] || pts[0][1] === pts[1][1]))
+    pts = pts.map(([x, y]) => [snapStroke(x, w), snapStroke(y, w)]);
+  c.strokeStyle = color; c.lineWidth = w; c.setLineDash(dash || []);
   c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y));
   c.stroke(); c.setLineDash([]);
 }
@@ -2706,7 +2747,7 @@ function softRow(c, labels, active) {
     grad.addColorStop(0, inv ? "#fff" : "#3a3a3a"); grad.addColorStop(0.5, inv ? "#eee" : "#1c1c1c");
     grad.addColorStop(1, inv ? "#ccc" : "#050505");
     c.fillStyle = grad; c.fillRect(i * w, y, w, h);
-    c.strokeStyle = "#555"; c.lineWidth = 1.5; c.strokeRect(i * w, y, w, h);
+    hairRect(c, i * w, y, w, h, "#555", 1.5);
     if (s) ptxt(c, s, i * w + w / 2, y + h / 2 - 2, s.length > 8 ? 18 : 20,
       inv ? "#000" : grey ? "#666" : (s === "All" && S.mfdPage === "Navigation Map" ? CYAN : "#fff"), "center", 15, { maxW: w - 8 });
     const under = (active && active(i, s)) || (S.pfdRow === "svt" && s === "Wire") ||
@@ -3172,7 +3213,8 @@ function drawPFDInner(c) {
     ptxt(c, g2 ? "GPS | DTK " + ang3(g2.dtk) + " | ENR" : "GPS | NO DTK | ENR",
       hx, hyy - rLabY - 43, 22, MAG, "center");
     ptxt(c, "HDG " + ang3(S.sim.hdg), hx - 150, hyy - rLabY - 1, 22, "#fff", "center");
-    ptxt(c, "TA OFF SCALE", hx, hyy + rLabY - 18, 20, YEL, "center");
+    ptxt(c, "TA OFF SCALE", hx,
+      Math.min(hyy + rLabY - 18, Y(g.softY) - 16), 20, YEL, "center");
   }
   // Overlay tick pairs (private build): one pair covers short(d-5) +
   // long(d); pair width spans 10deg at tick-outer radius, height =
@@ -3247,7 +3289,7 @@ function drawPFDInner(c) {
     (cdi.toFrom || "---"), hx + 63, hyy - 72, 27, cc, "center");
   if (cdi.station)
     ptxt(c, cdi.station.id + " " + fmtFreq(cdi.freq),
-      hx, hyy + rLabY - 52, 20, cc, "center");
+      hx, Math.min(hyy + rLabY - 52, Y(g.softY) - 16), 20, cc, "center");
   // Bearing pointers (candidate form): single/double arrow to
   // bearing source, rotated relative to heading.
   [[S.bearing1, CYAN, false], [S.bearing2, "#fff", true]]
@@ -3291,11 +3333,14 @@ function drawPFDInner(c) {
     .forEach(([src, bx]) => {
       if (src === "OFF") return;
       const bi = bearingInfo(src);
-      prect(c, bx, hyy + rLabY - 64, 92, 58, "rgba(0,0,0,.85)", "#444");
-      ptxt(c, src, bx + 8, hyy + rLabY - 48, 19, CYAN);
+      // Candidate layout; clamp above the softkey row in the arc
+      // variant, where hyy+rLabY is off-display (Phase C audit).
+      const by = Math.min(hyy + rLabY - 64, Y(g.softY) - 64);
+      prect(c, bx, by, 92, 58, "rgba(0,0,0,.85)", "#444");
+      ptxt(c, src, bx + 8, by + 16, 19, CYAN);
       ptxt(c, bi && bi.brg !== null
         ? ang3(bi.brg) : "---°",
-        bx + 8, hyy + rLabY - 24, 21, "#fff");
+        bx + 8, by + 40, 21, "#fff");
     });
   // AOA indicator (candidate rect/scale, uncaptured): shown
   // when AOA Auto/On or stall warning; normalised % bar.
@@ -3324,8 +3369,13 @@ function drawPFDInner(c) {
     c.arc(bx + clamp(S.sim.slip, -12, 12) * 3.4, by, 9, 0, 7); c.fill();
   }
   // Bottom info strip text (background drawn before inset/HSI)
-  ptxt(c, "OAT", X(0.004), Y(0.944), 20, "#fff"); ptxt(c, "13°C", X(0.052), Y(0.944), 24, "#fff");
-  ptxt(c, "OAT", X(0.135), Y(0.944), 20, "#fff"); ptxt(c, "55°F", X(0.168), Y(0.944), 24, "#fff");
+  // EIS window (width X(eisW)=187) covers the OAT pairs; the
+  // second pair at X(0.135) straddled its edge and collided with
+  // the EGT/TIT value (Phase C audit) — skip both while open.
+  if (!S.engineWindow) {
+    ptxt(c, "OAT", X(0.004), Y(0.944), 20, "#fff"); ptxt(c, "13°C", X(0.052), Y(0.944), 24, "#fff");
+    ptxt(c, "OAT", X(0.135), Y(0.944), 20, "#fff"); ptxt(c, "55°F", X(0.168), Y(0.944), 24, "#fff");
+  }
   ptxt(c, "XPDR", X(0.732), Y(0.944), 20, "#fff");
   ptxt(c, `${S.pfdRow === "xpdrCode" ? (S.codeEntry + "____").slice(0, 4) : S.xpdrCode}  ${S.xpdrMode}` +
        (Date.now() < S.identUntil ? "  IDENT" :
@@ -3570,7 +3620,7 @@ function softRowNative(c, labels, active) {
     const grad = c.createLinearGradient(0, y, 0, y + h);
     grad.addColorStop(0, "#3a3a3a"); grad.addColorStop(0.5, "#1c1c1c"); grad.addColorStop(1, "#050505");
     c.fillStyle = grad; c.fillRect(i * w, y, w, h);
-    c.strokeStyle = "#555"; c.lineWidth = 1; c.strokeRect(i * w, y, w, h);
+    hairRect(c, i * w, y, w, h, "#555", 1);
     if (s) mtxt(c, s, i * w + w / 2, y + h / 2 - 1, s.length > 8 ? 12.5 : 14,
       grey ? "#666" : (s === "All" && S.mfdPage === "Navigation Map" ? CYAN : "#fff"), "center", 15, { maxW: w - 6 });
     const under = (active && active(i, s)) ||
@@ -3731,9 +3781,12 @@ function drawEnginePage(c) {
     for (let i = 0; i < af.cyl; i++) {
       const bx = x0 + 34 + i * 40, frac = val === null ? 0 : (val - lo) / (hi - lo);
       barV(c, bx + 3, 368 - 112, 18, 112, val !== null ? frac : null);
-      mtxt(c, String(q(val)), bx + 12, 368 - 112 * frac - 30 - (i % 2) * 18, 15,
+      // Value label above its bar, floored below the section
+      // label row (y238) so high values cannot collide with it.
+      const vy = Math.max(254, 368 - 112 * frac - 30 - (i % 2) * 18);
+      mtxt(c, String(q(val)), bx + 12, vy, 15,
            val === null && perspAirframe === "SR22" ? "#fa8" : "#fff", "center");
-      pline(c, [[bx + 12, 368 - 112 * frac - 18 - (i % 2) * 18], [bx + 12, 368 - 112 * frac]], "#888", 1, [3, 3]);
+      pline(c, [[bx + 12, vy + 12], [bx + 12, 368 - 112 * frac]], "#888", 1, [3, 3]);
       mtxt(c, String(i + 1), bx + 12, 378, 14, "#ddd", "center");
       if (S.assist && lab !== "CHT") { c.fillStyle = CYAN; c.fillRect(bx, 368 - 112 * frac - 4, 24, 3); } }
   };
@@ -4881,7 +4934,8 @@ function drawAuxWB(c) {
   [134,136,138,140,142,144,146,148,150,152].forEach((v, i) =>
     mtxt(c, String(v), gx0 + (gx1 - gx0) * i / 9, gy1 + 12, 12, "#ccc", "center"));
   c.save(); c.translate(158, 165); c.rotate(-Math.PI / 2);
-  mtxt(c, "Loaded Weight LB", 0, 0, 13, "#ccc", "center"); c.restore();
+  mtxt(c, "Loaded Weight LB", 0, 0, 13, "#ccc", "center", null,
+       { rotatedAt: [158, 165] }); c.restore();
   mtxt(c, "Loaded Station – Inches Aft of Datum", 360, 282, 13, "#ccc", "center");
   const env = [[0.14,0.94],[0.30,0.36],[0.44,0.14],[0.78,0.14],[0.78,0.94],[0.14,0.94]]
     .map(([fx, fy]) => [gx0 + (gx1 - gx0) * fx, gy0 + (gy1 - gy0) * fy]);
@@ -6548,7 +6602,7 @@ if (typeof globalThis !== "undefined") globalThis.__PERSP = {
   SIM_CAND, SCENARIOS, SIM0, simEngine, PAGE_DEFS,
   pfdRowLabels, mfdRowLabels, drawPFD, drawMFD, detailDensity, drawPart,
   PSYM_SCALE, PSYM_W, drawSym, symTexture, ownship,
-  perspFontRow, PERSP_ASSETS, gtxt, perspPublicText,
+  perspFontRow, PERSP_ASSETS, gtxt, perspPublicText, snapStroke, hairRect,
   PERSP_FONT: typeof PERSP_FONT !== "undefined" ? PERSP_FONT : null,
   perspData, perspHasData, perspInCoverage, perspWpt, perspNearest,
   perspSearch, perspProcs, perspCharts, perspSetPosition,

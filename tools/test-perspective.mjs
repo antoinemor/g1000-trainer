@@ -1385,4 +1385,28 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
   A(PD.drawSym(stubD, "noSuchSymbol", 0, 0, 10, 10) === false &&
     blits.length === 0, "phaseD unknown symbol no-op");
 }
+
+// Phase C geometry audit loop: pixel-snap rule + text-fit recorder
+// (full harness: tools/perspective-geometry-audit.mjs, CI-wired).
+{
+  A(P.snapStroke(569, 1) === 569.5 && P.snapStroke(70, 1) === 70.5 &&
+    P.snapStroke(0, 1.5) === -0.25 && P.snapStroke(311.04, 1.5) === 310.75 &&
+    P.snapStroke(100, 2) === 100,
+    "phaseC snapStroke edges on pixel boundaries (1/1.5/2px)");
+  const rects = [];
+  const stub = { strokeRect: (x, y, w, h) => rects.push([x, y, w, h]) };
+  P.hairRect(stub, 142, 62, 400, 230, "#555", 1);
+  A(JSON.stringify(rects[0]) === "[142.5,62.5,400,230]",
+    "phaseC hairRect 1px panel border half-integer centre");
+  const jsC = fs.readFileSync(new URL("../app/perspective.js", import.meta.url), "utf8");
+  A(jsC.includes("Phase C pixel-snap rule") &&
+    jsC.includes("hairRect(c, x0, y0, x1 - x0, y1 - y0") &&
+    jsC.includes("hairRect(c, i * w, y, w, h") &&
+    !jsC.includes('c.lineWidth = 1; c.strokeRect'),
+    "phaseC nPanel/softkey borders via hairRect, no raw 1px strokeRect");
+  A(jsC.includes("opts.rotatedAt") && jsC.includes("naturalW") &&
+    jsC.includes("Math.min(hyy + rLabY - 64, Y(g.softY) - 64)") &&
+    jsC.includes("Math.max(254, 368 - 112 * frac"),
+    "phaseC text-fit recorder + HSI-arc/EIS label clamps");
+}
 console.log("ALL PASS (perspective)");
