@@ -1781,7 +1781,7 @@ console.log("ALL PASS (NRST/TMR)");
  S.pfdSoft=0; api.onSoftkey("PFD",4);
  A(S.proc.susp===false&&S.proc.missedActive&&api.activeDest().id===(S.alt<600?"600FT":"SBJ"),"SUSP press -> missed "+api.activeDest().id);
  for(let i=0;i<40;i++)api.stepSim(1/40);
- A(S.phase==="MAPR"||api.cdiLabel()!=="GPS","missed phase/cdi phase="+S.phase);
+ A(api.cdiLabel()==="GPS","SUSP missed sequences CDI LOC->GPS, cdi="+api.cdiLabel()+" phase="+S.phase);
  // Replace approach: load RNAV 04, old region gone
  S.cdiSource="GPS";S.procAirport="KCDW";S.proc.kind="APR";S.proc.idx=1;S.proc.trans=api.transOf(api.procSel()).indexOf("SAX");
  S.proc.stage=4;S.procCursor=0;S.mfd.page="PROC";S.proc.view="load";api.entPress();
@@ -1839,7 +1839,38 @@ console.log("ALL PASS (NRST/TMR)");
  A(sawSwitch,"ILS19 CDI auto-switched GPS->LOC1");
  A(locAt>0&&gsAt>locAt,"ILS19 LOC captures before GS (loc "+locAt+"s gs "+gsAt+"s)");
  A(fafAlt>1350&&fafAlt<1650,"ILS19 TUGGZ crossed on GS ~1500, alt "+Math.round(fafAlt));
- console.log("ALL PASS (KTEB ILS 19 workthrough)");
+ // --- missed: fly to MAP, sequencing suspends (SUSP), GA switch
+ // disconnects AP, GA/GA annunciate, CDI sequences back to GPS and
+ // missed legs activate [guide sec.7 p.481, p.68].
+ let mapAt=0;
+ for(let sec=0;sec<400&&!mapAt;sec++){for(let i=0;i<40;i++)api.stepSim(1/40);
+  if(S.proc.susp)mapAt=sec;}
+ A(mapAt>0,"ILS19 MAP reached, sequencing suspended SUSP");
+ A(api.cdiLabel()==="LOC1","ILS19 CDI still LOC1 at MAP before GA, got "+api.cdiLabel());
+ A(S.afcs.rollCoupled==="LOC1"&&S.afcs.pitchCoupled==="GS","ILS19 LOC+GS coupled at MAP");
+ api.gaPress();
+ A(!S.afcs.ap,"ILS19 GA disconnects AP");
+ A(S.afcs.rollCoupled==="GA"&&S.afcs.pitchCoupled==="GA","ILS19 GA/GA annunciate");
+ A(api.cdiLabel()==="GPS","ILS19 GA sequences CDI back to GPS, got "+api.cdiLabel());
+ A(S.proc.missedActive&&!S.proc.susp,"ILS19 missed active, SUSP cleared");
+ A(api.activeDest()&&["500FT","BUBGE","EXAMM"].includes(api.activeDest().id),
+   "ILS19 missed climb leg active dest "+(api.activeDest()||{}).id);
+ const alt0=S.alt;
+ for(let i=0;i<40*30;i++)api.stepSim(1/40);
+ A(S.alt>alt0+200,"ILS19 GA pitch-up climbs, "+Math.round(alt0)+"->"+Math.round(S.alt));
+ // Pilot re-engages AP + NAV to couple GPS missed guidance.
+ api.afcsPress("AP");api.afcsPress("NAV");
+ let navAt=0;
+ for(let sec=0;sec<120&&!navAt;sec++){for(let i=0;i<40;i++)api.stepSim(1/40);
+  if(S.afcs.rollCoupled==="GPS")navAt=sec+1;}
+ A(navAt>0,"ILS19 AP+NAV recaptures GPS missed guidance");
+ A(api.cdiLabel()==="GPS","ILS19 CDI GPS on missed");
+ // SUSP-softkey path (no GA): same CDI sequencing LOC->GPS.
+ S.cdiSource="VOR1";S.proc.susp=true;S.proc.missedActive=false;
+ A(api.cdiLabel()==="LOC1","ILS19 SUSP scenario CDI LOC1");
+ A(api.suspPress()===true,"ILS19 SUSP press activates missed");
+ A(api.cdiLabel()==="GPS"&&S.proc.missedActive,"ILS19 SUSP sequences CDI back to GPS, got "+api.cdiLabel());
+ console.log("ALL PASS (KTEB ILS 19 workthrough + missed)");
 }
 
 // --- AFCS lateral NAV arm/capture (Guy: DTO + NAV stayed armed grey) ---
