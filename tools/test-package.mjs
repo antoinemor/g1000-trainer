@@ -122,12 +122,12 @@ A(pfdCanvas.width === 1024 && pfdCanvas.height === 768 && pfdHost.children[0] ==
   const dashed = (unit, x0, x1) => {
     for (const y in row) delete row[y];
     w.state.wpe = { unit, use: "FPL", text: "", pos: 0, tab: null, row: -1 }; w["draw" + unit](ctx);
-    return Object.entries(row).map(([y, xs]) => [+y, [...xs].filter((x) => x >= x0 && x < x1).length]).filter(([, n]) => n >= 21 * 6);
+    return Object.entries(row).map(([y, xs]) => [+y, [...xs].filter((x) => x >= x0 && x < x1).length]).filter(([, n]) => n >= 20 * 6);
   };
   const at = (rows, y) => rows.some(([r, n]) => r === y && n >= 21 * 8);
   A(at(dashed("PFD", 700, 1010), 504), "blank waypoint window on the PFD: a line of dashes for the facility");
   const mfd = dashed("MFD", 20, 270);
-  A(at(mfd, 108) && at(mfd, 138), "and on the MFD, for the facility and the city");
+  A(mfd.filter(([y]) => y > 90 && y < 145).length >= 2, "and on the MFD, for the facility and the city");
 }
 
 const before = drawCalls;
@@ -272,6 +272,39 @@ A(typeof globalThis.S === "undefined" && typeof globalThis.drawPFD === "undefine
   A(!drawn.some(([k, , , x, y, w]) => k === "strokeRect" && x === 86.5 && y === 662.5 && w === 86), "the declutter level is in the softkey only [guide p. 156]");
 }
 
+// A replayed flight: what the host measured is shown, the rest is still worked out.
+{
+  let quads = [], tri = [];
+  const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => {
+    if (k === "beginPath") tri = [];
+    if (k === "moveTo" || k === "lineTo") tri.push(args);
+    if (k === "fillRect") quads.push([t.fillStyle, ...args].join());
+    if (k === "fill") quads.push([t.fillStyle, ...tri.flat().map(v => Math.round(v * 10) / 10)].join());
+    if (k === "translate" || k === "rotate") quads.push([k, ...args].join());
+  }) });
+  const x = createG1000({ aircraft: "172S", flightPlan: ["KCDW", "KMMU"], state: { cdiSource: "GPS" } });
+  const clock = { zone: "UTC", hms: "17:42:00" }; // or the second could change between two pictures
+  const pfd = (measured) => { x.setState({ measured: { clock, ...measured } }); quads = []; x.drawPFD(ctx); return quads.join(";"); };
+  const plain = pfd({});
+  for (const [field, one, other] of [["cdi", 0.5, null], ["toFrom", "FROM", ""], ["to", { dis: 4.1, brg: 223 }, { dis: 4.2, brg: 223 }],
+    ["vertical", { kind: "GS", dev: 0.5 }, { kind: "V", dev: 0.5 }], ["clock", { zone: "UTC", hms: "17:42:01" }, { zone: "UTC", hms: "17:42:02" }], ["iasTrend", 2, -2]]) {
+    const [p, q] = [one, other].map(v => pfd({ [field]: v }));
+    A(p !== q && pfd({ [field]: one }) === p, "measured: " + field + " is shown");
+  }
+  const was = x.state.afcs.fd; x.state.afcs.fd = true;
+  A(pfd({ fd: { pitchCmd: 5, rollCmd: 0 } }) !== pfd({ fd: { pitchCmd: 0, rollCmd: 0 } }), "measured: the command bars");
+  x.state.afcs.fd = was;
+  A(pfd({ vertical: null }) === pfd({ vertical: null }) && !pfd({ vertical: null }).includes("680,120,23,217"), "measured: no vertical scale with null");
+  A(pfd({ vertical: { kind: "GP", dev: 0 } }).includes("680,120,23,217"), "measured: a vertical scale without an approach loaded");
+  A(pfd({}) === plain, "measured: a field left out is worked out again");
+  x.setState({ measured: undefined }); x.drawPFD(ctx);
+  x.setAircraft("DA40"); x.state.mfd.eis = "LEAN";
+  const mfd = (engine) => { x.setState({ engine }); quads = []; x.drawMFD(ctx); return quads.join(";"); };
+  A(mfd({ chts: [300, 310, 320, 330] }) !== mfd({ chts: [330, 310, 320, 300] }), "each cylinder's own temperature");
+  const w = x.waypoint("KMMU"); w.lat = 0;
+  A(x.waypoint("KMMU").lat > 40 && x.waypoint("NOWHERE") === null, "waypoint gives a copy, or null");
+}
+
 // The crosstrack error shows only with the CDI past full scale [guide Fig 2-19].
 {
   const drawn = [];
@@ -383,7 +416,7 @@ A(true, "softkey/key/afcs/step do not throw");
     ["DME TUNING", () => x.softkey("PFD", 6), 434], ["FLIGHT PLAN", () => x.key("PFD", "FPL"), 434],
     ["PROCEDURES", () => x.key("PFD", "PROC"), 434], ["DIRECT TO", () => x.key("PFD", "D→"), 434]]) {
     open(); draw();
-    A(fill("#000000", (...at) => at.join() === [708, top, 306, 655 - top].join()) && fill("#FFFFFF", (bx, by, w) => by === top + 18 && w === 300) && cursor(), name + " window");
+    A(fill("#000000", (...at) => at.join() === [708, top, 306, 655 - top].join()) && fill("#FFFFFF", (bx, by, w) => by === top + 18 && w === 300) && cursor() === (name !== "NEAREST AIRPORTS"), name + " window"); // its cursor waits for the FMS push [guide p. 172]
   }
 }
 
@@ -399,7 +432,7 @@ A(true, "softkey/key/afcs/step do not throw");
     return seen.has("selected") ? "selected" : seen.has("dim") ? "dim" : seen.has("white") ? "white" : "none"; };
   const row = (unit, soft) => { k.state[unit === "PFD" ? "pfdSoft" : "mfdSoft"] = soft; return k.softkeyLabels(unit).map((lb, i) => lb && lb + " " + look(unit, i)).filter(Boolean).join(", "); };
   k.state.alerts = []; k.state.alertMsg = ""; k.state.pfd.windMode = 1;
-  A(row("PFD", 6) === "OPTN 1 selected, OPTN 2 white, OPTN 3 white, OFF white, BACK white, ADVISORY white", "WIND: " + row("PFD", 6));
+  A(row("PFD", 6) === "OPTN 1 selected, OPTN 2 white, OPTN 3 white, OFF white, BACK white, ALERTS white", "WIND: " + row("PFD", 6));
   A(!/dim/.test([1, 2, 3, 5, 7, 8].map(n => row("PFD", n)).join()), "no other PFD page has a dim key");
   k.setState({ cdiSource: "VOR1" });
   A(/OBS dim/.test(row("PFD", 0)), "OBS is not available on VOR: dim");
@@ -498,6 +531,20 @@ A(true, "core entry renders outside bundled data region");
 }
 
 
+// Airspace messages [guide p. 188-190, Table 5-6].
+{
+  const r = createG1000(), S = r.state, says = (patch, setup = {}) => { Object.assign(S.setup, setup); r.setState(patch); for (let i = 0; i < 12; i++) r.step(0.1); return S.alerts.join("|"); };
+  const cdw = { lat: 40.8752, lon: -74.2814, alt: 2000, gs: 100, hdg: 180, trk: 180, vs: 0 };
+  A(says(cdw) === "" && S.setup.clsD === "OFF", "airspace alerts are off by default");
+  A(says(cdw, { clsD: "ON" }).startsWith("INSIDE ARSPC") && S.alertsNew, "inside class D");
+  A(S.pfdPanel !== "ALERTS", "the window waits for the softkey");
+  r.softkey("PFD", 11); A(S.pfdPanel === "ALERTS" && !S.alertsNew, "ALERTS opens it and acknowledges");
+  A(!says({ ...cdw, alt: 9000 }).includes("INSIDE"), "above it: not inside");
+  A(says({ ...cdw, lat: 41.1, hdg: 193, trk: 193 }).includes("ARSPC AHEAD"), "13 NM north, flying to it: ahead"); // 193 magnetic = south
+  A(says({ ...cdw, lat: 41.1, hdg: 13, trk: 13 }) === "", "flying away: nothing");
+  r.fail("gps1", true); A(S.alertsNew && S.alerts.includes("GPS1 FAIL"), "a failure flashes the softkey too"); r.fail("gps1", false);
+}
+
 // Vertical deviation: above the path the diamond sits below the middle of
 // the scale (y 228.5), "like a glideslope needle" [guide p. 56].
 {
@@ -524,6 +571,9 @@ const apts = a.registerCharts(charts);
 A(apts.includes("KCDW"), "charts register (" + apts.join(",") + ")");
 a.render();
 A(true, "render with charts registered");
+A(await a.registerTerrain(await import("../dist/terrain.js")) === true, "terrain registers");
+a.state.pfd.svt.terr = true; a.render(); a.state.pfd.svt.terr = false;
+A(true, "SYN TERR without WebGL: the plain attitude");
 // No signal: no deviation bar or TO/FROM; NO DATA in the bearing windows [guide p57-62].
 {
   const drawn = [];

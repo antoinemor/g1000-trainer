@@ -3,6 +3,7 @@
 // dist/index.js         ESM, with bundled FAA/map data (KCDW region)
 // dist/core.js          ESM, no bundled nav/map data (host supplies it)
 // dist/charts.js        ESM, opt-in chart plates (large; registerCharts)
+// dist/terrain.js       ESM, opt-in terrain for synthetic vision (registerTerrain)
 // dist/index.global.js  classic script: window.G1000Trainer (CDN use)
 // The app/ classic scripts are inlined inside createG1000() so each
 // instance is isolated and no globals leak. main.js/mobile.js (trainer
@@ -24,7 +25,7 @@ const strip = s => s
 const readApp = f => strip(fs.readFileSync(new URL("app/" + f, root), "utf8"));
 
 const CORE = ["font-public.js", "font-inconsolata.js", "textures-public.js", "aircraft.js", "state.js",
-  "wx.js", "pfd.js", "eis.js", "mfd.js", "bezel.js"];
+  "wx.js", "pfd.js", "eis.js", "mfd.js", "wpt.js","aux-pages.js","nrst.js","svt.js","topo.js", "bezel.js"];
 const DATA = ["data-faa.js", "data-map.js", "data-obstacles.js"];
 // Source order matches app/index.html (data before wx/pfd/mfd).
 const withData = [...CORE.slice(0, 5), ...DATA, ...CORE.slice(5)];
@@ -61,6 +62,10 @@ const charts = `// g1000-trainer/charts ${pkg.version} — FAA d-TPP plates (pub
   `export default { CHART_META, CHARTS, CHART_IMGS };\n`;
 if (/blitzortung/i.test(charts)) throw new Error("charts bundle contains private feed");
 
+const terrain = `// g1000-trainer/terrain ${pkg.version} — USGS 3DEP elevations and FAA runway ends (public domain),\n` +
+  `// 100 NM around KCDW. Opt-in, for synthetic vision: import and pass to registerTerrain().\n` +
+  readApp("data-terrain.js") + `\nexport { TERRAIN };\nexport default { TERRAIN };\n`;
+
 const dist = new URL("dist/", root);
 fs.mkdirSync(dist, { recursive: true });
 const index = bundle(withData);
@@ -68,6 +73,7 @@ const outputs = {
   "index.js": index,
   "core.js": bundle(CORE),
   "charts.js": charts,
+  "terrain.js": terrain,
   "index.global.js": globalBundle(index),
 };
 for (const [name, text] of Object.entries(outputs)) {

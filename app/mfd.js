@@ -123,20 +123,18 @@ function mfdSoftInit(){ const m=S.mfd; // lazy state (state.js untouched)
  m.xmPresetSel??=null; m.xmDir??="";
  m.wxProd??={}; m.wxSfc??="OFF"; m.wxWind??="OFF"; m.wxWindPage??=0;
  m.strmView??="360"; m.strmCleared??=false; m.airwy??=0;
- m.chartTab??="APR"; m.chartOpt??="ALL"; m.chartFit??="FIT WDTH";
- m.chartApt??=null; m.chartIdx??=0; m.chartPdf??=null; m.chartZoom??=1;
+ m.chartFit??=false; m.chartFull??=false; m.chartScheme??="Day"; m.chartPct??=14.4; m.chartZoom??=1;
  m.chartPanX??=0; m.chartPanY??=0; m.wxInfo??=null;
  if(!m.wxInit){m.wxInit=true;m.wxProd.NEXRAD=true;m.wxProd.METAR=true;} // guide Fig 6-2 default demo state
  m.trafficTis??=true; m.trafficMute??=false; m.chkEmerg??=false;
- m.wptView??="INFO"; m.wptInfo??=0; m.wptField??=0;
- m.wptProc??={DP:0,STAR:0,APR:0}; m.wptTrans??={DP:0,STAR:0,APR:0};
  m.nrstField??="APT"; m.nrstApr??=0;
  m.tripMode??="AUTO"; m.tripSel??="FPL"; m.tripManual??=null; m.tripCursor??=0;
- m.utilCursor??=0; m.gpsRx??=1; m.gpsView??="RAIM"; m.sbasOn??=true; m.raimState??="COMPUTE RAIM?";
+ m.utilCursor??=0; m.gpsRx??=1; m.gpsView??="RAIM"; m.raimState??="COMPUTE RAIM?"; m.raim??={}; m.raimCur??=0; m.sbasCur??=0;
  m.sysWindow??="LRU"; m.sysDb??="MFD1 DB"; m.sysCursor??=0; m.annTestAt??=-9;
  m.chartOptAt??=0; return m; }
 function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
- const L=o=>{const a=Array(12).fill("");for(const k in o)a[k-1]=o[k];return a;};
+ const L=o=>{if(o[12]==="CHKLIST"&&!o[11]&&WPT_KIND[p]&&wptSt().back)o[11]="GO BACK"; // [guide Fig 5-11]
+  const a=Array(12).fill("");for(const k in o)a[k-1]=o[k];return a;};
  if(m.eis&&acft().eisFull&&(m.eis==="ENGINE"||m.eis==="LEAN"))
   // DA40 EIS-ENGINE page [Cockpit Reference p.6]: ENGINE returns to
   // default operation, LEAN centre, fuel totalizer keys at right.
@@ -150,11 +148,11 @@ function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
   if(m.eis==="LEAN")return L({1:"ENGINE",2:"LEAN",3:"SYSTEM",5:"CYL SLCT",6:"ASSIST",11:"BACK",12:"CHKLIST"});
   if(m.eis==="SYSTEM")return acft().fuel.tabs===undefined?L({1:"ENGINE",2:"LEAN",3:"SYSTEM",4:"DEC FUEL",5:"INC FUEL",7:"RST FUEL",11:"BACK",12:"CHKLIST"}):L({1:"ENGINE",2:"LEAN",3:"SYSTEM",7:"RST FUEL",8:"GAL REM",11:"BACK",12:"CHKLIST"});
   return L({1:"ENGINE",2:"LEAN",3:"SYSTEM",11:"BACK",12:"CHKLIST"}); }
- if(m.chart){ // FliteCharts levels [guide Fig 8-50]: embedded FAA plates,
-  // not ChartView -- no HEADER/PLAN/PROFILE/MINIMUMS, INFO-1/INFO-2,
-  // NOTAM label subdued/disabled. CHRT OPT reverts after 45 s [p.529].
+ if(chartBoxed())return L({}); // the chart's box or its setup selected [guide p. 532, 533, 541]
+ if(m.chart){ // FliteCharts levels [guide Fig 8-50]; HEADER to MINIMUMS are ChartView's, subdued here [guide Fig 8-62].
+  // CHRT OPT reverts after 45 s [p.529].
   if(S.mfdSoft===21&&S.time-m.chartOptAt>45)S.mfdSoft=20;
-  if(S.mfdSoft===21)return L({3:"ALL",8:"FIT WDTH",9:"FULL SCN",11:"BACK",12:"CHKLIST"});
+  if(S.mfdSoft===21)return L({3:"ALL",4:"HEADER",5:"PLAN",6:"PROFILE",7:"MINIMUMS",8:"FIT WDTH",9:"FULL SCN",11:"BACK",12:"CHKLIST"});
   return L({1:"ENGINE",3:"CHRT OPT",4:"CHRT",5:"INFO-1",6:"DP",7:"STAR",8:"APR",
    9:"WX",10:"NOTAM",11:"GO BACK",12:"CHKLIST"}); }
  if(S.mfdSoft===1) // MAP layer submenu [tree2], any page with a MAP key
@@ -163,6 +161,7 @@ function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
    6:"STRMSCP",7:"NEXRAD",8:"XM LTNG",11:"BACK",12:"CHKLIST"});
  if(p==="FPL"&&S.mfdSoft===4) // VIEW [tree14]
   return L({5:"WIDE",6:"NARROW",8:"LEG-LEG",9:"CUM",11:"BACK",12:"CHKLIST"});
+ if(p==="XM"&&S.mfdSoft>=5&&S.mfdSoft<=10&&S.time-(m.xmSoftAt??S.time)>45)S.mfdSoft=0; // [guide p. 570-572]
  if(p==="XM"&&S.mfdSoft===5)return L({5:"CH -",6:"CH +",7:"DIR CH",11:"BACK",12:"CHKLIST"});
  if(p==="XM"&&S.mfdSoft===10) // DIR CH digit entry [guide]; BACK->CHNL [tree8]
   return L({1:"1",2:"2",3:"3",4:"4",5:"5",6:"6",7:"7",8:"8",9:"9",10:"0",11:"BACK",12:"CHKLIST"});
@@ -198,23 +197,13 @@ function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
  if(p==="FPLCAT"&&S.mfd.catEdit)return S.wpe?L({1:"ENGINE",3:"MAP",5:"LD AIRWY",12:"CHKLIST"}):L({1:"ENGINE",3:"MAP",6:"LD DP",7:"LD STAR",8:"LD APR",10:"ACTIVE",12:"CHKLIST"}); // [guide Fig 5-61]
  if(p==="FPLCAT")return L({1:"ENGINE",3:"MAP",4:"NEW",5:"ACTIVE",6:"INVERT",7:"EDIT",
   8:"COPY",9:"DELETE",10:"IMPORT",11:"EXPORT",12:"CHKLIST"}); // [guide Fig 5-58, 5-77]
- if(p==="WPTAPT")return L({1:"ENGINE",3:"MAP",4:"CHRT",5:"INFO",6:"DP",7:"STAR",8:"APR",
-  9:"WX",10:"NOTAM",12:"CHKLIST"}); // oracle WPT APT; INFO cycles INFO/INFO-1/INFO-2
- if(p==="NRSTAPT")return L({1:"ENGINE",3:"MAP",5:"APT",6:"RNWY",7:"FREQ",
-  8:"APR",10:"LD APR",11:"SHW CHRT",12:"CHKLIST"}); // oracle NRST APT
- if(p==="WPTUSR")return L({1:"ENGINE",3:"MAP",5:"NEW",8:"DELETE",9:"RENAME",11:"GO BACK",12:"CHKLIST"}); // tree25
- if(p.startsWith("WPT")||p.startsWith("NRST"))
-  return L({1:"ENGINE",3:"MAP",11:"SHW CHRT",12:"CHKLIST"});
- if(p==="XM")return L({1:"ENGINE",3:"RADIO",4:"INFO",5:"LOCK",6:"CHNL",7:"CATGRY",8:"VOL",
-  10:"PRESETS",12:"CHKLIST"}); // tree7: RADIO3 replaces MAP3
- if(p==="TRIP") // AUTO/MANUAL + FPL/WPTS [guide p.252]; positions inferred
-  return L({1:"ENGINE",3:"MAP",5:"AUTO",6:"MANUAL",7:"FPL",8:"WPTS",12:"CHKLIST"});
- if(p==="GPS") // GPS1/GPS2 receiver + RAIM/SBAS [guide p.25-28]; pos. inferred
-  return L({1:"ENGINE",3:"MAP",5:"GPS1",6:"GPS2",7:"RAIM",8:"SBAS",12:"CHKLIST"});
- if(p==="SETUP") // DFLTS restores defaults [guide p.34ff]; position inferred
-  return L({1:"ENGINE",3:"MAP",11:"DFLTS",12:"CHKLIST"});
- if(p==="SYSTEM") // LRU/ARFRM windows, display DB, ANN TEST [guide p.40]
-  return L({1:"ENGINE",3:"MAP",5:"LRU",6:"ARFRM",7:m.sysDb,8:"ANN TEST",12:"CHKLIST"});
+ if(p==="WPTAPT")return L({1:"ENGINE",3:"MAP",4:"CHRT",5:wptSt().info,6:"DP",7:"STAR",8:"APR",
+  9:"WX",10:"NOTAM",12:"CHKLIST"}); // [guide Fig 5-33, 5-34]
+ if(nrstMine(p))return L({1:"ENGINE",3:"MAP",...NRST_SOFT[p],12:"CHKLIST"});
+ if(p==="WPTUSR")return L({1:"ENGINE",3:"MAP",5:"NEW",8:"DELETE",9:"RENAME",10:wptSt().hide?"SHW LST":"HIDE LST",12:"CHKLIST"}); // [guide Fig 5-45]; the label once hidden [U]
+ if(p.startsWith("WPT"))return L({1:"ENGINE",3:"MAP",12:"CHKLIST"}); // [guide Fig 5-39 to 5-43]
+ if(p==="TERRAIN"&&svt.state!=="none")return L({1:"ENGINE",3:"MAP",10:"INHIBIT",12:"CHKLIST"}); // [guide p. 387]; which key [U]
+ if(auxSoft(p))return L(auxSoft(p));
  if(p==="CHKLIST"){ // SYSTEM/CHECK/EXIT/EMERGCY [guide Fig 8-103];
   // CHECK<->UNCHECK dynamic; RETURN from emergency [p.578]
   const o={1:"SYSTEM",6:S.mfd.chkDone[S.mfd.chkCat+":"+S.mfd.chkItem]?"UNCHECK":"CHECK",
@@ -223,16 +212,20 @@ function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
  if(p==="PROC"){ if(S.proc.view==="load")return L({1:"ENGINE",6:"DP",7:"STAR",8:"APR",11:"GO BACK",12:"CHKLIST"});
   return L({}); } // oracle: PROC window softkeys blank
  return L({1:"ENGINE",3:"MAP",12:"CHKLIST"}); }
-function mfdSoftState(lb){ const p=S.mfd.page,m=mfdSoftInit();
+const mfdSoftState=lb=>onUnit("MFD",()=>mfdSoftStateOf(lb)); // of the MFD's cursor
+function mfdSoftStateOf(lb){ const p=S.mfd.page,m=mfdSoftInit();
+ if(lb==="INHIBIT")return S.terInh?"sel":"";
  if(S.mfdSoft===1&&["TRAFFIC","TOPO","TERRAIN","STRMSCP","NEXRAD","XM LTNG","RADAR"].includes(lb))
   return m.layers[lb]?"sel":"";
  if(S.mfdSoft===1&&(lb==="AIRWAYS"||lb.startsWith("AIRWY")))return m.airwy?"sel":"";
  if(lb==="ENGINE"||lb==="LEAN"||lb==="SYSTEM")return m.eis===lb?"sel":"";
- if(m.chart&&["CHRT","INFO-1","INFO-2","DP","STAR","APR","WX","NOTAM"].includes(lb))
-  return m.chartTab===lb?"sel":chartList(lb).length?"":"dim"; // no such chart: not available
- if(m.chart&&lb==="ALL")
-  return m.chartOpt===lb?"sel":"";
- if(m.chart&&["FIT WDTH","FULL SCN"].includes(lb))return m.chartFit===lb?"sel":"";
+ if(m.chart&&["HEADER","PLAN","PROFILE","MINIMUMS","NOTAM"].includes(lb))return "dim";
+ if(m.chart&&lb==="CHRT")return "sel";
+ if(m.chart&&["INFO-1","DP","STAR","APR","WX"].includes(lb))
+  return wptSt().v===lb?"sel":!WPT_PROC[lb]||chartList(lb).length||wptSel()&&procList(wptSel().id,WPT_PROC[lb]).length?"":"dim";
+ if(m.chart&&lb==="ALL")return "sel"; // the view, with or without FIT WDTH [guide Fig 8-63]
+ if(m.chart&&lb==="FIT WDTH")return m.chartFit?"sel":"";
+ if(m.chart&&lb==="FULL SCN")return m.chartFull?"sel":"";
  if(lb==="WIDE"||lb==="NARROW")return m.fplView===lb?"sel":"";
  if(lb==="LEG-LEG"||lb==="CUM")return m.fplCols===lb?"sel":"";
  if(lb==="VNV PROF")return S.vnv.edit?"sel":""; // opens profile window, never dim
@@ -243,15 +236,16 @@ function mfdSoftState(lb){ const p=S.mfd.page,m=mfdSoftInit();
  if(lb==="LD AIRWY"){if(p!=="FPLCAT")return airwayEntry()?"":"dim";const r=catRowAt();return r&&r.idx>0&&airwaysAt(catPlan().legs[r.idx-1]).length?"":"dim";}
  if(p==="FPLCAT"&&["ACTIVE","INVERT","EDIT","COPY","DELETE","EXPORT"].includes(lb))return catPlan()?"":"dim";
  if(lb==="NOTAM")return "dim";
- if(p==="WPTAPT"&&!m.chart&&["INFO","DP","STAR","APR","WX"].includes(lb)){
-  if(lb===m.wptView)return "sel";
+ if(p==="WPTUSR"&&(lb==="DELETE"||lb==="RENAME"))return usrTarget()?"":"dim";
+ if(p==="WPTAPT"&&["INFO-1","INFO-2","DP","STAR","APR","WX"].includes(lb)){
+  if(lb===wptSt().v)return "sel";
   if(["DP","STAR","APR"].includes(lb)){const r=wptRows(p),t=r[clamp(S.wptCursor,0,Math.max(r.length-1,0))];
    return t&&procList(t.id,{DP:"DEP",STAR:"ARR",APR:"APR"}[lb]).length?"":"dim";}
   return "";}
- if((lb==="APR"||lb==="LD APR")&&p==="NRSTAPT"){const r=wptRows(p),t=r[S.wptCursor%Math.max(r.length,1)];return t&&procList(t.id,"APR").length?"":"dim";}
+ if(nrstMine(p)&&nrstSoft(lb)!=null)return nrstSoft(lb);
  if(["BELOW","NORMAL","ABOVE","UNREST"].includes(lb))return (m.trafficAlt||"UNREST")===lb?"sel":"";
  if(lb==="CHECK"||lb==="UNCHECK")
-  return S.mfd.chkItem<CHECKLIST[S.mfd.chkCat][1].length?"":"dim"; // GO TO NEXT row
+  return CHECKLIST[S.mfd.chkCat][1][S.mfd.chkItem]?"":"dim"; // the CHECKLIST field, GO TO NEXT row
  if(p==="TRIP"&&["AUTO","MANUAL"].includes(lb))return m.tripMode===lb?"sel":"";
  if(p==="TRIP"&&["FPL","WPTS"].includes(lb))return m.tripSel===lb?"sel":"";
  if(p==="GPS"&&["GPS1","GPS2"].includes(lb))return m.gpsRx===+lb[3]?"sel":"";
@@ -262,7 +256,6 @@ function mfdSoftState(lb){ const p=S.mfd.page,m=mfdSoftInit();
  if(lb==="CNCL VNV")return ""; // oracle not grey
  if(lb==="ATK OFST")return m.atkEdit?"sel":m.atkOfst?"":"dim";
  if(lb==="SHW CHRT")return m.chart?"sel":"";
- if(["APT","RNWY","FREQ","APR"].includes(lb))return m.wptTab===lb?"sel":"";
  if(lb==="TIS")return m.trafficTis?"sel":"";
  if(lb==="MUTE"&&p==="TRAFFIC")return m.trafficMute?"sel":"";
  if(lb==="TEST"&&m.trafficMode==="OPERATE")return "dim"; // tested from standby [guide p. 415, Fig 6-165]
@@ -278,16 +271,17 @@ function mfdSoftState(lb){ const p=S.mfd.page,m=mfdSoftInit();
  if(p==="WX"&&S.mfdSoft===15&&lb!=="PREV"&&lb!=="NEXT"&&lb!=="LEGEND"&&lb!=="BACK"&&lb!=="CHKLIST")
   return m.wxWind===lb?"sel":"";
  if(lb==="RADIO"||lb==="INFO"||lb==="LOCK")return m.xm.mode===lb?"sel":"";
+ if(p==="XM"&&/^(MUTE|VOL [-+])$/.test(lb)&&xmHeld())return "dim";
  if(lb==="MUTE"&&p==="XM")return m.xmMute?"sel":"";
  if(/^PS\d+$/.test(lb))return m.xmPresetSel===+lb.slice(2)?"sel":"";
  return ""; }
 const MFD_TITLES={NAVMAP:"MAP - NAVIGATION MAP",TRAFFIC:"MAP - TRAFFIC MAP",STRMSCP:"MAP - STORMSCOPE",
  WX:"MAP - WEATHER DATA LINK",TERRAIN:"MAP - TERRAIN",WPTAPT:"WPT - AIRPORT INFORMATION",WPTINT:"WPT - INTERSECTION INFORMATION",
- WPTNDB:"WPT - NDB INFORMATION",WPTVOR:"WPT - VOR INFORMATION",WPTUSR:"WPT - USER WAYPOINT INFORMATION",
- TRIP:"AUX - TRIP PLANNING",UTILITY:"AUX - UTILITY",GPS:"AUX - GPS STATUS",XM:"AUX - XM INFORMATION",
+ WPTNDB:"WPT - NDB INFORMATION",WPTVOR:"WPT - VOR INFORMATION",WPTUSR:"WPT - USER WPT INFORMATION",
+ TRIP:"AUX - TRIP PLANNING",UTILITY:"AUX - UTILITY",GPS:"AUX - GPS STATUS",XM:"AUX - XM RADIO",
  SETUP:"AUX - SYSTEM SETUP",SYSTEM:"AUX - SYSTEM STATUS",NRSTAPT:"NRST - NEAREST AIRPORTS",
- NRSTINT:"NRST - NEAREST INT",NRSTNDB:"NRST - NEAREST NDB",NRSTVOR:"NRST - NEAREST VOR",
- NRSTUSR:"NRST - NEAREST USR",NRSTFREQ:"NRST - NEAREST FREQ",NRSTAIRSPACE:"NRST - NEAREST AIRSPACE",
+ NRSTINT:"NRST - NEAREST INTERSECTIONS",NRSTNDB:"NRST - NEAREST NDB",NRSTVOR:"NRST - NEAREST VOR",
+ NRSTUSR:"NRST - NEAREST USER WPTS",NRSTFREQ:"NRST - NEAREST FREQUENCIES",NRSTAIRSPACE:"NRST - NEAREST AIRSPACES",
  FPL:"FPL - ACTIVE FLIGHT PLAN",FPLCAT:"FPL - FLIGHT PLAN CATALOG",PROC:"PROCEDURES",CHKLIST:"\u2713LST - CHECKLIST"};
 // EIS strip: gauges are drawn by app/eis.js, what each page shows is in
 // app/aircraft.js.
@@ -305,7 +299,7 @@ function eisReadings(){ const e=S.engine,n=acft().cylinders;
  // draw no pointer and "___"; per-cylinder probes fail individually.
  const dead=k=>failOn("gea")||failOn(k);
  const per=(vals,k)=>vals.map((v,i)=>dead(k)||failOn(k+(i+1))?null:v);
- const egts=per(cyls(e.egt,22),"egt"),chts=per(cyls(e.cht,9),"cht");
+ const egts=per(e.egts||cyls(e.egt,22),"egt"),chts=per(e.chts||cyls(e.cht,9),"cht"); // measured for each, or spread around one value
  const leanPeak=e.assist&&egts[e.cyl]!=null?e.leanPeak:null;
  const galRem=failOn("gea")?null:(e.galRem??e.fuelL+e.fuelR); // totalizer, not qty sensors
  const hrs=!dead("ff")&&e.ff>0.1&&galRem!=null?galRem/e.ff:null;
@@ -340,64 +334,51 @@ function drawEIS(c){
    else redX(c,4,(g.kind==="arc"?y-58:g.kind==="bar"||g.kind==="tank"?y-34:y-14),143,h);}}
  c.restore();
 }
-// Full-page EIS-ENGINE display [DA40 Cockpit Reference p.6-9]: six dials
-// 2x3 at left, EGT over CHT columns centre, electrical / CO (lean) /
-// fuel calculator / total time at right. LEAN adds peak markers and
-// delta-peak for the first/last cylinder to peak.
+// Full-page EIS-ENGINE display [DA40 guide Fig 3-4; Cockpit Reference
+// p.6-9]: six dials 2x3 at left, EGT over CHT columns centre, electrical /
+// CO (lean) / fuel calculator / total time at right, all where the figure has
+// them. LEAN adds the peak's marker and delta-peak [guide Fig 3-7].
 function eisFullActive(){return !!acft().eisFull&&(S.mfd.eis==="ENGINE"||S.mfd.eis==="LEAN");}
-const LEAN_DY=408; // delta-peak row: below cyl numbers (381), above CHT label (426)
+const LEAN_DY=392; // delta-peak row: below the "1st" tag (369), above the CHT readings (442)
+// A group's box, its title set into the top line [DA40 guide Fig 3-4, 3-7].
+function eisBox(c,x,y,w,h,title){const r=x+w-.5,b=y+h-.5,tw=txtW(c,title,14),tx=x+Math.min(22,Math.round((w-tw)/2));
+ c.strokeStyle=C.w;c.lineWidth=1;c.beginPath();c.moveTo(x+15,y+.5);
+ for(const[x1,y1,x2,y2]of[[r,y+.5,r,b],[r,b,x+.5,b],[x+.5,b,x+.5,y+.5],[x+.5,y+.5,r,y+.5]])c.arcTo(x1,y1,x2,y2,14.5);
+ c.closePath();c.stroke();rect(c,tx-4,y-1,tw+7,4,C.blk);txt(c,title,tx,y,14,C.w);}
 function drawEisFull(c){
  const{gauges}=acft(),r=eisReadings(),lean=S.mfd.eis==="LEAN";
  rect(c,0,56,1024,686,C.blk);
- const dial=(name,cx,cy,fails)=>{const g=gauges[name],rad=98;
+ const dial=(name,cx,cy,rad,fails)=>{const g=gauges[name];
   EIS_KINDS[g.kind](c,g,r,cx,cy,rad);
   if(failOn("gea"))redX(c,cx-rad,cy-rad,2*rad,2*rad);
   else if(g.kind==="dual")fails.forEach((f,i)=>{if(failOn(f))
    redX(c,i?cx+8:cx-rad+8,cy-rad+14,rad-16,2*rad-28);}); // failed needle's half
   else if(fails.some(f=>failOn(f)))redX(c,cx-rad,cy-rad,2*rad,2*rad);};
- dial("manDial",135,178,["man"]);dial("rpmDial",365,178,["rpm"]);
- dial("oilDial",135,402,["oilT","oilP"]);dial("fuelDial",365,402,["ff","gea"]);
- dial("fuelLDial",135,626,["fuelL"]);dial("fuelRDial",365,626,["fuelR"]);
- // Centre temperature box: EGT columns over CHT columns.
- rect(c,478,66,222,664,null,C.w);
- txt(c,"TEMPERATURE",589,84,13,C.w,"c");
- const temp=(label,graph,vals,top,bottom,scale)=>{const g=gauges[graph];
-  txt(c,label,486,top-26,13,C.w);
-  for(const t of scale){const y=bottom-(bottom-top)*(t-g.scale[0])/(g.scale[1]-g.scale[0]);
-   txt(c,String(t),548,y+4,12,C.w,"r");LN(c,552,y,560,y,C.w,1);}
-  EIS_KINDS.columns(c,g,r,top,bottom,564,128);
-  vals.forEach((v,i)=>txt(c,v==null?"___":String(Math.round(v)),564+128*(i+.5)/vals.length,top-8,12,C.w,"c"));};
- temp("EGT °F","egtGraph",r.egts,128,372,[1300,1400,1500,1600,1700]);
- if(lean){const pk=r.leanPeak!=null?r.cyl:-1; // peaked cylinder, even once below peak
-  // Marker at the peaked column's base [Ref p.8]; delta row clear below
-  // the cylinder numbers, value beside its label (no indicia overlap).
-  if(pk>=0){const mx=564+128*(pk+.5)/r.egts.length;
-   rect(c,Math.round(mx)-14,372-17,28,15,C.cyn);
-   txt(c,pk===r.egts.length-1?"Last":"1st",mx,372-5,12,C.blk,"c");}
-  txt(c,"Δ PEAK",520,LEAN_DY,14,C.w);
-  txt(c,r.belowPeak==null?"___":String(Math.round(r.belowPeak)),592,LEAN_DY,16,C.cyn);}
- temp("CHT °F","chtGraph",r.chts,452,688,[100,200,300,400,500]);
- // Right column boxes.
- const box=(y,h,title)=>{rect(c,714,y,296,h,null,C.w);
-  if(title)txt(c,title,862,y+18,13,C.w,"c");};
- box(66,196,"ELECTRICAL");
- EIS_KINDS.bar(c,gauges.ampsBar,r,140,744,210);
- txt(c,r.amps==null?"___":(r.amps>=0?"+":"")+r.amps.toFixed(0),862,166,15,C.w,"c");
- EIS_KINDS.bar(c,gauges.voltsBar,r,222,744,210);
- txt(c,r.volts==null?"___":r.volts.toFixed(1),862,248,15,C.w,"c");
- if(failOn("gea")||failOn("amps"))redX(c,730,86,264,66);
- if(failOn("gea")||failOn("volts"))redX(c,730,168,264,66);
- if(lean){box(276,64,"CARBON MONOXIDE");
-  txt(c,r.co==null?"___ PPM":Math.round(r.co)+" PPM",862,326,17,C.w,"c");}
- box(452,176,"FUEL CALCULATOR");
+ dial("manDial",123,178.5,96,["man"]);dial("rpmDial",367,178.5,96,["rpm"]);
+ dial("oilDial",123,422.5,96,["oilT","oilP"]);dial("fuelDial",367,422.5,96,["ff","gea"]);
+ dial("fuelLDial",122.5,645.5,76.5,["fuelL"]);dial("fuelRDial",367,645.5,76.5,["fuelR"]);
+ // LEAN marks the hottest EGT, then the cylinder that peaked [guide p. 83].
+ eisBox(c,508,75,253,652,"TEMPERATURE");
+ const ok=r.egts.filter(v=>v!=null),pk=lean&&r.leanPeak!=null?r.cyl:-1;
+ EIS_KINDS.graph(c,gauges.egtPage,r,136,349,569,!lean||!ok.length?-1:pk>=0?pk:r.egts.indexOf(Math.max(...ok)),pk);
+ if(lean){txt(c,"Δ PEAK",604,LEAN_DY,14,C.w);
+  txt(c,r.belowPeak==null?"___":String(Math.round(r.belowPeak)),708,LEAN_DY,17,C.w,"r");}
+ EIS_KINDS.graph(c,gauges.chtPage,r,490,703,569,-1,-1);
+ eisBox(c,793,75,224,203,"ELECTRICAL");
+ EIS_KINDS.meter(c,gauges.ampsPage,r,160,815,180);
+ EIS_KINDS.meter(c,gauges.voltsPage,r,265,815,180);
+ if(failOn("gea")||failOn("amps"))redX(c,809,98,192,78);
+ if(failOn("gea")||failOn("volts"))redX(c,809,204,192,66);
+ if(lean){eisBox(c,793,292,224,52,"CARBON MONOXIDE");
+  txt(c,r.co==null?"___ PPM":Math.round(r.co)+" PPM",905,320,17,C.w,"c");}
+ eisBox(c,793,510,224,132,"FUEL CALCULATOR");
  const rows=[["GALLONS REMAIN",r.galRem==null?"___":r.galRem.toFixed(1)],
   ["GALLONS USED",r.fuelUsed==null?"___":r.fuelUsed.toFixed(1)],
   ["ENDURANCE",r.endur],["RANGE NM",r.rangeNm==null?"___":String(r.rangeNm)]];
- rows.forEach(([k,v],i)=>{txt(c,k,730,506+i*32,14,C.w);
-  txt(c,v,994,506+i*32,16,C.cyn,"r");});
- box(642,88,null);
- txt(c,"TOTAL TIME IN SERVICE",862,670,13,C.w,"c");
- txt(c,r.engHrs==null?"___ HRS":r.engHrs.toFixed(1)+" HRS",862,706,18,C.w,"c");
+ rows.forEach(([k,v],i)=>{txt(c,k,806,534+i*30,14,C.w);
+  txt(c,v,1005,533.5+i*30,17,C.w,"r");});
+ eisBox(c,793,675,224,52,"TOTAL TIME IN SERVICE");
+ txt(c,r.engHrs==null?"___ HRS":r.engHrs.toFixed(1)+" HRS",905,703.5,17,C.w,"c");
 }
 let mapPan=null; // the PFD inset pans apart from the MFD: set while it draws
 function proj(p,cx,cy,scale,rotDeg){
@@ -470,28 +451,27 @@ function drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,opts){
  const cfg=mapCfg(),land=cfg.land;
  const topo=opts.topo!==false&&rangeNm<=cfg.topoRng,terrain=!!opts.terrain; // TOPO DATA + range [guide]
  const panX=opts.panX??S.mfd.panX,panY=opts.panY??S.mfd.panY;
- rect(c,mx,my,mw,mh,topo||terrain?"#0B2440":"#000000"); // water / topo-off black [guide]
+ const v=[cx,cy,scale,rot,panX,panY],ground=(topo||terrain)&&topoReady(),lakes=cfg.landData&&mapItemVisible(land.riverLake,rangeNm);
+ rect(c,mx,my,mw,mh,topo||terrain||lakes&&topoReady()?WATER:"#000000");
  if(typeof MAP_DATA==="undefined")return;
- if(!topo&&!terrain)return; // TOPO off removes all cartographic data [guide]
  const G=MAP_DATA.geo,vb=viewBox(cx,cy,scale,mx,my,mw,mh,panX,panY);
  const vis=r=>{const b=ringBox(r);return b[2]>=vb[0]&&b[0]<=vb[2]&&b[3]>=vb[1]&&b[1]<=vb[3];};
  // land (TOPO/TERRAIN shading; black when topo removed [guide p.148])
- // TERRAIN: red <=100ft below, yellow 100-1000, black >1000 [guide].
- // No DEM in bundle: land treated as ~sea level [U], so colour keys
- // off aircraft height above sea level.
- c.fillStyle=terrain?(S.altTrue<=100?"#C00000":S.altTrue<=1000?"#C0A000":"#000000"):topo?"#1E4028":"#101010";c.beginPath();
+ // Where there is no terrain data, land is taken to be at sea level [U].
+ // Without TOPO everything is on black, water and roads too [guide p. 149, Fig 5-14].
+ const m=[mx,my,mw,mh],how={alt:terrain?Math.round(S.altTrue/20)*20:null};
+ c.save();c.fillStyle=topo||terrain?`rgb(${terrain?terrainColor(0,S.altTrue):topoColor(0)})`:"#000000";c.beginPath();
  for(const r of G.land)if(vis(r))traceRing(c,r,cx,cy,scale,rot,panX,panY,true);
- c.fill();
- if(cfg.landData&&decl===0&&rangeNm<=300){ // urban areas: land data, declutter-1 removes [Table 5-3 roads/cities]
-  c.fillStyle="rgba(150,140,110,0.35)";c.beginPath();
-  for(const r of G.urban)if(vis(r))traceRing(c,r,cx,cy,scale,rot,panX,panY,true);
-  c.fill(); }
+ c.fill();if(ground&&svt.wide&&!topoCovers(m,v)){c.clip();drawTopo(c,m,v,how,svt.wide);}c.restore();
+ if(topoReady()&&(topo||terrain||lakes)){ const d=svt.db,e=d.west+d.cols*d.step,s=d.north-d.rows*d.step;
+  if(topo||terrain)drawTopo(c,m,v,how);else{c.fillStyle="#000000";c.beginPath();traceRing(c,[d.west,d.north,e,d.north,e,s,d.west,s],...v,true);c.fill();}
+  drawShores(c,m,v,lakes); }
  // lakes + rivers: shown at every declutter level, RIVER/LAKE range [Table 5-1/5-3]
- if(cfg.landData&&mapItemVisible(land.riverLake,rangeNm)){
-  c.fillStyle=topo||terrain?"#14507E":"#0B2440";c.beginPath();
-  for(const r of G.lakes)if(vis(r))traceRing(c,r,cx,cy,scale,rot,panX,panY,true);
+ if(lakes){
+  c.fillStyle=WATER;c.beginPath();
+  for(const r of G.lakes)if(vis(r)&&!(topoReady()&&svtIn({lon:r[0],lat:r[1]})))traceRing(c,r,cx,cy,scale,rot,panX,panY,true); // the terrain data has its own
   c.fill();
-  c.strokeStyle="#2E7FC2";c.lineWidth=rangeNm<=50?2:1;c.beginPath();
+  c.strokeStyle=WATER;c.lineWidth=rangeNm<=50?2:1;c.beginPath();
   for(const rv of G.rivers)if(vis(rv.p))traceRing(c,rv.p,cx,cy,scale,rot,panX,panY,false);
   c.stroke(); }
  if(cfg.landData&&mapItemVisible(land.latLon,rangeNm)&&opts.grid!==false&&decl<=1){ // LAT/LON grid, default Off [Table 5-1]
@@ -516,7 +496,7 @@ function drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,opts){
  if(cfg.landData&&decl===0){ // roads/cities/state borders: No Declutter only [Table 5-3]
   { // FREEWAY (major) / LOCAL HWY (secondary) ranges [Table 5-1]
    for(const t of[2,1]){ if(!mapItemVisible(t===1?land.freeway:land.localHwy,rangeNm))continue;
-    c.strokeStyle=t===1?"rgba(230,225,205,0.85)":"rgba(170,170,170,0.6)";
+    c.strokeStyle="#4E5254"; // dark gray, on topo and on black [guide Fig 5-14, 5-43]
     c.lineWidth=t===1?1.6:1;c.beginPath();
     for(const rd of G.roads)if(rd.t===t&&vis(rd.p))traceRing(c,rd.p,cx,cy,scale,rot,panX,panY,false);
     c.stroke(); } }
@@ -532,7 +512,7 @@ function drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,opts){
     mapLabelObstacles.push([x-w/2,y-h/2,x+w/2,y+h/2]); } }
   // state/province border dashed white [Appendix F], STATE/PROV range
   if(mapItemVisible(land.stateProv,rangeNm)){
-   c.strokeStyle="rgba(255,255,255,0.55)";c.lineWidth=1;c.setLineDash([6,5]);c.beginPath();
+   c.strokeStyle="#E8E8E8";c.lineWidth=1;c.setLineDash([6,5]);c.beginPath();
    for(const r of G.states)if(vis(r))traceRing(c,r,cx,cy,scale,rot,panX,panY,false);
    c.stroke();c.setLineDash([]); }
   if(opts.labels!==false){ // cities by class range/text [Table 5-1]
@@ -541,28 +521,26 @@ function drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,opts){
     if(!mapItemVisible(item,rangeNm))continue;
     const[x,y]=projLL(city.lon,city.lat,cx,cy,scale,rot,panX,panY);
     if(x<mx+4||x>mx+mw-4||y<my+4||y>my+mh-4)continue;
-    c.fillStyle="#B0B0B0";c.beginPath();
-    c.arc(x,y,city.pop>200000?4:city.pop>50000?3:2,0,7);c.fill();
-    const px=mapTextPx(item.text,11);
-    if(px&&rangeNm<=100){txt(c,city.n,x+7,y+1,px,C.blk);txt(c,city.n,x+6,y,px,"#D8D8D8");
-     mapLabelObstacles.push([x+6,y-6,x+6+txtW(c,city.n,px),y+6]);} } }
+    c.fillStyle="#5F8A88";c.strokeStyle="#1D2020";c.lineWidth=1;c.beginPath();
+    c.arc(x,y,city.pop>200000?4:city.pop>50000?3:2.5,0,7);c.fill();c.stroke();
+    const px=mapTextPx(item.text,14),name=city.n.toUpperCase();
+    if(px&&rangeNm<=100){halo(c,name,x+7,y,px,"l","#B4B7BB");
+     mapLabelObstacles.push([x+7,y-8,x+7+txtW(c,name,px),y+8]);} } }
   if(opts.labels!==false&&rangeNm<=75&&land.riverLake.text!=="NONE"){ // river/lake names: No Declutter only [Table 5-3]
-   const rlPx=mapTextPx(land.riverLake.text,11);
+   const rlPx=mapTextPx(land.riverLake.text,14);
    const seen=new Set();
    for(const rv of G.rivers){ if(!rv.n||seen.has(rv.n)||!vis(rv.p))continue;
     const mid=rv.p.length>>2<<1;
     const[x,y]=projLL(rv.p[mid],rv.p[mid+1],cx,cy,scale,rot,panX,panY);
     if(x<mx+30||x>mx+mw-30||y<my+10||y>my+mh-10)continue;
     seen.add(rv.n);
-    txt(c,rv.n.toUpperCase(),x+1,y+1,rlPx,C.blk,"c");
-    txt(c,rv.n.toUpperCase(),x,y,rlPx,"#7FC4EE","c");
+    halo(c,rv.n.toUpperCase(),x,y,rlPx,"c","#0093D6");
     const rw=txtW(c,rv.n.toUpperCase(),rlPx);
     mapLabelObstacles.push([x-rw/2,y-6,x+rw/2,y+6]); } } }
 }
 function drawTerrain(c,mx,my,mw,mh,cx,cy,scale,rot){ // compat wrapper
  // Terrain Proximity page always shows terrain shading [guide]; other
- // maps only with the TERRAIN layer on. Shading itself is sea-level
- // approximate: no DEM is bundled [U] (see drawBasemap).
+ // maps only with the TERRAIN layer on.
  drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,
   {rangeNm:mh/Math.max(scale,0.01),topo:S.mfd.layers.TOPO,
    terrain:S.mfd.layers.TERRAIN||S.mfd.page==="TERRAIN"}); }
@@ -575,7 +553,6 @@ const AIRSPACE_STYLE={ // Appendix F line symbols; special use areas are rows of
 function ringCenter(r){ let a=0,x=0,y=0;const n=r.length,x0=r[0],y0=r[1];
  for(let i=0;i<n;i+=2){const p=r[i]-x0,q=r[i+1]-y0,u=r[(i+2)%n]-x0,v=r[(i+3)%n]-y0,k=p*v-u*q;a+=k;x+=(p+u)*k;y+=(q+v)*k;}
  return a?[x0+x/3/a,y0+y/3/a]:[x0,y0]; }
-globalThis.airspaceTest={ringCenter,all:()=>MAP_DATA.airspace}; // for the harness
 function airspaceVisible(cls,rangeNm){ // Aviation-group range [Table 5-2] + declutter [Table 5-3]
  const decl=S.declutterLevel,av=mapCfg().aviation;
  const item={B:av.classB,C:av.classC,D:av.classD,M:av.moa,R:av.restricted}[cls]||av.otherAirspace;
@@ -627,7 +604,7 @@ function drawAirspace(c,cx,cy,scale,rot,clip,rangeNm,panX,panY){
 function drawAirspaceLabels(c){
  const hund=v=>v==null?"":v===0?"SFC":String(Math.round(v/100));
  for(const{x,y,cls,id,c:ceil,f:floor,px}of pendingAirspaceLabels){
-  const col=(AIRSPACE_STYLE[cls]||AIRSPACE_STYLE.U).col===AIR_MAG?"#EBB4F7":"#B4D3FA"; // light, to read on the map [U]: no figure has them
+  const col=(AIRSPACE_STYLE[cls]||AIRSPACE_STYLE.U).col===AIR_MAG?"#EBB4F7":"#B4D3FA"; // light, to read on topo [U]: no figure has them
   if(cls==="B"||cls==="C"){
    txt(c,hund(ceil),x+1,y-6,px,C.blk,"c");txt(c,hund(ceil),x,y-7,px,col,"c");
    LN(c,x-11,y+1,x+11,y+1,col,1);
@@ -725,7 +702,7 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
  // FPL polyline magenta w3 + cyan arrowhead barbs at active dest (proto)
  // inactive legs white, active leg magenta [guide]
  // Vectors to final: one line, the final approach course extended to the FAF
- const route=mapRoute,mine=p=>route?route.pts.some(q=>q.id===p.id):S.fpl.includes(p.id)||p.id===S.directTo;
+ const route=mapRoute,mine=p=>mapFocus&&p.id===mapFocus.id||(route?route.pts.some(q=>q.id===p.id):S.fpl.includes(p.id)||p.id===S.directTo);
  if(route){let was=null;for(const q of route.pts){const at=proj(q,cx,cy,scale,rot);if(was)LN(c,...was,...at,C.w,3);was=at;}} // white: it is not being flown [guide Fig 5-58, 5-65]
  const vtf=S.proc.vtf&&aprLoaded(),active=[],seg=fplSeg(Math.max(legTo(),1)),LA=aprLoaded(); // the active leg goes on top of any leg it lies along
  const way=(l,col,w)=>{let was=null;for(const q of l){const at=proj(q,cx,cy,scale,rot);if(was)LN(c,...was,...at,col,w);was=at;}};
@@ -757,6 +734,7 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
   if(S.hold)at(S.hold,S.hold.fix);}
  const syms=[],labs=[],pts=mapWpts().filter(p=>p.kind!=="ATK");
  if(!route&&ptkOn())for(let i=S.fplActive+1;i<=ptkEnd();i++){const p=planPt(i),[x,y]=proj(p,cx,cy,scale,rot);if(x>mx&&x<mx+mw&&y>my&&y<my+mh)labs.push({p,x,y});}
+ if(mapFocus&&mapFocus.id&&!pts.some(p=>p.id===mapFocus.id))pts.push(mapFocus);
  if(route)for(const q of route.pts)if(q.kind!=="ATK"&&!pts.some(p=>p.id===q.id))pts.push(q);
  for(const id of route?[]:S.fpl){const w=atkAt(id);if(w){const[x,y]=proj(w,cx,cy,scale,rot);rect(c,x-5,y-5,10,10,null,"#FF9000",2);txt(c,String(w.nm),x,y+14,14,C.w,"c");}} // along track offset: an orange box [guide Fig 5-78]
  // Coincident-point suppression: a non-FPL intersection sitting on an
@@ -776,24 +754,19 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
   // everything else its Aviation/Land item. Inset basis is itemNm.
   if(!mapItemVisible(inFpl?cfg.aviation.activeFplWpt:mapSymbolItem(p),effNm))return;
   const[x,y]=proj(p,cx,cy,scale,rot);
+  // The rose is thin, blue-green and 10 NM around the VOR, a mark every 5
+  // degrees [guide Fig 5-43; the same on the Navigation Map, Fig 5-14, 5-26].
+  const rr=10*scale,ink="#007392";
   if(!itemNm&&p.kind==="VOR"&&p.sub!=="DME"&&rangeNm>=2&&rangeNm<=80&&
-     x>mx-160&&x<mx+mw+160&&y>my-160&&y<my+mh+160){
-   // VOR compass rose [extracted: range idx>=10, ids 158/159/161;
-   // 36 ticks, numeric labels every 30, magnetic orientation].
-   // Radius from feature record [U]: 150px screen approx.
-   const rr=150;
-   c.save();c.strokeStyle="rgba(255,255,255,0.75)";c.lineWidth=1;
+     x>mx-rr-10&&x<mx+mw+rr+10&&y>my-rr-10&&y<my+mh+rr+10){
+   c.save();c.strokeStyle=ink;c.lineWidth=1;
    c.beginPath();c.arc(x,y,rr,0,7);c.stroke();
-   for(let d=0;d<360;d+=10){const a=(d+S.magvar-rot-90)*Math.PI/180;
+   for(let d=0;d<360;d+=5){const a=(d+S.magvar-rot-90)*Math.PI/180;
     LN(c,x+Math.cos(a)*0.95*rr,y+Math.sin(a)*0.95*rr,
-       x+Math.cos(a)*rr,y+Math.sin(a)*rr,"rgba(255,255,255,0.75)",1);}
+       x+Math.cos(a)*rr,y+Math.sin(a)*rr,ink,1);}
    for(let d=0;d<360;d+=30){const a=(d+S.magvar-rot-90)*Math.PI/180;
-    txt(c,String(d/10),x+Math.cos(a)*0.90*rr,y+Math.sin(a)*0.90*rr,11,C.w,"c");}
-   {const a=(S.magvar-rot-90)*Math.PI/180,ux=Math.cos(a),uy=Math.sin(a);
-    // Magnetic-north arrow at radial 0, pointing outward.
-    poly(c,[[x+ux*(rr+11),y+uy*(rr+11)],
-            [x+ux*(rr-1)-uy*5,y+uy*(rr-1)+ux*5],
-            [x+ux*(rr-1)+uy*5,y+uy*(rr-1)-ux*5]],C.w);}
+    txt(c,String(d/10),x+Math.cos(a)*0.90*rr,y+Math.sin(a)*0.90*rr,14,ink,"c");}
+   {const a=(S.magvar-rot-90)*Math.PI/180;LN(c,x,y,x+Math.cos(a)*rr,y+Math.sin(a)*rr,ink,1);}
    c.restore();}
   if(x<mx-14||x>mx+mw+14||y<my-14||y>my+mh+14)return;
   if(p.kind==="FIX"&&!mine(p)&&
@@ -844,17 +817,17 @@ const alongWay=w=>w.slice(1).flatMap((p,i)=>{const q=w[i],n=Math.ceil(distNm(q,p
 // Navigation Status Box fields [guide p. 38, 139; Trip Planning p. 250-251]. Dashes without
 // a waypoint, a fuel flow or an altitude to go down to. MSA is the Grid MORA around here,
 // ESA the highest along the rest of the plan [glossary; MORA for ESA is inferred, I].
-function dataBarValue(k){const d=activeDest(),dis=d?distNm({lat:S.lat,lon:S.lon},d):0,m=S.setup.disSpd==="KM/KPH"?1.852:1,nm=m>1?"KM":"NM";
+function dataBarValue(k){const d=activeDest(),to=measured("to"),dis=to?to.dis:d?distNm({lat:S.lat,lon:S.lon},d):0,m=S.setup.disSpd==="KM/KPH"?1.852:1,nm=m>1?"KM":"NM";
  const ete=d&&S.gs>5?dis/S.gs:null,gea=failOn("gea"),ff=gea||failOn("ff")||!(S.engine.ff>.1)?null:S.engine.ff,fob=gea?null:S.engine.galRem??S.engine.fuelL+S.engine.fuelR;
  const two=n=>String(n).padStart(2,"0"),alt=f=>f==null?U.alt(0).replace("0","_____"):U.alt(f),gal=g=>(g==null?U.fuel(0).replace("0","___"):U.fuel(Math.max(0,g))).replace("GAL","GL");
  switch(k){
   case"GS":return U.spd(S.gs);
   case"TAS":return failOn("adc")?U.spd(0).replace("0","___"):U.spd(S.tas);
   case"DTK":return d?ang3(dispAngle(dtkLeg())):"___°"; // the leg's course
-  case"BRG":return d?ang3(dispAngle(brgTo({lat:S.lat,lon:S.lon},d))):"___°";
+  case"BRG":return d||to?ang3(dispAngle(to?to.brg:brgTo({lat:S.lat,lon:S.lon},d))):"___°";
   case"TRK":return ang3(dispAngle(S.trk));
   case"TKE":return d?Math.round(angDiff(S.trk,dtkLeg()))+"°":"___°";
-  case"DIS":return d?(dis*m<99.95?(dis*m).toFixed(1):Math.round(dis*m))+nm:"__._"+nm; // tenths up to 99.9
+  case"DIS":return d||to?(dis*m<99.95?(dis*m).toFixed(1):Math.round(dis*m))+nm:"__._"+nm; // tenths up to 99.9
   case"XTK":return d?Math.abs(xtkNm()*m).toFixed(2)+nm:"_.__"+nm;
   case"ETE":{if(ete==null)return "__:__";const s=Math.round(ete*3600);return s>=3600?Math.floor(s/3600)+":"+two(Math.floor(s%3600/60)):two(Math.floor(s/60))+":"+two(s%60);}
   case"ETA":return ete==null?"__:__":clockStrings(new Date(Date.now()+ete*3600e3)).time.replace(/UTC$/,"");
@@ -962,6 +935,8 @@ function drawNavMap(c){
  for(const[sx,sy]of[[-1,-1],[1,-1],[-1,1],[1,1]])
   LN(c,qx+sx*qw/2,qy+sy*11,qx+sx*(qw/2-3),qy+sy*8,"#404040",1);
  txt(c,qs,qx,qy,14,C.w,"c");
+ drawImpact(c,cx,cy,scale,rot);
+ if(mapCfg().fov&&svt.state==="ready")drawFov(c,px0,py0,S.hdg+S.magvar-rot);
  drawOwnshipMap(c,px0,py0,S.hdg+S.magvar-rot);
  // Heading box 81x28 field x845 (abs y56), same frame + corner lines,
  // arrow 24x24 quad at (846,58) redrawn, text centred x898 pix17
@@ -980,7 +955,7 @@ function drawNavMap(c){
    LN(c,px+dx*10,py+dy*10,px+dx*25,py+dy*25,C.w,1);
   const{on}=ptrSpot();if(on){const w=txtW(c,on.id,17);rect(c,px+14,py-34,w+8,22,C.cyn);txt(c,on.id,px+18,py-23,17,C.blk);}} // the name of what it is on is highlighted [guide p. 191]
  // synthetic layer overlays (values labelled synthetic in PROGRESS)
- if(S.mfd.layers.TRAFFIC){drawTraffic(c,cx,cy,scale,rot,[mx,my,mw,mh]);drawTrafficIcon(c,mx+mw-34,my+mh-52);}
+ if(S.mfd.layers.TRAFFIC){drawTraffic(c,cx,cy,scale,rot,[mx,my,mw,mh]);drawTrafficIcon(c,mx+mw-34-(topoScaleOn()?TOPO_SCALE_W:0),my+mh-52);}
  if(S.mfd.layers.STRMSCP)drawStrikes(c,cx,cy,scale,rot,[mx,my,mw,mh],rangeNm);
  {const prods=[]; // NEXRAD/XM LTNG: No/1/2 declutter only [Table 5-3]
   if(S.declutterLevel<3&&S.mfd.layers.NEXRAD)prods.push("NEXRAD");
@@ -1005,6 +980,7 @@ function drawNavMap(c){
     i?c.lineTo(x,y):c.moveTo(x,y);}
    c.stroke();}}
  if(S.mfd.layers.RADAR)txt(c,"RADAR (synthetic)",mx+10,my+mh-12,12,C.cyn);
+ if(topoScaleOn()){const at=ptrOn()&&ptrSpot().at;drawTopoScale(c,mx+mw-TOPO_SCALE_W,my+mh-TOPO_SCALE_H,[mx,my,mw,mh],[cx,cy,scale,rot,S.mfd.panX,S.mfd.panY],at&&{ft:topoReady()&&svtIn(at)?svtGround(at):null});}
  c.restore();
  {const prods=wxActiveProducts();
   if(prods.length&&(S.mfd.page==="WX"||S.mfd.page==="NAVMAP"))
@@ -1348,18 +1324,24 @@ function drawAirwayPage(c){ const w=S.awy,seq=airwayFixes(w.list[w.ai],w.entry,w
   l.slice(o,o+vis).forEach((id,k)=>{const on=o+k===i,yy=y+22+22*k;if(on)rect(c,618,yy-10,88,20,C.cyn);
    txt(c,id,621,yy,17,on?C.blk:id===w.entry&&w.field?"#808080":C.cyn);});}
  c.restore();}
-// Waypoint Information window [guide Fig 5-113] and its lists [Fig 5-53]
-function drawWptEntry(c){ const e=S.wpe,q=wpeMatch();
+// Waypoint Information window [guide Fig 5-31, 5-113], its lists [Fig 5-53] and the duplicates [Fig 5-32]
+const WPT_KIND_NAME={APT:"AIRPORT",FIX:"INT",USER:"USER"};
+function drawWptEntry(c){ const e=S.wpe,q=wpeMatch(),own={lat:S.lat,lon:S.lon}; if(e.dup)return drawWptDups(c,e,q);
  if(e.use==="DTO"){drawDtoWindow(c,q||{id:"",name:"",none:true});if(e.tab!=null){c.save();c.translate(151+577,56);wpeList(c,e,26,86);c.restore();}return;} // its identifier is entered in the window itself [guide p. 190]
- c.save();c.translate(151+577,56);rect(c,0,0,296,686,"#404040",C.w);txt(c,"WAYPOINT INFORMATION",148,18,14,C.w,"c");
- gbox(c,19,47,256,100,"IDENT, FACILITY, CITY");wpeText(c,e,q,26,69,17);if(q)drawMapSymbol(c,q,112,69,.85);facText(c,e,q,26,100,22);if(!q&&!e.text&&!e.fac)txt(c,"_".repeat(21),26,130,17,C.cyn); // city: blank only, not in the data [U]
- gbox(c,19,172,256,300,"MAP");procMapPreview(c,24,184,246,282,q?[{...q},{...q}]:[],q); // blank: around the airplane [guide Fig 5-31]
- gbox(c,19,497,256,84,"LOCATION");
- {const own={lat:S.lat,lon:S.lon};lab(c,"BRG",26,528);val(c,q?ang3(dispAngle(brgTo(own,q))):"___\u00b0",70,528);lab(c,"DIS",26,562);val(c,q?U.dis(distNm(own,q)):NO_DIS(),70,562);
-  val(c,q?dm(q.lat,"N","S",2):"_ __\u00b0__.__'",268,528,"r");val(c,q?dm(q.lon,"E","W",3):"____\u00b0__.__'",268,562,"r");}
- txt(c,'Press "ENT" to accept',148,612,14,C.w,"c");
+ c.save();c.translate(151+577,56);raised(c,0,0,296,686);txt(c,"WAYPOINT INFORMATION",148,20,17,C.w,"c");
+ gbox(c,19,44,256,104,"IDENT, FACILITY, CITY");wpeText(c,e,q,26,68,17);if(q)drawMapSymbol(c,q,233,71,1);if(q||e.fac!=null&&!e.city)facText(c,e,q,26,98,22);else txt(c,wptNone(20),26,98,17,C.cyn);if(q&&q.city||e.city)cityText(c,e,q,26,128,22);else txt(c,wptNone(20),26,128,17,C.cyn);
+ wptMap(c,q,{x:19,y:172,w:256,h:321,k:17,full:"15NM"});rect(c,37,163,42,18,C.blk);txt(c,"MAP",41,172,14,C.w);
+ gbox(c,19,517,256,93,"LOCATION");txt(c,"BRG",26,552,14,C.w);txt(c,q?ang3(dispAngle(brgTo(own,q))):"___\u00b0",67,551,17,C.cyn);txt(c,"DIS",26,582,14,C.w);txt(c,q?U.dis(distNm(own,q)):"___._NM",67,581,17,C.cyn);
+ txt(c,wptRegion(q),146,541,17,C.cyn);if(q){txt(c,wptLL(q.lat,"N","S",1),146,569,17,C.cyn);txt(c,wptLL(q.lon,"E","W"),146,589,17,C.cyn);}else{txt(c,"_ __\u00b0__.__'",146,569,17,C.cyn);txt(c,"____\u00b0__.__'",146,589,17,C.cyn);}
+ txt(c,wpeDups(q).length>1?'Press "ENT" for dups':'Press "ENT" to accept',148,640,14,C.w,"c");
  if(e.tab!=null)wpeList(c,e,26,86);
  c.restore();}
+// Where on the display it is shown isn't in the guide [U]
+function drawWptDups(c,e,q){ const own={lat:S.lat,lon:S.lon},n=4,o=Math.max(0,e.dup.at-n+1); c.save();c.translate(151+201,56+44);raised(c,0,0,470,598);txt(c,"DUPLICATE WAYPOINTS",235,17,14,C.w,"c");
+ gbox(c,8,40,452,44,"WAYPOINT");txt(c,q.id,20,63,17,C.cyn);gbox(c,8,105,452,158,"DUPLICATES");
+ e.dup.l.slice(o,o+n).forEach((w,i)=>{const y=134+29*i,on=o+i===e.dup.at;txt(c,WPT_KIND_NAME[w.kind]||w.kind,20,y,17,C.cyn);drawMapSymbol(c,w,133,y,.85);wptVal(c,wptRegion(w),184,y,{on});});winScroll(c,130,240,o,n,e.dup.l.length,450);
+ gbox(c,8,284,452,129,"INFORMATION");txt(c,q.city||wptNone(20),20,308,17,C.cyn);txt(c,wptName(q).toUpperCase(),20,337,17,C.cyn);txt(c,wptLL(q.lat,"N","S",1),20,366,17,C.cyn);txt(c,wptLL(q.lon,"E","W"),20,385,17,C.cyn);
+ txt(c,ang3(dispAngle(brgTo(own,q))),306,366,17,C.cyn);txt(c,U.dis(distNm(own,q)),306,395,17,C.cyn);txt(c,'Press "ENT" to select duplicate or "CLR" to cancel',235,441,14,C.w,"c");c.restore(); }
 const dm=(v,p,n,w)=>{const m=Math.round(Math.abs(v)*6000);return (v<0?n:p)+String(Math.floor(m/6000)).padStart(w,"0")+"°"+(m%6000/100).toFixed(2).padStart(5,"0")+"'";};
 const holdSide=h=>["NORTH","NORTHEAST","EAST","SOUTHEAST","SOUTH","SOUTHWEST","WEST","NORTHWEST"][Math.round(wrap360(holdInbound(h)+180)/45)%8];
 // Parallel Track and Temperature Compensation windows [guide Fig 5-80 to 5-83, 5-100, 5-101]; Closest Point of FPL has no picture [U]
@@ -1394,10 +1376,12 @@ function drawHoldAt(c){ // HOLD AT window [guide Fig 5-89, 5-90]
  c.restore();}
 // The identifier as entered so far: the place being changed highlighted, the rest filled in by the unit
 function wpeText(c,e,q,x,y,pix){ const s=((q&&q.id)||e.text).padEnd(6,"_").slice(0,6);let px=x;
- [...s].forEach((ch,i)=>{const cw=txtW(c,"0",pix),on=e.tab==null&&e.fac==null&&i===e.pos;if(on)rect(c,px-1,y-10,cw+1,20,C.cyn);txt(c,ch,px,y,pix,on?C.blk:C.cyn);px+=cw;});}
+ [...s].forEach((ch,i)=>{const cw=txtW(c,"0",pix),on=e.tab==null&&e.fac==null&&(i===e.pos||!e.text&&!q);if(on)rect(c,px-1,y-10,cw+1,20,C.cyn);txt(c,ch,px,y,pix,on?C.blk:C.cyn);px+=cw;});}
 const NO_DIS=()=>"____"+U.dis(0).replace(/[\d.]/g,"");
+// The city likewise
+function cityText(c,e,q,x,y,n){ const typed=e&&e.city; facText(c,typed?{...e,city:false}:null,{id:"-",name:q&&q.city||""},x,y,n); }
 // The facility's name, or what is entered of it so far; blank, a line of dashes [guide Fig 5-31]
-function facText(c,e,q,x,y,n){ const typed=e&&e.fac!=null,s=((q&&q.name||"").toUpperCase()||(typed?e.fac:"")||(q&&q.id?"":"_".repeat(21))).slice(0,n); if(typed)rect(c,x+txtW(c,s.slice(0,e.fpos),17)-1,y-10,txtW(c,"0",17)+1,20,C.cyn);
+function facText(c,e,q,x,y,n){ const typed=e&&e.fac!=null&&!e.city,s=((q&&q.name||"").toUpperCase()||(typed?e.fac:"")||(q&&q.id?"":"_".repeat(21))).slice(0,n); if(typed)rect(c,x+txtW(c,s.slice(0,e.fpos),17)-1,y-10,txtW(c,"0",17)+1,20,C.cyn);
  txt(c,s,x,y,17,C.cyn); if(typed)txt(c,s[e.fpos]||"_",x+txtW(c,s.slice(0,e.fpos),17),y,17,C.blk); }
 function wpeList(c,e,x,y){ const tabs=wpeTabs(),[name,l]=tabs[e.tab],vis=4,off=clamp(e.row-vis+1,0,Math.max(l.length-vis,0)),wd=133,h=167,m=x+wd/2;
  raised(c,x,y,wd,h);rect(c,x+8,y+8,wd-16,h-16,C.blk);rect(c,x+11,y+11,wd-22,h-22,null,C.w);
@@ -1425,7 +1409,7 @@ function drawDtoWindow(c,q){ const w=q||wpt(S.dtoWin.id)||{id:"_____",name:"",no
  const own={lat:S.lat,lon:S.lon},dis=w.none?0:distNm(own,w),brg=w.none?0:brgTo(own,w);
  const field=(s,x,y,on,align)=>{const tw=txtW(c,s,17),x0=align==="r"?x-tw:x;if(on)rect(c,x0-3,y-18,tw+6,20,C.cyn);txt(c,s,x0,y-8,17,on?C.blk:C.cyn);};
  // The fields of guide Fig 5-51, top to bottom
- gbox(c,19,47,256,100,"IDENT, FACILITY, CITY");if(S.wpe&&S.wpe.use==="DTO"&&S.wpe.unit==="MFD")wpeText(c,S.wpe,q&&!q.none?q:null,26,69,17);else field(w.id,26,77,D.stage==="edit");if(!w.none)drawMapSymbol(c,w,112,69,.85);facText(c,S.wpe&&S.wpe.use==="DTO"&&S.wpe.unit==="MFD"?S.wpe:null,w,26,100,22);
+ gbox(c,19,47,256,100,"IDENT, FACILITY, CITY");if(S.wpe&&S.wpe.use==="DTO"&&S.wpe.unit==="MFD")wpeText(c,S.wpe,q&&!q.none?q:null,26,69,17);else field(w.id,26,77,D.stage==="edit");if(!w.none)drawMapSymbol(c,w,112,69,.85);facText(c,S.wpe&&S.wpe.use==="DTO"&&S.wpe.unit==="MFD"?S.wpe:null,w,26,100,22);cityText(c,S.wpe&&S.wpe.use==="DTO"&&S.wpe.unit==="MFD"?S.wpe:null,w.none?null:w,26,131,22);if(!w.none)txt(c,wptRegion(w).replace(/_/g,""),132,69,17,C.cyn); // the region beside the symbol
  gbox(c,19,172,256,44,"VNV");if(!numDraw(c,"dalt",26,196))field(D.alt!=null?U.alt(D.alt):"_____FT",26,204,D.stage==="alt");if(!numDraw(c,"dofs",268,196,"r"))field((D.ofs||"+0")+"NM",268,204,D.stage==="ofs","r");
  gbox(c,19,241,256,232,"MAP");if(!w.none)procMapPreview(c,24,253,246,214,[w,w],w);
  gbox(c,19,498,256,44,"LOCATION");if(!w.none){lab(c,"BRG",26,530);val(c,ang3(dispAngle(brg)),62,530);lab(c,"DIS",132,530);val(c,U.dis(dis),169,530);}
@@ -1446,31 +1430,34 @@ function drawDtoWindow(c,q){ const w=q||wpt(S.dtoWin.id)||{id:"_____",name:"",no
 // RUNWAY|MINIMUMS (597,288) / SEQUENCE (597,356,270x194), bottom strip
 // (599,555,261x126) LOAD?/ACTIVATE [streams fe118/fe660/ff2e8, guide].
 // Which way is up and the range, in boxes in the map's corners [guide Fig 5-51, 5-58, 5-61]
-function mapTags(c,x,y,w,h,k){ const up={"N-UP":"NORTH UP","TRK-UP":"TRACK UP","DTK-UP":"DTK UP","HDG-UP":"HDG UP"}[S.mfd.orient]||"",m=/^([\d.]*)(.*)$/.exec(RANGE_LABELS[k]||""),a=txtW(c,m[1],17),b=txtW(c,m[2].toUpperCase(),14);
+function mapTags(c,x,y,w,h,k,full){ const up={"N-UP":"NORTH UP","TRK-UP":"TRACK UP","DTK-UP":"DTK UP","HDG-UP":"HDG UP"}[S.mfd.orient]||"",m=/^([\d.]*)(.*)$/.exec(typeof full==="string"?full:full?RANGE_STEPS[k]+"NM":RANGE_LABELS[k]||""),glass=full&&RANGE_STEPS[k]<=1.5?20:0,a=txtW(c,m[1],17),b=txtW(c,m[2].toUpperCase(),14);
  const box=(x0,y0,bw,bh)=>{rect(c,x0,y0,bw,bh,"#202020","#A0A0A0");};
  box(x+w-94,y+1,93,25);txt(c,up,x+w-47,y+14,17,C.w,"c");
- if(!m[2])return;box(x+w-Math.max(a+b+14,68),y+h-25,Math.max(a+b+14,68)-1,24);txt(c,m[1],x+w-6-b,y+h-12.5,17,C.cyn,"r");txt(c,m[2].toUpperCase(),x+w-6,y+h-11,14,C.cyn,"r"); }
+ if(!m[2])return;const bw=Math.max(a+b+14+glass,68+glass);box(x+w-bw,y+h-25,bw-1,24);
+ if(glass){const gx=x+w-bw+12,gy=y+h-15;LN(c,gx+3,gy+3,gx+8,gy+8,"#C08040",3);c.beginPath();c.arc(gx,gy,5,0,7);c.fillStyle="#80C0FF";c.fill();c.strokeStyle=C.w;c.lineWidth=1.5;c.stroke();} // closer than the map data is exact [guide p. 142]; from which range [I]
+ txt(c,m[1],x+w-6-b,y+h-12.5,17,C.cyn,"r");txt(c,m[2].toUpperCase(),x+w-6,y+h-11,14,C.cyn,"r"); }
 function procMapPreview(c,x,y,w,h,legs,at,o={}){
  c.save();c.beginPath();c.rect(x,y,w,h);c.clip();
  // The route in the middle, in the first range that holds all of it [I]; a single waypoint in 12.5 NM [guide Fig 5-51]
  const q0=(legs||[]).map(id=>typeof id==="string"?wpt(id):id).filter(Boolean),own={lat:S.lat,lon:S.lon},mid=at||(q0.length?{lat:(Math.min(...q0.map(q=>q.lat))+Math.max(...q0.map(q=>q.lat)))/2,lon:(Math.min(...q0.map(q=>q.lon))+Math.max(...q0.map(q=>q.lon)))/2}:own);
  const far=Math.max(3,...q0.map(q=>distNm(mid,q))),fit=RANGE_STEPS.findIndex(r=>r>=686*2.3*far/Math.min(w,h)),k=o.k??(at||q0.length<2?18:fit<0?RANGE_STEPS.length-1:fit),scale=686/RANGE_STEPS[k];
  const[ox,oy]=proj(mid,0,0,scale,rotForOrient()),cx=x+w/2-ox,cy=y+h/2-oy;
- drawTerrain(c,x,y,w,h,cx,cy,scale,rotForOrient());
+ drawTerrain(c,x,y,w,h,cx,cy,scale,rotForOrient());if(o.under)o.under(cx,cy,scale);
  mapRoute=at||q0.length<2?null:{pts:q0,airways:o.airways};
  drawMapSymbols(c,cx,cy,scale,[x,y,w,h],[[x+w-98,y,x+w,y+28],[x+w-80,y+h-26,x+w,y+h]]);mapRoute=null;
  drawOwnshipMap(c,cx,cy,S.hdg+S.magvar-rotForOrient());
  if(o.over)o.over(cx,cy,scale);
- mapTags(c,x,y,w,h,k);
- c.restore();rect(c,x,y,w,h,null,C.w); }
-function drawPROC(c){
- c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");
+ mapTags(c,x,y,w,h,k,o.full);
+ c.restore();rect(c,x,y,w,h,null,C.w);return k; }
+// `look`: on the Airport Information Page, to look at only [guide p. 237-243]
+function drawPROC(c,look){
+ c.save();if(!look){c.translate(151,56);rect(c,0,0,873,686,"#202020");}
  const P=S.proc,L=P.loaded;
  if(P.view==="window"){
   // right panel 296 over previous page (guide Fig 5-88)
   c.restore();
   const prev=(S.mfd.prevPage&&S.mfd.prevPage!=="PROC")?S.mfd.prevPage:"NAVMAP";
-  drawMfdContent(c,prev);
+  { const m=S.mfd,{page,cursorOn}=m; Object.assign(m,{page:prev,cursorOn:false}); try{drawMfdContent(c,prev);}finally{Object.assign(m,{page,cursorOn});} } // as it was, without its cursor
   c.save();c.translate(151+577,56);
   rect(c,0,0,296,686,"#404040",C.w);
   txt(c,"PROCEDURES",148,28,17,C.w,"c");
@@ -1488,416 +1475,55 @@ function drawPROC(c){
   const p=procSel(),trans=procTrans(),rwy=procRwy();
   const legs=p?P.kind==="APR"?procLegs(p,trans,P.kind):routeLegs(P.kind,p,trans,rwy):[];
   const at=id=>p&&p.rw&&id===p.map?{id,lat:p.rw[0],lon:p.rw[1],kind:"RWY"}:wpt(id); // its runway may not be a waypoint yet
-  procMapPreview(c,0,0,588,686,legs.map(at));
+  if(look)wptMap(c,null,legs.length>1?{legs:legs.map(at)}:{legs:[look.s]});else procMapPreview(c,0,0,588,686,legs.map(at));
   // The boxes of guide Fig 5-95 and 5-131, top to bottom; the field the cursor is on is a cyan bar
-  const apr=P.kind==="APR",a0=wpt(S.procAirport)||{},on=st=>P.stage===st,X=604;
+  const apr=P.kind==="APR",a0=wpt(S.procAirport)||{},on=st=>P.stage===st&&(!look||look.on),X=604,up=apr&&look?63:0; // no channel to enter there
   const field=(st,title,y,s,small)=>{gbox(c,597,y,270,44,title);if(on(st)&&!P.chan)rect(c,601,y+14,250,20,C.cyn);
    const lit=on(st)&&!P.chan,e=textGps(c,s,X,y+24,lit?C.blk:C.cyn);if(small)txt(c,small,e+6,y+25.5,14,lit?C.blk:C.w);};
-  gbox(c,597,25,270,101,"AIRPORT");{const a=on(0)&&!P.chan;if(a)rect(c,601,39,60,20,C.cyn);txt(c,S.procAirport,X,49,17,a?C.blk:C.cyn);}
-  if(a0.id){drawMapSymbol(c,a0,730,49,.85);txt(c,a0.rstr?"PRIVATE":"PUBLIC",761,49,17,C.cyn);txt(c,(a0.name||"").toUpperCase().slice(0,25),X,78,17,C.cyn);}
-  const name=p?procShort(p):"____",iaf=apr&&trans&&iafOf(p,trans)===trans?"iaf":"";let list=210,seqY=336;
+  if(look)wptAptBox(c,look.s,597,25,270,101);else{gbox(c,597,25,270,101,"AIRPORT");const a=on(0)&&!P.chan;if(a)rect(c,601,39,60,20,C.cyn);txt(c,S.procAirport,X,49,17,a?C.blk:C.cyn);}
+  if(a0.id&&!look){drawMapSymbol(c,a0,730,49,.85);txt(c,a0.rstr?"PRIVATE":"PUBLIC",761,49,17,C.cyn);txt(c,(a0.name||"").toUpperCase().slice(0,25),X,78,17,C.cyn);}
+  const name=p?procShort(p):"____",iaf=apr&&trans&&iafOf(p,trans)===trans?"iaf":"";let list=210-up,seqY=336;
   if(apr){const ch=p&&p.ch||[],f=p&&p.freq&&!/^[HPR]/.test(p.cifp||"")?(+p.freq).toFixed(2):"___.__";
-   gbox(c,597,147,270,44,"APPROACH CHANNEL");txt(c,"CHANNEL",X,172.5,14,C.w);if(P.chan)[...P.chan.text.padEnd(5,"_")].forEach((t,i)=>{const w=txtW(c,"0",17),lit=i===P.chan.pos;if(lit)rect(c,675+w*i,161,w+1,20,C.cyn);txt(c,t,676+w*i,171,17,lit?C.blk:C.cyn);});else txt(c,ch[0]||"_____",676,171,17,C.cyn);txt(c,"ID",778,172.5,14,C.w);txt(c,P.chan?"____":ch[1]||"____",860,171,17,C.cyn,"r");
-   field(1,"APPROACH",210,name);field(2,"TRANSITION",273,trans||"____",iaf);
-   const comp=S.refs.minsMode==="TEMP COMP",mode=S.refs.minsMode;gbox(c,597,336,270,comp?66:44,"MINIMUMS"); // [guide p. 242]
+   if(!look){gbox(c,597,147,270,44,"APPROACH CHANNEL");txt(c,"CHANNEL",X,172.5,14,C.w);if(P.chan)[...P.chan.text.padEnd(5,"_")].forEach((t,i)=>{const w=txtW(c,"0",17),lit=i===P.chan.pos;if(lit)rect(c,675+w*i,161,w+1,20,C.cyn);txt(c,t,676+w*i,171,17,lit?C.blk:C.cyn);});else txt(c,ch[0]||"_____",676,171,17,C.cyn);txt(c,"ID",778,172.5,14,C.w);txt(c,P.chan?"____":ch[1]||"____",860,171,17,C.cyn,"r");}
+   field(1,"APPROACH",210-up,name);field(2,"TRANSITION",273-up,trans||"____",iaf);
+   c.translate(0,-up);const comp=S.refs.minsMode==="TEMP COMP",mode=S.refs.minsMode;gbox(c,597,336,270,comp?66:44,"MINIMUMS"); // [guide p. 242]
    {const mw=txtW(c,mode,17),at=on(3)?P.mf:-1,R=S.refs,cell=(k,s,x,y,al)=>{if(numDraw(c,k,x,y,al))return;const tw=txtW(c,s,17),x0=al==="r"?x-tw:x;if(at===(k==="mins"?1:2))rect(c,x0-2,y-10,tw+4,20,C.cyn);txt(c,s,x0,y,17,at===(k==="mins"?1:2)?C.blk:C.cyn);};
     poly(c,[[X,360],[X+7,353.5],[X+7,366.5]],mode==="OFF"?"#505050":C.grn);if(at===0)rect(c,X+9,350,mw+6,20,C.cyn);txt(c,mode,X+12,360,17,at===0?C.blk:C.cyn);
     poly(c,[[X+25+mw,360],[X+18+mw,353.5],[X+18+mw,366.5]],comp?"#505050":C.grn);if(mode!=="OFF")cell("mins",R.mins+"FT",860,360,"r");
     if(comp){const l="TEMP AT "+S.procAirport;txt(c,l,X,384,14,C.w);cell("minsTemp",(R.minsTemp??"__")+"\u00b0C",X+txtW(c,l,14)+10,383);if(R.minsTemp!=null)slant(c,minsAlt(S.procAirport)+"FT",860,383,14,C.w,"r");}}
-   const fy=comp?421:399;gbox(c,597,fy,270,44,"PRIMARY FREQUENCY");txt(c,p&&p.freq&&f!=="___.__"?name.split(" ")[0]:"____",X,fy+24,17,C.cyn);txt(c,f,860,fy+24,17,C.cyn,"r");seqY=fy+63;}
+   const fy=comp?421:399;gbox(c,597,fy,270,44,"PRIMARY FREQUENCY");txt(c,p&&p.freq&&f!=="___.__"?name.split(" ")[0]:"____",X,fy+24,17,C.cyn);txt(c,f,860,fy+24,17,C.cyn,"r");seqY=fy+63-up;c.translate(0,up);}
   else{field(1,kindName,147,name);const rw=p?rwy:"____",tr=trans||"____";list=147;
    field(2,P.kind==="DEP"?"RUNWAY":"TRANSITION",210,P.kind==="DEP"?rw:tr);field(3,P.kind==="DEP"?"TRANSITION":"RUNWAY",273,P.kind==="DEP"?tr:rw);}
-  const seqH=apr?592-seqY:196;gbox(c,597,seqY,270,seqH,"SEQUENCE");
-  const seq=apr&&p?[...legs,...(p.climb?[p.climb[0]+"FT"]:[]),...p.missed||[]]:legs,sh=30,vis=apr?Math.floor((seqH-10)/sh):6;
-  seq.slice(0,vis).forEach((id,i)=>{const y=seqY+23+sh*i,a=i&&at(seq[i-1]),q=at(id); // course and distance [guide Fig 5-102]
-   txt(c,id,X,y,17,C.cyn);const role=!apr?"":p.faf===id?"faf":p.map===id?"map":i<legs.indexOf(p.faf)&&id===iafOf(p,trans)?"iaf":"";if(role)txt(c,role,X+6+txtW(c,id,17),y+1.5,14,C.w);
+  const seqH=look?647-seqY:apr?592-seqY:196;gbox(c,597,seqY,270,seqH,"SEQUENCE");
+  const seq=apr&&p?[...legs,...(p.climb?[p.climb[0]+"FT"]:[]),...p.missed||[]]:legs,sh=30,vis=apr||look?Math.floor((seqH-10)/sh):6,off=look?clamp(wptSt().at,0,Math.max(seq.length-vis,0)):0;
+  if(look){wptSt().at=off;wptSt().seq=seq.length;if(on(4)&&seq[off])rect(c,X-2,seqY+13,txtW(c,seq[off],17)+4,20,C.cyn);}
+  seq.forEach((id,i)=>{if(i<off||i>=off+vis)return;const y=seqY+23+sh*(i-off),a=i&&at(seq[i-1]),q=at(id); // course and distance [guide Fig 5-102]
+   txt(c,id,X,y,17,look&&on(4)&&i===off?C.blk:C.cyn);const role=!apr?"":p.faf===id?"faf":p.map===id?"map":i<legs.indexOf(p.faf)&&id===iafOf(p,trans)?"iaf":"";if(role)txt(c,role,X+6+txtW(c,id,17),y+1.5,14,C.w);
    if(a&&q&&a.lat!=null&&q.lat!=null){txt(c,ang3(dispAngle(brgTo(a,q))),775,y,17,C.cyn,"r");const d=U.dis(distNm(a,q)),n=d.replace(/[A-Z]+$/,""),u=d.slice(n.length);txt(c,u,853,y+1.5,14,C.cyn,"r");txt(c,n,853-txtW(c,u,14),y,17,C.cyn,"r");}});
-  winScroll(c,seqY+20,seqY+seqH-18,0,vis,seq.length,858);
+  winScroll(c,seqY+20,seqY+seqH-18,off,vis,seq.length,858);
   const choice=(t,i,x)=>{const sel=P.stage===4&&S.procCursor===i;if(sel)rect(c,x-3,603,txtW(c,t,17)+6,20,C.cyn);txt(c,t,x,613,17,sel?C.blk:C.cyn);};
-  if(apr&&P.into==null){choice("LOAD?",0,653);txt(c,"OR",714,614.5,14,C.w);choice("ACTIVATE?",1,746);}
+  if(look){}
+  else if(apr&&P.into==null){choice("LOAD?",0,653);txt(c,"OR",714,614.5,14,C.w);choice("ACTIVATE?",1,746);}
   else{const x=732-txtW(c,"LOAD?",17)/2;rect(c,x-8,597,txtW(c,"LOAD?",17)+16,32,C.blk,"#A0A0A0");choice("LOAD?",0,x);}
-  const L=procChoices();if(L)pickList(c,603,list+38+63*(P.stage-1),L,12,600);
+  const L=(!look||look.on)&&procChoices();if(L)pickList(c,603,list+38+63*(P.stage-1),L,12,600);
  }
  c.restore();
 }
-// --- WPT Airport Information Page [guide 190-00498-08 sec.5.3, p.167
-// Fig 5-33; DP/STAR/APR viewing pp.237-244; WX p.514 Fig 8-32].
-// Dataset fields only: id/name/lat/lon/freq/towered/elev/longest runway/
-// fuel-service/restricted/soft-surface flags. City, region, time zone,
-// runway width/lighting, extra runways and directory data
-// are not in the dataset and are dashed, never invented [U].
-function fmtLatLon(w){const la=Math.abs(w.lat),lo=Math.abs(w.lon);
- const dm=(v,d)=>String(Math.floor(v)).padStart(d,"0")+"°"+
-  ((v%1)*60).toFixed(2).padStart(5,"0")+"'";
- return (w.lat<0?"S":"N")+dm(la,2)+"  "+(w.lon<0?"W":"E")+dm(lo,3);}
-function aptUsage(w){return (w.rstr?"Private":"Public")+" - "+
- (w.towered?"Towered":"Non-towered");}
-function aptFreqRows(w){const rows=(w.freqs||[]).map(f=>[f[0],String(f[1])]);
- if(!rows.length&&w.freq)rows.push([w.towered?"Tower":"CTAF",String(w.freq)]);
- const seen=new Set(rows.map(r=>r[1]));
- for(const a of procList(w.id,"APR")){ // ILS/LOC/VOR approach freqs
-  if(a.freq&&!seen.has(String(a.freq))){seen.add(String(a.freq));
-   rows.push([a.name.replace(/ RWY .*$/,""),String(a.freq)]);}}
- return rows.slice(0,8);}
-function wptProcSel(apt,view){const m=mfdSoftInit();
- const kind={DP:"DEP",STAR:"ARR",APR:"APR"}[view];
- const list=kind?procList(apt,kind):[];
- const idx=list.length?clamp(m.wptProc[view]||0,0,list.length-1):0;
- const p=list[idx]||null;
- const trans=p&&p.trans?p.trans[clamp(m.wptTrans[view]||0,0,p.trans.length-1)]:null;
- return {kind,list,idx,p,trans,legs:p?procLegs(p,trans,kind):[]};}
 function wrapLines(text,max){const out=[];let line="";
  for(const word of String(text||"").split(/\s+/).filter(Boolean)){
   if(line&&(line+" "+word).length>max){out.push(line);line=word;}
   else line=line?line+" "+word:word;}
  if(line)out.push(line);return out;}
-function selArrow(c,x,y){c.fillStyle=C.w;c.beginPath(); // white arrow
- c.moveTo(x,y-13);c.lineTo(x+11,y-6);c.lineTo(x,y+1);c.closePath();c.fill();}
-function fieldHi(c,field,x,y,w){const m=mfdSoftInit();
- if(S.mfd.cursorOn&&m.wptField===field)
-  rect(c,x+4,y-20,w-8,26,"rgba(0,255,255,0.18)");}
-function drawWptApt(c,sel){
- const m=mfdSoftInit(),view=m.wptView||"INFO";
- const proc=["DP","STAR","APR"].includes(view)?wptProcSel(sel.id,view):null;
- procMapPreview(c,0,0,588,686,proc&&proc.legs.length>1?proc.legs:[sel.id]);
- const X=597,W=270;
- if(view==="INFO"&&m.wptInfo===2){ // INFO-2 Airport Directory [p.168]
-  gbox(c,X,24,W,638,"AIRPORT DIRECTORY");
-  const rows=[[sel.id+"  "+sel.name.slice(0,18),null],
-   ["Usage",aptUsage(sel)],["City / region","----"],
-   ["Position",fmtLatLon(sel)],["Elevation",(sel.elev??"----")+" FT"],
-   ["Fuel available",sel.svc?"Yes":"----"],["Time zone","----"],
-   ["Tower hours","----"],["Pattern altitude","----"],
-   ["Services","----"],["Phones","----"],["Notes","----"]];
-  rows.forEach(([k,v],i)=>{const y=62+i*44;
-   if(v==null)val(c,k,X+7,y);else{lab(c,k,X+7,y);val(c,v,X+W-14,y+24,"r");}});
-  lab(c,"Directory data not in dataset",X+7,640);return;}
- if(view==="INFO"){
-  gbox(c,X,24,W,210,m.wptInfo===1?"AIRPORT - INFO-1":"AIRPORT");
-  val(c,sel.id+"  "+sel.name.slice(0,20),X+7,56);
-  lab(c,aptUsage(sel),X+7,86);
-  lab(c,fmtLatLon(sel),X+7,116);
-  lab(c,"Elevation "+(sel.elev??"----")+" FT",X+7,146);
-  lab(c,"Fuel available: "+(sel.svc?"Yes":"----"),X+7,176);
-  lab(c,"Bearing "+ang3(dispAngle(brgTo({lat:S.lat,lon:S.lon},sel)))+"  "+
-   U.dis(distNm({lat:S.lat,lon:S.lon},sel)),X+7,206);
-  if(WX.metars[sel.id])drawMetarFlag(c,X+7,214,WX.metars[sel.id].cat); // flag only, no METAR text [guide]
-  const rw=(sel.rwy||"").match(/^(\S+)\s+(\d+)FT/);
-  gbox(c,X,250,W,m.wptInfo===1?220:170,"RUNWAYS");
-  if(rw){val(c,"Runway "+rw[1],X+7,284);
-   lab(c,"Length "+rw[2]+" FT",X+7,314);
-   lab(c,"Surface "+(sel.soft?"Soft":"Hard"),X+7,344);
-   lab(c,"Width ----  Lighting ----",X+7,374);
-   if(m.wptInfo===1){lab(c,"Longest runway shown;",X+7,414);
-    lab(c,"other runways ----",X+7,444);}}
-  else lab(c,"NO RUNWAY DATA",X+7,284);
-  const fy=m.wptInfo===1?486:436;
-  gbox(c,X,fy,W,662-fy,"FREQUENCIES");
-  const fr=aptFreqRows(sel);
-  if(fr.length)fr.forEach(([k,v],i)=>{const y=fy+30+i*Math.min(30,(662-fy-36)/Math.max(1,fr.length));
-   lab(c,k.slice(0,18),X+7,y);val(c,v,X+W-7,y,"r");});
-  else lab(c,"NO FREQUENCY DATA",X+7,fy+34);
-  return;}
- if(view==="WX"){ // Weather Information [p.514]: wx freq + METAR/TAF
-  gbox(c,X,24,W,104,"AIRPORT");
-  val(c,sel.id+"  "+sel.name.slice(0,20),X+7,56);
-  lab(c,aptUsage(sel),X+7,86);lab(c,fmtLatLon(sel),X+7,112);
-  gbox(c,X,144,W,74,"WEATHER FREQUENCY");
-  lab(c,"Frequency ----",X+7,178);
-  lab(c,WX.metars[sel.id]?"METAR station "+sel.id:"No METAR station",
-   X+7,204);
-  gbox(c,X,234,W,210,"METAR");
-  const mm=WX.metars[sel.id];
-  if(mm){txt(c,mm.cat,X+W-7,266,17,WX_CAT_COL[mm.cat]||C.w,"r");
-   lab(c,"Wind "+(mm.wdir==null?"VRB":String(mm.wdir).padStart(3,"0"))+
-    "°/"+mm.wspd+" KT"+(mm.wgust?" G"+mm.wgust:""),X+7,266);
-   lab(c,"Visibility "+mm.vis+" SM",X+7,294);
-   lab(c,"Temp/dewpoint "+(mm.temp??"--")+"°C / "+(mm.dewp??"--")+"°C",
-    X+7,322);
-   lab(c,"Altimeter "+(mm.altim?mm.altim.toFixed(2)+" IN":"----"),X+7,350);
-   wrapLines(mm.raw,30).slice(0,2).forEach((l,i)=>
-    txt(c,l,X+7,384+i*22,12,"#C0C0C0"));}
-  else lab(c,"NO METAR AVAILABLE",X+7,268);
-  gbox(c,X,460,W,202,"TAF");
-  const taf=WX.tafs[sel.id];
-  if(taf)wrapLines(taf,30).slice(0,6).forEach((l,i)=>
-   txt(c,l,X+7,496+i*24,12,C.w));
-  else lab(c,"NO TAF AVAILABLE",X+7,494);
-  return;}
- // DP / STAR / APR information: preview + procedure boxes [pp.237-244]
- const title={DP:"DEPARTURE",STAR:"ARRIVAL",APR:"APPROACH"}[view];
- gbox(c,X,24,W,88,"AIRPORT");fieldHi(c,0,X,56,W);
- val(c,sel.id,X+7,56);lab(c,sel.name.slice(0,26),X+7,86);
- gbox(c,X,128,W,88,title);fieldHi(c,1,X,160,W);
- if(proc.p){val(c,proc.p.name.slice(0,24),X+7,160);
-  lab(c,(proc.idx+1)+" OF "+proc.list.length,X+7,190);}
- else lab(c,"NO "+title+" DATA",X+7,160);
- // Field order: DP runway then transition; STAR transition then
- // runway; APR transition then minimums [guide viewing steps].
- const rwyTxt=proc.p?(proc.p.rwy?"RWY "+proc.p.rwy:
-   proc.trans&&proc.trans.startsWith("RW")?proc.trans:"----"):"—";
- const boxes=view==="DP"?[["RUNWAY",rwyTxt],["TRANSITION",proc.trans||"—"]]
-  :view==="STAR"?[["TRANSITION",proc.trans||"—"],["RUNWAY",rwyTxt]]
-  :[["TRANSITION",proc.trans||"—"],
-    ["MINIMUMS",S.proc.mins==null?"BARO ____":"BARO "+S.proc.mins+"FT"]];
- boxes.forEach(([t,v],i)=>{const y=232+i*88;
-  gbox(c,X,y,W,72,t);fieldHi(c,2+i,X,y+32,W);val(c,v,X+7,y+32);});
- gbox(c,X,408,W,254,"SEQUENCE");fieldHi(c,4,X,440,W);
- if(proc.legs.length)proc.legs.slice(0,6).forEach((id,i)=>{
-  const y=440+i*28,q=wpt(id);val(c,id,X+7,y);
-  if(q)lab(c,q.kind==="APT"?"Airport":q.kind,X+120,y);});
- else lab(c,"NO SEQUENCE DATA",X+7,440);
- if(view==="APR"&&proc.p&&proc.p.missed&&proc.p.missed.length)
-  lab(c,"Missed: "+proc.p.missed.join(" "),X+7,640);
- if(view==="APR"&&proc.p&&proc.p.freq)
-  lab(c,"Primary frequency "+proc.p.freq,X+7,614);
-}
-// WPT Intersection/NDB/VOR/User Information Pages [guide pp.174-180,
-// Figs 5-39/41/43/45]. Region, VOR class/magnetic variation, city and
-// user-waypoint comment/reference definition are not in the dataset
-// and are dashed or derived from position only [U].
 function nearestOfKind(from,kind){let best=null;
  for(const w of WPTS){if(w.kind!==kind||w.id===from.id)continue;
   const d=distNm(from,w);if(!best||d<best.dist)best={...w,dist:d,
    brg:brgTo(from,w)};}
  return best;}
-function drawWptInfo(c,page,sel){
- procMapPreview(c,0,0,588,686,[sel.id]);
- const X=597,W=270;
- const kindName={WPTINT:"INTERSECTION",WPTNDB:"NDB",WPTVOR:"VOR",
-  WPTUSR:"USER WAYPOINT"}[page];
- gbox(c,X,24,W,104,kindName);
- val(c,sel.id,X+7,56);
- lab(c,sel.name.slice(0,26),X+7,86);
- lab(c,"Bearing "+ang3(dispAngle(brgTo({lat:S.lat,lon:S.lon},sel)))+"  "+
-  U.dis(distNm({lat:S.lat,lon:S.lon},sel)),X+7,112);
- gbox(c,X,144,W,150,"INFORMATION");
- lab(c,"Type "+(page==="WPTINT"?"Intersection":
-   page==="WPTUSR"?"User waypoint":sel.kind),X+7,178);
- lab(c,"Region ----",X+7,208);
- lab(c,fmtLatLon(sel),X+7,238);
- if(page==="WPTVOR")lab(c,"Class ----  Mag var ----",X+7,268);
- if(page==="WPTUSR")lab(c,"Comment ----",X+7,268);
- if(page==="WPTINT"){ // NEAREST VOR [Fig 5-39]: nearest, not defining
-  const v=nearestOfKind(sel,"VOR");
-  gbox(c,X,310,W,170,"NEAREST VOR");
-  if(v){val(c,v.id+"  "+v.name.slice(0,18),X+7,344);
-   lab(c,"Frequency "+v.freq,X+7,374);
-   lab(c,"Radial "+ang3(dispAngle(brgTo(v,sel)))+"  "+U.dis(v.dist),X+7,404);
-   lab(c,"Bearing to VOR "+ang3(dispAngle(v.brg)),X+7,434);}
-  else lab(c,"NO VOR DATA",X+7,344);
-  return;}
- if(page==="WPTUSR"){ // reference + list + count [Fig 5-45]
-  const r=nearestOfKind(sel,"APT");
-  gbox(c,X,310,W,140,"REFERENCE WAYPOINT");
-  if(r){val(c,r.id,X+7,344);
-   lab(c,"Radial "+ang3(dispAngle(brgTo(r,sel)))+"  "+U.dis(r.dist),X+7,374);
-   lab(c,"Nearest airport (derived)",X+7,404);}
-  const users=wptRows("WPTUSR");
-  gbox(c,X,466,W,196,"USER WAYPOINTS");
-  users.slice(0,4).forEach((w,i)=>{const y=500+i*28;
-   if(w.id===sel.id)selArrow(c,X+7,y);
-   val(c,w.id,X+28,y);lab(c,w.name.slice(0,16),X+110,y);});
-  lab(c,users.length+" OF 1000 USED",X+7,640);
-  return;}
- // NDB / VOR: FREQUENCY + NEAREST AIRPORT [Figs 5-41/43]
- gbox(c,X,310,W,88,"FREQUENCY");
- val(c,sel.freq!=null?String(sel.freq):"----",X+7,344);
- lab(c,page==="WPTNDB"?"kHz":"MHz",X+150,344);
- const a=nearestOfKind(sel,"APT");
- gbox(c,X,414,W,170,"NEAREST AIRPORT");
- if(a){val(c,a.id+"  "+a.name.slice(0,18),X+7,448);
-  lab(c,"Bearing "+ang3(dispAngle(a.brg))+"  "+U.dis(a.dist),X+7,478);
-  lab(c,aptUsage(a),X+7,508);
-  if(a.freq)lab(c,(a.towered?"Tower ":"CTAF ")+a.freq,X+7,538);}
- else lab(c,"NO AIRPORT DATA",X+7,448);
-}
 // WPT/NRST template 2: map 588 + panel x597 w270, ML box titles [E geometry]
 function listWindow(rows,idx,vis){const start=clamp(idx-vis+1,0,
   Math.max(rows.length-vis,0));return rows.slice(start,start+vis)
   .map((w,i)=>[w,start+i]);}
-function airspaceRows(){return airspaceNear(S.lat,S.lon,S.alt,1e9)
- .filter((a,i,arr)=>arr.findIndex(x=>x.cls+x.id===a.cls+a.id)===i);}
-function drawNrstDashed(c,sel){ // dashed line ownship -> selected [p.171]
- if(!sel)return;const cx=294,cy=686*2/3,scale=(686/4)/20,rot=rotForOrient();
- const[ax,ay]=proj({lat:S.lat,lon:S.lon},cx,cy,scale,rot);
- const[bx,by]=proj(sel,cx,cy,scale,rot);
- c.save();c.beginPath();c.rect(0,0,588,686);c.clip();
- c.strokeStyle=C.w;c.lineWidth=2;c.setLineDash([8,6]);
- c.beginPath();c.moveTo(ax,ay);c.lineTo(bx,by);c.stroke();
- c.setLineDash([]);c.restore();}
-function drawWPTNRST(c,page){
- c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");
- const rows=wptRows(page),selIdx=clamp(S.wptCursor,0,Math.max(rows.length-1,0));
- const sel=rows[selIdx],m=mfdSoftInit(),X=597,W=270;
- if(page==="WPTAPT"&&sel){drawWptApt(c,sel);c.restore();return;}
- if(page.startsWith("WPT")&&sel){drawWptInfo(c,page,sel);c.restore();return;}
- if(page==="NRSTAPT"){ // five boxes [guide p.171 Fig 5-37; stream boxes]
-  procMapPreview(c,0,0,588,686,sel?[sel.id]:null);drawNrstDashed(c,sel);
-  gbox(c,X,24,W,164,"NEAREST AIRPORTS");
-  if(!rows.length)lab(c,"NONE WITHIN 200 NM",X+7,64);
-  listWindow(rows,selIdx,5).forEach(([w,ri],i)=>{const y=56+i*28;
-   if(ri===selIdx){selArrow(c,X+7,y); // white arrow [guide]
-    if(S.mfd.cursorOn&&m.nrstField==="APT")
-     rect(c,X+24,y-19,W-28,26,"rgba(0,255,255,0.18)");}
-   val(c,w.id,X+28,y);
-   if(WX.metars[w.id])drawMetarFlag(c,X+104,y+2,WX.metars[w.id].cat);
-   val(c,ang3(dispAngle(w.brg)),X+185,y,"r");
-   val(c,U.dis(w.dist),X+W-7,y,"r");});
-  if(sel){
-   gbox(c,X,212,W,88,"INFORMATION");
-   val(c,sel.id+"  "+sel.name.slice(0,20),X+7,244);
-   lab(c,aptUsage(sel),X+7,268);
-   lab(c,"Elev "+(sel.elev??"----")+" FT",X+7,292);
-   // No METAR text on NRST page [guide]: coloured flag by ident only.
-   const rw=(sel.rwy||"").match(/^(\S+)\s+(\d+)FT/);
-   gbox(c,X,316,W,88,"RUNWAYS");
-   if(rw){val(c,"Runway "+rw[1],X+7,348);
-    lab(c,rw[2]+" FT  "+(sel.soft?"Soft":"Hard")+" surface",X+7,376);}
-   else lab(c,"NO RUNWAY DATA",X+7,348);
-   gbox(c,X,420,W,104,"FREQUENCIES"); // up to three [guide]
-   const fr=aptFreqRows(sel).slice(0,3);
-   if(fr.length)fr.forEach(([k,v],i)=>{const y=452+i*28;
-    lab(c,k.slice(0,16),X+7,y);val(c,v,X+W-7,y,"r");});
-   else lab(c,"NO FREQUENCY DATA",X+7,452);
-   gbox(c,X,540,W,122,"APPROACHES"); // up to three, scrollable [guide]
-   const aprs=procList(sel.id,"APR");
-   const ai=clamp(m.nrstApr||0,0,Math.max(aprs.length-1,0));
-   if(aprs.length)listWindow(aprs,ai,3).forEach(([a,ri],i)=>{
-    const y=572+i*28;
-    if(ri===ai&&m.nrstField==="APR"){
-     selArrow(c,X+7,y);
-     if(S.mfd.cursorOn)rect(c,X+24,y-19,W-28,26,"rgba(0,255,255,0.18)");}
-    lab(c,a.name.slice(0,28),X+28,y);});
-   else lab(c,"NO APPROACH DATA",X+7,572);}
-  c.restore();return;}
- if(page==="NRSTFREQ"){ // NEAREST ARTCC/FSS/WX boxes [stream; guide
-  // Fig 4-12]. No ARTCC/FSS/WX frequency dataset in the repo: the
-  // trainer-stream values for the default area are kept as-is [U].
-  procMapPreview(c,0,0,588,686,sel?[sel.id]:null);
-  [["NEAREST ARTCC",24,"New York Center","125.7"],
-   ["NEAREST FSS",236,"New York Radio","122.2"],
-   ["NEAREST WX",448,"KCDW ASOS","132.85"]].forEach(([t,y,name,f])=>{
-   gbox(c,X,y,W,196,t);val(c,name,X+7,y+44);
-   lab(c,"Frequency",X+7,y+84);val(c,f,X+W-7,y+84,"r");});
-  c.restore();return;}
- if(page==="NRSTAIRSPACE"){ // four boxes [guide p.187 Fig 5-50];
-  // controlling agency and its frequencies are not in the dataset [U]
-  procMapPreview(c,0,0,588,686,sel?[sel.id]:null);
-  const alerts=airspaceRows();
-  const ai=clamp(S.wptCursor,0,Math.max(alerts.length-1,0)),a=alerts[ai];
-  gbox(c,X,24,W,240,"AIRSPACE ALERTS");
-  if(!alerts.length)lab(c,"NO AIRSPACE ALERTS",X+7,64);
-  listWindow(alerts,ai,6).forEach(([al,ri],i)=>{const y=60+i*32;
-   if(ri===ai){selArrow(c,X+7,y);
-    if(S.mfd.cursorOn)rect(c,X+24,y-19,W-28,26,"rgba(0,255,255,0.18)");}
-   lab(c,((al.cls.length===1&&"BCD".includes(al.cls)?
-     "Class "+al.cls+" ":"")+al.id).slice(0,20),X+28,y);
-   val(c,al.inside?"Inside":"Within 2 NM",X+W-7,y,"r");});
-  gbox(c,X,280,W,104,"AIRSPACE, AGENCY");
-  if(a){val(c,(a.name||a.id).slice(0,24),X+7,314);
-   lab(c,"Type "+(a.cls.length===1?"Class "+a.cls:a.cls),X+7,344);
-   lab(c,"Controlling agency ----",X+7,368);}
-  else lab(c,"----",X+7,314);
-  gbox(c,X,400,W,104,"VERTICAL LIMITS");
-  if(a){lab(c,"Ceiling",X+7,434);
-   val(c,a.ceil==null?"----":a.ceil+" FT",X+W-7,434,"r");
-   lab(c,"Floor",X+7,466);
-   val(c,(a.floor??0)===0?"Surface":a.floor+" FT",X+W-7,466,"r");}
-  else lab(c,"----",X+7,434);
-  gbox(c,X,520,W,142,"FREQUENCIES");
-  lab(c,"NO FREQUENCY DATA",X+7,554);
-  c.restore();return;}
- // NRST INT/NDB/VOR/USR: list (11 visible) + INFORMATION + reference/
- // frequency box [guide pp.175-181, Figs 5-40/42/44/46]; 25 nearest
- // within 200 NM (wptRows), white arrow on the selected row.
- procMapPreview(c,0,0,588,686,sel?[sel.id]:null);drawNrstDashed(c,sel);
- const listTitle={NRSTINT:"NEAREST INT",NRSTNDB:"NEAREST NDB",
-  NRSTVOR:"NEAREST VOR",NRSTUSR:"NEAREST USR"}[page]||"NEAREST";
- gbox(c,X,24,W,340,listTitle);
- if(!rows.length)lab(c,"NONE WITHIN 200 NM",X+7,64);
- listWindow(rows,selIdx,11).forEach(([w,ri],i)=>{const y=56+i*28;
-  if(ri===selIdx){selArrow(c,X+7,y);
-   if(S.mfd.cursorOn)rect(c,X+24,y-19,W-28,26,"rgba(0,255,255,0.18)");}
-  val(c,w.id,X+28,y);
-  val(c,ang3(dispAngle(w.brg)),X+185,y,"r");
-  val(c,U.dis(w.dist),X+W-7,y,"r");});
- gbox(c,X,380,W,140,"INFORMATION");
- if(sel){val(c,sel.id+"  "+sel.name.slice(0,18),X+7,414);
-  lab(c,"Type "+(sel.kind==="FIX"?"Intersection":
-    sel.kind==="USER"?"User waypoint":sel.kind),X+7,444);
-  lab(c,fmtLatLon(sel),X+7,474);
-  if(page==="NRSTVOR")lab(c,"Class ----  Mag var ----",X+7,500);}
- else lab(c,"----",X+7,414);
- if(page==="NRSTINT"){
-  gbox(c,X,536,W,126,"REFERENCE VOR");
-  const v=sel?nearestOfKind(sel,"VOR"):null;
-  if(v){val(c,v.id+"  "+v.name.slice(0,16),X+7,570);
-   lab(c,"Frequency "+v.freq,X+7,600);
-   lab(c,"Radial "+ang3(dispAngle(brgTo(v,sel)))+"  "+U.dis(v.dist),X+7,630);}
-  else lab(c,"NO VOR DATA",X+7,570);}
- else if(page==="NRSTUSR"){
-  gbox(c,X,536,W,126,"REFERENCE WAYPOINT");
-  const r=sel?nearestOfKind(sel,"APT"):null;
-  if(r){val(c,r.id,X+7,570);
-   lab(c,"Radial "+ang3(dispAngle(brgTo(r,sel)))+"  "+U.dis(r.dist),X+7,600);
-   lab(c,"Nearest airport (derived)",X+7,630);}
-  else lab(c,"----",X+7,570);}
- else{
-  gbox(c,X,536,W,126,"FREQUENCY");
-  if(sel&&sel.freq!=null){val(c,String(sel.freq),X+7,574);
-   lab(c,page==="NRSTNDB"?"kHz":"MHz",X+150,574);}
-  else lab(c,"----",X+7,574);}
- c.restore();
-}
-function drawSETUP(c){
- c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");
- gbox(c,26,24,820,104,"PILOT PROFILE");
- lab(c,"ACTIVE",34,54);lab(c,"USED",34,84);lab(c,"AVAILABLE",34,114);
- val(c,S.profile.active,428,54,"r");
- txt(c,String(S.profile.used),641,46,17,C.cyn,"c");txt(c,String(10-S.profile.used),641,76,17,C.cyn,"c");
- LN(c,436,36,436,116,C.w,1);LN(c,26,152,846,152,C.w,1);
- const boxes=[["DATE / TIME",26,176,256],["DISPLAY UNITS",26,334,256],
-  ["PAGE NAVIGATION",26,602,256],
-  ["AIRSPACE ALERTS",308,176,256],["MFD DATA BAR FIELDS",590,176,256],
-  ["GPS CDI",590,324,256],["FLIGHT DIRECTOR",590,412,256],
-  ["COM CONFIG",590,470,256],["NEAREST APT",590,528,256],
-  ["BARO TRANSITION ALERT",590,616,256]]; // [guide p.34-39]
- const row=(f,x,y,w,label)=>{const gi=SETUP_FIELDS.indexOf(f);
-  if(S.mfd.cursorOn&&gi===S.setupCursor)rect(c,x+4,y-20,w-8,26,S.mfd.editing?"rgba(255,255,0,0.25)":"rgba(0,255,255,0.18)");
-  if(label)lab(c,label,x+8,y);const ck=clockStrings();
-  val(c,f.key==="date"?ck.date:f.key==="time"?ck.time:S.setup[f.key],x+w-8,y,"r");};
- for(const[bn,x,y,w]of boxes){
-  const rows=SETUP_FIELDS.filter(f=>f.box===bn);
-  gbox(c,x,y,w,bn==="GPS CDI"?74:14+rows.length*30,bn);
-  rows.forEach((f,i)=>row(f,x,y+30+30*i,w,f.label));}
- const arvRows=SETUP_FIELDS.filter(f=>f.box==="ARRIVAL / AUDIO"&&f.key!=="voice");
- gbox(c,308,500,256,14+arvRows.length*30,"ARRIVAL ALERT");
- arvRows.forEach((f,i)=>row(f,308,530+30*i,256,f.key==="arvAlert"?null:f.label));
- const voi=SETUP_FIELDS.find(f=>f.key==="voice");
- gbox(c,308,588,256,44,"AUDIO ALERT");if(voi)row(voi,308,618,256,"VOICE");
- lab(c,"SYSTEM CDI",598,384);val(c,cdiFullScale().toFixed(2)+"NM",838,384,"r"); // readout [guide p.38]
- // The choices for a data bar field, while it is being changed [guide p. 38]
- const ed=S.mfd.editing&&SETUP_FIELDS[S.setupCursor],bar=ed?SETUP_FIELDS.filter(f=>f.opts===DATABAR_OPTS).indexOf(ed):-1;
- if(bar>=0)pickList(c,764,216+30*bar,{items:ed.opts.map(o=>[o]),at:ed.opts.indexOf(S.mfd.editing.value??S.setup[ed.key])},8,640);
- c.restore();
-}
-// AUX pages [Pilot's Guide 190-00498-08: Trip p.249-252, Utility
-// p.41-43, GPS Status p.25-28, System Status p.40]. Synthetic sensor
-// values; dashed where the guide needs a database we do not have [U].
-function auxPage(c,boxes){c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");
- boxes.forEach(([title,x,y,w,rows])=>{gbox(c,x,y,w,14+rows.length*30,title);
-  rows.forEach((r,i)=>{lab(c,r[0],x+8,y+30+i*30);val(c,String(r[1]),x+w-8,y+30+i*30,"r");});});
- c.restore();}
-const fmtHM=h=>{if(!isFinite(h)||h<0)return"---";const m=Math.round(h*60);
- return Math.floor(m/60)+":"+String(m%60).padStart(2,"0");};
-const fmtETE=fmtHM; // ETE is H:MM at any duration [guide p.250]
-function tripInputs(){const m=mfdSoftInit();
- const auto={dep:clockStrings().time,gs:S.gs,ff:S.engine.ff,
-  fob:S.engine.galRem??(S.engine.fuelL+S.engine.fuelR),cas:S.ias,alt:S.alt,
-  baro:S.baro,tat:S.oat};
- return m.tripMode==="MANUAL"&&m.tripManual?{...auto,...m.tripManual}:auto;}
-
+function drawWPTNRST(c,page){ c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020"); WPT_KIND[page]?drawWpt(c):drawNrst(c); c.restore(); }
 // Sunrise/sunset: NOAA solar algorithm (public-domain formulas),
 // zenith 90.833 deg. Returns local HH:MM at lat/lon for date.
 function sunTimes(lat,lon,date,tzOffH){const start=Date.UTC(date.getUTCFullYear(),0,0);
@@ -1913,186 +1539,19 @@ function sunTimes(lat,lon,date,tzOffH){const start=Date.UTC(date.getUTCFullYear(
  const fmt=min=>{min=((min+tzOffH*60)%1440+1440)%1440;
   return String(Math.floor(min/60)).padStart(2,"0")+":"+String(Math.round(min%60)).padStart(2,"0");};
  return{sunrise:fmt(720-4*(lon+ha)-eq),sunset:fmt(720-4*(lon-ha)-eq)};}
-function tripCalc(){const m=mfdSoftInit(),inp=tripInputs(),pos={lat:S.lat,lon:S.lon};
- let pts,legs,from,to;
- if(m.tripSel==="WPTS"){to=activeDest()||wpt(S.fpl[S.fpl.length-1]);
-  pts=to?[pos,to]:[pos];legs=1;from="P.POS";}
- else{const rest=S.fpl.slice(S.fplActive+1).map(wpt).filter(Boolean);
-  pts=[pos,...rest];legs=Math.max(rest.length,1);from="P.POS";
-  to=rest[rest.length-1]||null;}
- let dis=0;for(let i=1;i<pts.length;i++)dis+=distNm(pts[i-1],pts[i]);
- const dtk=legs===1&&to?ang3(dispAngle(brgTo(pos,to))):"---"; // dashed unless single leg [p.250]
- const ete=inp.gs>5?dis/inp.gs:NaN,eta=new Date(Date.now()+(isFinite(ete)?ete:0)*3600e3+
-  (parseInt(S.setup.timeOff)||0)*3600e3);
- const endur=inp.ff>0.1?inp.fob/inp.ff:NaN,fuelReq=isFinite(ete)?ete*inp.ff:NaN;
- const isa=15-1.98*inp.alt/1000;
- return{inp,dis,dtk,ete,to,from,legs,
-  eta:isFinite(ete)?String(eta.getUTCHours()).padStart(2,"0")+":"+
-   String(eta.getUTCMinutes()).padStart(2,"0"):"---",
-  eff:inp.ff>0.1?inp.gs/inp.ff:NaN,endur,fuelReq,
-  remFuel:isFinite(fuelReq)?inp.fob-fuelReq:NaN,
-  remEndur:isFinite(endur)&&isFinite(ete)?endur-ete:NaN,
-  range:isFinite(endur)?endur*inp.gs:NaN,
-  densAlt:inp.alt+120*(S.oat-isa)};}
-function drawTrip(c){const m=mfdSoftInit(),t=tripCalc(),inp=t.inp;
- c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");
- gbox(c,26,24,820,74,"TRIP PLANNING");
- lab(c,"PAGE MODE",34,54);val(c,m.tripMode==="AUTO"?"AUTOMATIC":"MANUAL",300,54,"r");
- lab(c,m.tripSel==="FPL"?"FPL 00  LEG REM":"WAYPOINTS",449,54);
- val(c,t.from+" -> "+(t.to?t.to.id:"---"),838,54,"r");
- lab(c,"PREVIEW",34,84);
- val(c,m.tripSel==="FPL"?S.fpl.join(" - "):t.from+" - "+(t.to?t.to.id:"---"),838,84,"r");
- const dash="---"; // ESA needs terrain DB [U]
- const sunAt=t.to||{lat:S.lat,lon:S.lon};
- const sun=sunTimes(sunAt.lat,sunAt.lon,new Date(),parseInt(S.setup.timeOff)||0);
- auxBoxes(c,[
-  ["TRIP STATISTICS",26,118,397,[["DESIRED TRACK",t.dtk],["DISTANCE",U.dis(t.dis)],
-   ["EST TIME ENROUTE",fmtETE(t.ete)],["EST TIME OF ARRIVAL",t.eta],
-   ["ENROUTE SAFE ALT",dash],["SUNRISE (LOCAL)",sun.sunrise],["SUNSET (LOCAL)",sun.sunset]]],
-  ["FUEL STATISTICS",26,362,397,[["EFFICIENCY",isFinite(t.eff)?t.eff.toFixed(1)+"NM/GAL":dash],
-   ["TOTAL ENDURANCE",fmtHM(t.endur)],["REMAINING FUEL",isFinite(t.remFuel)?U.fuel(t.remFuel):dash],
-   ["REMAINING ENDURANCE",fmtHM(t.remEndur)],["FUEL REQUIRED",isFinite(t.fuelReq)?U.fuel(t.fuelReq):dash],
-   ["TOTAL RANGE",isFinite(t.range)?U.dis(t.range):dash]]],
-  ["OTHER STATISTICS",26,576,397,[["DENSITY ALTITUDE",U.alt(t.densAlt)],
-   ["TRUE AIRSPEED",U.spd(S.tas)]]]]);
- // Input data (sensor in AUTO, pilot-entered in MANUAL [p.249])
- const rows=[["DEP TIME",inp.dep],["GROUND SPEED",U.spd(inp.gs)],
-  ["FUEL FLOW",inp.ff.toFixed(1)+"GPH"],["FUEL ON BOARD",U.fuel(inp.fob)],
-  ["CALIBRATED AS",U.spd(inp.cas)],["IND ALTITUDE",U.alt(inp.alt)],
-  ["BARO PRESSURE",U.press(inp.baro)],["TOTAL AIR TEMP",U.temp(inp.tat)]];
- gbox(c,449,118,397,14+rows.length*30,"TRIP INPUT DATA");
- rows.forEach((r,i)=>{const y=148+i*30;
-  if(S.mfd.cursorOn&&m.tripMode==="MANUAL"&&m.tripCursor===i)
-   rect(c,453,y-20,389,26,"rgba(0,255,255,0.18)");
-  lab(c,r[0],457,y);val(c,r[1],838,y,"r");});
- gbox(c,449,392,397,258,"SELECTED FLIGHT PLAN");
- const rest=m.tripSel==="FPL"?S.fpl.slice(S.fplActive+1):[t.to?t.to.id:"---"];
- rest.slice(0,7).forEach((id,i)=>{lab(c,(i===0?"FROM P.POS TO ":"VIA ")+id,457,422+i*30);});
- c.restore();}
-function auxBoxes(c,boxes){boxes.forEach(([title,x,y,w,rows])=>{
- gbox(c,x,y,w,14+rows.length*30,title);
- rows.forEach((r,i)=>{lab(c,r[0],x+8,y+30+i*30);val(c,String(r[1]),x+w-8,y+30+i*30,"r");});});}
 const fmtHMS=sec=>{sec=Math.max(0,Math.floor(sec));
  return String(Math.floor(sec/3600)).padStart(2,"0")+":"+
   String(Math.floor(sec/60)%60).padStart(2,"0")+":"+
   String(sec%60).padStart(2,"0");};
-function drawUtility(c){const m=mfdSoftInit(),u=S.mfd.util,t=S.mfd.trip;
- c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");
- const gen=S.timer,genState=timerPrompt();
- const dep=u.depTime?clockStrings(new Date(u.depTime)).time:"---";
- const timers=[["GENERIC "+gen.mode,fmtHMS(gen.elapsed),genState],
-  ["FLIGHT",fmtHMS(u.timer),u.flightCrit],["DEPARTURE TIME",dep,u.depCrit]];
- gbox(c,26,24,397,14+timers.length*30,"TIMERS");
- timers.forEach((r,i)=>{const y=54+i*30;
-  // cursor fields: 0 generic dir, 1 start/stop/reset, 2 flight crit, 3 dep crit
-  const fld=i===0?(m.utilCursor<=1?m.utilCursor:-1):i+1;
-  if(S.mfd.cursorOn&&fld===m.utilCursor)rect(c,30,y-20,389,26,"rgba(0,255,255,0.18)");
-  lab(c,r[0],34,y);val(c,r[1],300,y,"r");val(c,r[2],415,y,"r");});
- auxBoxes(c,[["TRIP STATISTICS",449,24,397,[
-   ["ODOMETER",U.dis(t.odo)],["TRIP ODOMETER",U.dis(t.tripOdo)],
-   ["TRIP AVG GS",U.spd(t.tripTime>1?t.tripOdo/(t.tripTime/3600):0)],
-   ["MAX GS",U.spd(t.maxGs)]]],
-  ["FLIGHT DATA LOGGER",26,178,397,[["STATUS","NO CARD"]]]]); // [guide p.579]
- gbox(c,26,262,820,254,"SCHEDULER");
- ["NAME","TYPE","DATE","TIME","REM"].forEach((h,i)=>
-  lab(c,h,[34,340,500,650,760][i],292));
- for(let i=0;i<5;i++){const y=322+i*36;
-  LN(c,34,y+10,838,y+10,"#404040",1);lab(c,"---",34,y);
-  lab(c,"ONE-TIME",340,y);lab(c,"---",760,y);}
- c.restore();}
-const GPS_SATS=[[7,40,62,5],[11,95,38,4],[14,150,70,5],[18,205,30,3],
- [22,250,55,4],[26,300,42,5],[29,335,75,4],[138,180,34,3]]; // synthetic PRN/az/el/SNR
-function fmtLatLonVal(v,lat){const h=lat?(v>=0?"N":"S"):(v>=0?"E":"W"),a=Math.abs(v);
- const d=Math.floor(a),mn=(a-d)*60;
- return h+d+"°"+mn.toFixed(2).padStart(5,"0")+"'";}
-function drawGPS(c){const m=mfdSoftInit(),rx=m.gpsRx,failed=failOn("gps"+rx);
- const sbas=m.sbasOn&&!failed;
- c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");
- gbox(c,26,24,300,300,"SATELLITE CONSTELLATION");
- const cx=176,cy=174;
- for(const r of[128,64]){c.beginPath();c.arc(cx,cy,r,0,7);
-  c.strokeStyle=C.w;c.lineWidth=1;c.stroke();}
- txt(c,"N",cx,38,14,C.w,"c");
- GPS_SATS.forEach(([prn,az,el])=>{const r=128*(90-el)/90,
-  x=cx+r*Math.sin(az*Math.PI/180),y=cy-r*Math.cos(az*Math.PI/180);
-  c.beginPath();c.ellipse(x,y,17,11,0,0,7);
-  if(!failed){c.fillStyle=prn===138?"#00C000":C.cyn;c.fill();}
-  c.strokeStyle=C.w;c.stroke();
-  txt(c,String(prn),x,y+5,12,failed?C.w:C.blk,"c");});
- const dash="---";
- auxBoxes(c,[["SATELLITE SIGNAL INFO",346,24,240,[
-   ["EPU",failed?dash:"12FT"],["DOP",failed?dash:"0.8"],
-   ["HFOM",failed?dash:"15FT"],["VFOM",failed?dash:"22FT"],
-   ["LAT",fmtLatLonVal(S.lat,true)],["LON",fmtLatLonVal(S.lon,false)],
-   ["TIME",clockStrings().time],["ALTITUDE",U.alt(S.alt)],
-   ["GROUND SPEED",U.spd(S.gs)],["TRACK",ang3(dispAngle(S.trk))]]],
-  ["GPS STATUS",606,24,240,[["RECEIVER","GPS"+rx],
-   ["SOLUTION",failed?"ACQUIRING":sbas?"3D DIFF NAV":"3D NAV"],
-   ["SBAS",!m.sbasOn?"DISABLED":failed?"INACTIVE":"ACTIVE"]]]]);
- gbox(c,606,148,240,176,m.gpsView==="RAIM"?"RAIM PREDICTION":"SBAS SELECTION");
- if(m.gpsView==="RAIM"){const d=activeDest();
-  [["WAYPOINT",d?d.id:dash],["ARRIVAL TIME",clockStrings().time],
-   ["ARRIVAL DATE",clockStrings().date]].forEach((r,i)=>{
-   lab(c,r[0],614,178+i*30);val(c,r[1],838,178+i*30,"r");});
-  if(S.mfd.cursorOn)rect(c,610,248,232,26,"rgba(0,255,255,0.18)");
-  val(c,failed?"RAIM NOT AVAILABLE":m.raimState,614,268);}
- else{[["WAAS",m.sbasOn],["EGNOS",false],["MSAS",false]].forEach((r,i)=>{
-   const y=178+i*30;
-   if(S.mfd.cursorOn&&i===0)rect(c,610,y-20,232,26,"rgba(0,255,255,0.18)");
-   lab(c,(r[1]?"[✓] ":"[ ] ")+r[0],614,y);});}
- gbox(c,26,344,820,220,"GPS SIGNAL STRENGTH");
- GPS_SATS.forEach(([prn,,,snr],i)=>{const x=70+i*96,bh=failed?0:snr*26;
-  if(bh){rect(c,x,524-bh,44,bh,prn===138?"#00C000":"#00C000",C.w);
-   txt(c,"D",x+22,514-bh,14,C.w,"c");}
-  else rect(c,x,498,44,26,null,"#808080");
-  txt(c,String(prn),x+22,548,14,C.w,"c");});
- c.restore();}
-function lruRows(){const f=n=>failOn(n);
- return[["GDU 1040 PFD",f("pfdDisplay")],["GDU 1040 MFD",f("mfdDisplay")],
-  ["GIA 63W 1",f("gia1")],["GIA 63W 2",f("gia2")],
-  ["GRS 77 AHRS",f("ahrs")],["GDC 74A ADC",f("adc")],
-  ["GMU 44 MAGNETOMETER",f("magnetometer")],["GEA 71 ENGINE/AIRFRAME",f("gea")],
-  ["GTX 33 TRANSPONDER",f("xpdr")],["GMA 1347 AUDIO PANEL",false]];}
-function drawSystem(c){const m=mfdSoftInit();
- c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");
- const rows=lruRows();
- gbox(c,26,24,500,14+rows.length*30,"LRU INFO");
- rows.forEach((r,i)=>{const y=54+i*30;
-  if(S.mfd.cursorOn&&m.sysWindow==="LRU"&&m.sysCursor===i)
-   rect(c,30,y-20,492,26,"rgba(0,255,255,0.18)");
-  txt(c,r[1]?"X":"✓",44,y-6,17,r[1]?"#FF2020":"#00C000","c"); // [guide p.40]
-  lab(c,r[0],66,y);val(c,"---",518,y,"r");}); // SW version [U]
- auxBoxes(c,[["AIRFRAME",546,24,300,[["AIRCRAFT",S.aircraft],
-   ["SYSTEM ID","---"],["ANN TEST",S.time-m.annTestAt<0.4?"TESTING":"READY"]]]]);
- const dbs=[["NAVIGATION","---"],["TERRAIN","---"],["OBSTACLE","---"],
-  ["AIRPORT DIRECTORY","---"],
-  ["CHART (FLITECHARTS)",typeof CHART_META!=="undefined"?"CYCLE "+CHART_META.cycle:"---"]];
- gbox(c,26,464,820,14+dbs.length*30,"DATABASE - "+m.sysDb);
- dbs.forEach((r,i)=>{const y=494+i*30;
-  if(S.mfd.cursorOn&&m.sysWindow==="DB"&&m.sysCursor===i)
-   rect(c,30,y-20,812,26,"rgba(0,255,255,0.18)");
-  lab(c,r[0],34,y);val(c,r[1],620,y,"r");
-  lab(c,"EXPIRES ---",660,y);}); // database dates [U]
- c.restore();}
 function drawAux(c,page){
- if(page==="TRIP")drawTrip(c);
- else if(page==="UTILITY")drawUtility(c);
- else if(page==="GPS")drawGPS(c);
- else if(page==="SYSTEM")drawSystem(c);
- else if(page==="XM")auxPage(c,[["XM INFORMATION",26,24,397,[
-   ["CHANNEL",S.mfd.xm.ch],["CATEGORY",S.mfd.xm.cat],["VOLUME",S.mfd.xm.vol],["MODE",S.mfd.xm.mode||"RADIO"]]],
-  ["WEATHER PRODUCTS",449,24,397,
-   ["NEXRAD","METAR","TAF","SIG/AIR","PIREP","WIND","FRZ LVL","LTNG",
-    "CELL MOV","ECHO TOP","COUNTY"].map(k=>
-     [k,(WX.live[k]?"LIVE ":"SAMPLE ")+
-       (wxExpired(k)?"EXPIRED":wxAgeLabel(k).slice(k.length+1)+" MIN")])]]);
+ if(drawAuxPage(c,page)){}
  else if(page==="WX"){drawNavMap(c);} // Weather Data Link page [guide ch.6]
  else if(page==="TRAFFIC")drawTrafficMap(c,151,56,873,686,343,S.mfd.rings??1);
  else if(page==="STRMSCP"||page==="TERRAIN"){
   drawNavMap(c);c.save();c.translate(151,56);
   const label={STRMSCP:"STORMSCOPE "+S.mfd.strmMode+" (SYNTHETIC)",
    TERRAIN:"TERRAIN (SYNTHETIC)"}[page];
-  rect(c,10,10,340,30,C.blk,C.w);txt(c,label,18,25,14,C.cyn);c.restore();}
+  rect(c,10,10,340,30,C.blk,C.w);txt(c,label,18,25,14,C.cyn);if(page==="TERRAIN")drawTerAnn(c,776,612);c.restore();}
 }
 function drawChecklist(c){ // [guide p.576-578] GROUP/CHECKLIST fields,
  // green checkmark in box + green line when checked, white box on the
@@ -2101,12 +1560,13 @@ function drawChecklist(c){ // [guide p.576-578] GROUP/CHECKLIST fields,
  const cat=CHECKLIST[S.mfd.chkCat],items=cat[1];
  gbox(c,72,35,730,600,"CHECKLIST - "+S.aircraft);
  lab(c,"GROUP",100,72);val(c,S.mfd.chkEmerg?"EMERGENCY PROCEDURES":cat[0],782,72,"r");
- lab(c,"CHECKLIST",100,102);val(c,cat[0],782,102,"r");
+ if(S.mfd.cursorOn&&S.mfd.chkItem<0)rect(c,96,82,690,26,S.mfd.editing?"rgba(255,255,0,0.25)":"rgba(0,255,255,0.18)");
+ lab(c,"CHECKLIST",100,102);val(c,S.mfd.editing?S.mfd.editing.value:cat[0],782,102,"r");
  LN(c,90,116,784,116,C.w,1);
  const rows=[];CHECKLIST.forEach(([name,its],ci)=>{rows.push({cat:name,ci});
   its.forEach((it,ii)=>rows.push({it,ci,ii}));
   rows.push({next:true,ci,ii:its.length});});
- const cur=rows.findIndex(r=>r.ci===S.mfd.chkCat&&r.ii===S.mfd.chkItem);
+ const cur=rows.findIndex(r=>r.ci===S.mfd.chkCat&&r.ii===Math.max(S.mfd.chkItem,0));
  const vis=16,off=Math.max(0,Math.min(cur-vis+3,rows.length-vis));
  c.save();c.beginPath();c.rect(74,122,726,470);c.clip();
  let y=146;
@@ -2131,12 +1591,23 @@ function drawChecklist(c){ // [guide p.576-578] GROUP/CHECKLIST fields,
  txt(c,allDone?"*Checklist Finished*":"*CHECKLIST NOT FINISHED*",
   100,622,17,allDone?"#00C000":C.yel); // [guide p.577]
  c.restore();}
+// Terminal charts [guide 8.4, p. 528-543]: they take the place of the Airport page's map, and follow its views
 const _chartImgs={};
-function chartList(tab=mfdSoftInit().chartTab){const m=mfdSoftInit();
- if(typeof CHARTS==="undefined"||!m.chartApt||!CHARTS[m.chartApt])return[];
- if(tab==="WX"||tab==="NOTAM")return[]; // NOTAMs not in FliteCharts [p.529]
- const want=tab.startsWith("INFO")?"INFO":tab; // INFO-1/INFO-2 [Fig 8-50]
- return CHARTS[m.chartApt].filter(ch=>tab==="CHRT"||ch.tab===want);}
+const chartTab=()=>WPT_PROC[wptSt().v]?wptSt().v:"INFO"; // the weather is beside the airport diagram [guide Fig 8-61]
+function chartList(tab=chartTab()){const a=wptSel("WPTAPT"),l=a&&typeof CHARTS!=="undefined"&&CHARTS[a.id];
+ return l?l.filter(ch=>ch.tab===(/INFO|WX/.test(tab)?"INFO":tab)):[];}
+const chartSel=()=>{const l=chartList(),n=(wptSt().ch||{})[chartTab()];return l.find(ch=>ch.name===n)||l[0]||null;};
+function chartPut(name){(wptSt().ch??={})[chartTab()]=name;chartFresh();}
+function chartFresh(){Object.assign(S.mfd,{chartZoom:1,chartPanX:0,chartPanY:S.mfd.chartFit?1e6:0});} // a chart as wide as the window starts at its top
+const chartStrip=()=>S.mfd.chartFull||!!WPT_PROC[wptSt().v]; // the data in one line above the chart, else in the windows beside it [guide Fig 8-55, 8-60, 8-64]
+const chartBoxed=()=>S.mfd.page==="WPTAPT"&&!!(wptSt().setup||S.mfd.chart&&S.mfd.cursorOn&&!S.wpe&&wptF()==="ch");
+const chartArea=()=>chartStrip()?{x:0,y:35,w:859,h:623,b:673}:{x:0,y:0,w:575,h:672,b:673};
+// Where the chart goes in its area: all of it, or as wide as it; panned no further than its edges
+function chartBox(im){const m=mfdSoftInit(),a=chartArea(),iw=im.naturalWidth,ih=im.naturalHeight,k=(m.chartFit?a.w/iw:Math.min(a.w/iw,a.h/ih))*m.chartZoom,dw=iw*k,dh=ih*k;
+ const at=(room,size,pan)=>{const o=(room-size)/2,most=Math.max(-o,0);return[o+clamp(pan,-most,most),clamp(pan,-most,most)];};
+ const[dx,px]=at(a.w,dw,m.chartPanX),[dy,py]=at(a.h,dh,m.chartPanY);m.chartPanX=px;m.chartPanY=py;m.chartK=k;return{dx,dy,dw,dh};}
+// Auto: by night once the display is darker than the percentage [guide p. 541]
+function chartNight(){const m=mfdSoftInit(),l=S.backlight["MFD DSPL"];return m.chartScheme==="Night"||m.chartScheme==="Auto"&&l.mode==="MANUAL"&&l.pct<=m.chartPct;}
 function chartNormApt(id){ // CDW -> KCDW, case/space tolerant
  if(!id)return null; id=String(id).trim().toUpperCase();
  if(typeof CHARTS!=="undefined"&&CHARTS[id])return id;
@@ -2157,81 +1628,61 @@ function chartDefaultApt(){ // generic SHW CHRT: an AIRPORT, never the
  for(const c of cand)if(c&&chartHas(c))return chartNormApt(c);
  const near=nearest("APT").find(w=>chartHas(w.id));
  return near?near.id:(chartAptIds()[0]||"KCDW");}
-function chartOpen(apt){const m=mfdSoftInit();
- // Explicit airport (WPT/NRST selected row, chooser): honour it even
- // if no plates -> CHART NOT AVAILABLE + embedded-airport chooser.
- // Generic SHW CHRT (no arg): destination/FPL airport with plates.
- m.chartApt=apt?chartNormApt(apt):chartDefaultApt();
- m.chart=true;S.mfdSoft=20;m.chartIdx=0;m.chartZoom=1;m.chartPanX=0;m.chartPanY=0;
- S.mfd.cursorOn=true; // selection list visible, FMS inner scrolls
- if(!chartList().length&&chartHas(m.chartApt)){
-  // stale tab with no plates here (WX/NOTAM/DP at KCDW): land on APR
-  for(const t of["APR","INFO-1","STAR","DP","CHRT"]){m.chartTab=t;
-   if(chartList().length)break;}}
- const list=chartList();
- const info=list[0];
- m.chartPdf=info?info.pdf:null; return m.chartApt;}
-function chartCycleApt(d){const m=mfdSoftInit(),ids=chartAptIds();
- if(!ids.length)return; const i=ids.indexOf(m.chartApt);
- chartOpen(ids[(i+d+ids.length)%ids.length]);}
-function drawChart(c){const m=mfdSoftInit();
- c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");
- const list=chartList();
- const sel=list.find(ch=>ch.pdf===m.chartPdf)||list[0];
- // Airport Identifier Box + Approach Box [guide Fig 8-50/8-52];
- // no cycle strip on the real page (database cycle is on AUX
- // System Status DATABASE window)
- rect(c,0,0,873,52,"#202020");
- rect(c,8,6,120,40,C.blk,C.w);
- txt(c,m.chartApt||"----",68,32,20,C.cyn,"c");
- rect(c,140,6,520,40,C.blk,C.w);
- txt(c,sel?sel.name:(m.chartTab==="WX"?"WEATHER":m.chartTab==="NOTAM"?"NOTAM":""),152,32,17,C.w);
- if(!sel){ // CHART NOT AVAILABLE banner [guide Fig 8-22] + chooser
-  rect(c,186,240,500,54,C.blk,C.yel);
-  txt(c,"CHART NOT AVAILABLE",436,267,22,C.yel,"c");
-  txt(c,m.chartTab==="NOTAM"?"NOTAMs are not available with FliteCharts":
-   "No plates embedded for "+(m.chartApt||"----")+" "+m.chartTab,
-    436,322,14,"#C0C0C0","c");
-  const ids=chartAptIds();
-  txt(c,"SELECT AIRPORT (FMS + ENT):",436,362,14,C.cyn,"c");
-  ids.forEach((id,i)=>{const y=398+i*34;
-   if(i===m.chartIdx)rect(c,336,y-20,200,28,"rgba(0,255,255,0.20)");
-   txt(c,id,436,y-6,17,i===m.chartIdx?C.cyn:C.w,"c");});
-  c.restore();return;}
- let im=_chartImgs[sel.pdf];
- if(!im&&typeof Image!=="undefined"&&typeof CHART_IMGS!=="undefined"){
-  im=new Image();im.src=CHART_IMGS[sel.pdf];_chartImgs[sel.pdf]=im;}
- // view crops [CHRT OPT]: ALL/HEADER/PLAN/PROFILE/MINIMUMS fractions
- const crop=[0,1]; // FliteCharts: ALL view only [guide Fig 8-50]
- const viewH=686-52,fullW=m.chartFit==="FULL SCN"?873:560;
- if(im&&im.complete&&im.naturalWidth){
-  const iw=im.naturalWidth,ih=im.naturalHeight;
-  const srcY=crop[0]*ih,srcH=(crop[1]-crop[0])*ih;
-  let dw=fullW*m.chartZoom,dh=dw*srcH/iw;
-  if(dh>viewH*m.chartZoom&&m.chartOpt==="ALL"){dh=viewH*m.chartZoom;dw=dh*iw/srcH;}
-  const dx=clamp((873-dw)/2+m.chartPanX,Math.min(0,873-dw),Math.max(0,873-dw));
-  const dy=52+clamp((viewH-dh)/2+m.chartPanY,Math.min(0,viewH-dh),Math.max(0,viewH-dh));
-  c.save();c.beginPath();c.rect(0,52,873,viewH);c.clip();
-  rect(c,0,52,873,viewH,"#FFFFFF");
-  c.drawImage(im,0,srcY,iw,srcH,dx,dy,dw,dh);c.restore();
- } else txt(c,"LOADING CHART...",436,360,17,C.cyn,"c");
- // scale box: FAA plates embedded un-georeferenced -> NOT TO SCALE,
- // aircraft-not-shown [guide Fig 8-28]
- rect(c,8,646,190,32,C.blk,C.w);
- txt(c,"NOT TO SCALE",16,662,14,C.yel);
- drawOwnshipMap(c,168,662,0);
- LN(c,156,650,180,674,"#FF2020",3);
- // selection list when cursor on (FMS scroll + ENT) [guide Fig 8-24]
- if(S.mfd.cursorOn&&list.length){
-  const lw=330,lh=Math.min(560,44+list.length*30);
-  rect(c,873-lw-8,48,lw,lh,"rgba(32,32,32,0.95)",C.w);
-  txt(c,m.chartApt+" "+m.chartTab,873-lw+6,68,14,C.cyn);
-  list.forEach((ch,i)=>{const y=98+i*30;if(y>48+lh-16)return;
-   if(i===m.chartIdx)rect(c,873-lw-2,y-19,lw-12,26,"rgba(0,255,255,0.20)");
-   txt(c,ch.name.slice(0,34),873-lw+6,y-6,14,ch.pdf===m.chartPdf?C.cyn:C.w);});}
- c.restore();}
+// The airport's page, with the chart that belongs to it: its diagram, else an approach [guide p. 531]
+function chartOpen(apt){const m=mfdSoftInit(),id=apt?chartNormApt(apt):chartDefaultApt();fmsDrop("MFD");
+ if(m.page!=="WPTAPT"){const back={page:m.page,set:{ptr:[...m.ptr],panX:m.panX,panY:m.panY,cursorOn:m.cursorOn,fplPtr:m.fplPtr,catEdit:m.catEdit}};setMfdPage("WPTAPT");wptSt().back=back;}
+ const w=wptSt();if((wptSel()||{}).id!==id)wptGo(id);Object.assign(w,{v:"INFO-1",info:"INFO-1",f:"id",at:0,ch:null});
+ if(!chartList("INFO").length&&chartList("APR").length)w.v="APR";
+ chartShow(true);return id;}
+function chartShow(on){const m=mfdSoftInit(),w=wptSt();m.chart=on;S.mfdSoft=on?20:0;m.cursorOn=false;m.menu=null;w.pick=w.setup=null;w.at=0;if(on){if(/INFO/.test(w.v))w.v=w.info="INFO-1";chartFresh();}}
+// Its setup: large knob the field, small one its value [guide p. 540-541]
+function chartFitKey(on){const m=mfdSoftInit(),k=m.chartK,close=m.chartZoom>1,im=(chartSel()&&_chartImgs[chartSel().pdf])||{};m.chartFit=on;if(!on||!close||!k)return chartFresh();
+ const a=chartArea(),q=im.naturalWidth?a.w/im.naturalWidth/k:1/m.chartZoom;m.chartZoom=1;m.chartPanX*=q;m.chartPanY*=q;} // what was looked at close up stays there [guide Fig 8-63]
+function chartSetupTurn(d,outer){const m=mfdSoftInit(),w=wptSt().setup,s=Math.sign(d),l=["Day","Auto","Night"];
+ if(outer)w.f=clamp(w.f+s,0,m.chartScheme==="Auto"?2:1);
+ else if(w.f===0){m.chartFull=d>0;chartFresh();}
+ else if(w.f===1)m.chartScheme=l[clamp(l.indexOf(m.chartScheme)+d,0,2)];
+ else m.chartPct=clamp(+(m.chartPct+d*.5).toFixed(2),0,100);} // the step is [I]
+function drawChartSetup(c){const m=mfdSoftInit(),w=wptSt().setup,x=608,y=0;raised(c,x,y,265,231);txt(c,"CHART SETUP",x+132,y+17,14,C.w,"c");
+ rect(c,x+130,y+37,125,51,C.blk,C.w);
+ [["FULL SCREEN",m.chartFull?"On":"Off",m.chartFull,!m.chartFull],["COLOR SCHEME",m.chartScheme,m.chartScheme!=="Day",m.chartScheme!=="Night"]].forEach(([n,v,less,more],i)=>{const yy=y+49+23*i,on=w.f===i;
+  txt(c,n,x+10,yy,14,C.w);poly(c,[[x+133,yy],[x+140,yy-6],[x+140,yy+6]],less?C.grn:"#505050");poly(c,[[x+193,yy],[x+186,yy-6],[x+186,yy+6]],more?C.grn:"#505050");
+  if(on)rect(c,x+142,yy-9,42,18,C.cyn);txt(c,v,x+144,yy,14,on?C.blk:C.cyn);});
+ if(m.chartScheme==="Auto"){const t=m.chartPct.toFixed(2)+"%",tw=txtW(c,t,14);if(w.f===2)rect(c,x+251-tw,y+63,tw+2,18,C.cyn);txt(c,t,x+252,y+72,14,w.f===2?C.blk:C.cyn,"r");}
+ txt(c,"Press the FMS CRSR knob to",x+132,y+163,14,C.w,"c");txt(c,"return to base page",x+132,y+184,14,C.w,"c");}
+// A scroll bar the way the guide draws it: an arrow at each end, and what is seen of the whole [guide Fig 8-55, 8-64]
+function chartBar(c,x,y,len,down,off,seen,all){const w=14,n=len-16,t=Math.max(n*Math.min(seen/all,1),16),a=8+(all>seen?(n-t)*off/(all-seen):0);
+ const R=(p,q,b,h,col)=>down?rect(c,x+q,y+p,h,b,col):rect(c,x+p,y+q,b,h,col),T=l=>poly(c,l.map(([p,q])=>down?[x+q,y+p]:[x+p,y+q]),"#464A4A");
+ R(0,0,len,w,C.blk);R(8,1,n,w-2,"#BDBFC1");T([[1,w/2],[7,1],[7,w-1]]);T([[len-1,w/2],[len-7,1],[len-7,w-1]]);
+ R(a,1,t,w-2,"#2E3233");R(a,1,t-1,w-3,C.w);R(a+1,2,t-2,w-4,"#7B7F82");}
+// The airplane isn't on a chart that isn't to scale [guide p. 535]
+function drawNotShown(c,x,y){rect(c,x,y,31,29,"#7B7F82");rect(c,x+1.5,y+1.5,28,26,C.w);rect(c,x+1.5,y+1.5,26.5,24.5,"#2E3233");
+ const cx=x+14.5,cy=y+13;for(const[a,b,w,h]of[[-9,-1.5,18,3],[-1.5,-4,3,13],[-3,6,6,2]])rect(c,cx+a,cy+b,w,h,"#A070B0");
+ LN(c,cx-9.5,cy-9.5,cx+9.5,cy+9.5,C.w,2.5);LN(c,cx-9.5,cy+9.5,cx+9.5,cy-9.5,C.w,2.5);}
+function chartImage(ch){let im=_chartImgs[ch.pdf];
+ if(!im&&typeof Image!=="undefined"&&typeof CHART_IMGS!=="undefined"){im=new Image();im.onerror=()=>{im.bad=true;};im.src=CHART_IMGS[ch.pdf];_chartImgs[ch.pdf]=im;}
+ return im;}
+const CHART_BOXES={INFO:"INFO",DP:"DEPARTURE",STAR:"ARRIVAL",APR:"APPROACH"};
+function drawChart(c,s){const w=wptSt(),a=chartArea(),sel=chartSel(),strip=chartStrip(),on=wptAt("ch"),im=sel&&chartImage(sel);
+ rect(c,0,a.y,a.w+14,686-a.y,C.blk);let b=null;
+ if(im&&im.complete&&im.naturalWidth){b=chartBox(im);c.save();c.beginPath();c.rect(a.x,a.y,a.w,a.h);c.clip();
+  c.drawImage(im,a.x+b.dx,a.y+b.dy,b.dw,b.dh);
+  if(chartNight()){c.globalCompositeOperation="difference";rect(c,a.x+b.dx,a.y+b.dy,b.dw,b.dh,"#FFFFFF");} // black for white [guide Fig 8-68]
+  c.restore();}
+ else if(!sel||im&&im.bad){const t=sel?"UNABLE TO DISPLAY CHART":"CHART NOT AVAILABLE",tw=txtW(c,t,17)+8; // [guide Fig 8-52, 8-53]; where on the page is [I]
+  rect(c,a.x+(a.w-tw)/2,a.y+a.h/2-12,tw,24,C.w);txt(c,t,a.x+a.w/2,a.y+a.h/2,17,C.blk,"c");}
+ chartBar(c,a.w,a.y,a.b-a.y,true,b?Math.max(-b.dy,0):0,a.h,b?b.dh:1);chartBar(c,0,a.b,a.w,false,b?Math.max(-b.dx,0):0,a.w,b?b.dw:1);
+ if(sel)drawNotShown(c,a.w-31,a.y+a.h-29);
+ const name=sel?sel.name:"";let list;
+ if(strip){rect(c,0,0,873,35,"#2E3233");for(const x of[481,561])LN(c,x,0,x,34,"#AAB0B4",1);LN(c,0,34.5,873,34.5,"#AAB0B4",1);
+  txt(c,"AIRPORT",7,17,14,C.w);wptIdent(c,s,17,null,81);txt(c,CHART_BOXES[chartTab()],139,17,14,C.w);
+  if(on)rect(c,226,7,250,20,C.cyn);txt(c,name,228,17,17,on?C.blk:C.cyn);if(sel)txt(c,"NOT TO SCALE",575,17,17,C.cyn);list=[231,34];}
+ else{wptAptBox(c,s,WX0,24,270,105);gbox(c,WX0,154,270,43,"INFO");if(on)rect(c,WXT-2,167,252,20,C.cyn);txt(c,name,WXT,177,17,on?C.blk:C.cyn);
+  if(w.v==="WX")drawWptWx(c,s);else{drawWptRwy(c,s,221);drawWptFreqs(c,s,379,134);}
+  gbox(c,WX0,537,270,75,"SCALE");if(sel)txt(c,"NOT TO SCALE",611,577,17,C.cyn);list=[WXT+4,192];}
+ if(w.pick&&w.pick.field==="ch")pickList(c,...list,w.pick,10,686);}
+if(typeof globalThis!=="undefined")Object.assign(globalThis,{chartSel,chartList,chartBox,chartNight});
 function drawOverlays(c){
- if(S.mfd.chart)drawChart(c);
  if(mfdSoftInit().wxInfo)drawWxInfo(c,mfdSoftInit().wxInfo);
  if(S.mfd.info){const w=wpt(S.mfd.info);if(w){c.save();c.translate(151+577,56);
   rect(c,0,0,296,686,"#404040",C.w);txt(c,"INFORMATION",148,28,17,C.w,"c");
@@ -2273,38 +1724,33 @@ function drawOverlays(c){
   txt(c,"Press the FMS CRSR knob to",148,624,14,C.w,"c");
   txt(c,"return to base page",148,644,14,C.w,"c");
   c.restore();}
- if(S.mfd.menu){ // Page Menu: right panel, guide Fig 1-20/5-4 (upper
-  // right, OPTIONS box, footer); panel canvas x728 w296 [E navmap s6]
-  c.save();c.translate(151+577,56);
-  const items=S.mfd.menu.items,vis=Math.min(items.length,14),bh=14+30*vis,h=47+bh+84;
-  rect(c,0,0,296,h,"#404040",C.w);txt(c,"PAGE MENU",148,28,17,C.w,"c");
-  gbox(c,19,47,257,bh,"OPTIONS"); // renderer x747 w257 rows30 [repo audit]
-  let off=0; if(S.mfd.menu.idx>=vis)off=Math.min(S.mfd.menu.idx-vis+1,items.length-vis);
-  items.slice(off,off+vis).forEach((it0,ri)=>{const i=off+ri,y=77+ri*30,sel=i===S.mfd.menu.idx;
-   const dis=S.mfd.menu.disabled&&S.mfd.menu.disabled.includes(it0);
-   if(sel)rect(c,23,y-20,249,26,C.cyn);
-   txt(c,menuText(it0).slice(0,30),26,y-8,14,sel?C.blk:dis?"#808080":C.w);});
-  if(off>0)txt(c,"▲",268,66,12,C.w,"r");
-  if(off+vis<items.length)poly(c,[[258,47+bh-14],[268,47+bh-14],[263,47+bh-7]],C.w);
-  txt(c,"Press the FMS CRSR knob to",148,47+bh+36,14,C.w,"c");
-  txt(c,S.dtoWin?"return to base page":"return to the previous page.",148,47+bh+59,14,C.w,"c");
-  c.restore();}
+ if(S.mfd.menu)drawPageMenu(c,728,56,S.mfd.menu.items.map(menuText),S.mfd.menu.idx,(S.mfd.menu.disabled||[]).map(menuText),true); // [guide Fig 4-10, 4-24]
  if(S.holdEdit&&S.holdEdit.unit!=="PFD")drawHoldAt(c);
  if(S.fplWin&&S.fplWin.unit!=="PFD")drawFplWin(c);
  if(S.dtoWin&&S.dtoWin.unit!=="PFD"&&!S.mfd.menu&&fmsWin("MFD")!=="WPE")drawDtoWindow(c);
- if(S.wpe&&S.wpe.unit==="MFD")drawWptEntry(c);
+ if(S.wpe&&S.wpe.unit==="MFD"&&(S.wpe.dup||!/^WPT/.test(S.wpe.use)))drawWptEntry(c); // on a WPT page it is entered in the page's own box
  if(S.fmsAsk&&S.fmsAsk.unit!=="PFD")drawFmsAsk(c,630,330,330);
 }
 function drawMfdContent(c,page){
  if(page==="NAVMAP")drawNavMap(c);
- else if(page==="FPL")drawFPL(c);
+ else if(page==="FPL")onUnit("MFD",()=>drawFPL(c));
  else if(page==="FPLCAT")drawFPLCat(c);
  else if(page==="PROC")drawPROC(c);
  else if(page.startsWith("WPT")||page.startsWith("NRST"))drawWPTNRST(c,page);
- else if(page==="SETUP")drawSETUP(c);
  else if(page==="CHKLIST")drawChecklist(c);
  else drawAux(c,page);
 }
+// The page selection window, up for a few seconds once the FMS knob turns: the pages of the group over the page group tabs [guide Fig 1-22, p. 38]
+const pageTabs=()=>S.mfd.tabsUntil>Date.now()&&!S.mfd.cursorOn&&!S.mfd.menu&&!fmsWin("MFD")&&!(S.dtoWin&&S.dtoWin.unit!=="PFD");
+// The page list over the page group tabs, as large as the guide's picture of it [guide Fig 1-22]
+const tabName=n=>n==="LST"?"\u2713LST":n;
+function pageTabsBox(n){ const w=Math.max(256,FMS_GROUPS.reduce((a,[g])=>a+txtW(null,tabName(g),14)+7,25)),h=35+20*n; return{x:1024-w,y:742-h,w,h,tabs:742-28}; }
+if(typeof globalThis!=="undefined")globalThis.pageTabsBox=pageTabsBox;
+function drawPageTabs(c,page){ const g=FMS_GROUPS.find(([,l])=>l.includes(page)),l=g?g[1]:[],{x,y,w,h,tabs}=pageTabsBox(l.length);
+ rect(c,x,y,w,h,"#202020",C.w); l.forEach((p,i)=>txt(c,MFD_TITLES[p].split(" - ")[1],x+10,y+15+i*20,14,p===page?C.cyn:"#808080"));
+ let px=x+16; const at=[x]; for(const[n]of FMS_GROUPS){const on=g&&n===g[0],tw=txtW(c,tabName(n),14);txt(c,tabName(n),px,tabs+14,14,on?C.cyn:"#808080");
+  if(on){LN(c,px-7,tabs,px-1,741,C.w,1);LN(c,px+tw,741,px+tw+6,tabs,C.w,1);at.push(px-7,px+tw+6);} px+=tw+7;}
+ at.push(x+w); for(let i=0;i<at.length;i+=2)LN(c,at[i],tabs,at[i+1],tabs,C.w,1); }
 function drawMFD(c){
  if((failOn("pfdDisplay")||S.displayBackup)&&!failOn("mfdDisplay")){ // reversionary composite: PFD + EIS on MFD [App A; DISPLAY BACKUP manual reversionary]
   S._reversion=true;drawPFD(c);S._reversion=false;drawEIS(c);return;}
@@ -2322,22 +1768,13 @@ function drawMFD(c){
  if(page==="PROC")title=S.proc.view==="window"?
   (MFD_TITLES[S.mfd.prevPage]||"MAP - NAVIGATION MAP"):
   "PROC - "+{APR:"APPROACH",ARR:"ARRIVAL",DEP:"DEPARTURE"}[S.proc.kind]+" LOADING";
+ if(page==="WPTAPT"&&wptSt().v!=="INFO-1")title="WPT - "+{"INFO-2":"AIRPORT DIRECTORY",DP:"DEPARTURE INFORMATION",STAR:"ARRIVAL INFORMATION",APR:"APPROACH INFORMATION",WX:"WEATHER INFORMATION"}[wptSt().v]; // [guide Fig 5-34, 6-80, p. 237-243]
+ title=page==="XM"&&auxTitle()||title;
  if(page==="FPL"&&S.awy&&S.awy.unit==="MFD")title="FPL - SELECT AIRWAY";
  if(page==="FPLCAT"&&S.mfd.catEdit)title="FPL - STORED FLIGHT PLAN";
  drawTopBar(c,"MFD",title);
- // Page group icons bottom right [guide Fig 1-22: MAP WPT AUX NRST +
- // page squares, selected filled; NOT dots next to title - invented,
- // removed]. Strip above softkeys, right-aligned.
- const eff=eisFullActive()?null:FMS_GROUPS.some(([,p])=>p.includes(page))?page:S.mfd.prevPage;
- const g=FMS_GROUPS.find(([,pages])=>pages.includes(eff));
- if(g&&S.softkeys!==false&&!["FPL","FPLCAT","PROC"].includes(page)&&!(S.dtoWin&&S.dtoWin.unit!=="PFD")&&!(S.wpe&&S.wpe.unit==="MFD")&&!(S.holdEdit&&S.holdEdit.unit!=="PFD")&&!S.fplWin){const gw=FMS_GROUPS.reduce((a,[n])=>a+txtW(c,n,14)+12,0);
-  const sw=g[1].length*16,w=gw+sw+16,x=1024-4-w,y=741-24;
-  rect(c,x,y,w,24,C.blk);
-  let px=x+8;
-  for(const[n]of FMS_GROUPS){txt(c,n,px,y+12,14,n===g[0]?C.cyn:"#808080");px+=txtW(c,n,14)+12;}
-  g[1].forEach((pg,i)=>{const sx=px+i*16;
-   if(pg===page)rect(c,sx,y+6,11,11,C.cyn);
-   else rect(c,sx,y+6,11,11,null,"#808080");});}
+ if(S.softkeys!==false&&pageTabs())drawPageTabs(c,page);
+ drawTerPop(c);
  drawSoftkeys(c,mfdSoftLabels(),"MFD");
  dimScreen(c,S.backlight["MFD DSPL"]);
 }

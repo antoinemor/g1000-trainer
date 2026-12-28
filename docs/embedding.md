@@ -28,6 +28,7 @@ Entry points:
 | `g1000-trainer` | Displays + bundled FAA/nav/map data (KCDW region) | ~258 KB |
 | `g1000-trainer/core` | Displays only; you supply waypoints/flight plan | ~122 KB |
 | `g1000-trainer/charts` | Opt-in FAA chart plates (KCDW/KTEB/KHPN) | ~1.96 MB |
+| `g1000-trainer/terrain` | Opt-in terrain for synthetic vision (KCDW region) | ~1.0 MB |
 | `g1000-trainer/global` | Classic-script build (`window.G1000Trainer`) | ~258 KB |
 
 Bundled data covers roughly −80…−68.6° lon, 37.7…44.4° lat (FAA
@@ -140,7 +141,8 @@ its `width`/`height` before mounting, to a whole multiple of
   to internal state.
 - `setFlightPlan(legs, {activeLeg, directTo})` — legs are waypoint
   ids or `{id, lat, lon, name?, kind?, elev?, freq?}` objects.
-  `addWaypoints(list)` registers more.
+  `addWaypoints(list)` registers more; `waypoint(id)` gives a copy of a
+  known one, or null.
 - `setAircraft(idOrConfig)` changes airplane; `aircraft(id)` gives a copy
   of an airplane's config.
 - Controls, if your host builds its own bezel:
@@ -190,6 +192,8 @@ its `width`/`height` before mounting, to a whole multiple of
   unavailable.
 - `registerCharts(chartsModule)` — enable chart plates (below).
   Returns the chart airport ids.
+- `registerTerrain(terrainModule)` — enable synthetic vision (below).
+  Returns `Promise<boolean>`.
 - `fetchWeather()` — opt-in live weather, returns
   `Promise<boolean>` (see Licensing). Until called, weather is
   labelled SAMPLE data.
@@ -212,9 +216,24 @@ This is for hosts that feed the state themselves: `step()` flies to the
 bugs, so it needs them.
 
 CDI/vertical deviation are computed from the active leg geometry and
-your position, like the real unit. If your host already knows the
-deviation, feed position + leg and it will match; there is no
-direct needle override in 0.1.x — open an issue if you need one.
+your position, like the real unit. A host that replays a flight and
+already knows them, from the airplane's data log for example, gives
+them as `measured`; each field left out is still computed:
+
+```js
+g.setState({
+  measured: {
+    cdi: 0.2, // full scale at -1 and 1, + course to the right; null: no needle
+    toFrom: "TO", // or "FROM", or "" for neither
+    to: { dis: 4.1, brg: 223 }, // NM and degrees magnetic, to the active waypoint
+    vertical: { kind: "GS", dev: -0.1 }, // GS, GP or V, + above the path; null: no scale
+    fd: { pitchCmd: 2, rollCmd: -5 }, // command bars, with state.afcs.fd on
+    clock: { zone: "UTC", hms: "17:42:01" }, // the PFD's time box
+    iasTrend: -0.8, // knots per second
+  },
+  engine: { chts: [310, 325, 318, 301], egts: [1310, 1295, 1322, 1301] }, // each cylinder
+});
+```
 
 ### Lettering
 
@@ -244,6 +263,19 @@ down the main bundle:
 ```js
 import * as charts from "g1000-trainer/charts";
 g.registerCharts(charts);        // or pass { charts } to createG1000
+```
+
+### Synthetic vision (opt-in)
+
+SYN VIS (PFD softkey) needs terrain, a separate entry point as well, and
+WebGL 2. Without them the DA40 has SVT-lite (a flat ground plane with 1
+arc-minute gridlines, flight path marker, horizon heading, the
+destination's runway and airport signs; no Pathways), and the other
+airplanes have no SYN VIS:
+
+```js
+import * as terrain from "g1000-trainer/terrain";
+await g.registerTerrain(terrain);  // or pass { terrain } to createG1000
 ```
 
 ### Troubleshooting
@@ -315,7 +347,3 @@ Bugs, missing API surface (e.g. a direct CDI override), and data
 requests: [GitHub issues](https://github.com/gdickinson/g1000-trainer/issues).
 If you embed this in something public, a link back is appreciated
 but not required (MIT).
-
-DA40 Synthetic Vision is SVT-lite: flat ground plane with 1 arc-minute
-gridlines, flight path marker, horizon heading, runway highlighting and
-airport signs (PFD > SYN VIS). No terrain database/DEM, no Pathways.

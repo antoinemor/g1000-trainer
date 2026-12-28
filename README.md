@@ -73,6 +73,7 @@ see [CONTRIBUTING.md](https://github.com/gdickinson/g1000-trainer/blob/main/CONT
 FAA CIFP/NASR/d-TPP (public domain, cycle 2026-11-26, may be stale) and
 FAA Digital Obstacle File (public domain, DOF 2026-11-22, obstacles
 >=200 ft AGL within 100 NM of KCDW),
+USGS 3D Elevation Program (public domain, 9 arc-seconds, same area),
 Natural Earth (public domain), IEM/NOAA/NWS, Open-Meteo (CC BY 4.0),
 RainViewer. Hosted weather free tiers are non-commercial/educational.
 Lightning/cloud-top products are synthetic SAMPLE data, labelled in-sim.

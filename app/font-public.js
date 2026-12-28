@@ -54,4 +54,5 @@ function glyphText(c,s,x,y,size,col,align,bold){
   gx+=g[0]*sc;}
  c.restore();
  if(typeof globalThis!=="undefined")globalThis.__glyphChars=(globalThis.__glyphChars||0)+s.length;
+ if(typeof globalThis!=="undefined"&&globalThis.__glyphLog)globalThis.__glyphLog.push(s); // the harness reads the page
 }
