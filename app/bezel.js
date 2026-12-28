@@ -257,7 +257,7 @@ function buildUnit(unit,isPFD){
  makeKnob(unit,102,366,86,"HDG — click pushes HDG SYNC",d=>{S.hdgBug=wrap360(S.hdgBug+d);},()=>{S.hdgBug=Math.round(S.hdg);},0,{shape:"notches"});
  // ALT knob (55,678) is in the shared frame artwork on both units
  makeKnob(unit,102,848,86,"ALT — outer ring thousands, inner disc hundreds [guide]",
-  (d,outer)=>setAltBug(S.altBug+d*(outer?1000:100)),()=>{},58);
+  (d,outer)=>altKnob(d,outer),()=>{},58);
  // AFCS grid 158: cols centres 34/78 -> x19/63, rows centres 449+34k
  AFCS158.forEach((row,r)=>row.forEach((lab,ci)=>{ const b=makeKey(unit,ci?106:32,452+r*53,lab,()=>afcsPress(lab==="NOSE UP"?"UP":lab==="NOSE DN"?"DN":lab)); if(lab.startsWith("NOSE")&&b.style)b.style.fontSize="11px";b.style.lineHeight="1.05"; }));
  // right CRS/BARO + RANGE + keys + FMS (both units, per bezel inventory)
@@ -1061,7 +1061,7 @@ function onSoftkey(unit,i){
   else if(lb.startsWith("OPTN"))S.pfd.windMode=+lb.slice(5);
   else if(lb==="OFF"&&S.pfdSoft===6)S.pfd.windMode=0; // OFF stays on WIND page [E 255]
   else if(lb==="ALT UNIT")S.pfdSoft=7;
-  else if(lb==="METERS"){S.pfd.meters=!(S.pfd.meters??S.pfd.altUnit==="METERS"); // metric altimeter toggle, independent of baro unit [guide]
+  else if(lb==="METERS"){S.pfd.meters=!metersOn(); // metric altimeter toggle, independent of baro unit [guide]
    S.pfd.altUnit=S.pfd.meters?"METERS":(S.pfd.baroUnit||"IN");}
   else if(lb==="IN"||lb==="HPA"){S.pfd.baroUnit=lb;if(!S.pfd.meters)S.pfd.altUnit=lb;}
   else if(lb==="HSI FRMT")S.pfdSoft=8;

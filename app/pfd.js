@@ -436,14 +436,17 @@ function drawTapes(c){
    rollDigits(c,d.thousands,25,754,cyT,30,718,209,36,39);
    rollDigits(c,d.hundreds,25,771,cyT,30,754,209,17,39);
    rollDigits(c,d.feet,20,802,cyT,28,771,199,33,58);}
+  // METERS: the same altitudes in meters, in boxes of their own; the tape stays in feet [guide p. 53, Fig 2-8]
+  {const m=altMeters();if(m){const mt=(v,x,y)=>{txt(c,"MT",x,y+1,14,C.cyn,"r");txt(c,v,x-txtW(c,"MT",14)-1,y,17,C.cyn,"r");};
+   rect(c,716,169,90,27,C.blk,C.w);mt(m.ind,800,182);
+   rect(c,703,1,106,26,C.boxBg,C.w);mt(m.sel,756+Math.round((txtW(c,String(m.sel),17)+1+txtW(c,"MT",14))/2),14);}}
   if(S.refs.alert){const y=yv(minsAlt()),col={SHOWN:C.cyn,NEAR:C.w,REACHED:C.yel}[S.refs.alert]; // minimums [guide Fig 2-38]
    rect(c,614,404,84,42,C.boxBg,C.w);txt(c,S.refs.minsMode==="TEMP COMP"?"COMP MIN":"BARO MIN",656,416,14,C.w,"c");txt(c,minsAlt()+"FT",656,435,14,col,"c");
    if(y>59&&y<398){c.save();c.beginPath();c.rect(704,59,104,339);c.clip();
     for(const[k,w]of[[C.blk,4],[col,2]]){LN(c,722,y-20,722,y-5,k,w);LN(c,722,y-5,713,y,k,w);LN(c,713,y,722,y+5,k,w);LN(c,722,y+5,722,y+20,k,w);}
     c.restore();}}
   // Selected Altitude: the bug beside it, last two digits small [guide p. 53, Fig 2-1]
-  {const m=S.pfd.meters??S.pfd.altUnit==="METERS",v=String(m?Math.round(S.altBug*0.3048)+"M":S.altBug),
-    n=m?v.length-1:v.length>2?v.length-2:v.length,big=v.slice(0,n),small=v.slice(n),x=Math.round(763.5-(txtW(c,big,20)+txtW(c,small,17))/2);
+  {const v=String(S.altBug),n=v.length>2?v.length-2:v.length,big=v.slice(0,n),small=v.slice(n),x=Math.round(763.5-(txtW(c,big,20)+txtW(c,small,17))/2);
    // Black on cyan within 1000 ft, yellow once left, flashing 5 s as each begins [guide Fig 2-36]
    const al=S.altAlert,near=al.phase==="NEAR",col=near?C.blk:al.phase==="LEFT"?C.yel:C.cyn;
    rect(c,703,26,106,30,near?C.cyn:C.blk,C.w);
@@ -794,7 +797,7 @@ function pfdSoftLabels(){ let labs=[...(PFD_SOFT[S.pfdSoft]||PFD_SOFT[0])];
  if(S.pfdSoft===1&&S.pfd.insetLayers.TRAFFIC)labs[3]="TRFC-"+S.pfd.insetLayers.TRAFFIC; // [guide Fig 1-16]
  if(S.pfdSoft===1)labs[1]=S.declutterLevel===0?"DCLTR":"DCLTR-"+S.declutterLevel;
  return labs; }
-if(typeof globalThis!=="undefined")globalThis.PFD_SOFT=PFD_SOFT;
+if(typeof globalThis!=="undefined")Object.assign(globalThis,{PFD_SOFT,drawTapes});
 // Selected = black on gray, not selected = white, dim = not available only [guide p. 17, 515]
 function softState(unit,lb){
  if(unit==="PFD"){
@@ -811,7 +814,7 @@ function softState(unit,lb){
   if(lb==="X POINTR")return S.pfd.fdFormat==="XPOINTR"?"sel":"";
   if(lb.startsWith("OPTN"))return S.pfd.windMode===+lb.slice(5)?"sel":"";
   if(lb==="OFF"&&S.pfdSoft===6)return S.pfd.windMode===0?"sel":"";
-  if(lb==="METERS")return (S.pfd.meters??S.pfd.altUnit==="METERS")?"sel":"";
+  if(lb==="METERS")return metersOn()?"sel":"";
   if(lb==="IN"||lb==="HPA")return (S.pfd.baroUnit??(S.pfd.altUnit==="HPA"?"HPA":"IN"))===lb?"sel":"";
   if(lb==="SYN TERR")return S.pfd.svt.terr?"sel":"";
   if(lb==="HRZN HDG")return S.pfd.svt.hrzn?"sel":"";

@@ -544,6 +544,24 @@ api.onSoftkey("PFD",8);A(S.pfdSoft===7,"ALT UNIT page");
 api.onSoftkey("PFD",5);A(S.pfd.meters===true,"METERS on");
 api.onSoftkey("PFD",8);A(S.pfd.baroUnit==="HPA"&&S.pfd.meters===true,"HPA independent of METERS");
 api.onSoftkey("PFD",7);A(S.pfd.baroUnit==="IN"&&S.pfd.meters===true,"IN independent of METERS");
+// Metric readouts are added to those in feet: a box above the Selected Altitude, one over the readout [guide p. 53, Fig 2-8]
+{const keep=[S.altBug,S.alt,S.demoAlt,S.pfd.meters],boxes=()=>{const b=[];
+  globalThis.drawTapes(new Proxy({canvas:null,measureText:()=>({width:10}),createLinearGradient:()=>({addColorStop(){}})},
+   {get:(t,k)=>k in t?t[k]:(...a)=>{if(k==="strokeRect")b.push(a.map(Math.floor).join());},set:(t,k,v)=>{t[k]=v;return true;}}));return b;};
+ S.altBug=5000;S.alt=5000;S.pfd.meters=true;
+ A(JSON.stringify(globalThis.altMeters())==='{"sel":1524,"ind":1524}',"5000 FT is 1524 MT, selected and indicated");
+ const on=boxes();A(on.includes("703,1,105,25")&&on.includes("716,169,89,26"),"metric boxes above the Selected Altitude and over the readout");
+ A(on.includes("703,26,105,29"),"the Selected Altitude in feet stays");
+ S.pfd.meters=false;const off=boxes();A(globalThis.altMeters()===null&&!off.includes("703,1,105,25")&&!off.includes("716,169,89,26"),"no metric boxes in feet");
+ // ALT knob: 1000 and 100 FT, or 500 and 50 M [guide p. 9]
+ S.altBug=3000;globalThis.altKnob(1,false);A(S.altBug===3100,"ALT inner 100 FT");globalThis.altKnob(-1,true);A(S.altBug===2100,"ALT outer 1000 FT");
+ S.pfd.meters=true;S.altBug=3000;const m=()=>globalThis.altMeters().sel;
+ globalThis.altKnob(1,false);A(m()===950,"metric ALT inner goes to the next 50 M: "+m());globalThis.altKnob(1,false);A(m()===1000,"then 50 M more: "+m());
+ globalThis.altKnob(1,true);A(m()===1500,"metric ALT outer 500 M: "+m());globalThis.altKnob(-1,false);A(m()===1450,"and down: "+m());
+ S.altBug=3000;globalThis.altKnob(-1,false);A(m()===900,"down to the next 50 M: "+m());
+ S.altBug=0;globalThis.altKnob(-1,false);A(S.altBug===0,"not below 0");
+ S.pfd.meters=false;S.altBug=3117;globalThis.altKnob(1,false);A(S.altBug===3200,"back in feet: to the next 100 FT");
+ [S.altBug,S.alt,S.demoAlt,S.pfd.meters]=keep;}
 api.onSoftkey("PFD",10);A(S.pfdSoft===2,"ALT BACK -> PFD config");
 S.pfd.windMode=2;S.pfd.inset=true;api.onSoftkey("PFD",1);
 A(S.pfd.windMode===0&&S.pfd.inset===false&&S.pfd.meters===false&&S.pfd.baroUnit==="IN","DFLTS wind/inset/metric off [guide]");
