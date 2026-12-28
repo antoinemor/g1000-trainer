@@ -98,17 +98,19 @@ const EIS_KINDS={
    poly(c,[[x,y-1],[x-7,y-8],[x-7,y-18],[x+7,y-18],[x+7,y-8]],C.w,C.blk,1);
    if(cyl!=null)eisTxt(c,String(cyl+1),x+.5,y-11,10,C.blk,"c");}},
  // Fuel: one line for both tanks, L above and R below. values: [left, right].
- // every: gallons between two marks; the scale ends at F.
- tank(c,g,r,y){
+ // every: gallons between two marks; the scale ends at F. plain: the 182T
+ // LEAN page's, labelled FUEL QTY alone with no scale numbers [guide
+ // Fig 3-7]; ENGINE/SYSTEM and the 172S LEAN page have GAL and the scale.
+ tank(c,g,r,y,plain){
   const max=g.scale[1],dz=g.deadZone,step=g.every||10;
   // Full, a tank reads where the color ends: 35 of a 182T's 43 gal [guide].
   const shown=v=>dz&&v>dz[0]&&v<dz[1]?dz[0]:Math.min(v,g.bands.length?g.bands[g.bands.length-1][1]:max);
   LN(c,EIS_X,y+.5,EIS_X+EIS_W,y+.5,C.w,1);
   eisBands(c,g,y-3,7);
-  eisTxt(c,g.label+" "+r.fuelUnit,73,y-27,14,C.w,"c");
+  eisTxt(c,plain?g.label:g.label+" "+r.fuelUnit,73,y-27,14,C.w,"c");
   const mark=(v,text)=>{const x=eisX(g,v)+.5;LN(c,x,y-7,x,y+8,C.w,1);eisTxt(c,text,Math.max(12,x),y+27,10,C.w,"c");};
-  for(let v=0;v<max;v+=step)mark(v,String(v));
-  mark(max,g.endLabel||"F");
+  if(!plain){for(let v=0;v<max;v+=step)mark(v,String(v));
+   mark(max,g.endLabel||"F");}
   g.values.forEach((name,i)=>{ if(!eisHas(r[name]))return; const x=eisX(g,shown(r[name])),up=i?1:-1;
    poly(c,[[x,y+.5],[x-12,y+17*up],[x+12,y+17*up]],C.w,C.blk,1);
    eisTxt(c,"LR"[i],x+.5,y+11*up,10,C.blk,"c");});},
