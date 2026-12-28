@@ -286,6 +286,9 @@ def main():
             pts = dp(pts, 0.004)
             if len(pts) >= 2:
                 geo["roads"].append({"n": p.get("name") or "",
+                                     # route class from NE level: I=Interstate,
+                                     # U=Federal (US), S=State/other
+                                     "c": {"Interstate": "I", "Federal": "U"}.get(p.get("level"), "S"),
                                      "t": 1 if p["type"] == "Major Highway" else 2,
                                      "p": flat(pts)})
     geo["cities"] = []
