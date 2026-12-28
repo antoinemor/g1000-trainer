@@ -737,6 +737,13 @@ function tripSetMode(mode){const m=mfdSoftInit();m.tripMode=mode;
 function chkAdvance(){const m=S.mfd,items=CHECKLIST[m.chkCat][1];
  if(m.chkItem<items.length)m.chkItem++; // onto GO TO NEXT CHECKLIST? row
  else if(m.chkCat<CHECKLIST.length-1){m.chkCat++;m.chkItem=0;m.chkEmerg=false;}}
+// The large knob goes through the channels, the small one through the categories, or the volume once VOL is pressed [guide p. 570-572].
+// With no cursor and no softkey pressed the knobs still turn the pages: Garmin has the radio on a page of its own [I]
+const XM_CATS=["ALL","MUSIC","NEWS","SPORTS","TALK","PRESETS"];
+function xmTurn(d,outer){ const m=mfdSoftInit(),x=m.xm,e=m.editing,of=k=>e&&e.key===k?e.value:x[k],soft=S.mfdSoft>=5&&S.mfdSoft<=8;
+ if(!outer&&S.mfdSoft===7){if(!(m.xmMute&&d>0))x.vol=clamp(x.vol+d,0,10);return true;}
+ if(!m.cursorOn&&(outer||!soft))return false;
+ m.editing=outer?{key:"ch",value:clamp(of("ch")+d,1,200)}:{key:"cat",value:XM_CATS[(Math.max(XM_CATS.indexOf(of("cat")),0)+d+XM_CATS.length)%XM_CATS.length]}; return true; }
 function sysTurn(d){ const m=mfdSoftInit(); if(m.sysWindow!=="ARFRM")m.sysCursor=clamp(m.sysCursor+d,0,(m.sysWindow==="DB"?5:10)-1); }
 // RAIM PREDICTION: waypoint, arrival time, arrival date, then COMPUTE RAIM?; ENT goes on to the next [guide p. 27-28, 253-254]
 const raimDate=d=>clockStrings(d).date,raimTime=()=>{const m=mfdSoftInit(),utc=S.setup.timeFmt==="UTC";return m.raim.time||new Date(Date.now()+(utc?0:parseInt(S.setup.timeOff)||0)*3600e3).toISOString().slice(11,16)+(utc?"UTC":"");};
@@ -952,6 +959,7 @@ function entPress(){ const p=S.mfd.page; S.fmsUnit="MFD"; if(fmsWinKey("MFD","EN
  else if(p==="UTILITY"){const m=mfdSoftInit(),u=S.mfd.util;
   const e=S.mfd.editing;S.mfd.editing=false;
   if(m.utilCursor===2)timerEnt(); else if(e&&e.key==="timer")S.timer.mode=e.value; else if(e)u[e.key]=e.value;}
+ else if(p==="XM"){const e=S.mfd.editing;if(e)S.mfd.xm[e.key]=e.value;S.mfd.editing=false;}
  else if(p==="GPS"){const m=mfdSoftInit();
   if(m.gpsView==="RAIM"){const e=S.mfd.editing;S.mfd.editing=false;if(e)raimSet("date",e.value);else if(m.raimCur<3)m.raimCur++;
    else m.raimState=failOn("gps"+m.gpsRx)?"RAIM NOT AVAILABLE":"RAIM AVAILABLE";}
@@ -981,6 +989,7 @@ function fmsTurn(d,outer){ const p=S.mfd.page;
  if(fmsWinTurn("MFD",d,outer))return;
  if(S.mfd.mapSetup){mapSetupTurn(d,outer);return;} // large=field, small=value [guide]
  if(S.dtoWin&&S.dtoWin.unit!=="PFD"&&!S.mfd.menu){dtoTurn(d,outer);return;}
+ if(p==="XM"&&!S.mfd.menu&&xmTurn(d,outer))return;
  const cursorActive=S.mfd.cursorOn||S.mfd.menu;
  if(!cursorActive){
   if(outer){ const gi=FMS_GROUPS.findIndex(([,pages])=>pages.includes(p));
@@ -1045,7 +1054,6 @@ function fmsTurn(d,outer){ const p=S.mfd.page;
  else if(p==="UTILITY")utilPick(d);
  else if(p==="CHKLIST")chkTurn(d,true);
  else if(p==="GPS")raimPick(d);
- else if(p==="XM")S.mfd.xm.ch=clamp(S.mfd.xm.ch+d,1,200);
  else if(p==="NAVMAP"||p==="WX")ptrMove(0,d*14);
 }
 // One lightning source at a time [guide p. 367].
@@ -1236,7 +1244,7 @@ function onSoftkey(unit,i){
   else if(lb==="CH -"||lb==="CH +")m.xm.ch=clamp(m.xm.ch+(lb==="CH +"?1:-1),1,200);
   else if(lb==="DIR CH"){S.mfdSoft=10;m.xmDir="";}
   else if(S.mfdSoft===10&&/^[0-9]$/.test(lb)){if(m.xmDir.length<3)m.xmDir+=lb;}
-  else if(lb==="CAT -"||lb==="CAT +"){const cats=["ALL","MUSIC","NEWS","SPORTS","TALK","PRESETS"];
+  else if(lb==="CAT -"||lb==="CAT +"){const cats=XM_CATS;
    let j=cats.indexOf(m.xm.cat); if(j<0)j=1;
    m.xm.cat=cats[(j+(lb==="CAT +"?1:cats.length-1))%cats.length]; }
   else if(lb==="MUTE"&&page==="XM")m.xmMute=!m.xmMute;

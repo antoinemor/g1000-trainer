@@ -2753,3 +2753,9 @@ const fmsPick=(label,pfd)=>{api.rightKey("MENU",pfd);const m=pfd?S.pfdMenu:S.mfd
  {const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000);}Object.assign(m,{gpsView:"RAIM",raimCur:0,sbasCur:0,raim:{},raimState:"COMPUTE RAIM?"});fmsClean();console.log("ALL PASS (GPS Status knob)");}
 { // System Status: either knob scrolls the window [guide p. 40-41]
  const m=S.mfd;fmsClean("SYSTEM",true);Object.assign(m,{sysWindow:"LRU",sysCursor:0});fmsSmall("MFD",2);A(m.sysCursor===2,"the small knob scrolls the LRU list");fmsBig("MFD",-1);A(m.sysCursor===1,"so does the large one");fmsClean();console.log("ALL PASS (System Status knob)");}
+{ // XM: channels on the large knob, categories on the small one, ENT activates [guide p. 570-572]
+ const m=S.mfd,x=m.xm,x0={...x},ent=()=>api.rightKey("ENT",false);fmsClean("XM");Object.assign(x,{ch:10,cat:"MUSIC",vol:5});m.xmMute=false;fmsPush("MFD");
+ fmsBig("MFD",3);A(x.ch===10&&m.editing.value===13,"large knob: a channel, not on yet");{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000);}ent();A(x.ch===13&&!m.editing,"ENT activates it");
+ fmsSmall("MFD");A(x.cat==="MUSIC","small knob: a category");ent();A(x.cat==="NEWS"&&x.ch===13,"ENT selects it");fmsBig("MFD");fmsPush("MFD");A(x.ch===13&&!m.editing,"a push keeps the channel");
+ fmsClean("XM");api.onSoftkey("MFD",api.mfdSoftLabels().indexOf("VOL"));fmsSmall("MFD",2);A(x.vol===7&&m.page==="XM","after VOL the small knob is the volume");
+ Object.assign(x,x0);fmsClean();console.log("ALL PASS (XM knob)");}

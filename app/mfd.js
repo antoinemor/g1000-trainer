@@ -2044,13 +2044,15 @@ function drawAux(c,page){
  else if(page==="UTILITY")drawUtility(c);
  else if(page==="GPS")drawGPS(c);
  else if(page==="SYSTEM")drawSystem(c);
- else if(page==="XM")auxPage(c,[["XM INFORMATION",26,24,397,[
-   ["CHANNEL",S.mfd.xm.ch],["CATEGORY",S.mfd.xm.cat],["VOLUME",S.mfd.xm.vol],["MODE",S.mfd.xm.mode||"RADIO"]]],
+ else if(page==="XM"){const e=S.mfd.editing,of=k=>e&&e.key===k?e.value:S.mfd.xm[k];
+  auxPage(c,[["XM INFORMATION",26,24,397,[
+   ["CHANNEL",of("ch")],["CATEGORY",of("cat")],["VOLUME",S.mfd.xm.vol],["MODE",S.mfd.xm.mode||"RADIO"]]],
   ["WEATHER PRODUCTS",449,24,397,
    ["NEXRAD","METAR","TAF","SIG/AIR","PIREP","WIND","FRZ LVL","LTNG",
     "CELL MOV","ECHO TOP","COUNTY"].map(k=>
      [k,(WX.live[k]?"LIVE ":"SAMPLE ")+
        (wxExpired(k)?"EXPIRED":wxAgeLabel(k).slice(k.length+1)+" MIN")])]]);
+  if(e||S.mfd.cursorOn)rect(c,181,90+(e&&e.key==="cat"?30:0),389,26,e?"rgba(255,255,0,0.25)":"rgba(0,255,255,0.18)");}
  else if(page==="WX"){drawNavMap(c);} // Weather Data Link page [guide ch.6]
  else if(page==="TRAFFIC")drawTrafficMap(c,151,56,873,686,343,S.mfd.rings??1);
  else if(page==="STRMSCP"||page==="TERRAIN"){
