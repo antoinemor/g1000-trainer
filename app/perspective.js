@@ -77,7 +77,8 @@ const PERSP = {
     // (condensed bold); softkey cap ~9px. OFL stack + 0.84 horiz scale.
     font: { stack: "'Arial Narrow','Noto Sans Condensed',Arial,sans-serif", xScale: 0.84, weight: 700 }, softBg: "#191919", bezel: "#343434", svtLocked: false },
   airframes: {
-    SR20: { cyl: 4, fuelGal: 56, fuelScaleMax: 25, tit: false, captured: true,
+    SR20: { cyl: 4, fuelGal: 56, eng:{hp:200,cht:[245,185],ffMax:16,mixPeak:0.68,mixRough:0.42,mixCutoff:0.22,rpmMax:2700}, // IO-360
+      fuelScaleMax: 25, tit: false, captured: true,
       ffBand: "cyan-lop",
       eis: { pwr: 67, rpm: 2300, man: 25.1, ff: 10.0, used: 7.6, oilF: 169,
              oilPsi: 58, batt: "+45", ess: 27.0, cht: 348, egt: 1350,
@@ -93,14 +94,16 @@ const PERSP = {
     // and Alt1/Alt2+Batt1 / Ess+M1+M2 presence are INFERRED from
     // the shared SR22/SR22T strip figure. Engine softkey sublevel
     // is an inferred candidate (= SR22T row).
-    SR22: { cyl: 6, fuelGal: 92, fuelGalInferred: true, fuelScaleMax: 40,
+    SR22: { cyl: 6, fuelGal: 92, eng:{hp:310,cht:[250,190],ffMax:28,mixPeak:0.68,mixRough:0.40,mixCutoff:0.20,rpmMax:2500}, // IO-550, internal only: display stays "?"
+      fuelGalInferred: true, fuelScaleMax: 40,
       tit: false, captured: false, ffBand: "black-rop-lop",
       eis: { pwr: null, rpm: null, man: null, ff: null, used: null,
              oilF: null, oilPsi: null, batt: null, ess: null, cht: null,
              egt: null, alt1: null, alt2: null, m1: null, m2: null,
              tks: null, o2: null },
       v: null },
-    SR22T: { cyl: 6, fuelGal: 92, fuelScaleMax: 40, tit: true, captured: true,
+    SR22T: { cyl: 6, fuelGal: 92, eng:{hp:315,cht:[255,195],ffMax:32,mixPeak:0.68,mixRough:0.40,mixCutoff:0.20,rpmMax:2500}, // TSIO-550 turbo
+      fuelScaleMax: 40, tit: true, captured: true,
       ffBand: "cyan-lop",
       eis: { pwr: 44, rpm: null, man: null, ff: null, used: null, oilF: null,
              oilPsi: null, batt: null, ess: 27.0, cht: null, egt: 1550,
@@ -1368,12 +1371,28 @@ function perspSetThrottle(v) {
 function perspSetMixture(v) {
   S.sim.mixture = clamp(v, 0, 1); perspRender(); return S.sim.mixture;
 }
-// Red lever: fuel flow falls as it leans, power falls lean of peak,
-// idle cutoff (fully back) stops both. Synthetic curve [U], as legacy.
-const perspMixFf = () => { const m = clamp(S.sim.mixture ?? 1, 0, 1);
-  return m < 0.03 ? m / 0.03 * 0.45 : 0.45 + 0.55 * m; };
-const perspMixPower = () => { const m = clamp(S.sim.mixture ?? 1, 0, 1);
-  return (1 - 0.18 * Math.max(0, 0.66 - m)) * clamp(m / 0.08, 0, 1); };
+// Red lever, same shape as legacy (state.js mixModel): best power
+// rich of peak EGT, roughness lean of peak, idle cutoff stops the
+// engine well before the lever reaches 0 (mixCutoff). Lever
+// fractions synthetic [U]; altitude makes the same position richer.
+const perspEng = () => PERSP.airframes[perspAirframe].eng;
+const perspCurve = (pts, x) => { if (x <= pts[0][0]) return pts[0][1];
+  for (let i = 1; i < pts.length; i++) if (x <= pts[i][0]) {
+    const [a, av] = pts[i - 1], [b, bv] = pts[i];
+    return av + (bv - av) * (x - a) / (b - a); }
+  return pts[pts.length - 1][1]; };
+function perspMixModel() { const c = perspEng(), m = S.sim;
+  const r = clamp(m.mixture ?? 1, 0, 1) * (1 + Math.max(0, m.alt) / 25000);
+  const pk = c.mixPeak;
+  return { r, stopped: r <= c.mixCutoff,
+    rough: r > c.mixCutoff && r < c.mixRough && m.throttle > 0.15,
+    power: perspCurve([[c.mixCutoff,0],[c.mixRough,0.55],[pk-0.08,0.88],
+      [pk,0.96],[pk+0.07,1],[1.15,1],[1.45,0.88]], r),
+    ff: perspCurve([[c.mixCutoff,0],[c.mixRough,0.52],[pk,0.80],
+      [pk+0.07,0.88],[1,1],[1.4,1.04]], r),
+    chtDelta: 28 * Math.exp(-(((r - pk - 0.03) / 0.16) ** 2)) - 14 }; }
+const perspMixFf = () => perspMixModel().ff;
+const perspMixPower = () => perspMixModel().power;
 function perspSetTrim(deg) {
   S.sim.trimPitch = clamp(deg, -6, 8); perspRender();
   return S.sim.trimPitch;
@@ -1442,7 +1461,7 @@ function perspScenario(name) {
     trimPitch: sc.trimPitch || 0, yokeRoll: sc.yokeRoll || 0,
     yokePitch: sc.yokePitch || 0, rudder: sc.rudder || 0,
     windDir: sc.windDir, windKt: sc.windKt });
-  m.ff = (1.0 + 12.5 * Math.pow(m.power, 1.2)) * perspMixFf();
+  m.ff = perspEng().ffMax * Math.pow(m.power, 1.2) * perspMixFf();
   seedFuel(sc.fuelRem === null ? undefined : sc.fuelRem);
   S.afcs = Object.assign({ ap: false, fd: false, lat: null, vert: null,
     armed: null, vertArmed: null }, sc.afcs);
@@ -1485,7 +1504,8 @@ function perspSimStep(dt) {
   const pTgt = fuelRem > 0 ? m.throttle * perspMixPower() : 0;
   const tau = pTgt > m.power ? 1.4 : 0.9;
   m.power += (pTgt - m.power) * (1 - Math.exp(-dt / tau));
-  const ffTgt = fuelRem > 0 ? (1.0 + 12.5 * Math.pow(m.power, 1.2)) * perspMixFf() : 0;
+  const mixM = perspMixModel();
+  const ffTgt = fuelRem > 0 && !mixM.stopped ? perspEng().ffMax * Math.pow(m.power, 1.2) * mixM.ff : 0;
   m.ff += (ffTgt - m.ff) * (1 - Math.exp(-dt / 0.6));
   const burn = Math.min(fuelRem, m.ff * dt / 3600);
   if (burn > 0) { // drain the fuller tank first (demo selector)
@@ -1496,13 +1516,19 @@ function perspSimStep(dt) {
     m.fuelUsed += burn;
   }
   const lag = (cur, tgt, t) => cur + (tgt - cur) * (1 - Math.exp(-dt / t));
-  m.engOilF = lag(m.engOilF, 140 + 55 * m.power, 60);
-  m.engOilPsi = lag(m.engOilPsi, 35 + 35 * m.power, 5);
-  m.engCht = lag(m.engCht, 280 + 110 * m.power, 45);
-  { const mix = clamp(m.mixture ?? 1, 0, 1);
+  m.engRough = mixM.rough; m.engStopped = mixM.stopped;
+  m.engOilF = lag(m.engOilF, mixM.stopped ? 110 : 140 + 55 * m.power, 60);
+  m.engOilPsi = lag(m.engOilPsi, mixM.stopped ? 8 : 35 + 35 * m.power, 5);
+  { const c = perspEng();
+    // CHT rises with power, cooled by airflow, hottest near peak
+    // mixture; stopped engine cools toward ambient.
+    m.engCht = lag(m.engCht, mixM.stopped ? 110 :
+      c.cht[0] + c.cht[1] * m.power - 0.25 * Math.max(0, m.ias - 90)
+      + mixM.chtDelta, 40);
     // EGT peaks lean of full rich, falls toward cutoff [U curve]
-    m.engEgt = lag(m.engEgt, 1150 + 320 * m.power +
-      180 * (1 - Math.pow((mix - 0.65) / 0.35, 2)) - 180, 8); }
+    m.engEgt = lag(m.engEgt, mixM.stopped ? 250 :
+      1000 + 450 * m.power +
+      180 * (1 - Math.pow((mixM.r - 0.65) / 0.35, 2)) - 180, 8); }
   simAirData(m);
   // ALT capture: VS/FLC/VNV moving toward the selected altitude
   // captures to ALT inside a VS-scaled band (candidate logic).
@@ -1765,7 +1791,8 @@ function simEngine() {
   const rem = Math.max(0, m.fuelL + m.fuelR);
   return { ...e,
     pwr: Math.round(clamp(m.power * 100, 0, 100)),
-    rpm: Math.round(1450 + m.power * 1250),
+    rpm: Math.round(m.engStopped ? (m.ias > 35 ? Math.min(900, m.ias * 6) : 0)
+      : 1000 + m.power * (perspEng().rpmMax - 1000)),
     man: +Math.min(amb + 0.3, 9 + m.power * (amb - 9) + Math.min(1, m.ias / 150)).toFixed(1),
     ff: +m.ff.toFixed(1),
     used: +m.fuelUsed.toFixed(1), rem: +rem.toFixed(1),

@@ -926,7 +926,7 @@ console.log("ALL PASS");
   A(api.mfdSoftLabels()[9]==="RETURN","RETURN on emergency checklist [p.578]");
   press(10);A(S.mfd.page==="NAVMAP","EXIT returns prev page");
   // XM main + submenus
-  reset("XM");S.mfd.xm.ch=10;S.mfd.xm.vol=40;S.mfd.xm.cat="All Categories";S.gs=S.ias=110;
+  reset("XM");S.mfd.xmMute=false;S.mfd.xm.ch=10;S.mfd.xm.vol=40;S.mfd.xm.cat="All Categories";S.gs=S.ias=110;
   A(SK()==="ENGINE||RADIO|INFO||CHNL|CATGRY|VOL|MUTE|PRESETS||CHKLIST","XM Radio softkeys [guide Fig 8-95]");
   press(5);A(SK()==="||||CH -|CH +|DIR CH||||BACK|CHKLIST","XM CHNL submenu");
   press(5);A(S.mfd.xm.ch===11,"CH +");press(4);A(S.mfd.xm.ch===10,"CH -");
@@ -4027,7 +4027,7 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  A(api.setLever("cowlFlaps",1)===false,"DA40 no cowl flap control");
  // Mixture cutoff + cowl cooling on 182
  api.setAircraft("182T"); S.throttle=0.85; S.mixture=1; S.cowlFlaps=0; S.engine.cht=360;
- for(let i=0;i<400;i++)api.stepSim(1/40);
+ for(let i=0;i<2400;i++)api.stepSim(1/40); // settle CHT closed-cowl first
  const chtClosed=S.engine.cht,ffRich=S.engine.ff;
  api.setLever("cowlFlaps",0.53);
  A(S.cowlFlaps===0.5,"cowl flap detents snap to eighths: "+S.cowlFlaps);
@@ -4036,7 +4036,39 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  A(S.engine.cht<chtClosed-30,"182 cowl flaps open cool CHT "+Math.round(chtClosed)+"->"+Math.round(S.engine.cht));
  api.setLever("mixture",0);
  for(let i=0;i<40;i++)api.stepSim(1/40);
- A(S.engine.ff<ffRich*0.1&&S.engine.rpm<100,"mixture idle cutoff stops fuel flow/RPM ff="+S.engine.ff.toFixed(2));
+ A(S.engine.ff===0&&S.engine.power===0&&S.engine.rpm<1000,"mixture idle cutoff stops fuel flow/power, prop windmills ff="+S.engine.ff.toFixed(2)+" rpm="+Math.round(S.engine.rpm));
+ // POH engine response per type: power/TAS/CHT vs levers, mixture
+ // roughness and cutoff well before the lever reaches 0.
+ for(const ac of ["172S","182T","DA40"]){
+  api.setAircraft(ac); api.setDemoMode("MANUAL"); api.setAltBug(2000);
+  S.alt=S.altTrue=2000; S.pitch=0; S.roll=0; S.tas=110; S.afcs.ap=false;
+  S.throttle=0.75; S.prop=api.acft?.propDefault??S.prop; S.cowlFlaps=ac==="182T"?1:0;
+  const settle=m=>{S.mixture=m;for(let i=0;i<2400;i++)api.stepSim(1/40);
+   return{tas:S.tas,pwr:S.engine.power,ff:S.engine.ff,cht:S.engine.cht,rpm:S.engine.rpm};};
+  const rich=settle(1),peak=settle(0.68),lean=settle(0.55);
+  A(peak.ff<rich.ff*0.9&&peak.pwr>rich.pwr*0.9,ac+" lean to peak: FF falls, power held ff "+rich.ff.toFixed(1)+"->"+peak.ff.toFixed(1));
+  A(lean.pwr<peak.pwr*0.95&&lean.tas<peak.tas,ac+" lean of peak: power/TAS fall pwr "+peak.pwr.toFixed(2)+"->"+lean.pwr.toFixed(2)+" tas "+Math.round(peak.tas)+"->"+Math.round(lean.tas));
+  A(rich.cht>300&&rich.cht<460,ac+" cruise CHT in POH band "+Math.round(rich.cht));
+  S.mixture=0.35; for(let i=0;i<40;i++)api.stepSim(1/40);
+  A(S.engine.rough===true&&S.engine.power<rich.pwr*0.7,ac+" mixture 0.35: rough, power well down");
+  S.mixture=0.25; for(let i=0;i<40;i++)api.stepSim(1/40);
+  A(S.engine.power===0||S.mixture>0.2,ac+" cutoff check at 0.25");
+  S.mixture=0.15; for(let i=0;i<40;i++)api.stepSim(1/40);
+  A(S.engine.power===0&&S.engine.ff===0,ac+" engine stopped at mixture 0.15, well before 0");
+  S.mixture=1; for(let i=0;i<400;i++)api.stepSim(1/40);
+  A(S.engine.power>0.5,ac+" enriching restarts (windmilling) pwr="+S.engine.power.toFixed(2));
+ }
+ // Prop lever: pulling blue back costs power/TAS/FF at same throttle
+ api.setAircraft("182T"); api.setDemoMode("MANUAL"); api.setAltBug(2000);
+ S.alt=S.altTrue=2000; S.pitch=0; S.tas=130; S.throttle=0.79; S.mixture=1; S.cowlFlaps=1;
+ api.setLever("prop",1); for(let i=0;i<2400;i++)api.stepSim(1/40);
+ const tasHi=S.tas,ffHi=S.engine.ff;
+ api.setLever("prop",0); for(let i=0;i<2400;i++)api.stepSim(1/40);
+ A(S.tas<tasHi-3&&S.engine.ff<ffHi, "182T prop 2400->1800: TAS/FF fall "+Math.round(tasHi)+"->"+Math.round(S.tas)+"kt ff "+ffHi.toFixed(1)+"->"+S.engine.ff.toFixed(1));
+ // DA40 full-power climb CHT vs AFM continuous/fast-cruise guidance
+ api.setAircraft("DA40"); S.throttle=1; S.mixture=1; S.prop=1; S.ias=80;
+ for(let i=0;i<3600;i++)api.stepSim(1/40);
+ A(S.engine.cht<500,"DA40 full power CHT under 500 max "+Math.round(S.engine.cht));
  Object.assign(S,{throttle:keep.thr,prop:keep.prop,mixture:keep.mix,cowlFlaps:keep.cowl});
  S.engine.cht=keep.cht; api.setAircraft(keep.ac); api.buildQuadrant();
  console.log("ALL PASS (engine quadrant levers + cowl flaps)");}

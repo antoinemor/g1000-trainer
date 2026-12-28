@@ -31,6 +31,10 @@ export interface G1000Engine {
   oilT: number;
   cht: number;
   egt: number;
+  /** Effective fraction of rated power from throttle/prop/mixture. */
+  power?: number;
+  /** Mixture lean enough for rough running. */
+  rough?: boolean;
   fuelL: number;
   fuelR: number;
   volts: number;

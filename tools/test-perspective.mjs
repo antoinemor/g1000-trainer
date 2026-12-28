@@ -354,7 +354,7 @@ P.perspPressGMC("LVL");
 for (let i = 0; i < 120; i++) P.perspSimStep(0.25);
 A(Math.abs(S.sim.roll) < 3, "LVL wings level (roll " + S.sim.roll.toFixed(1) + ")");
 const eng = P.simEngine();
-A(eng.pwr === 67 && eng.rpm > 2000 && eng.ff > 8, "live engine values from throttle");
+A(eng.pwr >= 65 && eng.pwr <= 68 && eng.rpm > 2000 && eng.ff > 8, "live engine values from throttle pwr="+eng.pwr+" rpm="+eng.rpm+" ff="+eng.ff);
 A(html17.includes('id="persp-sim-controls"'), "sim controls in HTML");
 P.perspSimStop();
 // Slice 19 Aux candidate pages
@@ -1695,10 +1695,16 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
   A(S.sim.ff < ffRich * 0.9 && S.sim.power > pwrRich * 0.9,
     "persp leaning cuts fuel flow, power held ff " + ffRich.toFixed(1) +
     "->" + S.sim.ff.toFixed(1));
-  P.perspSetMixture(0);
+  P.perspSetMixture(0.35);
   for (let i = 0; i < 200; i++) P.perspSimStep(0.1);
-  A(S.sim.ff < 0.5 && S.sim.power < 0.05,
-    "persp mixture idle cutoff stops fuel flow/power");
+  A(S.sim.engRough === true && S.sim.power < pwrRich * 0.7,
+    "persp mixture 0.35 rough, power well down");
+  P.perspSetMixture(0.15);
+  for (let i = 0; i < 200; i++) P.perspSimStep(0.1);
+  A(S.sim.ff < 0.5 && S.sim.power < 0.05 && S.sim.engStopped === true,
+    "persp engine stopped at mixture 0.15, well before 0");
   P.perspSetMixture(1);
+  for (let i = 0; i < 200; i++) P.perspSimStep(0.1);
+  A(S.sim.power > 0.5, "persp enriching restarts");
 }
 console.log("ALL PASS (perspective)");

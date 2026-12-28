@@ -794,8 +794,43 @@ function leanChts(){ const m=clamp(S.mixture??1,0,1),mp=LEAN_PEAK_MIX[acft().cyl
  const g=x=>Math.exp(-(((x)/0.13)**2));
  return cylSpread(S.engine.cht,9).map((base,i)=>
   base+30*(g(m-mp[i]-0.05)-g(1-mp[i]-0.05))-90*Math.max(0,mp[i]-0.08-m)); }
-const leanFfFactor=()=>{const m=clamp(S.mixture??1,0,1);return m<0.03?m/0.03*0.45:0.45+0.55*m;}; // red lever to idle cutoff stops fuel flow
-const leanPowerFactor=()=>(1-0.18*Math.max(0,0.66-clamp(S.mixture??1,0,1)))*clamp(clamp(S.mixture??1,0,1)/0.08,0,1);
+// Mixture response, per type (engineModel in aircraft.js). The
+// handbooks agree on the shape: best power rich of peak EGT (DA40
+// AFM 4A.3.10: enrich ~100F below peak), best economy at peak,
+// roughness lean of peak (AFM best-economy procedure: lean until
+// rough, enrich to smooth), and idle cutoff stops the engine --
+// well before the lever reaches 0, at mixCutoff. Lever fractions
+// for peak/rough/cutoff are synthetic [U]; no handbook gives them.
+// At altitude the same lever position is richer (less air), so
+// peak/rough/cutoff all arrive at leaner lever positions: the
+// POHs' lean-above-5000-ft class of instruction.
+const engModel=()=>acft().engineModel||{hp:180,cht:[240,200],mixPeak:0.68,mixRough:0.42,mixCutoff:0.22};
+const mixRichness=()=>clamp(S.mixture??1,0,1)*(1+Math.max(0,S.altTrue||0)/40000);
+const curveAt=(pts,x)=>{ if(x<=pts[0][0])return pts[0][1];
+ for(let i=1;i<pts.length;i++)if(x<=pts[i][0]){const[a,av]=pts[i-1],[b,bv]=pts[i];
+  return av+(bv-av)*(x-a)/(b-a);} return pts[pts.length-1][1]; };
+function mixModel(){ const c=engModel(),r=mixRichness(),pk=c.mixPeak;
+ const power=curveAt([[c.mixCutoff,0],[c.mixRough,0.55],[pk-0.08,0.88],
+  [pk,0.96],[pk+0.07,1],[1.15,1],[1.45,0.88]],r);
+ const ff=curveAt([[c.mixCutoff,0],[c.mixRough,0.52],[pk,0.80],
+  [pk+0.07,0.88],[1,1],[1.4,1.04]],r);
+ return{r,power,ff,rough:r>c.mixCutoff&&r<c.mixRough&&S.throttle>0.15,
+  stopped:r<=c.mixCutoff,
+  // CHT hottest just rich of peak, cooler rich or lean of it [I]
+  chtDelta:28*Math.exp(-(((r-pk-0.03)/0.16)**2))-14}; }
+// Propeller: at the same manifold pressure power follows selected
+// RPM about the handbook-table setting (propDefault); TAS then
+// comes from the POH table at the effective power, so pulling the
+// blue lever back costs speed and fuel flow, not just RPM.
+const propPowerFactor=()=>{ if(!hasLever("prop"))return 1;
+ const[lo,hi]=acft().propRpm,def=lo+(acft().propDefault??1)*(hi-lo);
+ return clamp(propRpmSel()/def,0.6,1.1); };
+// Effective fraction of rated power and the level TAS the POH
+// table gives for it (cowl flaps: small drag penalty [U]).
+function engineState(){ const mix=mixModel();
+ const power=clamp(S.throttle*mix.power*propPowerFactor(),0,1);
+ const tas=levelFlight(power).tas*(acft().cowlFlaps?1-0.02*clamp(S.cowlFlaps??0,0,1):1);
+ return{mix,power,tas,hp:power*engModel().hp}; }
 // Entering assist (DA40: the LEAN softkey itself [sec.3.3]; Cessna:
 // ASSIST on the LEAN strip [sec.3.2]) seeks the hottest cylinder and
 // clears any peaks; leaving it removes the markers and delta-peak.
@@ -839,7 +874,7 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
     S.roll+=(clamp(dc.rollCmd,-60,60)-S.roll)*Math.min(1,dc.rollLag*h); } }
   // TAS: throttle target [E slew +5/-20 kt/s] with pitch energy coupling
   // (trainer has none; Guy: tapes must respond — climb bleeds, descent gains)
-  const lvl0=levelFlight(S.throttle),lvl={...lvl0,tas:lvl0.tas*leanPowerFactor()*propFactor(0.08)*(acft().cowlFlaps?1-0.02*clamp(S.cowlFlaps??0,0,1):1)};
+  const lvl0=levelFlight(S.throttle),eng=engineState(),lvl={...lvl0,tas:eng.tas};
   // Below the stall the nose drops, whatever holds it up. [rate U]
   const{stall}=acft().performance; if(S.tas<stall&&S.pitch>-10)S.pitch-=(stall-S.tas)*3*h;
   // clamp AFTER gravity: clamping thrust first locked TAS at 0 in a held
@@ -870,12 +905,32 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
   // +-0.4% RPM/MP, +-1% FF, +-0.5% temps/pressures, stable at fixed throttle.
   _wob+=h; const wave=1-2*Math.abs(((_wob*0.4)%2)-1); // -1..1 triangle
   const tri=1+0.004*wave, triF=1+0.01*wave, triT=1+0.005*wave;
-  S.engine.rpm=propRpm(lvl)*tri*clamp(clamp(S.mixture??1,0,1)/0.08,0,1); if(lvl.man!=null)S.engine.man=lvl.man*tri;
-  S.engine.ff=lvl.ff*triF*leanFfFactor()*propFactor(0.10); S.engine.oilP=clamp(75*triT,0,120);
-  // CHT follows power, lagged; open cowl flaps (182) cool ~45 F [U]
-  const chtTgt=300+S.throttle*90-(acft().cowlFlaps?45*clamp(S.cowlFlaps??0,0,1):0);
-  S.engine.cht+=(chtTgt-S.engine.cht)*Math.min(1,h/20);
-  S.engine.egt=1350; leanStep();
+  // Engine response: RPM governed (constant-speed) or following
+  // power (fixed-pitch, 172S); a stopped engine windmills with
+  // airspeed and manifold pressure rises toward ambient. Rough
+  // running shakes RPM/MP. Oil pressure follows RPM.
+  const windmill=S.ias>35?Math.min(900,S.ias*7):0;
+  const roughJit=eng.mix.rough?1+0.03*wave:1;
+  S.engine.rpm=(eng.mix.stopped?windmill:
+   hasLever("prop")?Math.min(propRpmSel(),1000+eng.power*3200)
+    :lvl.rpm*Math.sqrt(Math.max(eng.mix.power,0.02)))*tri*roughJit;
+  if(lvl.man!=null){ const amb=29.92*Math.exp(-Math.max(0,S.altTrue)/27000);
+   S.engine.man=(eng.mix.stopped?amb:lvl.man)*tri*roughJit; }
+  S.engine.ff=eng.mix.stopped?0:lvl.ff*triF*eng.mix.ff*Math.sqrt(propPowerFactor());
+  S.engine.power=eng.power; S.engine.rough=eng.mix.rough;
+  S.engine.oilP=clamp(75*clamp(S.engine.rpm/2200,0,1)*triT,0,120);
+  S.engine.oilT+=( (eng.mix.stopped?110:150+65*eng.power)-S.engine.oilT)*Math.min(1,h/60);
+  // CHT: rises with power, cooled by airflow and (182) cowl flaps,
+  // hottest near peak mixture; lagged, and a stopped engine cools
+  // toward ambient. Per-type base/rise in engineModel.
+  const c=engModel(),chtTgt=eng.mix.stopped?110:
+   c.cht[0]+c.cht[1]*eng.power-0.30*Math.max(0,S.ias-75)
+   -(acft().cowlFlaps?(c.cowlCool||45)*clamp(S.cowlFlaps??0,0,1):0)
+   +eng.mix.chtDelta;
+  S.engine.cht+=(chtTgt-S.engine.cht)*Math.min(1,h/25);
+  const egtTgt=eng.mix.stopped?250:950+550*eng.power;
+  S.engine.egt+=(egtTgt-S.engine.egt)*Math.min(1,h/8);
+  leanStep();
   if(S.xpdr.ident>0)S.xpdr.ident-=h;
   if(S.timer.running){S.timer.elapsed+=S.timer.mode==="DOWN"?-h:h;
    if(S.timer.mode==="DOWN"&&S.timer.elapsed<0){S.timer.mode="UP";S.timer.elapsed=-S.timer.elapsed;}} // countdown through zero counts up [guide p.41]
