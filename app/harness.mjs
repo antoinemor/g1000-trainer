@@ -2855,6 +2855,13 @@ const fmsPick=(label,pfd)=>{api.rightKey("MENU",pfd);const m=pfd?S.pfdMenu:S.mfd
  fmsPush("MFD");A(m.cursorOn&&!box(),"the cursor puts it away");fmsClean("GPS");fmsSmall("MFD",2);A(m.page==="SETUP","System Setup comes after GPS Status [guide Fig 1-25]");
  api.rightKey("FPL",false);A(!box(),"so does a page key");S.setup.pageNav="ON";fmsClean("NAVMAP");t+=9000;fmsSmall("MFD");A(m.page==="TRAFFIC"&&box(),"with ON the first click moves too [guide p. 38]");
  Date.now=now;S.setup.pageNavTimeout=T;fmsClean();console.log("ALL PASS (page selection window)");}
+{ // With the pointer on the map stands still and the airplane flies over it; a push brings it back to the middle [guide p. 144]
+ const fly=()=>{for(let i=0;i<4;i++)api.stepSim(1/40);},m=S.mfd,keep=[S.lat,S.lon,S.gs,S.tas,S.hdg,S.windSpd,m.orient,S.paused,m.rangeIdx],ground=()=>api.ptrSpot().at,off=(a,b)=>api.distNm(a,b);S.paused=false;for(let i=0;i<3000;i++)api.stepSim(0); // what earlier tests left to fly
+ for(const[page,orient]of[["NAVMAP","N-UP"],["WX","N-UP"],["NAVMAP","HDG-UP"],["FPL","N-UP"]]){api.setMfdPage(page);m.orient=orient;m.rangeIdx=15;S.tas=120;S.hdg=60;fly();api.ptrToggle();fly();const at=ground(),pan=[m.panX,m.panY],own={lat:S.lat,lon:S.lon};for(let i=0;i<200;i++){S.hdg=60+i/10;fly();}
+  A(api.ptrOn()&&off(own,S)>.4&&off(at,ground())<.01,page+" "+orient+": the pointer stays over its place "+off(at,ground()).toFixed(4)+" NM");A(Math.hypot(m.panX-pan[0],m.panY-pan[1])>8,"and the airplane moves on the map");
+  api.ptrMove(30,0);const b=ground();for(let i=0;i<100;i++)fly();A(off(b,ground())<.01,"also once moved");
+  api.ptrToggle();A(!api.ptrOn()&&!m.panX&&!m.panY,"a push: the airplane in the middle again");fly();A(!m.panX,"and it stays there");}
+ [S.lat,S.lon,S.gs,S.tas,S.hdg,S.windSpd,m.orient,S.paused,m.rangeIdx]=keep;fmsClean();console.log("ALL PASS (the map under the pointer)");}
 { // Weather Data Link: a push removes the METAR text and the legends, and the knob doesn't turn the page under them [guide p. 297, 308]
  const m=S.mfd,ent=()=>api.rightKey("ENT",false),leg=()=>api.onSoftkey("MFD",api.mfdSoftLabels().indexOf("LEGEND")),draw=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000);};fmsClean("WX");
  ent();A(!!m.wxInfo,"METAR text");fmsSmall("MFD",2);fmsBig("MFD");A(m.page==="WX"&&!!m.wxInfo,"the knob stays on the page");fmsPush("MFD");A(!m.wxInfo&&!m.cursorOn,"a push removes it, and nothing else");
@@ -2970,7 +2977,7 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  // The pointer [p. 144-147]
  m.rangeIdx=idx(20);api.ptrToggle();api.ptrMove(150,-90);{const at=api.ptrSpot().at;api.turnRange(false,-2);const q=api.ptrSpot().at,f=N.mapFrame();A(near(q.lat,at.lat,1e-6)&&near(q.lon,at.lon,1e-6)&&api.RANGE_STEPS[m.rangeIdx]===10,"the range turns with the pointer on, over the same place");A(near(f.cx+m.ptr[0],587.5,1)&&f.cy+m.ptr[1]>350&&f.cy+m.ptr[1]<460,"which is now in the middle of the map");}
  S.time+=59;api.stepSim(1/40);A(api.ptrOn(),"still there after 59 seconds");S.time+=2;api.stepSim(1/40);A(!api.ptrOn()&&!m.panX&&!m.panY,"after 60 the map is on the airplane again, the pointer gone [p. 144]");
- api.ptrToggle();S.time+=120;api.stepSim(1/40);A(api.ptrOn(),"a map that wasn't panned keeps it");api.joyMove(false,14,0);A(m.ptr[0]===14,"the Joystick moves it");api.ptrToggle();
+ api.ptrToggle();S.time+=30;api.stepSim(1/40);A(api.ptrOn(),"on after 30 seconds, not moved");S.time+=31;api.stepSim(1/40);A(!api.ptrOn(),"gone after 60: the airplane has left the middle of the map");api.ptrToggle();api.joyMove(false,14,0);A(m.ptr[0]===14,"the Joystick moves it");api.ptrToggle();
  // The airspace it is in, reviewed [p. 145-147]
  const goTo=w=>{m.rangeIdx=idx(20);if(!api.ptrOn())api.ptrToggle();for(let i=0;i<4;i++){const q=api.ptrSpot().at,s=N.mapScale();api.ptrMove((w.lon-q.lon)*60*Math.cos(S.lat*Math.PI/180)*s,-(w.lat-q.lat)*60*s);}};
  const D={lat:40.9,lon:-74.33},dl=()=>N.ptrAirspaces(api.ptrSpot().at);goTo(D);A(!api.ptrSpot().on&&dl().length&&dl()[0].a.cls==="D","inside KCDW's Class D "+dl().map(x=>x.a.name));

@@ -1107,12 +1107,12 @@ function mapBox(c,x,y,w,h){rect(c,x,y,w,h,"#808080");rect(c,x+1,y+1,w-2,h-2,C.w)
 // the orientation are the Navigation Map's [guide p. 141].
 function drawInsetMap(c,x,y,w,h){
  if(S.pfd.insetLayers.TRAFFIC===2){drawTrafficMap(c,x,y,w,h,88,S.pfd.rings??1);insetFrame(c,x,y,w,h);return;}
- const idx=S.pfd.insetRangeIdx,rangeNm=RANGE_STEPS[idx]||10,sc=h/rangeNm,rot=rotForOrient();
+ const idx=S.pfd.insetRangeIdx,rangeNm=RANGE_STEPS[idx]||10,sc=h/rangeNm;
  const cx=x+w/2,cy=y+h*(S.mfd.orient==="N-UP"?1/2:2/3),L=S.pfd.insetLayers;
  const itemNm=RANGE_STEPS[Math.min(idx+2,RANGE_STEPS.length-1)],clip=[x,y,w,h];
  const[num,unit]=mapRangeText(rangeNm),rw=txtW(c,num,20)+txtW(c,unit,14)+18,rx=x+w-rw-1,ry=y+h-28;
  c.save();c.beginPath();c.rect(x,y,w,h);c.clip();
- mapPan={panX:S.pfd.insetPanX||0,panY:S.pfd.insetPanY||0};
+ mapPan={panX:S.pfd.insetPanX||0,panY:S.pfd.insetPanY||0};const rot=rotForOrient(); // its own: the pointer on the MFD does not hold it
  const[ox,oy]=proj(S,cx,cy,sc,rot);
  drawBasemap(c,x,y,w,h,cx,cy,sc,rot,{rangeNm:itemNm,topo:L.TOPO,terrain:L.TERRAIN,...mapPan,grid:false}); // no grid: LAT/LON is Off [guide Fig 5-19]
  drawAirspace(c,cx,cy,sc,rot,clip,itemNm,mapPan.panX,mapPan.panY);

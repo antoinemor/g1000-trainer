@@ -740,6 +740,7 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
     +(S.tas>40?90*Math.sin(S.time*0.8)+40*Math.sin(S.time*2.1):0) // turbulence wander
     -Math.max(0,stall-S.tas)*30; // stall sink: never frozen mid-air at TAS 0
   S.altTrue=clamp(S.altTrue+S.vs/60*h,-1000,20000); S.alt=S.altTrue+baroOffset(); _altIndSeen=S.alt;
+  const held=ptrHold();
   const hdgRate=S.tas>10? Math.tan(S.roll*Math.PI/180)*9.81/(S.tas*0.51444)*180/Math.PI:0;
   S.hdg=wrap360(S.hdg+hdgRate*h);
   // Wind triangle: air vector along HEADING at TAS + wind vector (windDir =
@@ -748,7 +749,7 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
   const vx=S.tas*Math.sin(S.hdg*Math.PI/180)+wx, vy=S.tas*Math.cos(S.hdg*Math.PI/180)+wy; S.gs=Math.hypot(vx,vy);
   if(S.gs>1){ S.trk=wrap360(Math.atan2(vx,vy)*180/Math.PI);
    const np=destPt({lat:S.lat,lon:S.lon},S.trk,S.gs*h/3600); S.lat=np.lat; S.lon=np.lon; }
-  ptkStep(); sequenceCheck(); autoZoomStep(); ptrIdle();
+  ptrKeep(held); ptkStep(); sequenceCheck(); autoZoomStep(); ptrIdle();
   // EIS wobble: trainer table is +-5% [E] but rendered as a slow 5 s swing
   // it reads as MP/RPM wandering on their own (Guy) — keep only a trace:
   // +-0.4% RPM/MP, +-1% FF, +-0.5% temps/pressures, stable at fixed throttle.
@@ -1418,8 +1419,14 @@ function ptrCenter(at){ const m=S.mfd,{cx,cy,box}=mapFrame(),y=(box[1]+box[3])/2
  m.ptr=[(box[0]+box[2])/2-cx,y]; m.panX=m.ptr[0]-px; m.panY=y-py; m.ptrAt=S.time; }
 // About 60 seconds after its last move the map goes back to the airplane, the pointer away [guide p. 144]
 function ptrIdle(){ const m=S.mfd; if(ptrOn()&&(m.panX||m.panY)&&S.time-(m.ptrAt??S.time)>=60)ptrToggle(); }
-function ptrSpot(){ const m=S.mfd,scale=mapScale(),a=rotForOrient()*Math.PI/180,px=(m.ptr[0]-m.panX)/scale,py=(m.ptr[1]-m.panY)/scale,x=px*Math.cos(a)-py*Math.sin(a),y=px*Math.sin(a)+py*Math.cos(a);
- const at={lat:S.lat-y/60,lon:S.lon+x/lonNm()},nm=RANGE_STEPS[m.rangeIdx],fix=m.page==="NAVMAP"&&S.declutterLevel<2&&mapItemVisible(mapCfg().aviation.intWpt,nm);
+// With the pointer on, the map stands still, its orientation too, and the airplane moves over it [guide p. 144: a push
+// centers the map on the airplane again; I: Garmin's Axis guide says it of its own pan mode, "map motion stops"]
+function ptrHold(){ const m=S.mfd; if(!ptrOn()){m.ptrRot=null;return null;} if(!m.ptrRot||m.ptrRot.o!==m.orient){m.ptrRot=null;m.ptrRot={o:m.orient,r:rotForOrient()};} return ptrGround(); }
+function ptrKeep(at){ if(!at)return; const m=S.mfd,[x,y]=projLL(at.lon,at.lat,0,0,mapScale(),rotForOrient(),0,0); m.panX=m.ptr[0]-x; m.panY=m.ptr[1]-y; }
+// The place under the pointer
+function ptrGround(){ const m=S.mfd,scale=mapScale(),a=rotForOrient()*Math.PI/180,px=(m.ptr[0]-m.panX)/scale,py=(m.ptr[1]-m.panY)/scale,x=px*Math.cos(a)-py*Math.sin(a),y=px*Math.sin(a)+py*Math.cos(a);
+ return{lat:S.lat-y/60,lon:S.lon+x/lonNm()}; }
+function ptrSpot(){ const m=S.mfd,scale=mapScale(),at=ptrGround(),nm=RANGE_STEPS[m.rangeIdx],fix=m.page==="NAVMAP"&&S.declutterLevel<2&&mapItemVisible(mapCfg().aviation.intWpt,nm);
  const on=WPTS.filter(w=>(["APT","VOR","NDB","USER"].includes(w.kind)||fix&&w.kind==="FIX")&&distNm(at,w)*scale<14).sort((a,b)=>distNm(at,a)-distNm(at,b))[0]; return{at,on:on||null}; }
 function userWpt(id,name,at){ const k=WPTS.findIndex(w=>w.id===id); if(k>=0)WPTS.splice(k,1); WPTS.push({id,name,kind:"USER",freq:null,lat:at.lat,lon:at.lon}); return id; }
 function ptrWpt(){ const{at,on}=ptrSpot(); return on?on.id:userWpt("MAPWPT","Map waypoint",at); }
