@@ -52,7 +52,7 @@ html = html.replace('<script src="perspective.js"></script>', "<script>\n" + js 
 // wx.js overlay-lightning seam: full variant may inject the
 // private wx-ltng.js from the overlay dir; public = synthetic
 // SAMPLE only (placeholder stripped).
-for (const f of ["data-faa.js", "data-map.js", "wx.js", "charts-data.js"]) {
+for (const f of ["data-faa.js", "data-map.js", "data-obstacles.js", "wx.js", "charts-data.js"]) {
   let dataJs = strip(fs.readFileSync(new URL("app/" + f, root), "utf8"));
   if (f === "data-faa.js") {
     const cut = dataJs.indexOf("// Replace synthetic DB");

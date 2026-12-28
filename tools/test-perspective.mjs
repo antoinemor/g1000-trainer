@@ -12,7 +12,7 @@ faaJs = faaJs.slice(0, faaJs.indexOf("// Replace synthetic DB"));
 let chartJs = readApp("charts-data.js");
 chartJs = chartJs.slice(0, chartJs.indexOf("const CHART_IMGS"));
 const ctx = { console }; vm.createContext(ctx);
-vm.runInContext([faaJs, readApp("data-map.js"), readApp("wx.js"),
+vm.runInContext([faaJs, readApp("data-map.js"), readApp("data-obstacles.js"), readApp("wx.js"),
   chartJs, js].join("\n"), ctx);
 const P = ctx.__PERSP, { PERSP, S } = P;
 const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -1068,5 +1068,122 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
   S.afcs = { ap: false, fd: false, lat: null, vert: null, armed: null };
   S.nav.active = []; S.nav.legAlt = {}; S.nav.legAltDesc = {};
   S.nav.proc = { APR: null, ARR: null, DEP: null };
+}
+
+// Slice 31: map symbology port (Phase 1 batch A) — legacy fixes in
+// drawRealMap: towered blue / non-towered purple, runway-aligned
+// symbol + serviced ticks / restricted R / soft hollow, size
+// classes, DOF obstacles, MUTCD shields (rd.c), plain airspace
+// ceiling labels above markers offset, XM METAR flags, VOR
+// subtypes/roses, intersection triangle, DTO barbs + boxed route
+// labels, label declutter.
+{
+  const stub31 = () => {
+    const rec = { texts: [], fills: [], strokes: [] };
+    const c = { rec, save() {}, restore() {}, beginPath() {},
+      ellipse() {}, rect() {}, clip() {}, moveTo() {}, lineTo() {},
+      closePath() {}, fill() { rec.fills.push(c.fillStyle); },
+      stroke() { rec.strokes.push(c.strokeStyle); },
+      setLineDash() {}, arc() {}, translate() {}, rotate() {},
+      scale() {}, fillRect() { rec.fills.push(c.fillStyle); },
+      strokeRect() {}, quadraticCurveTo() {},
+      fillText(t) { rec.texts.push(String(t)); }, strokeText() {},
+      measureText: t => ({ width: String(t).length * 7 }) };
+    return c;
+  };
+  // Size classes [legacy Table 5-2 thresholds]
+  A(P.perspAptSizeClass(P.perspWpt("KEWR")) === "LARGE" &&
+    P.perspAptSizeClass(P.perspWpt("KCDW")) === "MEDIUM" &&
+    P.perspAptSizeClass({ rwy: "04/22 3000FT", towered: false }) === "SMALL" &&
+    P.perspAptSizeClass({ rwy: "04/22 3000FT", towered: true }) === "MEDIUM" &&
+    P.perspAptSizeClass({ rwy: "04/22 8100FT", towered: false }) === "LARGE",
+    "slice31 airport size classes LARGE/MEDIUM/SMALL");
+  // Towered blue / non-towered purple; restricted R; soft hollow
+  let c31 = stub31();
+  P.drawPerspMapSymbol(c31, P.perspWpt("KCDW"), 100, 100, 0);
+  A(c31.rec.fills.includes("#3080FF"), "slice31 towered airport blue");
+  c31 = stub31();
+  const nonT = P.perspData().wpts.find(w =>
+    w.kind === "APT" && !w.towered && !w.rstr && !w.soft);
+  P.drawPerspMapSymbol(c31, nonT, 100, 100, 0);
+  A(c31.rec.fills.includes("#A03080") && !c31.rec.fills.includes("#c605c9"),
+    "slice31 non-towered airport purple (not magenta)");
+  c31 = stub31();
+  const rstr = P.perspData().wpts.find(w => w.rstr);
+  P.drawPerspMapSymbol(c31, rstr, 100, 100, 0);
+  A(c31.rec.texts.includes("R"), "slice31 restricted airport R centred");
+  const js31 = fs.readFileSync(new URL("../app/perspective.js", import.meta.url), "utf8");
+  A(js31.includes("w.svc") && js31.includes("tabs(r + 4.5") &&
+    js31.includes("w.soft") && js31.includes("rwyTrue") &&
+    js31.includes("trueHdg - (mapUpDeg || 0) - 90"),
+    "slice31 serviced ticks + soft hollow + runway-aligned bar");
+  // DOF obstacle colour tiers
+  S.sim.alt = 3500;
+  A(P.perspObstacleColor(3450) === "#FF2020" &&
+    P.perspObstacleColor(3000) === "#FFD020" &&
+    P.perspObstacleColor(2000) === "#A0A0A0",
+    "slice31 DOF obstacle red/yellow/gray tiers");
+  A(js31.includes("OBSTACLES") && js31.includes("agl >= 1000 ? 13 : 9"),
+    "slice31 DOF caret + >=1000ft AGL larger symbol");
+  // MUTCD shields by rd.c class
+  c31 = stub31(); P.drawPerspRoadShield(c31, 50, 50, "95", "I");
+  A(c31.rec.fills.includes("#003DA5") && c31.rec.fills.includes("#BF0A30") &&
+    c31.rec.texts.includes("95"), "slice31 interstate shield red crown/blue body");
+  c31 = stub31(); P.drawPerspRoadShield(c31, 50, 50, "46", "U");
+  A(c31.rec.fills.includes("#fff") && c31.rec.texts.includes("46"),
+    "slice31 US route white oval shield");
+  c31 = stub31(); P.drawPerspRoadShield(c31, 50, 50, "287", "S");
+  A(c31.rec.fills.includes("#fff") && c31.rec.texts.includes("287"),
+    "slice31 state route white circle shield");
+  // XM METAR flag (pennant, category colour)
+  c31 = stub31(); P.drawPerspMetarFlag(c31, 50, 50, "IFR");
+  A(c31.rec.fills.includes("#FFFF00"), "slice31 METAR flag IFR yellow pennant");
+  // VOR subtypes + rose
+  c31 = stub31();
+  P.drawPerspMapSymbol(c31, { kind: "VOR", sub: "VORTAC" }, 50, 50, 0);
+  A(c31.rec.fills.includes("#00f0f1"), "slice31 VORTAC tabs + centre dot cyan");
+  c31 = stub31(); P.drawPerspVorRose(c31, 200, 200, 0);
+  A(c31.rec.texts.includes("0") && c31.rec.texts.includes("18") &&
+    c31.rec.texts.includes("33"), "slice31 VOR compass rose numeric labels");
+  // Intersection triangle cyan
+  c31 = stub31(); P.drawPerspMapSymbol(c31, { kind: "FIX" }, 50, 50, 0);
+  A(c31.rec.fills.includes("#00f0f1"), "slice31 intersection cyan triangle");
+  // Label declutter: boxed-in non-route label dropped, dest never
+  c31 = stub31();
+  const boxed = P.perspPlaceLabels(c31,
+    [{ w: { id: "KXXX", kind: "APT", towered: true, rwy: "04/22 6000FT" },
+       x: 400, y: 300, size: 13 }],
+    [], [[0, 0, 840, 592]], [0, 0, 840, 592], []);
+  A(boxed.length === 0, "slice31 declutter drops boxed-in label");
+  c31 = stub31();
+  const destBoxed = P.perspPlaceLabels(c31,
+    [{ w: { id: "KCDW", kind: "APT", towered: true, rwy: "04/22 4552FT" },
+       x: 400, y: 300, size: 13 }],
+    [], [[0, 0, 840, 592]], [0, 0, 840, 592], ["KCDW"]);
+  A(destBoxed.length === 1 && c31.rec.texts.includes("KCDW"),
+    "slice31 DTO dest label boxed, never dropped");
+  // Integration: real map in coverage draws shields, ceiling
+  // labels (plain, no brackets), METAR flag, decluttered labels.
+  P.perspGoDataArea();
+  S.detail = "All"; S.mapOpts.METAR = true;
+  S.nav.active = []; S.sim.dto = "KCDW"; S.sim.alt = 1500;
+  c31 = stub31();
+  A(P.drawRealMap(c31, 470, 400, 150 / S.sim.rangeNm, [122, 43, 840, 569], {}),
+    "slice31 drawRealMap in coverage");
+  A(c31.rec.texts.includes("95") && c31.rec.fills.includes("#003DA5"),
+    "slice31 map draws interstate shield from rd.c data");
+  A(c31.rec.texts.includes("27") &&
+    !c31.rec.texts.some(t => /^\[\d+\]$/.test(t)),
+    "slice31 plain Class D ceiling label 27, no brackets");
+  A(c31.rec.texts.includes("KCDW") && c31.rec.fills.includes("#3080FF") &&
+    c31.rec.fills.includes("#A03080"),
+    "slice31 map towered blue + non-towered purple + KCDW label");
+  A(c31.rec.strokes.includes("#FF2020") || c31.rec.strokes.includes("#FFD020"),
+    "slice31 DOF obstacle carets drawn at low altitude");
+  const html31 = fs.readFileSync(new URL("../app/perspective.html", import.meta.url), "utf8");
+  A(html31.includes("Slice 31") && html31.includes('src="data-obstacles.js"'),
+    "slice31 page note + DOF data script tag");
+  S.sim = P.SIM0(); S.detail = "All"; S.mapOpts.METAR = false;
+  P.perspSetMFD("Map", "Navigation Map");
 }
 console.log("ALL PASS (perspective)");
