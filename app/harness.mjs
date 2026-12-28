@@ -2676,10 +2676,10 @@ console.log("ALL PASS (NRST/TMR)");
  push();A(S.mfd.cursorOn,"FMS push: cursor");big(1,3);A(sel()==="DOWDY","the large knob doesn't leave the waypoint");
  small(1);small(1);A(S.wpe&&S.wpe.use==="WPT"&&S.wpe.text==="A","the small knob enters an identifier");
  {const m=api.wpeMatch();A(m.kind==="FIX"&&m.id[0]==="A","only intersections: "+m.id);A(!see().includes("WAYPOINT INFORMATION"),"in the page's own box, no window");}
- push();A(!S.wpe&&!S.mfd.cursorOn&&sel()==="DOWDY","FMS push drops an unfinished entry");
- push();small(1);type("SAX");A(!api.wpeMatch(),"SAX the VOR is not found here");S.wpe.text="";S.wpe.pos=0;type("COATE");key("ENT");
+ push();A(!S.wpe&&S.mfd.cursorOn&&sel()==="DOWDY","FMS push drops an unfinished entry, the cursor stays [guide p. 122]");
+ small(1);type("SAX");A(!api.wpeMatch(),"SAX the VOR is not found here");S.wpe.text="";S.wpe.pos=0;type("COATE");key("ENT");
  A(!S.wpe&&sel()==="COATE"&&S.mfd.cursorOn&&shows(see(),"COATE"),"ENT takes it: "+sel());
- keydown("d");A(S.wpe&&S.wpe.text==="D","typed letters go into it");push();
+ keydown("d");A(S.wpe&&S.wpe.text==="D","typed letters go into it");push();push();
  api.setMfdPage("WPTNDB");api.setMfdPage("WPTINT");A(sel()==="COATE"&&!S.mfd.cursorOn,"the page keeps its waypoint");
  console.log("ALL PASS (WPT intersection)");
  // NDB and VOR [Fig 5-41, 5-43]
