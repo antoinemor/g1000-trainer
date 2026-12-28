@@ -503,7 +503,7 @@ api.onSoftkey("PFD",3);A(S.pfd.insetLayers.TRAFFIC===2,"INSET TRAFFIC TRFC-2");
 api.onSoftkey("PFD",3);A(S.pfd.insetLayers.TRAFFIC===false,"INSET TRAFFIC off");
 // --- PFD softkey tree vs softkeys.json trees 0/1 + guide ---
 {const P=globalThis.PFD_SOFT;
- A(P.length===9&&!P.flat().some(l=>["START/STOP","RESET","REF+","REF-"].includes(l)),"no invented TMR/REF subpage");
+ A(P.length===10&&!P.flat().some(l=>["START/STOP","RESET","REF+","REF-"].includes(l)),"no invented TMR/REF subpage");
  A(P[0].join("|")==="|INSET||PFD|OBS|CDI|DME|XPDR|IDENT|TMR/REF|NRST|ADVISORY","PFD top oracle");
  A(P[1][0]==="OFF"&&P[1][1]==="DCLTR"&&P[1][3]==="TRAFFIC"&&P[1][8]==="XM LTNG"&&P[1][10]==="BACK","INSET page [E p11]");
  A(P[2].join("|")==="|DFLTS|WIND|DME|BRG1|HSI FRMT|BRG2||ALT UNIT|STD BARO|BACK|ADVISORY","PFD config oracle");
@@ -694,6 +694,21 @@ api.onSoftkey("MFD",10);A(!S.mfd.eis,"EIS BACK");
   A(520+api.txtW(null,"Δ PEAK",14)<592,"DA40 delta-peak label clear of value");}
  // Strip rows fit: label (x=10, size 14) clear of right-aligned value
  // (right edge 141, size 17); worst value is 6 chars (e.g. 2455.9).
+ // SVT-lite [Cockpit Ref p.51]: DA40 only, SYN VIS softkeys, projection.
+ A(da.svt&&!api.AIRCRAFT["172S"].svt&&!api.AIRCRAFT["182T"].svt,"SVT DA40 only");
+ api.setAircraft("DA40");S.pfdSoft=2;A(api.pfdSoftLabels()[7]==="SYN VIS","DA40 PFD page SYN VIS softkey");
+ api.onSoftkey("PFD",7);A(S.pfdSoft===9&&api.pfdSoftLabels()[0]==="SYN TERR"&&api.pfdSoftLabels()[2]==="HRZN HDG"&&api.pfdSoftLabels()[3]==="APTSIGNS","SYN VIS page softkeys");
+ api.onSoftkey("PFD",0);A(S.pfd.svt.terr&&api.svtOn(),"SYN TERR on");
+ const keepH=S.hdg,keepP=S.pitch,keepR=S.roll;S.hdg=360;S.pitch=0;S.roll=0;
+ const ahead=api.svtProject([0,5,-0.4]),right=api.svtProject([5,5,-0.4]),behind=api.svtProject([0,-5,-0.4]);
+ A(ahead&&Math.abs(ahead[0]-460)<1&&ahead[1]>228,"SVT ground ahead below centre x="+ahead);
+ A(right&&right[0]>460,"SVT right point right of centre");
+ A(behind===null,"SVT behind camera null");
+ S.hdg=keepH;S.pitch=keepP;S.roll=keepR;
+ api.onSoftkey("PFD",0);A(!api.svtOn(),"SYN TERR off");
+ api.onSoftkey("PFD",10);A(S.pfdSoft===2,"SYN VIS BACK to PFD page");
+ api.setAircraft(keep);S.pfdSoft=2;
+ A(api.pfdSoftLabels()[7]==="","no SYN VIS on Cessna");S.pfdSoft=0;
  A(!g.hoursRow&&!da.eis.SYSTEM.some(([n])=>n==="hoursRow"),"DA40 no TTL TIME strip row (full page only)");
  const worst={engHrs:"8888.8",ff:"88.8",fuelUsed:"88.8",galRem:"88.8",volts:"88.8",
   amps:"+88.8",endur:"8:88",rangeNm:"888",oilP:"888",oilT:"888",egts:"8888",

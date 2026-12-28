@@ -287,3 +287,7 @@ Bugs, missing API surface (e.g. a direct CDI override), and data
 requests: [GitHub issues](https://github.com/gdickinson/g1000-trainer/issues).
 If you embed this in something public, a link back is appreciated
 but not required (MIT).
+
+DA40 Synthetic Vision is SVT-lite: flat ground plane with 1 arc-minute
+gridlines, flight path marker, horizon heading, runway highlighting and
+airport signs (PFD > SYN VIS). No terrain database/DEM, no Pathways.
