@@ -184,12 +184,11 @@ function drawTopBar(c,unit,title){
  for(let i=0;i<2;i++)if(failOn("gia"+(i+1))||failOn("com"+(i+1)))redX(c,800,i?28:4,180,24);
  const d=activeDest(),dis=d?distNm({lat:S.lat,lon:S.lon},d):0,brg=d?brgTo({lat:S.lat,lon:S.lon},d):0;
  if(unit==="MFD"){
-  // MFD data bar: labels x268+123i [E], values magenta, title centred.
-  // Value anchor x310+123i (extracted x299 left a 3-char label like DTK
-  // touching its value at our glyph advances; +11 clears the label ink
-  // and still leaves >35px before the next field).
-  [S.setup.db1,S.setup.db2,S.setup.db3,S.setup.db4].forEach((k,i)=>{
-   txt(c,k,268+123*i,17,14,C.w);txt(c,dataBarValue(k).replace(/KT|NM|°/g,""),310+123*i,14,20,C.mag);});
+  // MFD data bar [guide p. 139]: a white label, the value beside it, its unit in small letters.
+  // Labels x268+123i [E]; a long value is pressed together, short of the next label.
+  [S.setup.db1,S.setup.db2,S.setup.db3,S.setup.db4].forEach((k,i)=>{const x=302+123*i;
+   txt(c,k,268+123*i,17,14,C.w);const[,v,u]=/^(.*?)([A-Z][A-Z/ ]*)?$/.exec(dataBarValue(k)),wv=txtW(c,v,20),w=u?wv+1+txtW(c,u,14):wv;
+   c.save();c.translate(x,0);if(w>85)c.scale(85/w,1);txt(c,v,0,14,20,C.mag);if(u)txt(c,u,wv+1,17,14,C.mag);c.restore();});
   txt(c,title||"NAVIGATION MAP",512,40.5,17,C.cyn,"c");
  }else{
   drawNavStatus(c,d,dis,brg);

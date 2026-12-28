@@ -73,7 +73,7 @@ function brgTo(a,b){const dLo=(b.lon-a.lon)*Math.PI/180,l1=a.lat*Math.PI/180,l2=
 function destPt(a,brg,nm){const d=nm/3440,br=(brg+S.magvar)*Math.PI/180,l1=a.lat*Math.PI/180,o1=a.lon*Math.PI/180;const l2=Math.asin(Math.sin(l1)*Math.cos(d)+Math.cos(l1)*Math.sin(d)*Math.cos(br));return{lat:l2*180/Math.PI,lon:(o1+Math.atan2(Math.sin(br)*Math.sin(d)*Math.cos(l1),Math.cos(d)-Math.sin(l1)*Math.sin(l2)))*180/Math.PI};}
 const RANGE_STEPS=[0.082,0.082,0.132,0.165,0.247,0.329,0.494,0.823,1,1.5,2,3,5,8,10,15,20,30,50,80,100,150,200,300,500,800,1000,1500,2000]; // 29-step [E] navmap §2
 const RANGE_LABELS=["Off","125ft","200ft","250ft","375ft","500ft","750ft","1250ft",".25nm",".375nm",".5nm",".75nm","1.25nm","2nm","2.5nm","3.75nm","5nm","7.5nm","12.5nm","20nm","25nm","37.5nm","50nm","75nm","125nm","200nm","250nm","375nm","500nm"];
-const DATABAR_OPTS=["GS","DTK","TRK","ETE","DIS","BRG","XTK","TAS","ESA","MSA","TKE","VSR","ETA"]; // 13 extracted options
+const DATABAR_OPTS=["BRG","DIS","DTK","END","ESA","ETA","ETE","FOB","FOD","GS","MSA","TAS","TKE","TRK","VSR","XTK"]; // [guide p. 139]
 const SETUP_FIELDS=[
  {box:"DATE / TIME",label:"DATE",key:"date",opts:["20-DEC-26"]},{box:"DATE / TIME",label:"TIME",key:"time",opts:["19:06UTC"]},
  {box:"DATE / TIME",label:"TIME FORMAT",key:"timeFmt",opts:["UTC","LOCAL 12H","LOCAL 24H"]},{box:"DATE / TIME",label:"TIME OFFSET",key:"timeOff",opts:["-05:00","-04:00","+00:00"]},
