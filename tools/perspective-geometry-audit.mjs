@@ -61,7 +61,7 @@ function stubCtx(rec) {
     createLinearGradient: () => grad,
     createRadialGradient: () => grad, lineWidth: 1 };
   for (const m of ["save","restore","translate","rotate","scale",
-    "setTransform","transform","arc","ellipse","rect","clip","fill",
+    "setTransform","transform","arc","arcTo","ellipse","rect","clip","fill",
     "clearRect","fillText","strokeText","drawImage",
     "setLineDash","quadraticCurveTo","bezierCurveTo","closePath"])
     c[m] = () => {};

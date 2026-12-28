@@ -3253,8 +3253,11 @@ function drawPFDInner(c) {
     const lab = d === 0 ? "N" : d === 90 ? "E" : d === 180 ? "S" : d === 270 ? "W" : String(d / 10);
     const cardinal = lab.length === 1 && isNaN(+lab);
     // Labels inside the 146 ring (PNG label centre ~0.87 x 146).
-    ptxt(c, lab, hx + rLabX * 0.87 * ca, hyy + rLabY * 0.87 * sa,
-         cardinal ? 31 : 28, "#fff", "center");
+    // Arc variant: bottom labels fall below softkeys — skip.
+    const labY = hyy + rLabY * 0.87 * sa;
+    if (labY < Y(g.softY) - 12)
+      ptxt(c, lab, hx + rLabX * 0.87 * ca, labY,
+           cardinal ? 31 : 28, "#fff", "center");
   }
   drawSym(c, "shaft", hx - r - 17, hyy, 26, PSYM_W.heavy);
   drawSym(c, "shaft", hx + r + 17, hyy, 26, PSYM_W.heavy);
