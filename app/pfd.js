@@ -343,8 +343,8 @@ function drawTapes(c){
    rollDigits(c,d.thousands,25,754,cyT,30,718,209,36,39);
    rollDigits(c,d.hundreds,25,771,cyT,30,754,209,17,39);
    rollDigits(c,d.feet,20,802,cyT,28,771,199,33,58);}
-  if(S.refs.alert){const y=yv(S.refs.mins),col={SHOWN:C.cyn,NEAR:C.w,REACHED:C.yel}[S.refs.alert]; // minimums [guide Fig 2-38]
-   rect(c,614,404,84,42,C.boxBg,C.w);txt(c,"BARO MIN",656,416,14,C.w,"c");txt(c,S.refs.mins+"FT",656,435,14,col,"c");
+  if(S.refs.alert){const y=yv(minsAlt()),col={SHOWN:C.cyn,NEAR:C.w,REACHED:C.yel}[S.refs.alert]; // minimums [guide Fig 2-38]
+   rect(c,614,404,84,42,C.boxBg,C.w);txt(c,S.refs.minsMode==="TEMP COMP"?"COMP MIN":"BARO MIN",656,416,14,C.w,"c");txt(c,minsAlt()+"FT",656,435,14,col,"c");
    if(y>59&&y<398){c.save();c.beginPath();c.rect(704,59,104,339);c.clip();
     for(const[k,w]of[[C.blk,4],[col,2]]){LN(c,722,y-20,722,y-5,k,w);LN(c,722,y-5,713,y,k,w);LN(c,713,y,722,y+5,k,w);LN(c,722,y+5,722,y+20,k,w);}
     c.restore();}}
@@ -741,7 +741,12 @@ function pfdWin(c,title,h){const{x,w}=WIN,y=WIN.bottom-(h||WIN.h);
 function winRule(c,y,col){rect(c,WIN.x+3,y,WIN.w-6,1,col||C.w);}
 function winLab(c,s,x,y,align){txt(c,s,WIN.x+x,y+1.5,14,C.w,align);} // on the values' baseline
 // A value; its unit is set small. on = the cursor is on it, w = the cursor's width.
-function winVal(c,s,x,y,o){o=o||{};s=String(s);
+// A number as it is entered, the place the cursor is on highlighted; false when it isn't this one
+function numDraw(c,key,x,y,align){const n=S.num;if(!n||n.key!==key)return false;let px=align==="r"?x-txtW(c,n.ch.join(""),17):align==="c"?x-txtW(c,n.ch.join(""),17)/2:x;
+ n.ch.forEach((s,i)=>{const w=txtW(c,s,17),on=i===n.pos||n.tpl[n.pos]==="*"&&i<2;if(on)rect(c,px-.5,y-10,w,20,C.cyn);txt(c,s,px,y,17,on?C.blk:C.cyn);px+=w;});return true;}
+// Slanted: compensated for temperature [guide p. 246]
+function slant(c,s,x,y,pix,col,align){c.save();c.translate(x,y);c.transform(1,0,-.22,1,0,0);txt(c,s,0,0,pix,col,align);c.restore();}
+function winVal(c,s,x,y,o){o=o||{};s=String(s);if(o.num&&numDraw(c,o.num,WIN.x+x,y,o.align))return;
  const m=/^(.*[\d_])(KT|KPH|NM|KM|FT|M)(\*?)$/.exec(s),a=m?m[1]:s,u=m?m[2]:"",z=m?m[3]:"";
  const wa=txtW(c,a,17),wu=u?txtW(c,u,14):0,w=wa+wu+(z?txtW(c,z,17):0);
  const x0=WIN.x+x-(o.align==="r"?w:0),col=o.on?C.blk:o.col||C.cyn;
@@ -754,10 +759,21 @@ function winButton(c,s,x,y,w,on){x+=WIN.x;rect(c,x,y,w,33,C.blk,"#808080");
  rect(c,x,y,w-1,2,C.w);rect(c,x,y,2,32,C.w);
  if(on)rect(c,x+w/2-txtW(c,s,17)/2-2,y+7,txtW(c,s,17)+4,19,C.cyn);
  txt(c,s,x+w/2,y+16,17,on?C.blk:C.w,"c");}
-function winScroll(c,y0,y1,first,shown,all){if(all<=shown)return;const x=WIN.x+293,h=y1-y0;
+function winScroll(c,y0,y1,first,shown,all,x=WIN.x+293){if(all<=shown)return;const h=y1-y0;
  poly(c,[[x+2.5,y0-5],[x+5,y0-1],[x,y0-1]],"#808080");poly(c,[[x+2.5,y1+5],[x+5,y1+1],[x,y1+1]],"#808080");
  rect(c,x,y0,5,h,"#A0A0A0");
  const t=Math.max(12,h*shown/all);rect(c,x,y0+(h-t)*first/(all-shown),5,t,C.blk,C.w);}
+// The choices for a field, in a small raised window under it [guide Fig 5-94, 5-130, 5-131].
+// `items` are [text, small letters after it]; taller than `vis` lines, it scrolls [guide p. 8].
+function pickList(c,x,y,{items,at},vis,ymax){const n=Math.min(items.length,vis),off=clamp(at-(n>>1),0,items.length-n),bar=items.length>n?12:0,
+  tw=([s,small])=>textGps(c,s,0,0,null)+(small?txtW(c," ",17)*.6+txtW(c,small,14):0),w=Math.max(...items.map(tw))+34+bar,h=26+20*n;y=Math.min(y,ymax-h);
+ raised(c,x,y,w,h);rect(c,x+7,y+7,w-14,h-14,C.blk);rect(c,x+10,y+10,w-20,h-20,null,C.w);
+ items.slice(off,off+n).forEach((it,i)=>{const on=off+i===at,yy=y+23+20*i,col=on?C.blk:C.cyn;if(on)rect(c,x+14,yy-9,w-28-bar,19,C.cyn);
+  const e=textGps(c,it[0],x+17,yy,col);if(it[1])txt(c,it[1],e+txtW(c," ",17)*.6,yy+1.5,14,on?C.blk:C.w);});
+ winScroll(c,y+20,y+h-20,off,n,items.length,x+w-22);}
+// An approach's name, its GPS in small letters; gives back where it ends
+function textGps(c,s,x,y,col){titleParts(s).forEach((t,i)=>{const small=t==="GPS",pix=small?14:17;if(i===2)x+=txtW(c," ",17);
+ if(col)txt(c,t,x,y+(small?1.5:0),pix,col);x+=txtW(c,t,pix);});return x;}
 // Raised gray panel: page menus and lists of choices [guide Fig 2-5, 4-29]
 function raised(c,x,y,w,h){rect(c,x,y,w,h,"#404040");
  poly(c,[[x,y],[x+w,y],[x+w-6,y+6],[x+6,y+6],[x+6,y+h-6],[x,y+h]],"#808080");
@@ -776,16 +792,20 @@ function drawSetup(c){const y=pfdWin(c,"PFD SETUP MENU"),w=S.pfd.setup;
 // Manual display backlight. AUTO follows the cockpit's light, which isn't simulated.
 function dimScreen(c,l){if(l.mode==="MANUAL"&&l.pct<100){c.save();c.globalAlpha=.9*(1-l.pct/100);rect(c,0,0,1024,768,C.blk);c.restore();}}
 
-function drawReferences(c){const y=pfdWin(c,"REFERENCES",195),R=S.refs,e=Math.abs(S.timer.elapsed),two=n=>String(Math.floor(n)).padStart(2,"0");
+function drawReferences(c){const y=pfdWin(c,"REFERENCES",S.refs.minsMode==="TEMP COMP"?217:195),R=S.refs,e=Math.abs(S.timer.elapsed),two=n=>String(Math.floor(n)).padStart(2,"0");
  winLab(c,"TIMER",7,y+33);winVal(c,two(e/3600)+":"+two(e/60%60)+":"+two(e%60),70,y+33);winVal(c,S.timer.mode||"UP",172,y+33);
  winVal(c,S.timer.running?"STOP?":e!==(S.timer.preset||0)?"RESET?":"START?",222,y+33,{on:R.field===0});winRule(c,y+47);
  [["GLIDE","vglide"],["Vr","vr"],["Vx","vx"],["Vy","vy"]].forEach(([l,k],i)=>{const yy=y+61+22*i,on=!!(R.on&&R.on[k]);
   winLab(c,l,7,yy);winVal(c,R[k]+"KT"+(R[k]!==acft().speeds[k]?"*":""),117,yy,{on:R.field===i+1}); // * = not the default [guide p. 51]
   winArrow(c,234,yy,-1,on);txt(c,on?"ON":"OFF",WIN.x+261,yy,17,C.cyn,"c");winArrow(c,288,yy,1,!on);});
  winRule(c,y+163);
- const off=(R.minsMode||"BARO")==="OFF";winLab(c,"MINIMUMS",7,y+178);
- winArrow(c,99,y+178,-1,!off);winVal(c,R.minsMode||"BARO",109,y+178);winArrow(c,193,y+178,1,off);
- winVal(c,R.mins+"FT",288,y+178,{align:"r",on:R.field===5});}
+ winLab(c,"MINIMUMS",7,y+178);minsRow(c,99,y+178,288,R.field===5?1:-1,7,y+200);}
+// OFF, BARO or TEMP COMP and the altitude, then the temperature with the altitude it gives [guide Fig 2-41]
+function minsRow(c,x,y,right,at,tx,ty,apt){const R=S.refs,m=R.minsMode;
+ winArrow(c,x,y,-1,m!=="OFF");winVal(c,m,x+10,y,{on:at===0});winArrow(c,x+17+txtW(c,m,17)+4,y,1,m!=="TEMP COMP");
+ if(m!=="OFF"||at===1)winVal(c,R.mins+"FT",right,y,{align:"r",on:at===1,num:"mins"});
+ if(m!=="TEMP COMP")return;const l="TEMP AT "+(apt||minsApt());winLab(c,l,tx,ty);
+ winVal(c,(R.minsTemp??"__")+"\u00b0C",tx+txtW(c,l,14)+10,ty,{on:at===2,num:"minsTemp"});if(R.minsTemp!=null)slant(c,minsAlt(apt)+"FT",WIN.x+right,ty,14,C.w,"r");}
 
 // The best approach at an airport, VFR without one [guide Fig 5-35]
 function approachAt(id){const l=((PROCDB[id]||{}).APR||[]).map(p=>p.name);
@@ -833,7 +853,8 @@ function drawFlightPlan(c){const y=pfdWin(c,"FLIGHT PLAN"),L=aprLoaded(),rows=fp
  winScroll(c,y+72,y+192,first,n,rows.length);}
 // The FMS windows on the PFD, over the flight plan's place
 function drawPfdWptEntry(c){const e=S.wpe,q=wpeMatch(),own={lat:S.lat,lon:S.lon},y=pfdWin(c,"WAYPOINT INFORMATION");
- wpeText(c,e,q,WIN.x+7,y+33,17);if(e.tab!=null)return wpeList(c,e,WIN.x+40,y-20);
+ if(e.tab!=null&&e.use==="DTO"){drawDirectTo(c,q);return wpeList(c,e,WIN.x+7,y+50);}
+ wpeText(c,e,q,WIN.x+7,y+33,17);if(e.tab!=null)return wpeList(c,e,WIN.x+7,y+50);
  if(!q)return;drawMapSymbol(c,q,WIN.x+88,y+33,.85);winVal(c,(q.name||"").toUpperCase().slice(0,28),7,y+62);winRule(c,y+76);
  winLab(c,"BRG",7,y+100);winVal(c,ang3(dispAngle(brgTo(own,q))),43,y+100);winLab(c,"DIS",173,y+100);winVal(c,U.dis(distNm(own,q)),217,y+100);
  txt(c,'Press "ENT" to accept',WIN.x+WIN.w/2,y+196,14,C.w,"c");}
@@ -852,15 +873,19 @@ function drawPfdAirway(c){const w=S.awy,y=pfdWin(c,"SELECT AIRWAY"),row=(l,s,i,f
 function drawProcedures(c){const P=S.proc;
  if(P.view==="window"){const y=pfdWin(c,"PROCEDURES");
   PROC_OPTIONS.forEach((o,i)=>winVal(c,o,7,y+36+29*i,{on:i===P.option,col:procOptionDisabled(i)?"#606060":C.cyn}));
-  if(P.confirmMissed)txt(c,"ENT AGAIN TO CONFIRM",WIN.x+WIN.w/2,y+208,14,C.yel,"c");return;}
+  return;}
  const kind={APR:"APPROACH",ARR:"ARRIVAL",DEP:"DEPARTURE"}[P.kind],y=pfdWin(c,kind+" LOADING"),p=procSel(),act=P.kind==="APR"&&S.procCursor===1;
+ const on3=P.stage===3;
  [["AIRPORT",S.procAirport],[kind,p?p.name:"____"],
   ...P.kind==="DEP"?[["RUNWAY",p?procRwy():"____"]]:[],["TRANSITION",procTrans()||"____"],...P.kind==="ARR"?[["RUNWAY",p?procRwy():"____"]]:[],
-  ...(P.kind==="APR"?[["MINIMUMS",(P.mins==null?"____":P.mins)+"FT"]]:[])]
-  .forEach(([l,v],i)=>{winLab(c,l,7,y+36+32*i);winVal(c,v,118,y+36+32*i,{on:P.stage===i});});
- winButton(c,"LOAD?",4,y+183,113,P.stage===4&&!act);if(P.kind==="APR")winButton(c,"ACTIVATE?",189,y+183,113,P.stage===4&&act);}
+  ...P.kind==="APR"?[["MINIMUMS",null]]:[]]
+  .forEach(([l,v],i)=>{winLab(c,l,7,y+36+32*i);if(v===null)return minsRow(c,112,y+36+32*i,292,on3?P.mf:-1,7,y+59+32*i,S.procAirport);const iaf=l==="TRANSITION"&&P.kind==="APR"&&p&&iafOf(p,procTrans())===procTrans(),on=P.stage===i;
+   if(i===1&&p){if(on)rect(c,WIN.x+116,y+59,textGps(c,procShort(p),0,0,null)+5,19,C.cyn);textGps(c,procShort(p),WIN.x+118,y+68,on?C.blk:C.cyn);}
+   else{winVal(c,v,118,y+36+32*i,{on});if(iaf)txt(c,"iaf",WIN.x+124+txtW(c,v,17),y+37.5+32*i,14,C.w);}});
+ winButton(c,"LOAD?",4,y+183,113,P.stage===4&&!act);if(P.kind==="APR")winButton(c,"ACTIVATE?",189,y+183,113,P.stage===4&&act);
+ const L=procChoices();if(L)pickList(c,WIN.x+114,y+47+32*P.stage,L,6,WIN.bottom-2);}
 
-function drawDirectTo(c){const D=S.dtoWin,w=wpt(D.id),act=D.stage==="activate",f=s=>({on:D.stage===s});
+function drawDirectTo(c,q){const D=S.dtoWin,w=q||wpt(D.id),act=D.stage==="activate",f=s=>({on:D.stage===s});
  const y=pfdWin(c,"DIRECT TO"),me={lat:S.lat,lon:S.lon},b=w?brgTo(me,w):0,brg=w?ang3(dispAngle(b)):"___°";
  winVal(c,w?w.id:"_____",7,y+33,{...f("edit"),w:60});if(w){drawMapSymbol(c,w,WIN.x+88,y+33,.85);
  winVal(c,(w.name||"").toUpperCase().slice(0,28),7,y+62);}winRule(c,y+76); // facility; the data has no city [U]
@@ -994,12 +1019,12 @@ function drawMapSymbol(c,p,x,y,scale,mapUp){
   const r={LARGE:11.5,MEDIUM:9.5,SMALL:7.5}[aptSizeClass(p)];
   // Serviced: protruding tick marks at screen top/bottom/left/right
   // [guide]. svc = fuel on field in NASR (proxy for serviced [U]).
-  if(p.svc){c.strokeStyle=col;c.lineWidth=3;c.beginPath();
-   c.moveTo(0,-r-4);c.lineTo(0,-r+0.5);c.moveTo(0,r-0.5);c.lineTo(0,r+4);
-   c.moveTo(-r-4,0);c.lineTo(-r+0.5,0);c.moveTo(r-0.5,0);c.lineTo(r+4,0);c.stroke();}
+  const tabs=(n,w,color)=>{c.strokeStyle=color;c.lineWidth=w;c.beginPath();c.moveTo(0,-n);c.lineTo(0,n);c.moveTo(-n,0);c.lineTo(n,0);c.stroke();};
+  if(p.svc)tabs(r+4.5,7.5,C.blk);
   c.beginPath();c.arc(0,0,r,0,7);
   c.fillStyle=col;c.fill();
   c.strokeStyle=C.blk;c.lineWidth=1.5;c.stroke();
+  if(p.svc)tabs(r+3.5,5,col);
   if(p.rstr){ // Restricted (private) [guide App F]: R centred, no runway
    txt(c,"R",0,r*0.53,r*1.47,C.w,"c");}
   else if(p.soft){ // soft-surface public [guide]: hollow circle centre
@@ -1012,8 +1037,7 @@ function drawMapSymbol(c,p,x,y,scale,mapUp){
    const rm=/^(\d{1,2})/.exec(p.rwy||"");
    const trueHdg=p.rwyTrue!=null?p.rwyTrue:rm?+rm[1]*10+S.magvar:null;
    c.rotate(trueHdg!=null?(trueHdg-(mapUp||0)-90)*Math.PI/180:-0.6);
-   rect(c,-(r-3),-0.5,2*(r-3),1,C.w);c.restore();} // 1px runway bar [extracted]
-  c.beginPath();c.arc(0,0,r,0,7);c.strokeStyle=C.blk;c.stroke();}
+   rect(c,-(r-3),-0.5,2*(r-3),1,C.w);c.restore();}} // 1px runway bar [extracted]
  else if(p.kind==="VOR"){ // extracted idx158-161, cyan/black
   const hex=(rx,ry)=>{c.beginPath();
    for(let k=0;k<6;k++){const a=k*Math.PI/3,px=Math.cos(a)*rx,py=Math.sin(a)*ry;

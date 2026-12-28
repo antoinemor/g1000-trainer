@@ -18,7 +18,7 @@ const FMS_GROUPS=[["MAP",["NAVMAP","TRAFFIC","STRMSCP","WX","TERRAIN"]],
  ["AUX",["TRIP","UTILITY","GPS","XM","SETUP","SYSTEM"]],
  ["NRST",["NRSTAPT","NRSTINT","NRSTNDB","NRSTVOR","NRSTUSR","NRSTFREQ","NRSTAIRSPACE"]]];
 function fmsPageGroup(page){ const g=FMS_GROUPS.find(([,pages])=>pages.includes(page)); return g?g[0]:null; }
-function setMfdPage(page){ // per-page WPT/NRST cursor: switching pages
+function setMfdPage(page){ if(S.num&&S.num.unit==="MFD")S.num=null; // per-page WPT/NRST cursor: switching pages
  // must not carry a list index into a different list
  const m0=mfdSoftInit();m0.wptCursors??={};
  if(S.mfd.page.startsWith("WPT")||S.mfd.page.startsWith("NRST"))
@@ -296,7 +296,7 @@ function buildUnit(unit,isPFD){
    else if(pfdWindow()==="DTO")dtoTurn(d,outer);
    else if(S.pfd.setup)setupTurn(d,outer);   else if(pfdWindow()==="DME"){const dw=S.pfd.dmeWin; // opens the list; ENT selects, CLR or push cancels [guide p. 122]
     dw.pick=DME_MODES[clamp(DME_MODES.indexOf(dw.pick||dw.src)+(dw.pick?d:0),0,2)];}
-   else if(S.pfd.procWindow)procTurn(d); // large FMS highlights option/field [guide]
+   else if(S.pfd.procWindow)procKnob("PFD",d,outer); // large FMS highlights option/field [guide]
    else if(S.pfd.fplWindow){ // cursor not required on PFD; large knob highlights wpt [guide]
     if(outer)fplTurn(d,false); else if(S.fplHead==null)wpeOpen("PFD",d,"FPL"); }
    else if(S.pfd.nrstWindow)nrstTurn(d);
@@ -307,7 +307,9 @@ function buildUnit(unit,isPFD){
     else if(S.refs.field>0){const f=["vglide","vr","vx","vy","mins"][S.refs.field-1];
      S.refs[f]=clamp(S.refs[f]+d*(f==="mins"?50:1),0,f==="mins"?16000:250);} }
    else turnRange(true,d); } else fmsTurn(d,outer); },
-  ()=>{ if(isPFD){ if(S.pfdPanel==="TMR")S.refs.cursor=true;
+  ()=>{ if(S.num&&S.num.unit===(isPFD?"PFD":"MFD"))S.num=null;
+   else if((isPFD?S.pfd.procWindow:S.mfd.page==="PROC")&&procChoices())S.proc.shut=true; // leaves the list [guide p. 242]
+   else if(isPFD){ if(S.pfdPanel==="TMR")S.refs.cursor=true;
     else if(pfdWindow()==="DME")S.pfd.dmeWin.pick=null;
     else if(S.pfd.fplWindow)S.pfd.fplCursorOn=!S.pfd.fplCursorOn; } // push toggles flashing cursor [guide]
    else if(S.mfd.mapSetup){mapSetupClose();S.mfd.cursorOn=false;} // FMS push returns to base page [guide]
@@ -469,9 +471,10 @@ function buildCentrePanel(unit){
  return centreRefresh; }
 
 // A window for the FMS on this unit takes the keys first: questions, identifier entry, holds, airways
-function fmsWin(unit){ return S.fmsAsk&&S.fmsAsk.unit===unit?"ASK":S.wpe&&S.wpe.unit===unit?"WPE":S.holdEdit&&(S.holdEdit.unit||"MFD")===unit?"HOLD":S.awy&&S.awy.unit===unit?"AWY":""; }
+function fmsWin(unit){ return S.fmsAsk&&S.fmsAsk.unit===unit?"ASK":S.num&&S.num.unit===unit?"NUM":S.wpe&&S.wpe.unit===unit?"WPE":S.holdEdit&&(S.holdEdit.unit||"MFD")===unit?"HOLD":S.awy&&S.awy.unit===unit?"AWY":""; }
 function fmsWinKey(unit,key){ const w=fmsWin(unit),yes=key==="ENT"; if(!w)return false;
  if(w==="ASK")fmsAnswer(yes);
+ else if(w==="NUM"){ if(yes)numEnt(); else S.num=null; }
  else if(w==="WPE"){ if(yes)wpeEnt(); else S.wpe=null; }
  else if(w==="AWY"){ if(yes)awyEnt(); else if(S.awy.field)S.awy.field--; else S.awy=null; }
  else if(!yes)S.holdEdit=null;
@@ -479,6 +482,7 @@ function fmsWinKey(unit,key){ const w=fmsWin(unit),yes=key==="ENT"; if(!w)return
  return true; }
 function fmsWinTurn(unit,d,outer){ const w=fmsWin(unit); if(!w)return false;
  if(w==="ASK"){if(!S.fmsAsk.note)S.fmsAsk.no=d>0;}
+ else if(w==="NUM")numTurn(d,outer);
  else if(w==="WPE")wpeTurn(d,outer);
  else if(w==="AWY")awyTurn(d);
  else holdTurn(d,outer);
@@ -525,6 +529,14 @@ function fplMenu(unit){ const r=fplRows()[fplAt()]||{},{DEP,ARR}=S.proc.loaded,o
   [!DEP,"Remove Departure"],[!ARR,"Remove Arrival"],[!aprLoaded(),"Remove Approach"],[!vnvConstraint(),"VNV Direct-To"],[!vnvConstraint(),"Enable VNV"],
   [!on||r.type!=="wpt","Hold At Wpt"]].filter(x=>x[0]).map(x=>x[1])];
  return{items,idx:Math.max(0,items.findIndex(it=>!disabled.includes(it))),disabled}; }
+// Large knob: the next field; small knob: its value, an airport by its identifier or from the lists [guide p. 237]
+function procKnob(unit,d,outer){ const P=S.proc; S.fmsUnit=unit;
+ if(P.view!=="load")procTurn(d);
+ else if(procChoices())procTurn(d); // either knob [guide p. 268]
+ else if(outer)procNextField(d);
+ else if((P.shut=false,procChoices()));
+ else if(P.stage===0)wpeOpen(unit,d,"PROC");
+ else procTurn(d); }
 const catPlan=()=>S.mfd.catalog[S.mfd.catCursor];
 function fplDo(it,unit){ const r=fplRows()[fplAt()]||{},ask=(k,what)=>{const R=S.proc.loaded[k];fmsConfirm("Remove "+fplRows().find(x=>x.kind===k).label.replace(/^\w+ - /,"")+" from flight plan?",()=>procRemove(k));};
  S.fmsUnit=unit;
@@ -546,10 +558,10 @@ function fplDo(it,unit){ const r=fplRows()[fplAt()]||{},ask=(k,what)=>{const R=S
  else if(it==="Hold At Wpt")holdOpen(unit,r.id,r.idx);
  else if(it==="Hold At Present Position")holdOpen(unit,null,null);
 
- else if(/^Load (Approach|Arrival|Departure)$/.test(it)){ if(unit==="PFD")pfdShow("PROC"); else setMfdPage("PROC"); procOpen(); procKind({Approach:"APR",Arrival:"ARR",Departure:"DEP"}[it.slice(5)]); }
+ else if(/^Load (Approach|Arrival|Departure)$/.test(it)){ if(unit==="PFD")pfdShow("PROC"); else setMfdPage("PROC"); procOpen(); procKind({Approach:"APR",Arrival:"ARR",Departure:"DEP"}[it.slice(5)]); if(unit==="MFD")S.mfd.cursorOn=true; }
  else return false;
  return true; }
-function rightKey(lab,isPFD){ const unit=isPFD?"PFD":"MFD"; S.fmsUnit=unit;
+function rightKey(lab,isPFD){ const unit=isPFD?"PFD":"MFD"; S.fmsUnit=unit; if(S.num&&S.num.unit===unit&&lab!=="ENT"&&lab!=="CLR")S.num=null;
  if((lab==="ENT"||lab==="CLR")&&fmsWinKey(unit,lab))return;
  if(isPFD){ // cross-unit keys act on own unit [guide]
   if(lab==="MENU"){ // PFD Page Menu window [guide Fig 1-20/2-5], not softkey page
@@ -613,7 +625,7 @@ function rightKey(lab,isPFD){ const unit=isPFD?"PFD":"MFD"; S.fmsUnit=unit;
 function pfdWindow(){ const P=S.pfd;
  return S.dtoWin&&S.dtoWin.unit==="PFD"?"DTO":P.procWindow?"PROC":P.fplWindow?"FPL":P.nrstWindow?"NRST":P.setup?"SETUP":
   S.pfdPanel||(P.dmeWin&&P.dmeWin.open?"DME":null); }
-function pfdShow(name){ const P=S.pfd;
+function pfdShow(name){ const P=S.pfd; if(S.num&&S.num.unit==="PFD")S.num=null;
  if(S.dtoWin&&S.dtoWin.unit==="PFD")S.dtoWin=null;
  P.procWindow=name==="PROC";P.fplWindow=name==="FPL";P.nrstWindow=name==="NRST";
  P.setup=name==="SETUP"?{row:0,col:1,kind:["DSPL","DSPL"],pick:null}:null;
@@ -711,7 +723,7 @@ function catSplice(at,del,...ids){ const c=catPlan(); c.legs.splice(at,del,...id
 function catTurn(d){ const m=S.mfd; if(m.catEdit)m.catRow=clamp(m.catRow+d,0,catPlan().legs.length); else m.catCursor=clamp(m.catCursor+d,0,Math.max(m.catalog.length-1,0)); }
 function catEdit(){ S.mfd.catEdit=true; S.mfd.catRow=0; S.mfd.cursorOn=true; } // Stored Flight Plan Page
 function loadAprAt(id,k){ // on the approach highlighted on the page before, its transition next [guide p. 244]
- setMfdPage("PROC"); procOpen(); procKind("APR"); if(id&&PROCDB[id])S.procAirport=id;
+ setMfdPage("PROC"); procOpen(); procKind("APR"); if(id&&PROCDB[id]){S.procAirport=id;S.proc.stage=procList(id,"APR").length?1:0;}
  if(k!=null&&procList(S.procAirport,"APR").length)Object.assign(S.proc,{stage:2,idx:clamp(k,0,procList(S.procAirport,"APR").length-1),trans:0});
  S.mfd.cursorOn=true; }
 function menuChoose(){ const m=S.mfd.menu; if(!m)return; const it=m.items[m.idx];
@@ -769,7 +781,7 @@ function clrPress(hold,isPFD){
   else if(fmsWinKey("PFD","CLR"));
   else if(S.pfdMenu)S.pfdMenu=null;
   else if(S.dtoWin&&S.dtoWin.unit==="PFD")dtoClr();
-  else if(S.pfd.procWindow){ if(S.proc.view==="load")S.proc.view="window";
+  else if(S.pfd.procWindow){ if(procChoices())S.proc.shut=true; else if(S.proc.view==="load")S.proc.view="window";
    else S.pfd.procWindow=false; }
   else if(S.pfd.fplWindow){if(!S.pfd.fplCursorOn||!fplClear())S.pfd.fplWindow=false;} // removes what is highlighted [guide p. 214]
   else if(S.pfd.nrstWindow){if(S.pfd.nrstInfo)nrstEnt();else S.pfd.nrstWindow=false;}
@@ -798,7 +810,7 @@ function clrPress(hold,isPFD){
  if(p==="FPL"&&S.mfd.cursorOn&&fplClear())return;
  if(p==="FPLCAT"&&S.mfd.catEdit){const c=catPlan(),i=S.mfd.catRow;if(S.mfd.cursorOn&&c.legs[i])fmsConfirm("Remove "+c.legs[i]+"?",()=>catSplice(i,1));else S.mfd.catEdit=false;return;}
  if(p==="FPLCAT"&&S.mfd.cursorOn&&catPlan()){catDo("DELETE");return;}
- if(p==="PROC"&&S.proc.view==="load"){S.proc.view="window";return;}
+ if(p==="PROC"&&S.proc.view==="load"){if(procChoices())S.proc.shut=true;else S.proc.view="window";return;}
  if(S.mfd.cursorOn){S.mfd.cursorOn=false;return;} // tap backs out one level
  if(p!=="NAVMAP")setMfdPage(S.mfd.prevPage&&S.mfd.prevPage!==p?S.mfd.prevPage:"NAVMAP");
 }
@@ -890,8 +902,7 @@ function fmsTurn(d,outer){ const p=S.mfd.page;
   if(p==="NAVMAP"||p==="WX")S.mfd.panX+=d*14;
   else if(p==="FPL")fplTurn(d,true);
   else if(p==="FPLCAT")catTurn(d);
-  else if(p==="PROC"){ if(S.proc.view==="window")procTurn(d);
-   else S.proc.stage=clamp(S.proc.stage+d,0,4); }
+  else if(p==="PROC")procKnob("MFD",d,true);
   else if(p==="SETUP")S.setupCursor=clamp(S.setupCursor+d,0,SETUP_FIELDS.length-1);
   else if(p==="WPTAPT"&&["DP","STAR","APR"].includes(mfdSoftInit().wptView)){
    const m=mfdSoftInit();m.wptField=clamp(m.wptField+d,0,4); } // large knob highlights box [guide]
@@ -920,7 +931,7 @@ function fmsTurn(d,outer){ const p=S.mfd.page;
   else if(S.fplAlt)S.fplAltEdit=clamp((S.fplAltEdit??legAltAt(S.fplCursor)??Math.round(S.alt/100)*100)+d*100,0,30000);
   else wpeOpen("MFD",d,"FPL"); }
  else if(p==="FPLCAT"){ if(S.mfd.catEdit)wpeOpen("MFD",d,"CAT"); else catTurn(d); }
- else if(p==="PROC"&&S.proc.view!=="window")procTurn(d);
+ else if(p==="PROC")procKnob("MFD",d,false);
  else if(p==="SETUP"&&S.mfd.editing)setupCycle(S.setupCursor,d);
  else if(p==="WPTAPT"&&["DP","STAR","APR"].includes(mfdSoftInit().wptView)){
   const m=mfdSoftInit(),view=m.wptView,rows=wptRows(p);
