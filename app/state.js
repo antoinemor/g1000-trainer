@@ -476,6 +476,7 @@ function gaPress(){ const a=S.afcs,wasAp=a.ap;
  a.fd=true; a.ap=false; a.cws=false;
  if(wasAp)a.apDiscUntil=S.time+5; // AP annunciation flashes yellow 5 s [guide p481]
  a.rollCoupled="GA"; a.pitchCoupled="GA"; // wings level, 7-degree pitch-up, both fields annunciate GA
+ S.throttle=Math.max(S.throttle,0.85); // no autothrottle on the real unit: the demo pilot adds climb power, else GA at approach power descends [trainer]
  a.rollArmed=""; a.pitchArmed2=""; a.apr=false; // armed modes cancelled; ALTS re-arms below
  a.rollLost=""; a.pitchLost=""; a.rollAuto=""; a.pitchAuto="";
  const L=aprLoaded(),lab=cdiLabel();
@@ -558,7 +559,11 @@ function altitudeAlert(){ const al=S.altAlert,off=Math.abs(S.altBug-S.alt);
 function afcsCapture(){ const a=S.afcs;
  // CDI source changed away from coupled/armed source: revert ROL, drop vertical [guide]
  const lab=cdiLabel();
- if(/^(GPS|VOR|LOC)/.test(a.rollCoupled)&&a.rollCoupled!==lab){
+ // GPS coupled with LOC armed (APR pressed before the auto-switch, or NAV
+ // at the switch): GPS keeps steering until LOC capture, GS stays armed
+ // [guide pp. 372, 375, 462]. Any other source change reverts as below.
+ const gpsToLoc=a.rollCoupled==="GPS"&&a.rollArmed===lab&&lab.startsWith("LOC");
+ if(/^(GPS|VOR|LOC)/.test(a.rollCoupled)&&a.rollCoupled!==lab&&!gpsToLoc){
   a.rollLost=a.rollCoupled;a.rollLostAt=S.time;a.rollCoupled="ROL";
   if(["GS","GP"].includes(a.pitchCoupled))a.pitchCoupled="PIT"; a.pitchArmed2="";}
  if(a.rollArmed&&a.rollArmed!=="BC"&&a.rollArmed!==lab&&!(a.rollArmed.startsWith("LOC")&&aprLoaded())){a.rollArmed="";a.pitchArmed2="";} // LOC+GS may arm while GPS CDI [guide]
@@ -660,7 +665,9 @@ function legSteerRoll(){ return gpsSteerRoll(); }
 // this power, and more only while there is speed to trade.
 function climbPitch(){ const vy=acft().speeds.vy,vyTas=vy*(1+S.altTrue/45000);
  return Math.asin(clamp((levelFlight(S.throttle).tas-vyTas)/climbCost(),-0.2,0.5))*180/Math.PI+(S.ias-vy)*0.4; }
-function demoCommands(fd){ const d=demoTrack(fd); return{...d,pitchCmd:Math.min(d.pitchCmd,climbPitch())}; }
+function demoCommands(fd){ const d=demoTrack(fd);
+ if(S.afcs.pitchCoupled==="GA")return{...d,pitchCmd:fd.pitchCmd}; // demo pilot flies the GA pitch-up, not the demo altitude [guide sec.7]
+ return{...d,pitchCmd:Math.min(d.pitchCmd,climbPitch())}; }
 function demoTrack(fd){ const a=S.afcs;
  if(S.demoMode==="TRK FPL")return{pitchCmd:altHoldPitch(S.demoAlt),rollCmd:clamp(legSteerRoll(),-20,20),pitchLag:0.8,rollLag:1.4};
  if(S.demoMode==="TRK FPL+V"){ let pitchCmd;
@@ -1138,6 +1145,7 @@ function procVectorToFinal(){ const L=aprLoaded(); if(!L||!L.faf)return false;
  return true; }
 function cdiToLoc(i=0){ setCdi("VOR"+(i+1)); S.crs=Math.round(aprLoaded().p.crs??finalCourse()); }
 function procMissed(){ const L=aprLoaded(); if(!L||!L.missed.length)return false;
+ if(cdiLabel().startsWith("LOC"))setCdi("GPS"); // missed activation sequences CDI LOC->GPS, GA/SUSP/PROC alike [guide p481]
  // Sequence to missed approach holding point; legs already in FPL region
  S.proc.active=true; S.proc.susp=false; S.proc.vtf=false; S.proc.missedActive=true; S.proc.turned=false;
  S.directTo=S.dtoFrom=S.dtoIndex=S.obsLeg=null; S.seqSuspended=false; leaveHold();
