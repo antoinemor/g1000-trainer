@@ -660,13 +660,23 @@ api.onSoftkey("MFD",2);A(S.mfd.eis==="SYSTEM","SYSTEM strip subpage");
 A(api.mfdSoftLabels()[6]==="RST FUEL"&&api.mfdSoftLabels()[7]==="GAL REM","SYSTEM RST FUEL7 GAL REM8");
 {const sys=Object.fromEntries(api.AIRCRAFT["182T"].eis.SYSTEM);
  A(sys.fuel-26-sys.remRow>=15,"182T SYSTEM GAL REM clear of FUEL QTY label");}
-// Regression: no EIS element clipped by strip top / NAV freq box above it.
-// Top offset per kind from app/eis.js (arc radius 65, bar/tank label -26...).
-{const topOff={arc:65,bar:34,tank:34,numbers:30,row:14,title:14,columns:0};
+// A gauge's extent around its line, by kind; nothing touches the next one, the
+// NAV box above the strip or the softkeys under it.
+{const span=(g,y,y2)=>{const a=globalThis.eisArc(g);return({arc:[y-a.rad-1,y+a.num+12],bar:[y-33,y+(g.ends?13:0)],tank:[y-33,y+32],
+   numbers:[y-28,y+7],row:[y-7,y+7],title:[y-5,y+6],columns:[y-4,y2+16]})[g.kind];};
  for(const[id,ac]of Object.entries(api.AIRCRAFT))
-  for(const[page,items]of Object.entries(ac.eis))
-   for(const[name,y]of items){const g=ac.gauges[name];
-    A(y-(topOff[g.kind]??0)>=0,`${id} ${page} ${name} top inside EIS strip (y=${y})`);}}
+  for(const[page,items]of Object.entries(ac.eis)){let last=0,above="the top";
+   for(const[name,...at]of items){const[top,bottom]=span(ac.gauges[name],...at);
+    A(top-last>=2,`${id} ${page}: ${name} clear of ${above} (${last} to ${top})`);last=bottom;above=name;}
+   A(last<=680,`${id} ${page}: ${above} clear of the softkeys (${last})`);}
+ // Where the guide's figures have them, whose strips are as large as this one
+ const at=(id,page)=>api.AIRCRAFT[id].eis[page].map(x=>x.join(" ")).join();
+ A(at("182T","ENGINE")==="man 68,rpm 180,ff 270,oilP 318,oilT 366,cht 414,egt 462,fuel 509,electrical 564,volts 610,amps 665","182T ENGINE as in Fig 3-5");
+ A(at("182T","LEAN")==="man 68,rpm 180,ffRow 242,egtGraph 270 375,egtRow 405,peakRow 427,chtGraph 457 545,chtRow 575,fuel 641","182T LEAN as in Fig 3-8");
+ A(at("182T","SYSTEM")==="man 68,rpm 180,oilPRow 243,oilTRow 273,hoursRow 303,vac 360,fuelCalc 373,ffRow 396,usedRow 426,remRow 456,fuel 509,electrical 564,volts 610,amps 665","182T SYSTEM as in Fig 3-10");
+ A(at("172S","ENGINE")==="rpm 68,ff 173,oilP 231,oilT 291,egt 351,vac 411,fuel 473,hours 529,electrical 566,volts 612,amps 667","172S ENGINE as in Fig 3-5");
+ A(at("172S","LEAN")==="rpm 68,egtGraph 172 252,egtRow 282,peakRow 312,chtGraph 377 465,chtRow 495,ffRow 555,fuel 636","172S LEAN as in Fig 3-8");
+ A(at("172S","SYSTEM")==="rpm 68,oilPRow 193,oilTRow 233,fuelCalc 285,ffRow 322,usedRow 368,remRow 413,fuel 484,electrical 565,volts 611,amps 666","172S SYSTEM as in Fig 3-10");}
 api.onSoftkey("MFD",7);A(S.mfdSoft===3&&api.mfdSoftLabels()[7]==="64 GAL"&&api.mfdSoftLabels()[8]==="87 GAL","GAL REM submenu 182 tab/full");
 S.engine.galRem=50;api.onSoftkey("MFD",3);A(S.engine.galRem===40,"-10 GAL");
 api.onSoftkey("MFD",6);A(S.engine.galRem===50,"+10 GAL");

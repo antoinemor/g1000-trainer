@@ -43,6 +43,8 @@ const EIS_COMMON={
  volts:{kind:"numbers",label:"VOLTS",heading:["M","BUS","E"],values:["volts","essVolts"],digits:1},
  amps:{kind:"numbers",label:"AMPS",heading:["M","BATT","S"],values:["amps","sbyAmps"],digits:1,signed:true,caution:0},
 };
+// The DA40 strip's round gauges: larger, turned 10 degrees, their numbers lower [DA40 guide 190-00592-07 Fig 3-1]
+const DA40_ARC={cx:73,rad:67.5,start:213,name:[14,15],num:35.5,ends:[43,26]};
 const AIRCRAFT={
  "DA40":{ // Diamond DA 40 AFM Doc. 6.01.01-E Rev. 8/9 (IO-360 XLS, as N949KC)
   speeds:{vr:59,vx:64,vy:66,vglide:73}, // lift-off/climb-out/glide at 1150kg; vx [U]
@@ -53,8 +55,8 @@ const AIRCRAFT={
   gauges:{...EIS_COMMON,
    // Strip scales/order: Cockpit Reference 190-00324-10 p.5 (DA40 column,
    // extended-range tanks; FUEL PRES bar is EASA-only, omitted for N949KC).
-   man:{kind:"arc",label:"MAN IN",value:"man",digits:1,scale:[10,31],bands:[[10,31,"green"]]},
-   rpm:{kind:"arc",label:"RPM",value:"rpm",step:10,scale:[0,3000],bands:[[500,2700,"green"],[2700,3000,"red"]]},
+   man:{kind:"arc",dial:DA40_ARC,label:"MAN IN",value:"man",digits:1,scale:[10,31],bands:[[10,31,"green"]]},
+   rpm:{kind:"arc",dial:DA40_ARC,label:"RPM",value:"rpm",step:10,scale:[0,3000],bands:[[500,2700,"green"],[2700,3000,"red"]]},
    ff:{kind:"bar",label:"FUEL FLOW GPH",value:"ff",ends:true,ticks:10,scale:[0,25],bands:[[0,2,"red"],[2,20,"green"],[20,25,"yellow"]]},
    oilP:{...EIS_COMMON.oilP,bands:[[0,25,"red"],[25,55,"yellow"],[56,95,"green"],[96,97,"yellow"]]},
    oilT:{...EIS_COMMON.oilT,bands:[[149,230,"green"],[231,245,"yellow"]]},
@@ -84,10 +86,12 @@ const AIRCRAFT={
    fuelRDial:{kind:"dial",label:"R FUEL QTY\nGAL",value:"fuelR",digital:false,scale:[0,25],ticks:[0,5,10,15,20,25],bands:[[0,3,"yellow"],[3,16,"green"],[19,25,"green"]],deadZone:[16,19]}},
   eisFull:true, // ENGINE softkey opens the full-page EIS-ENGINE display
   svt:true, // SVS option [Cockpit Ref p.51]: SYN VIS softkeys, DA40 only in this trainer
-  eis:{ // DA40 guide 190-00592-02 sec.3: single VOLTS/AMPS, no EGT bar
-   ENGINE:[["man",67],["rpm",180],["ff",273],["cht",321],["oilT",369],["oilP",417],["ampsBar",465],["voltsBar",513],["fuel",575]],
-   LEAN:[["man",67],["rpm",180],["ffRow",243],["egtGraph",271,376],["egtRow",407],["peakRow",430],["chtGraph",457,546],["chtRow",576]],
-   SYSTEM:[["man",67],["rpm",180],["oilPRow",244],["oilTRow",274],["remRow",343],["usedRow",373],["endurRow",403],["rangeRow",433],["fuel",510],["voltsRow",585],["ampsRow",615]]},
+  eis:{ // DA40 guide 190-00592-02 sec.3: single VOLTS/AMPS, no EGT bar.
+   // ENGINE as in guide 190-00592-07 Fig 3-1; the bars under FUEL FLOW evenly spaced,
+   // as only an EASA airplane has its FUEL PRES [I]
+   ENGINE:[["man",75],["rpm",205],["ff",304],["cht",363],["oilT",422],["oilP",480],["ampsBar",539],["voltsBar",598],["fuel",647]],
+   LEAN:[["man",75],["rpm",205],["ffRow",275],["egtGraph",300,405],["egtRow",436],["peakRow",459],["chtGraph",486,575],["chtRow",605]],
+   SYSTEM:[["man",75],["rpm",205],["oilPRow",275],["oilTRow",305],["remRow",365],["usedRow",395],["endurRow",425],["rangeRow",455],["fuel",525],["voltsRow",600],["ampsRow",630]]},
   performance:{ // AFM 5.3.2 best-economy FF/MP at MSL; TAS from 5.3.9 example + Diamond specs [U]
    power:[[0,10,1000,1.5,10],
     [0.45,105,2200,6.3,20.2],[0.55,118,2200,7.2,22.4],
@@ -108,10 +112,10 @@ const AIRCRAFT={
    hoursRow:{kind:"row",label:"ENG HRS",value:"engHrs",digits:1},
    vac:{kind:"bar",label:"VAC",value:"vac",digits:1,number:"right",ticks:3,scale:[0,7],bands:[[4.5,5.5,"green"]]},
    fuel:{kind:"tank",label:"FUEL QTY",values:["fuelL","fuelR"],scale:[0,35],bands:[[0,8,"yellow"],[8,35,"green"]]}}, // red line at 0, full 35/side [POH]
-  eis:{ // stream layout [E]
-   ENGINE:[["man",67],["rpm",180],["ff",273],["oilP",328],["oilT",374],["cht",420],["egt",466],["fuel",510],["electrical",568],["volts",622],["amps",676]],
-   LEAN:[["man",67],["rpm",180],["ffRow",271],["egtGraph",290,395],["egtRow",439],["peakRow",463],["chtGraph",485,570],["chtRow",604],["fuel",640]],
-   SYSTEM:[["man",67],["rpm",180],["oilPRow",271],["oilTRow",301],["hoursRow",331],["vac",385],["ffRow",408],["usedRow",435],["remRow",465],["fuel",510],["electrical",568],["volts",622],["amps",676]]},
+  eis:{ // lines as in guide 190-00498-08 Fig 3-5, 3-8, 3-10
+   ENGINE:[["man",68],["rpm",180],["ff",270],["oilP",318],["oilT",366],["cht",414],["egt",462],["fuel",509],["electrical",564],["volts",610],["amps",665]],
+   LEAN:[["man",68],["rpm",180],["ffRow",242],["egtGraph",270,375],["egtRow",405],["peakRow",427],["chtGraph",457,545],["chtRow",575],["fuel",641]],
+   SYSTEM:[["man",68],["rpm",180],["oilPRow",243],["oilTRow",273],["hoursRow",303],["vac",360],["fuelCalc",373],["ffRow",396],["usedRow",426],["remRow",456],["fuel",509],["electrical",564],["volts",610],["amps",665]]},
   performance:{ // fig. 5-9 sheet 3: 2000 ft, 2400 RPM, standard temperature
    power:[[0,9,1000,2,10], // idle [U]: comes down about 9:1 at best glide
     [0.60,122,2400,10.7,20],[0.65,126,2400,11.4,21],[0.69,131,2400,12.1,22],
@@ -131,10 +135,10 @@ const AIRCRAFT={
    vac:{kind:"bar",label:"VAC",value:"vac",digits:1,number:"right",ticks:3,scale:[0,7],bands:[[4.5,5.5,"green"]]},
    hours:{kind:"row",label:"ENG HRS",value:"engHrs",digits:1,x:[8,148]},
    fuel:{kind:"tank",label:"FUEL QTY",values:["fuelL","fuelR"],scale:[0,24],bands:[[0,5,"yellow"],[5,24,"green"]]}}, // red line at 0, sensor max 24/side [POH]
-  eis:{ // stream layout [E]
-   ENGINE:[["rpm",67],["ff",168],["oilP",229],["oilT",281],["vac",333],["egt",385],["fuel",452],["hours",541],["electrical",568],["volts",622],["amps",676]],
-   LEAN:[["rpm",67],["egtGraph",172,272],["egtRow",321],["peakRow",345],["chtGraph",400,470],["chtRow",519],["ffRow",569],["fuel",625]],
-   SYSTEM:[["rpm",67],["oilPRow",212],["oilTRow",252],["ffRow",323],["usedRow",365],["remRow",411],["fuel",461],["electrical",568],["volts",622],["amps",676]]},
+  eis:{ // lines as in guide 190-00498-08 Fig 3-5, 3-8, 3-10
+   ENGINE:[["rpm",68],["ff",173],["oilP",231],["oilT",291],["egt",351],["vac",411],["fuel",473],["hours",529],["electrical",566],["volts",612],["amps",667]],
+   LEAN:[["rpm",68],["egtGraph",172,252],["egtRow",282],["peakRow",312],["chtGraph",377,465],["chtRow",495],["ffRow",555],["fuel",636]],
+   SYSTEM:[["rpm",68],["oilPRow",193],["oilTRow",233],["fuelCalc",285],["ffRow",322],["usedRow",368],["remRow",413],["fuel",484],["electrical",565],["volts",611],["amps",666]]},
   performance:{ // fig. 5-8 sheet 1: 2000 ft, standard temperature
    power:[[0,9,1000,1.5], // idle [U]: comes down about 9:1 at best glide
     [0.44,90,2100,6.6],[0.50,97,2200,7.3],[0.57,104,2300,8.1],[0.64,110,2400,9.0],

@@ -35,29 +35,34 @@ const eisTxt=(c,s,x,y,size,col,al)=>{const w=txtW(c,s,size);txt(c,s,Math.round(a
 // Dual-dial digital placement [Cockpit Ref p.6 figure]: inset from the
 // rim bands, clear of the circle at that height (harness-asserted).
 const EIS_DUAL={off:.36,unitY:.24,digY:.58,digSize:19};
+// A round gauge's measures: center, radius, the angle of its low end, and from
+// the center down: its name (size, line), its number, the numbers of its two
+// ends. Of the Nav III guide's figures; an airplane's own go in the gauge's dial.
+const EIS_ARC={cx:75,rad:64.5,start:202.5,name:[10,7],num:31,ends:[32,32]};
+const eisArc=g=>({...EIS_ARC,...g.dial});
+if(typeof globalThis!=="undefined")globalThis.eisArc=eisArc;
 const EIS_KINDS={
- // A round one, its number under the name. start: the angle of its low end;
- // it goes 225 degrees round from there.
+ // A round one, its number under the name. It goes 225 degrees round.
  arc(c,g,r,y){
-  const cx=73,start=g.start??202.5,v=r[g.value];
+  const{cx,rad:R,start,name,num,ends}=eisArc(g),v=r[g.value];
   const at=(f,rad)=>{const t=(start-225*f)*Math.PI/180;return[cx+rad*Math.cos(t),y-rad*Math.sin(t)];};
   const ring=(f0,f1,rad,col,w)=>{c.lineWidth=w;c.strokeStyle=col;c.beginPath();
    const n=Math.max(1,Math.ceil(60*(f1-f0)));
    for(let i=0;i<=n;i++){const p=at(f0+(f1-f0)*i/n,rad);i?c.lineTo(...p):c.moveTo(...p);}
    c.stroke();};
-  ring(0,1,64.5,C.w,1);
+  ring(0,1,R,C.w,1);
   let bands=g.bands;
   if(g.greenTopAlt){let top=2500;for(const[alt,t]of g.greenTopAlt)if((S.alt||0)>=alt)top=t;
    bands=bands.map(([lo,hi,col])=>col==="green"?[lo,top,col]:lo>=2500&&lo<2700?[top,2700,col]:[lo,hi,col]);}
-  for(const[lo,hi,col]of bands)ring(eisAt(g,lo),eisAt(g,hi),60,EIS_COLOR[col],5);
-  for(const f of[0,1])LN(c,...at(f,65),...at(f,53),C.w,1.5);
-  if(eisHas(v)){const f=clamp(eisAt(g,v),0,1),[mx,my]=at(f,47),[tx,ty]=at(f,57);
+  for(const[lo,hi,col]of bands)ring(eisAt(g,lo),eisAt(g,hi),R-4.5,EIS_COLOR[col],5);
+  for(const f of[0,1])LN(c,...at(f,R+.5),...at(f,R-11.5),C.w,1.5);
+  if(eisHas(v)){const f=clamp(eisAt(g,v),0,1),[mx,my]=at(f,R-17.5),[tx,ty]=at(f,R-7.5);
    const ux=(tx-mx)/10,uy=(ty-my)/10; // along the needle
-   LN(c,...at(f,8),...at(f,44),C.w,2);
-   poly(c,[[tx,ty],[mx-uy*5,my+ux*5],at(f,41),[mx+uy*5,my-ux*5]],C.w);}
-  eisTxt(c,g.label,cx,y+9,14,C.w,"c");
-  eisTxt(c,eisNum(g,v),cx,y+34,25,C.w,"c");
-  eisTxt(c,String(g.scale[0]),9,y+34,10,C.w);eisTxt(c,String(g.scale[1]),149,y+34,10,C.w,"r");},
+   LN(c,...at(f,8),...at(f,R-20.5),C.w,2);
+   poly(c,[[tx,ty],[mx-uy*5,my+ux*5],at(f,R-23.5),[mx+uy*5,my-ux*5]],C.w);}
+  eisTxt(c,g.label,cx,y+name[1],name[0],C.w,"c");
+  eisTxt(c,eisNum(g,v),cx,y+num,25,C.w,"c");
+  eisTxt(c,String(g.scale[0]),9,y+ends[0],10,C.w);eisTxt(c,String(g.scale[1]),149,y+ends[1],10,C.w,"r");},
  // One lying down. ends: the scale's two ends under it. A reading for each
  // cylinder: the hottest one, its number in the pointer.
  bar(c,g,r,y,bx,bw){
@@ -69,8 +74,8 @@ const EIS_KINDS={
   LN(c,bx,y-.5,bx+bw,y-.5,C.w,1);
   for(const x of[bx,bx+bw])LN(c,x+.5,y-14,x+.5,y,C.w,1);
   for(let i=1;i<=(g.ticks||0);i++){const x=Math.round(bx+bw*i/(g.ticks+1))+.5;LN(c,x,y-11,x,y,C.w,1);}
-  if(g.ends){eisTxt(c,String(g.scale[0]),bx-1,y+9,10,C.w);eisTxt(c,String(g.scale[1]),bx+bw+7,y+9,10,C.w,"r");}
-  eisTxt(c,g.label,cx,y-26,14,C.w,"c");
+  if(g.ends){eisTxt(c,String(g.scale[0]),bx-1,y+8,10,C.w);eisTxt(c,String(g.scale[1]),bx+bw+7,y+8,10,C.w,"r");}
+  eisTxt(c,g.label,cx,y-28,14,C.w,"c");
   if(eisHas(v)){const x=eisX(g,v,bx,bw);
    poly(c,[[x,y-1],[x-7,y-8],[x-7,y-18],[x+7,y-18],[x+7,y-8]],C.w,C.blk,1);
    if(cyl!=null)eisTxt(c,String(cyl+1),x+.5,y-11,10,C.blk,"c");}},
@@ -82,7 +87,7 @@ const EIS_KINDS={
   const shown=v=>dz&&v>dz[0]&&v<dz[1]?dz[0]:Math.min(v,g.bands.length?g.bands[g.bands.length-1][1]:max);
   LN(c,EIS_X,y+.5,EIS_X+EIS_W,y+.5,C.w,1);
   eisBands(c,g,y-3,7);
-  eisTxt(c,g.label+" "+r.fuelUnit,73,y-26,14,C.w,"c");
+  eisTxt(c,g.label+" "+r.fuelUnit,73,y-27,14,C.w,"c");
   const mark=(v,text)=>{const x=eisX(g,v)+.5;LN(c,x,y-7,x,y+8,C.w,1);eisTxt(c,text,Math.max(12,x),y+27,10,C.w,"c");};
   for(let v=0;v<max;v+=step)mark(v,String(v));
   mark(max,g.endLabel||"F");
