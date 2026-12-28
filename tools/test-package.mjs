@@ -690,6 +690,14 @@ A(true, "global build instance renders");
   };
   let made = 0;
   class Shape { constructor() { made++; this.runs = []; } rect(x, y, w) { this.runs.push([x, y, w]); } }
+  // Freeze the clock: the UTC seconds digit at the MFD's corner
+  // otherwise flips between the slow and fast draws and the pixel
+  // sets differ for a reason that has nothing to do with letters.
+  const RealDate = Date, frozen = RealDate.UTC(2026, 0, 1, 12, 0, 0);
+  class FixedDate extends RealDate {
+    constructor(...a) { super(...(a.length ? a : [frozen])); }
+    static now() { return frozen; } }
+  globalThis.Date = FixedDate;
   for (const font of ["inconsolata", "noto"]) {
     const slow = screens(font);
     globalThis.Path2D = Shape; made = 0;
@@ -698,6 +706,7 @@ A(true, "global build instance renders");
     A(fast.lit === slow.lit && fast.lit.length > 1000, font + ": letters as shapes cover the same pixels");
     A(fast.calls * 8 < slow.calls && first < 400, font + ": far fewer calls (" + fast.calls + " for " + slow.calls + ", " + first + " shapes)");
   }
+  globalThis.Date = RealDate;
 }
 
 // The active frequency of the CDI's receiver is green, both white on GPS [guide p113].

@@ -788,8 +788,10 @@ api.onSoftkey("MFD",10);A(!S.mfd.eis,"EIS BACK");
   S.mfd.eis="ENGINE";A(cyan().length===0,"DA40 ENGINE page marks no cylinder");
   const egts=api.eisReadings().egts,hi=egts.indexOf(Math.max(...egts));
   S.mfd.eis="LEAN";A(hi>0&&cyan().length===1&&cyan()[0]>599+hi*38,"DA40 LEAN marks the hottest EGT");
-  S.engine.assist=true;S.engine.leanPeak=1500;
+  S.engine.assist=true;S.engine.peaks=[1500,null,null,null];S.engine.peakOrder=[0];
   A(cyan().length===2&&cyan().every(x=>x>590&&x<632),"DA40 LEAN: the peaked cylinder's peak and 1st tag");
+  S.engine.peaks=[1500,1510,1490,1530];S.engine.peakOrder=[2,0,1,3];
+  A(cyan().length===6,"DA40 LEAN: four peak markers + 1st + Last tags");
   Object.assign(S.engine,e);api.setAircraft(keep);S.mfd.eis=null;}
  // Strip rows fit: label (x=10, size 14) clear of right-aligned value
  // (right edge 141, size 17); worst value is 6 chars (e.g. 2455.9).
@@ -822,6 +824,67 @@ api.onSoftkey("MFD",10);A(!S.mfd.eis,"EIS BACK");
    if(gg.kind!=="row")continue;
    A(10+api.txtW(null,gg.label,14)+6<=141-api.txtW(null,worst[gg.value]||"8888",17),
     "strip row label fits "+gg.label);}}
+
+// Lean assist, full mixture sweep [DA40 guide sec.3.3; Cessna sec.3.2]:
+// ENGINE -> LEAN seeks the hottest cylinder, leaning peaks each in
+// turn (1st..Last, delta-peak negative lean of peak), LEAN again
+// exits; the Cessna strip identifies the first peak only.
+{const keep={ac:S.aircraft,mix:S.mixture,lat:S.lat,lon:S.lon,alt:S.alt,altTrue:S.altTrue,
+  hdg:S.hdg,trk:S.trk,ias:S.ias,tas:S.tas,gs:S.gs,vs:S.vs,pitch:S.pitch,roll:S.roll,
+  time:S.time,fplActive:S.fplActive,thr:S.throttle};
+ const sweep=to=>{for(let m=S.mixture;m>to;m-=0.01){S.mixture=Math.round((m-0.01)*100)/100;api.stepSim(1/40);}};
+ api.setAircraft("DA40");S.mixture=1;S.mfd.page="NAVMAP";S.mfd.eis=null;S.mfdSoft=0;
+ api.onSoftkey("MFD",0);
+ A(S.mfd.eis==="ENGINE"&&!S.engine.assist&&api.eisReadings().belowPeak===null,
+  "DA40 ENGINE page: no lean assist, no delta-peak");
+ api.stepSim(1/40);const ffRich=S.engine.ff,egtRich=api.leanEgts().slice();
+ api.onSoftkey("MFD",5);
+ A(S.mfd.eis==="LEAN"&&S.engine.assist&&S.engine.peakOrder.length===0,
+  "DA40 LEAN softkey enters lean assist [sec.3.3]");
+ A(S.engine.cyl===egtRich.indexOf(Math.max(...egtRich)),
+  "DA40 LEAN first highlights the hottest EGT (cyl "+(S.engine.cyl+1)+")");
+ sweep(0.68);
+ A(S.engine.peakOrder.join()==="2","DA40 sweep: cyl 3 peaks first (1st) at mixture "+S.mixture);
+ A(api.eisReadings().belowPeak<0,"DA40 delta-peak negative lean of first peak");
+ sweep(0.50);
+ A(S.engine.peakOrder.join()==="2,0,1,3","DA40 sweep: 1st..Last order "+S.engine.peakOrder);
+ {const r=api.eisReadings();
+  A(r.peaks.every((p,i)=>p>r.egts[i]),"DA40 every peak marker above its EGT lean of peak");
+  A(r.belowPeak<-20&&S.engine.cyl===3,"DA40 delta-peak of the last cylinder "+Math.round(r.belowPeak));
+  A(S.engine.ff<ffRich*0.85,"DA40 fuel flow falls as leaned "+ffRich.toFixed(1)+"->"+S.engine.ff.toFixed(1));}
+ {const pk=S.engine.peaks[3];S.mixture=0.63;api.stepSim(1/40);
+  A(Math.abs(api.eisReadings().belowPeak)<12&&S.engine.peaks[3]===pk,
+   "DA40 enriching back to peak: delta-peak to ~0, peak not updated");}
+ api.onSoftkey("MFD",5);
+ A(S.mfd.eis==="ENGINE"&&!S.engine.assist&&api.eisReadings().belowPeak===null&&
+   api.eisReadings().peaks.every(p=>p===null),"DA40 LEAN again exits assist, markers gone");
+ api.onSoftkey("MFD",0);A(!S.mfd.eis,"DA40 ENGINE returns to default operation");
+ // A failed EGT probe never peaks and is never the hottest.
+ api.setFail("egt3",true);S.mixture=1;api.onSoftkey("MFD",0);api.onSoftkey("MFD",5);
+ A(S.engine.cyl!==2,"DA40 failed EGT probe not highlighted");
+ sweep(0.50);
+ A(!S.engine.peakOrder.includes(2)&&S.engine.peakOrder.length===3,
+  "DA40 failed probe peaks never, no Last: "+S.engine.peakOrder);
+ api.setFail("egt3",false);api.onSoftkey("MFD",5);api.onSoftkey("MFD",0);
+ // Cessna strip: CYL SLCT, ASSIST first-peak-only, CYL disabled in assist.
+ api.setAircraft("182T");S.mixture=1;S.mfd.eis=null;S.mfdSoft=0;
+ api.onSoftkey("MFD",0);api.onSoftkey("MFD",1);
+ A(S.mfd.eis==="LEAN"&&!S.engine.assist,"182T LEAN strip, assist not yet on");
+ const cyl0=S.engine.cyl;api.onSoftkey("MFD",4);
+ A(S.engine.cyl===(cyl0+1)%6,"182T CYL SLCT cycles");
+ api.onSoftkey("MFD",5);A(S.engine.assist,"182T ASSIST on");
+ const cylA=S.engine.cyl;api.onSoftkey("MFD",4);
+ A(S.engine.cyl===cylA,"182T CYL SLCT disabled in assist [sec.3.2]");
+ sweep(0.50);
+ A(S.engine.peakOrder.length===1&&api.eisReadings().belowPeak<0,
+  "182T assist identifies the first peak only (cyl "+(S.engine.peakOrder[0]+1)+")");
+ api.onSoftkey("MFD",5);
+ A(!S.engine.assist&&api.eisReadings().belowPeak===null,"182T ASSIST off removes peak + delta-peak");
+ Object.assign(S,{lat:keep.lat,lon:keep.lon,alt:keep.alt,altTrue:keep.altTrue,hdg:keep.hdg,
+  trk:keep.trk,ias:keep.ias,tas:keep.tas,gs:keep.gs,vs:keep.vs,pitch:keep.pitch,roll:keep.roll,
+  time:keep.time,fplActive:keep.fplActive,throttle:keep.thr,mixture:keep.mix});
+ api.setAircraft(keep.ac);S.mfd.eis=null;S.mfdSoft=0;
+ console.log("ALL PASS (lean assist sweep)");}
 S.mfd.page="CHKLIST";S.mfd.cursorOn=true;S.mfd.chkCat=0;S.mfd.chkItem=0;
 api.entPress();A(S.mfd.chkDone["0:0"]===true,"Checklist check-off");
 A(api.dataBarValue("ESA").length>0&&api.dataBarValue("TKE").includes("°"),"data bar ESA/TKE");

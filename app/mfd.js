@@ -294,11 +294,12 @@ function eisReadings(){ const e=S.engine,n=acft().cylinders;
  // draw no pointer and "___"; per-cylinder probes fail individually.
  const dead=k=>failOn("gea")||failOn(k);
  const per=(vals,k)=>vals.map((v,i)=>dead(k)||failOn(k+(i+1))?null:v);
- const egts=per(e.egts||cyls(e.egt,22),"egt"),chts=per(e.chts||cyls(e.cht,9),"cht"); // measured for each, or spread around one value
- const leanPeak=e.assist&&egts[e.cyl]!=null?e.leanPeak:null;
+ const egts=per(e.egts||leanEgts(),"egt"),chts=per(e.chts||leanChts(),"cht"); // measured for each, or the mixture model
+ const peaks=e.assist?egts.map((v,i)=>v==null?null:(e.peaks||[])[i]??null):egts.map(()=>null);
+ const leanPeak=peaks[e.cyl]??null;
  const galRem=failOn("gea")?null:(e.galRem??e.fuelL+e.fuelR); // totalizer, not qty sensors
  const hrs=!dead("ff")&&e.ff>0.1&&galRem!=null?galRem/e.ff:null;
- const r={...e,egts,chts,leanPeak,belowPeak:leanPeak==null||egts[e.cyl]==null?null:egts[e.cyl]-leanPeak,
+ const r={...e,egts,chts,peaks,peakOrder:e.assist?(e.peakOrder||[]):[],leanPeak,belowPeak:leanPeak==null||egts[e.cyl]==null?null:egts[e.cyl]-leanPeak,
   galRem,alt:S.alt,fuelUnit:S.setup.fuelU==="L"?"L":"GAL",
   endur:hrs==null?"___":Math.floor(hrs)+":"+String(Math.floor(hrs%1*60)).padStart(2,"0"),
   rangeNm:hrs==null?null:Math.round(hrs*(S.gs||0))};
@@ -354,13 +355,15 @@ function drawEisFull(c){
  dial("manDial",123,178.5,96,["man"]);dial("rpmDial",367,178.5,96,["rpm"]);
  dial("oilDial",123,422.5,96,["oilT","oilP"]);dial("fuelDial",367,422.5,96,["ff","gea"]);
  dial("fuelLDial",122.5,645.5,76.5,["fuelL"]);dial("fuelRDial",367,645.5,76.5,["fuelR"]);
- // LEAN marks the hottest EGT, then the cylinder that peaked [guide p. 83].
+ // LEAN marks the hottest EGT, then the cylinder that peaked, with
+ // a light-blue marker at each cylinder's peak and 1st/Last tags
+ // [DA40 guide sec.3.3 Fig 3-7].
  eisBox(c,508,75,253,652,"TEMPERATURE");
- const ok=r.egts.filter(v=>v!=null),pk=lean&&r.leanPeak!=null?r.cyl:-1;
- EIS_KINDS.graph(c,gauges.egtPage,r,136,349,569,!lean||!ok.length?-1:pk>=0?pk:r.egts.indexOf(Math.max(...ok)),pk);
+ const ok=r.egts.filter(v=>v!=null);
+ EIS_KINDS.graph(c,gauges.egtPage,r,136,349,569,!lean||!ok.length?-1:r.peakOrder.length?r.cyl:r.egts.indexOf(Math.max(...ok)),lean?r.peaks:null,lean?r.peakOrder:[]);
  if(lean){txt(c,"Δ PEAK",604,LEAN_DY,14,C.w);
   txt(c,r.belowPeak==null?"___":String(Math.round(r.belowPeak)),708,LEAN_DY,17,C.w,"r");}
- EIS_KINDS.graph(c,gauges.chtPage,r,490,703,569,-1,-1);
+ EIS_KINDS.graph(c,gauges.chtPage,r,490,703,569,-1,null,[]);
  eisBox(c,793,75,224,203,"ELECTRICAL");
  EIS_KINDS.meter(c,gauges.ampsPage,r,160,815,180);
  EIS_KINDS.meter(c,gauges.voltsPage,r,265,815,180);

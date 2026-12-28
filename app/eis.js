@@ -146,7 +146,8 @@ const EIS_KINDS={
    if(sel)rect(c,Math.round(mid)-6,bottom+3,12,13,C.cyn);
    eisTxt(c,String(i+1),mid+.5,bottom+9,12,sel?C.blk:C.w,"c");});
   if(g.limit!=null)rect(c,bx,bottom-at(g.limit)-1,bwid,1,C.red);
-  if(g.peak&&eisHas(r[g.peak]))rect(c,x(r.cyl),bottom-at(r[g.peak])-3,bw,3,C.cyn);},
+  if(g.peak){const pks=r.peaks||(eisHas(r[g.peak])?vals.map((_,i)=>i===r.cyl?r[g.peak]:null):[]);
+   pks.forEach((p,i)=>{if(eisHas(p))rect(c,x(i),bottom-at(p)-3,bw,3,C.cyn);});}},
  // A name and its number; of the selected cylinder when there is one each.
  // optional: not there without a reading.
  row(c,g,r,y){ const v=r[g.value],n=Array.isArray(v)?v[r.cyl]:v;
@@ -244,9 +245,10 @@ const EIS_KINDS={
  // The full page's columns [DA40 guide Fig 3-4, 3-7]: the scale and its bands
  // at x, a long tick every g.every and a short one halfway, each reading over
  // its column on two heights. A line crosses them where yellow and red start,
- // and a column there takes the color [guide p. 86]. peaked: the cylinder
- // whose peak g.peak is, marked in light blue; sel: the one whose reading is boxed.
- graph(c,g,r,top,bottom,x,sel,peaked){
+ // and a column there takes the color [guide p. 86]. peaks/order: each
+ // peaked cylinder's peak in light blue, first/last tagged [DA40 guide
+ // Fig 3-7]; sel: the one whose reading is boxed.
+ graph(c,g,r,top,bottom,x,sel,peaks,order){
   const vals=r[g.value],pitch=153/vals.length,bw=Math.round(pitch*.81),at=v=>Math.round(bottom-(bottom-top)*eisAt(g,v));
   const caution=g.bands.filter(b=>b[2]!=="green"),half=g.every/2;
   eisTxt(c,g.label,x-47,top-27,14,C.w);
@@ -265,9 +267,11 @@ const EIS_KINDS={
    else{LN(c,bx,top,bx+bw,bottom,C.red,2);LN(c,bx+bw,top,bx,bottom,C.red,2);} // failed probe
    if(i===sel)rect(c,Math.round(mx)-23,ry-11,46,23,C.blk,C.cyn);
    eisTxt(c,eisHas(v)?String(Math.round(v)):"___",mx,ry,17,C.w,"c");
-   if(peaked>=0){if(i===peaked){ // no numbers then [Fig 3-7]
-     if(eisHas(r[g.peak]))rect(c,bx,at(r[g.peak])-1,bw,3,C.cyn);
-     const w=txtW(c,"1st",14);rect(c,Math.round(mx-w/2)-2,bottom+3,w+4,16,C.cyn);eisTxt(c,"1st",mx,bottom+11,14,C.blk,"c");}}
+   if(peaks&&eisHas(peaks[i]))rect(c,bx,at(peaks[i])-1,bw,3,C.cyn);
+   if(order&&order.length){ // no cylinder numbers then [Fig 3-7]
+     const tag=i===order[0]?"1st":order.length===vals.length&&i===order[order.length-1]?"Last":null;
+     if(tag){const w=txtW(c,tag,14);rect(c,Math.round(mx-w/2)-2,bottom+3,w+4,16,C.cyn);
+      eisTxt(c,tag,mx,bottom+11,14,C.blk,"c");}}
    else{if(i===sel)rect(c,Math.round(mx)-6,bottom+3,12,13,C.cyn);
     eisTxt(c,String(i+1),mx+.5,bottom+9,10,i===sel?C.blk:C.w,"c");}});},
 };

@@ -1066,12 +1066,15 @@ function onSoftkey(unit,i){ S.fmsUnit=unit;
  } else { const labels=mfdSoftLabels(); const lb=labels[i]; if(!lb||mfdSoftState(lb)==="dim")return; S.mfd.xmSoftAt=S.time; // dim = not available [guide]
   const page=S.mfd.page,m=mfdSoftInit();
   // --- level navigation (BACK returns one level [guide]) ---
-  if(lb==="ENGINE"&&acft().eisFull&&(m.eis==="ENGINE"||m.eis==="LEAN")){m.eis=null;S.mfdSoft=0;} // DA40: ENGINE returns to default [Cockpit Ref p.9]
-  else if(lb==="ENGINE"||lb==="LEAN"||lb==="SYSTEM"){m.eis=lb;S.mfdSoft=2;}
-  else if(lb==="MAP"){ if(m.eis){m.eis=null;S.mfdSoft=0;} else S.mfdSoft=1; }
+  if(lb==="ENGINE"&&acft().eisFull&&(m.eis==="ENGINE"||m.eis==="LEAN")){m.eis=null;S.mfdSoft=0;leanReset(false);} // DA40: ENGINE returns to default [Cockpit Ref p.9]
+  else if(lb==="LEAN"&&acft().eisFull&&m.eis==="LEAN"){m.eis="ENGINE";S.mfdSoft=2;leanReset(false);} // LEAN again exits lean assist [DA40 guide sec.3.3]
+  else if(lb==="ENGINE"||lb==="LEAN"||lb==="SYSTEM"){m.eis=lb;S.mfdSoft=2;
+   if(lb==="LEAN"&&acft().eisFull)leanReset(true); // the LEAN key identifies peaks [sec.3.3]
+   else if(acft().eisFull)leanReset(false);}
+  else if(lb==="MAP"){ if(m.eis){m.eis=null;S.mfdSoft=0;if(acft().eisFull)leanReset(false);} else S.mfdSoft=1; }
   else if(lb==="BACK"){
    if(S.mfdSoft===3)S.mfdSoft=2; // GAL REM -> SYSTEM level
-   else if(m.eis){m.eis=null;S.mfdSoft=0;}
+   else if(m.eis){m.eis=null;S.mfdSoft=0;if(acft().eisFull)leanReset(false);}
    else if(S.mfdSoft===21)S.mfdSoft=20; // chart options -> selection
    else if(S.mfdSoft===10)S.mfdSoft=5; // DIR CH -> CHNL
    else if(page==="WX"&&S.mfdSoft>13)S.mfdSoft=13; // SFC/WIND -> MORE WX
@@ -1091,7 +1094,7 @@ function onSoftkey(unit,i){ S.fmsUnit=unit;
    if(lb==="TOPO")mapCfg().topoData=m.layers.TOPO; } // same setting as Map Setup TOPO DATA [guide]
   // --- EIS level ---
   else if(lb==="CYL SLCT"){if(!S.engine.assist)S.engine.cyl=(S.engine.cyl+1)%acft().cylinders;}
-  else if(lb==="ASSIST"){S.engine.assist=!S.engine.assist;if(S.engine.assist)S.engine.leanPeak=S.engine.egt;}
+  else if(lb==="ASSIST")leanReset(!S.engine.assist); // ASSIST off removes peak + delta-peak [Cessna guide sec.3.2]
   else if(lb==="RST FUEL"){S.engine.fuelUsed=0; // Cessna: USED+REM zero; DA40: REM to capacity [guides]
    S.engine.galRem=acft().fuel.tabs===undefined?acft().fuel.full:0;}
   else if(lb==="DEC FUEL"||lb==="INC FUEL")
