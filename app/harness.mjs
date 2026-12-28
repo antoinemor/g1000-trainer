@@ -3365,3 +3365,23 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  A(R[W.wptFit(hlc(5000,.002),588,686).k]===1&&Math.abs(W.wptFit(hlc(5000,.002),588,686).at.lat-39.3807)<1e-4,"Hill City's 5000 ft in 1 NM, the runway in the middle and not the symbol [Fig 5-33]");A(R[W.wptFit(hlc(5000,0),433,544).k]===1,"the directory's too [Fig 5-34]");A(R[W.wptFit(hlc(6000,0),588,686).k]===1.5,"one that would touch the edges: 1.5 NM");A(!W.wptFit({id:"Y",kind:"APT",lat:40,lon:-75},588,686),"none without runway ends");
  let t=1e12;const draw=()=>{const cb=rafCb;rafCb=null;if(cb)cb(t+=2000);};S.mfd.cursorOn=false;api.setMfdPage("WPTAPT");W.wptGo("KJFK");m.wpt.k={};draw();const k=m.wpt.fit;A(R[k]>1.5,"Kennedy opens at "+R[k]+" NM");api.turnRange(false,1);draw();A(m.wpt.fit===k+1,"RANGE goes on from there");W.wptGo("KCDW");draw();A(R[m.wpt.fit]<=1.5,"another airport: its own runways again, "+R[m.wpt.fit]);
  m.wpt.k={};m.wpt.id={};api.setMfdPage("NAVMAP");console.log("ALL PASS (airport maps)");}
+{ // Instructor sim rate: wall-clock scaling only, fixed 40 Hz substeps.
+ A(JSON.stringify(api.SIM_RATES)==="[1,2,4,8]"&&api.simRate===1,"sim rates 1/2/4/8, default 1x");
+ A(api.setSimRate(3)===false&&api.simRate===1,"sim rate rejects non-listed rate");
+ Object.assign(S,{paused:false,lat:40.895,lon:-74.30,alt:2500,altTrue:2500,ias:120,tas:120,gs:120,pitch:2,roll:0,throttle:0.62});
+ let t0=S.time; api.stepSimRate(0.1);
+ A(Math.abs(S.time-t0-0.1)<0.03,"1x: 0.1s wall = 0.1s sim ("+(S.time-t0).toFixed(3)+")");
+ A(api.setSimRate(8)===true&&api.simRate===8,"sim rate 8x set");
+ t0=S.time; api.stepSimRate(0.1);
+ A(Math.abs(S.time-t0-0.8)<0.03,"8x: 0.1s wall = 0.8s sim, chunked past 10-substep cap ("+(S.time-t0).toFixed(3)+")");
+ t0=S.time; api.stepSim(0.1);
+ A(Math.abs(S.time-t0-0.1)<0.03,"package/direct stepSim unaffected by web rate ("+(S.time-t0).toFixed(3)+")");
+ // AP stability at 8x: HDG capture over 50 sim-seconds of 60fps frames.
+ if(!S.afcs.fd)api.afcsPress("FD"); api.afcsPress("HDG"); if(!S.afcs.ap)api.afcsPress("AP");
+ S.hdgBug=((S.hdg+40)%360); let maxRoll=0;
+ for(let i=0;i<375;i++){ api.stepSimRate(1/60); maxRoll=Math.max(maxRoll,Math.abs(S.roll)); }
+ const hdgErr=Math.abs(((S.hdgBug-S.hdg+540)%360)-180);
+ A(hdgErr<5&&maxRoll<35&&Number.isFinite(S.alt)&&Number.isFinite(S.ias),
+  "8x AP HDG capture stable: err "+hdgErr.toFixed(1)+" maxRoll "+maxRoll.toFixed(1));
+ api.afcsPress("AP"); api.setSimRate(1);
+ console.log("ALL PASS (sim rate)");}
