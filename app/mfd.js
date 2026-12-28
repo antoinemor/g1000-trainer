@@ -564,12 +564,16 @@ function drawTerrain(c,mx,my,mw,mh,cx,cy,scale,rot){ // compat wrapper
  drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,
   {rangeNm:mh/Math.max(scale,0.01),topo:S.mfd.layers.TOPO,
    terrain:S.mfd.layers.TERRAIN||S.mfd.page==="TERRAIN"}); }
-const AIRSPACE_STYLE={ // Appendix F line symbols
- B:{col:"#3080FF",w:2,dash:[]},C:{col:"#C000C0",w:2,dash:[]},
- D:{col:"#3080FF",w:1.6,dash:[7,5]},M:{col:"#C000C0",w:1.6,dash:[],sua:true},
- R:{col:"#3080FF",w:1.6,dash:[],sua:true},P:{col:"#3080FF",w:1.6,dash:[],sua:true},
- W:{col:"#3080FF",w:1.6,dash:[],sua:true},A:{col:"#3080FF",w:1.6,dash:[],sua:true},
- U:{col:"#3080FF",w:1.6,dash:[],sua:true}}; // SUA: consecutive parallel lines [App F]
+const AIR_BLUE="#4A7DC0",AIR_MAG="#9C46B4",AIR_SUA={col:AIR_BLUE,w:8,dash:[1.5,1.5],sua:true};
+const AIRSPACE_STYLE={ // Appendix F line symbols; special use areas are rows of ticks, a MOA's thinner
+ B:{col:AIR_BLUE,w:2.4,dash:[],edge:"#165380"},C:{col:AIR_MAG,w:2,dash:[],edge:"#4A2257"},
+ D:{col:AIR_BLUE,w:2.8,dash:[5.5,3]},M:{col:AIR_MAG,w:6,dash:[1.5,3],sua:true},
+ R:AIR_SUA,P:AIR_SUA,W:AIR_SUA,A:AIR_SUA,U:AIR_SUA};
+// The middle of an area; its corners' mean would lean to the side with the arcs
+function ringCenter(r){ let a=0,x=0,y=0;const n=r.length,x0=r[0],y0=r[1];
+ for(let i=0;i<n;i+=2){const p=r[i]-x0,q=r[i+1]-y0,u=r[(i+2)%n]-x0,v=r[(i+3)%n]-y0,k=p*v-u*q;a+=k;x+=(p+u)*k;y+=(q+v)*k;}
+ return a?[x0+x/3/a,y0+y/3/a]:[x0,y0]; }
+globalThis.airspaceTest={ringCenter,all:()=>MAP_DATA.airspace}; // for the harness
 function airspaceVisible(cls,rangeNm){ // Aviation-group range [Table 5-2] + declutter [Table 5-3]
  const decl=S.declutterLevel,av=mapCfg().aviation;
  const item={B:av.classB,C:av.classC,D:av.classD,M:av.moa,R:av.restricted}[cls]||av.otherAirspace;
@@ -591,20 +595,14 @@ function drawAirspace(c,cx,cy,scale,rot,clip,rangeNm,panX,panY){
   for(const ar of a.areas){
    const b=ringBox(ar.r);
    if(b[2]<vb[0]||b[0]>vb[2]||b[3]<vb[1]||b[1]>vb[3])continue;
-   c.strokeStyle=st.col;c.lineWidth=st.w;c.setLineDash(st.dash);c.beginPath();
-   traceRing(c,ar.r,cx,cy,scale,rot,panX,panY,true);c.stroke();c.setLineDash([]);
-   if(st.sua){ // second parallel line offset inward ~3px
-    const pts=[];for(let i=0;i<ar.r.length;i+=2)pts.push(projLL(ar.r[i],ar.r[i+1],cx,cy,scale,rot,panX,panY));
-    const gx=pts.reduce((a,q)=>a+q[0],0)/pts.length,gy=pts.reduce((a,q)=>a+q[1],0)/pts.length;
-    c.beginPath();pts.forEach(([x,y],i)=>{const d=Math.hypot(gx-x,gy-y)||1;
-     const ox=x+(gx-x)/d*3,oy=y+(gy-y)/d*3;i?c.lineTo(ox,oy):c.moveTo(ox,oy);});
-    c.closePath();c.stroke();}
+   c.setLineDash(st.dash);c.beginPath();traceRing(c,ar.r,cx,cy,scale,rot,panX,panY,true);
+   if(st.edge){c.strokeStyle=st.edge;c.lineWidth=st.w+1.6;c.stroke();}
+   c.strokeStyle=st.col;c.lineWidth=st.w;c.stroke();c.setLineDash([]);
    if(rangeNm<=100&&S.declutterLevel<=1&&airspaceTextPx(a.cls))labels.push({a,ar,b}); } }
  // shelf labels: ceiling/floor hundreds (B/C), ceiling (D), name (SUA)
  const placed=[];
  for(const{a,ar,b}of labels){
-  let lon=0,lat=0;for(let i=0;i<ar.r.length;i+=2){lon+=ar.r[i];lat+=ar.r[i+1];}
-  lon/=ar.r.length/2;lat/=ar.r.length/2;
+  let[lon,lat]=ringCenter(ar.r);
   if(typeof ringContains==="function"&&!ringContains(ar.r,lat,lon)){lon=(b[0]+b[2])/2;lat=(b[1]+b[3])/2;}
   let[x,y]=projLL(lon,lat,cx,cy,scale,rot,panX,panY);
   // Offset shelf label clear of any airport marker it would sit on
@@ -627,7 +625,7 @@ function drawAirspace(c,cx,cy,scale,rot,clip,rangeNm,panX,panY){
 function drawAirspaceLabels(c){
  const hund=v=>v==null?"":v===0?"SFC":String(Math.round(v/100));
  for(const{x,y,cls,id,c:ceil,f:floor,px}of pendingAirspaceLabels){
-  const col=(AIRSPACE_STYLE[cls]||AIRSPACE_STYLE.U).col;
+  const col=(AIRSPACE_STYLE[cls]||AIRSPACE_STYLE.U).col===AIR_MAG?"#EBB4F7":"#B4D3FA"; // light, to read on the map [U]: no figure has them
   if(cls==="B"||cls==="C"){
    txt(c,hund(ceil),x+1,y-6,px,C.blk,"c");txt(c,hund(ceil),x,y-7,px,col,"c");
    LN(c,x-11,y+1,x+11,y+1,col,1);
