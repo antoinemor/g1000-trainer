@@ -144,11 +144,29 @@ export interface AircraftConfig {
   };
 }
 
+/** Letters of one height. The size nearest to the one asked for is drawn. */
+export interface BitmapFace {
+  /** Height in pixels: a capital is pix - 2 high, under two empty rows. */
+  pix: number;
+  /** Rows a letter can have. */
+  line: number;
+  /**
+   * Character -> [advance, ...rows from the top], `advance` bits a row, the
+   * leftmost pixel the highest bit. Empty rows at the end can be left out.
+   * "0" and "?" (drawn for a missing character) are needed.
+   */
+  g: Record<string, number[]>;
+}
+
 export interface G1000Options {
   /** A built-in airplane, or your own (default "182T"). */
   aircraft?: AircraftId | AircraftConfig;
-  /** Screen lettering. Default "inconsolata"; layout is the same with either. */
-  font?: "noto" | "inconsolata";
+  /**
+   * Screen lettering. Default "inconsolata"; layout is the same with either.
+   * Or your own bitmap faces, one for each height; the layout is made for
+   * heights 8 to 25 and the advances of app/font-public.js.
+   */
+  font?: "noto" | "inconsolata" | BitmapFace[];
   /** The g1000-trainer/charts module, if charts are wanted. */
   charts?: unknown;
   flightPlan?: FlightPlanLeg[];
