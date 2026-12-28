@@ -826,17 +826,45 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
   let best=null;for(let k=1;k<a.pts.length;k++){const p=proj(a.pts[k-1],cx,cy,scale,rot),q=proj(a.pts[k],cx,cy,scale,rot),d=Math.hypot(p[0]-q[0],p[1]-q[1]);if(!best||d>best[2])best=[(p[0]+q[0])/2,(p[1]+q[1])/2,d];}
   const w=txtW(c,a.id,14)+6;if(best&&best[2]>w+34&&best[0]>mx+w&&best[0]<mx+mw-w&&best[1]>my+12&&best[1]<my+mh-12){rect(c,best[0]-w/2,best[1]-9,w,18,C.w,C.blk);txt(c,a.id,best[0],best[1],14,C.blk,"c");}}
 }
-function dataBarValue(k){const d=activeDest(),dis=d?distNm({lat:S.lat,lon:S.lon},d):0,
- brg=d?brgTo({lat:S.lat,lon:S.lon},d):0,ete=S.gs>5&&d?dis/S.gs:0;
- const eta=new Date(Date.now()+ete*3600e3);
- const m={GS:U.spd(S.gs),DTK:d?ang3(dispAngle(dtkLeg())):"---", // DTK = leg course
- TRK:ang3(dispAngle(S.trk)),ETE:S.gs>5&&d?(s=>s>=3600?Math.floor(s/3600)+":"+String(Math.floor(s%3600/60)).padStart(2,"0"):String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0"))(Math.round(ete*3600)):"__:__",
- DIS:U.dis(dis),BRG:ang3(dispAngle(brg)),XTK:xtkNm().toFixed(2),TAS:U.spd(S.tas),
- ESA:U.alt(3200),MSA:U.alt(2700), // synthetic enroute/min safe alt [labelled]
- TKE:Math.round(angDiff(S.trk,dtkLeg()))+"°",
- VSR:(ete>0?Math.round((S.alt-(d?(d.elev||0)+1000:0))/(ete*60)):0)+"FPM",
- ETA:String(eta.getUTCHours()).padStart(2,"0")+":"+String(eta.getUTCMinutes()).padStart(2,"0")};
- return m[k]||"---";}
+// Highest Grid MORA within 10 NM of these places, ft; null where there is no data
+function moraFt(pts){let top=null;if(typeof FAA_MORA==="undefined")return null;
+ const near=(v,lo)=>clamp(v,lo,lo+1);
+ for(const p of pts)for(let i=Math.floor(p.lat)-1;i<=p.lat+1;i++)for(let j=Math.floor(p.lon)-1;j<=p.lon+1;j++){
+  if(distNm(p,{lat:near(p.lat,i),lon:near(p.lon,j)})>10)continue;
+  const h=(FAA_MORA.rows[i-FAA_MORA.lat]||[])[j-FAA_MORA.lon];if(h==null)return null;top=Math.max(top??0,h*100);}
+ return top;}
+// From here to the end of the flight plan, or to the direct-to
+function wayAhead(){const at=[{lat:S.lat,lon:S.lon}],d=activeDest();if(!d)return at;at.push(d);
+ if(!S.directTo||S.dtoIndex>=0)for(let i=Math.max(legTo(),0)+1;i<S.fpl.length;i++){const w=planPt(i);if(w)at.push(w);}
+ return at;}
+const wayNm=w=>w.slice(1).reduce((s,p,i)=>s+distNm(w[i],p),0);
+// The course sampled every 5 NM
+const alongWay=w=>w.slice(1).flatMap((p,i)=>{const q=w[i],n=Math.ceil(distNm(q,p)/5)||1;
+ return Array.from({length:n+1},(_,k)=>({lat:q.lat+(p.lat-q.lat)*k/n,lon:q.lon+(p.lon-q.lon)*k/n}));});
+// Navigation Status Box fields [guide p. 38, 139; Trip Planning p. 250-251]. Dashes without
+// a waypoint, a fuel flow or an altitude to go down to. MSA is the Grid MORA around here,
+// ESA the highest along the rest of the plan [glossary; MORA for ESA is inferred, I].
+function dataBarValue(k){const d=activeDest(),dis=d?distNm({lat:S.lat,lon:S.lon},d):0,m=S.setup.disSpd==="KM/KPH"?1.852:1,nm=m>1?"KM":"NM";
+ const ete=d&&S.gs>5?dis/S.gs:null,gea=failOn("gea"),ff=gea||failOn("ff")||!(S.engine.ff>.1)?null:S.engine.ff,fob=gea?null:S.engine.galRem??S.engine.fuelL+S.engine.fuelR;
+ const two=n=>String(n).padStart(2,"0"),alt=f=>f==null?U.alt(0).replace("0","_____"):U.alt(f),gal=g=>(g==null?U.fuel(0).replace("0","___"):U.fuel(Math.max(0,g))).replace("GAL","GL");
+ switch(k){
+  case"GS":return U.spd(S.gs);
+  case"TAS":return failOn("adc")?U.spd(0).replace("0","___"):U.spd(S.tas);
+  case"DTK":return d?ang3(dispAngle(dtkLeg())):"___°"; // the leg's course
+  case"BRG":return d?ang3(dispAngle(brgTo({lat:S.lat,lon:S.lon},d))):"___°";
+  case"TRK":return ang3(dispAngle(S.trk));
+  case"TKE":return d?Math.round(angDiff(S.trk,dtkLeg()))+"°":"___°";
+  case"DIS":return d?(dis*m<99.95?(dis*m).toFixed(1):Math.round(dis*m))+nm:"__._"+nm; // tenths up to 99.9
+  case"XTK":return d?Math.abs(xtkNm()*m).toFixed(2)+nm:"_.__"+nm;
+  case"ETE":{if(ete==null)return "__:__";const s=Math.round(ete*3600);return s>=3600?Math.floor(s/3600)+":"+two(Math.floor(s%3600/60)):two(Math.floor(s/60))+":"+two(s%60);}
+  case"ETA":return ete==null?"__:__":clockStrings(new Date(Date.now()+ete*3600e3)).time.replace(/UTC$/,"");
+  case"END":return ff==null?"_:__":(t=>Math.floor(t/60)+":"+two(t%60))(Math.floor(fob/ff*60));
+  case"FOB":return gal(fob);
+  case"FOD":return gal(ff!=null&&ete!=null?fob-ff*wayNm(wayAhead())/S.gs:null);
+  case"MSA":return alt(moraFt([{lat:S.lat,lon:S.lon}]));
+  case"ESA":return alt(d?moraFt(alongWay(wayAhead())):null);
+  case"VSR":{const v=S.vnv.active?vnvCalc():null,on=v&&v.on&&!v.far;return on?U.vs(v.vsReq):U.vs(0).replace("0","____");}}
+ return "___";}
 // Ownship on the maps, x,y at its nose: right halves, nose up, at the
 // unit's own size [Nav III guide p. 384; DA42 NG guide Fig 6-173].
 const OWNSHIP={
@@ -1845,6 +1873,9 @@ function drawSETUP(c){
  const voi=SETUP_FIELDS.find(f=>f.key==="voice");
  gbox(c,308,588,256,44,"AUDIO ALERT");if(voi)row(voi,308,618,256,"VOICE");
  lab(c,"SYSTEM CDI",598,384);val(c,cdiFullScale().toFixed(2)+"NM",838,384,"r"); // readout [guide p.38]
+ // The choices for a data bar field, while it is being changed [guide p. 38]
+ const ed=S.mfd.editing&&SETUP_FIELDS[S.setupCursor],bar=ed?SETUP_FIELDS.filter(f=>f.opts===DATABAR_OPTS).indexOf(ed):-1;
+ if(bar>=0)pickList(c,764,216+30*bar,{items:ed.opts.map(o=>[o]),at:ed.opts.indexOf(S.mfd.editing.value??S.setup[ed.key])},8,640);
  c.restore();
 }
 // AUX pages [Pilot's Guide 190-00498-08: Trip p.249-252, Utility
