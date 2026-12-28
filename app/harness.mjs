@@ -2685,4 +2685,14 @@ console.log("ALL PASS (NRST/TMR)");
  keydown("d");A(S.wpe&&S.wpe.text==="D","typed letters go into it");push();
  api.setMfdPage("WPTNDB");api.setMfdPage("WPTINT");A(sel()==="COATE"&&!S.mfd.cursorOn,"the page keeps its waypoint");
  console.log("ALL PASS (WPT intersection)");
+ // NDB and VOR [Fig 5-41, 5-43]
+ open("WPTNDB","SW");l=see();
+ A(shows(l,"WPT - NDB INFORMATION","NDB","SW","NEELY","INFORMATION","FREQUENCY","335.0","NEAREST AIRPORT","KMGJ","15"),"WPT NDB boxes and fields");
+ A(!l.some(x=>/kHz|Usage|Public/.test(x)),"nothing the unit doesn't show");
+ open("WPTVOR","SAX");l=see();
+ A(shows(l,"WPT - VOR INFORMATION","VOR","SAX","VORTAC","SPARTA","FREQUENCY","115.70","NEAREST AIRPORT","30"),"WPT VOR boxes and fields, 30NM");
+ {const n=S.nav.map(x=>x.s);S.tuneNav="NAV2";push();big(1,2);key("ENT");A(S.nav[1].s===115.7&&S.nav[0].s===n[0]&&S.mfd.cursorOn,"ENT on the frequency: standby of the NAV radio with the tuning box");S.tuneNav="NAV1";S.nav[1].s=n[1];}
+ big(-1);small(1);A(S.wpe&&S.wpe.fac==="","the small knob on the name enters one");type("DEER");A(api.wpeMatch().id==="DPK","by facility name: "+(api.wpeMatch()||{}).id);key("ENT");A(sel()==="DPK","ENT: "+sel());
+ big(-1);small(-1);A(S.wpe.tab!=null&&api.wpeTabs().every(([t,x])=>x.every(id=>api.wpt(id).kind==="VOR")),"counter-clockwise: the lists, VORs only");key("CLR");A(!S.wpe&&sel()==="DPK","CLR leaves them");
+ console.log("ALL PASS (WPT NDB, VOR)");
  S.mfd.orient="N-UP";S.mfd.page="NAVMAP";S.mfd.cursorOn=false;}
