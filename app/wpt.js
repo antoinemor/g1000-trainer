@@ -4,7 +4,7 @@
 // through that. What the FAA's files don't say is dashed, as the unit dashes
 // what it doesn't know [guide Fig 5-31]; nothing is made up.
 const WPT_KIND={WPTAPT:"APT",WPTINT:"FIX",WPTNDB:"NDB",WPTVOR:"VOR",WPTUSR:"USER"};
-const WPT_RANGE={WPTAPT:8,WX:9,WPTINT:15,WPTNDB:15,WPTVOR:17,WPTUSR:15}; // 1, 1.5, 15 and 30 NM [guide Fig 5-33 to 5-45, 6-80]
+const WPT_RANGE={WPTINT:15,WPTNDB:15,WPTVOR:17,WPTUSR:15}; // 15 and 30 NM [guide Fig 5-37 to 5-45]; an airport's depends on its runways: wptFit
 const WX0=597,WXT=604,wptNone=n=>"_".repeat(n); // the boxes' left edge, and their text's
 const WPT_PROC={DP:"DEP",STAR:"ARR",APR:"APR"}; // three of the Airport page's views
 const wptSt=()=>S.mfd.wpt??={f:"id",k:{},id:{},v:"INFO-1",info:"INFO-1",rw:0,top:0,at:0}; // the field the cursor is on, each page's range and waypoint, the airport's view, runway, first frequency and first line
@@ -47,7 +47,7 @@ function wptEnt(){ const pk=wptSt().pick; if(pk){wptSt().pick=null;return pk.set
  else if(f==="s")wptScroll(1); else if(f==="p")wptProc(P=>{if(P.stage<4)procEnt();P.shut=true;}); } // the next field, last the sequence [guide p. 237-243]
 function wptPush(){ const m=S.mfd,w=wptSt(); m.menu=null; m.tabsUntil=0; if(w.setup){w.setup=null;m.cursorOn=false;} else if(S.num||S.wpe||w.pick)S.num=S.wpe=w.pick=null; else{m.cursorOn=!m.cursorOn;w.f="id";} } // what is being entered is dropped, and nothing else [guide p. 122, I here]
 const wptZoomKey=()=>S.mfd.page==="WPTAPT"&&!/INFO/.test(wptSt().v)?wptSt().v:S.mfd.page;
-const wptK=()=>wptSt().k[wptZoomKey()]??WPT_RANGE[wptZoomKey()]; // none for a procedure: all of it is shown
+const wptK=()=>wptSt().k[wptZoomKey()]??WPT_RANGE[wptZoomKey()]; // none for a procedure, all of it is shown, nor for an airport until it is turned
 function wptZoom(d){ wptSt().k[wptZoomKey()]=clamp((wptK()??wptSt().fit??18)+d,0,RANGE_STEPS.length-1); }
 
 // A procedure is looked at with the fields and lists of the loading page, but with a choice of
@@ -76,8 +76,8 @@ const wptNE=s=>s&&s.lat>37.7&&s.lat<45&&s.lon>-81&&s.lon<-69,wptRegion=s=>wptNE(
 const wptFuel=s=>[["AVGAS",/100/],["JET",/(^|,)(A|J)/],["MOGAS",/MOGAS/]].filter(([,r])=>r.test(s.fuel||"")).map(x=>x[0]).join(", "); // "AVGAS" [Fig 5-33], the others [I]
 // The map never turns with the navigation map [guide p. 167]; its range is top to bottom, 1NM is the whole height [guide p. 142]
 // The range of a map in a window is what its height covers [guide Fig 5-31]
-function wptMap(c,s,o={}){ const up=S.mfd.orient; S.mfd.orient="N-UP"; mapFocus=s||{};
- try{wptSt().fit=procMapPreview(c,o.x||0,o.y||0,o.w||588,o.h||686,o.legs||[s||S],o.legs?null:s||S,{k:wptK(),full:true,...o});}finally{S.mfd.orient=up;mapFocus=null;} }
+function wptMap(c,s,o={}){ const up=S.mfd.orient,f=o.fit; S.mfd.orient="N-UP"; mapFocus=s||{};
+ try{wptSt().fit=procMapPreview(c,o.x||0,o.y||0,o.w||588,o.h||686,o.legs||[s||S],o.legs?null:f?f.at:s||S,{k:wptK()??(f?f.k:o.legs?undefined:8),full:true,tall:o.k?0:o.h,...o});}finally{S.mfd.orient=up;mapFocus=null;} }
 const wptName=s=>["VOR","NDB"].includes(s.kind)?s.name.replace(/ (vortac|vor\/dme|vor|ndb|ndb\/dme|dme|tacan)$/i,""):s.name; // the FAA's names end in the type
 function wptNear(c,title,y,n,s){ gbox(c,WX0,y,270,title==="NEAREST VOR"?104:74,title); wptVal(c,n?n.id:wptNone(4),WXT,y+23); if(n)drawMapSymbol(c,n,title==="NEAREST VOR"?671:702,y+23,.85);
  if(title==="NEAREST VOR"){txt(c,"RAD",WXT,y+54,14,C.w);wptVal(c,n?ang3(dispAngle(brgTo(n,s))):"___°",704,y+53,{r:1});txt(c,"DIS",WXT,y+84,14,C.w);wptVal(c,n?U.dis(n.dist):"___._NM",704,y+83,{r:1});} // the VOR's radial the intersection is on
@@ -95,10 +95,16 @@ function wptFreqs(a){ const out=[],put=(n,f)=>{f=+f;if(f&&!out.some(x=>x[1]===f&
  for(const p of procList(a.id,"APR"))if(p.freq&&/^[IL]/.test(p.cifp||""))put(p.cifp[0]==="I"?"ILS":"LOC",p.freq);
  return out; }
 const wptFreq=f=>f.toFixed(f<118?2:3);
+// An airport's map holds all of its runways, in the middle, in the first range that leaves a margin. The guide has no words
+// for it; Fig 4-11, 5-33 and 5-34 (1 NM) and 6-80 (1.5 NM) all do so, and none is closer than 1 NM [I]
+function wptFit(a,w=588,h=686){ const e=a?wptRwys(a).flatMap(r=>r.e).filter(Boolean):[]; if(e.length<2)return null;
+ const[lat,lat2,lon,lon2]=[0,1].flatMap(i=>[Math.min(...e.map(p=>p[i])),Math.max(...e.map(p=>p[i]))]),at={lat:(lat+lat2)/2,lon:(lon+lon2)/2},H=(lat2-lat)*60,W=(lon2-lon)*60*Math.cos(at.lat*Math.PI/180),k=RANGE_STEPS.findIndex((r,i)=>i>=8&&H/r<=.9&&W*h/r<=.9*w);
+ return{at,k:k<0?RANGE_STEPS.length-1:k}; }
+if(typeof globalThis!=="undefined")globalThis.wptFitTest={wptFit,wptRwys,wptGo};
 // Runways under the symbols: white, a dashed line in the middle, their names at the ends [guide Fig 5-33]
 function wptRunways(a){ const l=a?wptRwys(a).filter(x=>x.e[0]&&x.e[1]):[]; return l.length?{under:(cx,cy,sc)=>l.forEach(x=>{const[p,q]=x.e.map(e=>proj({lat:e[0],lon:e[1]},cx,cy,sc,rotForOrient())),w=Math.max((x.wid||75)/6076*sc,2);LN(c0,...p,...q,C.w,w);
    if(w>4){c0.setLineDash([6,4]);LN(c0,...p,...q,C.blk,1);c0.setLineDash([]);}}),
-  over:(cx,cy,sc)=>{if(sc>170)l.forEach(x=>{const P=x.e.map(e=>proj({lat:e[0],lon:e[1]},cx,cy,sc,rotForOrient()));P.forEach((p,i)=>{const q=P[1-i],d=Math.hypot(p[0]-q[0],p[1]-q[1])||1,X=p[0]+(p[0]-q[0])/d*14,Y=p[1]+(p[1]-q[1])/d*12,w=txtW(c0,x.n[i],14)+6;rect(c0,X-w/2,Y-7,w,14,C.w,C.blk);txt(c0,x.n[i],X,Y,14,C.blk,"c");});});}}:{}; }
+  over:(cx,cy,sc)=>{if(sc>130)l.forEach(x=>{const P=x.e.map(e=>proj({lat:e[0],lon:e[1]},cx,cy,sc,rotForOrient()));P.forEach((p,i)=>{const q=P[1-i],d=Math.hypot(p[0]-q[0],p[1]-q[1])||1,X=p[0]+(p[0]-q[0])/d*14,Y=p[1]+(p[1]-q[1])/d*12,w=txtW(c0,x.n[i],14)+6;rect(c0,X-w/2,Y-7,w,14,C.w,C.blk);txt(c0,x.n[i],X,Y,14,C.blk,"c");});});}}:{}; }
 // The Airport Directory's text: what there is of it here, a white label and cyan values [guide Fig 5-34]
 function wptDirText(a){ const F={},out=[],add=(l,t)=>{if(t)out.push([l,t]);};
  for(const[n,f]of wptFreqs(a))(F[n]||=[]).push(wptFreq(f));
@@ -143,9 +149,10 @@ let c0=null; // the canvas the runways are drawn on
 function wptAptBox(c,s,x,y,w,h){ gbox(c,x,y,w,h,"AIRPORT"); if(s)txt(c,s.rstr?"PRIVATE":"PUBLIC",x+164,y+24,17,C.cyn); wptIdent(c,s,y+24,x+132,x+7); wptFac(c,s,y+54,x+7); wptCity(c,s,y+84,x+7); }
 function drawWptApt(c){ const w=wptSt(),s=wptShown(); c0=c; if(S.mfd.chart)return drawChart(c,s);
  if(WPT_PROC[w.v]&&s)return wptProc(()=>drawPROC(c,{s,on:wptAt("p")}),s);
- const metar=s&&WX.metars[s.id],ru=wptRunways(s),flag=metar?{over:(cx,cy,sc)=>{if(ru.over)ru.over(cx,cy,sc);const[x,y]=proj(s,cx,cy,sc,rotForOrient());drawWptFlag(c,x,y,metar.cat);}}:{};
- if(w.v==="INFO-2")return drawWptDir(c,s,{...ru,...flag});
- wptMap(c,s,{...ru,...flag});
+ const metar=s&&WX.metars[s.id],ru=wptRunways(s),flag=metar?{over:(cx,cy,sc)=>{if(ru.over)ru.over(cx,cy,sc);const[x,y]=proj(s,cx,cy,sc,rotForOrient());drawWptFlag(c,x,y,metar.cat);}}:{},id=s&&s.id;
+ if(w.kFor!==id){delete w.k.WPTAPT;w.kFor=id;} // the range turned was the other airport's [I]
+ if(w.v==="INFO-2")return drawWptDir(c,s,{...ru,...flag,fit:wptFit(s,433,544)});
+ wptMap(c,s,{...ru,...flag,fit:wptFit(s)});
  if(w.v==="WX"){drawWxAges(c,["METAR"],587,28);return drawWptWx(c,s,metar);} // [guide Fig 5-34]
  wptAptBox(c,s,WX0,24,270,216); txt(c,wptRegion(s),WXT,138,17,C.cyn); wptVal(c,(s&&s.elev!=null?s.elev:"____")+"FT",837,138,{r:1}); wptPos(c,s,168);
  if(s)txt(c,wptFuel(s),840,168,17,C.cyn,"r");
