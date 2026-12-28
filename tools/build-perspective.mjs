@@ -45,6 +45,10 @@ if (!html.includes("<!--@persp-overlay-->"))
 html = html.replace("<!--@persp-overlay-->", overlayJs);
 const js = strip(fs.readFileSync(new URL("app/perspective.js", root), "utf8"));
 html = html.replace('<script src="perspective.js"></script>', "<script>\n" + js + "\n</script>");
+const fontJs = strip(fs.readFileSync(new URL("app/font-perspective.js", root), "utf8"));
+if (!html.includes('<script src="font-perspective.js"></script>'))
+  throw new Error("perspective.html missing font-perspective.js tag");
+html = html.replace('<script src="font-perspective.js"></script>', "<script>\n" + fontJs + "\n</script>");
 // Slice 26: inline the shared legacy data modules (same files the
 // legacy bundle uses; legacy build untouched). data-faa's tail
 // mutates legacy WPTS/PROCDB bindings — Perspective reads
