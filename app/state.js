@@ -1389,6 +1389,10 @@ function loadWpt(){ if(!ptrOn())return false; let n=1; const id=()=>"USR"+String
 function dtoMatches(q){ q=(q||"").toUpperCase(); if(!q)return WPTS.slice(0,8); const own={lat:S.lat,lon:S.lon},near=l=>l.map(w=>[distNm(own,w),w]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
  const id=WPTS.filter(w=>w.id.startsWith(q)&&!["ALT","ATK","RWY"].includes(w.kind)); return[...near(id.filter(w=>w.id===q)),...near(id.filter(w=>w.id!==q))].slice(0,8); }
 function legStats(i){ const a=planPt(i),b=planPt(i+1); if(!a||!b)return null; const dis=distNm(a,b),dtk=Math.round(brgTo(a,b)); let cum=0; for(let k=0;k<=i;k++){const x=planPt(k),y=planPt(k+1); if(x&&y)cum+=distNm(x,y);} return{dtk,dis,cum,ete:S.gs>5?dis/S.gs:0}; }
+// The declutter level as the DCLTR softkey and the page menu show it [guide Fig 5-4, 5-21]
+const declutterLabel=()=>S.declutterLevel?"DCLTR-"+S.declutterLevel:"DCLTR";
+const menuText=it=>it==="Declutter"&&S.declutterLevel?`Declutter (Current ${declutterLabel()})`:it;
+if(typeof globalThis!=="undefined")globalThis.menuText=menuText;
 function declutterVisible(w){ const L=S.declutterLevel; // guide Table 5-3: airports shown No/1/2, NAVAIDs No/1
  if(w.kind==="APT")return L<=2; return L<=1; }
 // Airport size class [guide 190-00498-08 Table 5-2]: Large = longest

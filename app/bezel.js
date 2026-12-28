@@ -1033,6 +1033,7 @@ function onSoftkey(unit,i){
   else if(lb==="BACK"){if(S.pfdSoft===4)S.xpdr.entry=null;
    S.pfdSoft=S.pfdSoft===4?3:[5,6,7,8,9].includes(S.pfdSoft)?2:0; if(S.pfdSoft===0)S.pfdPanel=null;}
   else if(lb==="OFF"&&S.pfdSoft===1){S.pfd.inset=false;S.pfdSoft=0;}
+  else if(S.pfdSoft===1&&softState("PFD",lb)==="dim"){} // subdued: not available
   else if(lb.startsWith("DCLTR")&&S.pfdSoft===1){S.declutterLevel=(S.declutterLevel+1)%4;} // 3 levels
   else if(/^TR(AF)?FI?C/.test(lb)&&S.pfdSoft===1) // cycles off -> TRFC-1 -> TRFC-2 -> off [guide]
    S.pfd.insetLayers.TRAFFIC=S.pfd.insetLayers.TRAFFIC===2?false:S.pfd.insetLayers.TRAFFIC?2:1;
