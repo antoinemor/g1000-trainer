@@ -819,7 +819,7 @@ function softState(unit,lb){
   if(lb==="PATHWAY")return "dim"; // not built in SVT-lite
   if(lb==="360 HSI")return S.pfd.hsiFormat==="360"?"sel":"";
   if(lb==="ARC HSI")return S.pfd.hsiFormat==="ARC"?"sel":"";
-  if(lb==="ALERTS"||lb==="ADVISORY")return ""; // momentary highlight via pfdFlash [guide]
+  if(lb==="ALERTS"||lb==="ADVISORY")return S.pfdPanel==="ALERTS"||S.alertsNew&&Math.floor(S.time*2)%2===0?"sel":""; // momentary highlight via pfdFlash [guide]
  }
  if(typeof mfdSoftState==="function")return mfdSoftState(lb);
  return ""; }
@@ -1010,7 +1010,16 @@ function drawDmeTuning(c){const y=pfdWin(c,"DME TUNING"),dw=S.pfd.dmeWin;
  winLab(c,"DME",7,y+31);winLab(c,"MODE",67,y+31);winVal(c,dw.src,118,y+31,{on:true});
  if(dw.pick)winList(c,119,y+48,DME_MODES,dw.pick);}
 
-const PFD_WINDOWS={TMR:drawReferences,NRST:drawNearest,FPL:drawFlightPlan,PROC:drawProcedures,DTO:drawDirectTo,DME:drawDmeTuning};
+// Alerts Window, lower right, only while the softkey asks for it: three messages of two
+// lines, a rule under each, the FMS knob scrolls [guide p. 73, Fig 2-32]
+function drawAlerts(c){const y=pfdWin(c,"ALERTS",193),x=WIN.x,msgs=S.alerts.length?S.alerts:["NO ALERTS"],n=3;
+ const first=clamp(S.pfd.alertIdx||0,0,Math.max(msgs.length-n,0));
+ msgs.slice(first,first+n).forEach((m,i)=>{const yy=y+33+55*i,l=[""];
+  for(const word of m.split(" ")){const s=(l[l.length-1]+" "+word).trim();if(l[l.length-1]&&txtW(c,s,17)>281)l.push(word);else l[l.length-1]=s;}
+  l.slice(0,2).forEach((s,k)=>txt(c,s,x+6,yy+24*k,17,C.w));
+  if(yy+38<y+190)rect(c,x+6,yy+38,284,1,"#808080");});
+ winScroll(c,y+27,y+183,first,n,msgs.length);}
+const PFD_WINDOWS={ALERTS:drawAlerts,TMR:drawReferences,NRST:drawNearest,FPL:drawFlightPlan,PROC:drawProcedures,DTO:drawDirectTo,DME:drawDmeTuning};
 function drawPageMenu(c,x,y,all,at,off=[]){const n=Math.min(all.length,14),first=clamp(at-n+2,0,all.length-n),items=all.slice(first,first+n),on=at-first,h=9+31*n; // scrolls past 14
  raised(c,x,y,296,h+63);txt(c,"PAGE MENU",x+148,y+19.5,14,C.w,"c");
  rect(c,x+19,y+43,257,h,C.blk,C.w);rect(c,x+36,y+35,74,17,C.blk,C.w);rect(c,x+36,y+34,74,3,"#404040");
@@ -1049,13 +1058,12 @@ function drawPFD(c){
  if(failOn("adc")||failOn("oat")){txt(c,"OAT",43.5,674,14,C.yel,"c");redX(c,0,662,87,24);}
  else txt(c,"OAT "+U.temp(S.oat),3,674,14,C.w);
  drawXpdrBox(c);drawTimeBox(c);
- // Alert window: right field x876-1024, bottom anchor y410, grows up [E audit-pfd]
- if(S.pfdPanel==="ALERTS"||S.alerts.length){
-  const rows=(S.alerts.length?S.alerts:["NO ALERTS"]).slice(0,14);
-  const h=Math.max(rows.length,1)*19+8,y=410-h;
-  rect(c,876,y,148,h,"rgba(0,0,0,0.88)",C.w);
-  rows.forEach((m,i)=>{const d=Object.values(FAIL_DEFS).find(v=>[].concat(v[1]).includes(m));
-   txt(c,m,880,y+14+i*19,12,m==="NO ALERTS"?C.w:d&&d[0]==="WARNING"?C.red:d&&d[0]==="MESSAGE"?C.w:C.yel);});}
+ // Annunciation Window, right of the vertical speed: failures that are warnings or
+ // cautions; the messages are in the Alerts Window [guide p. 73]. Bottom anchor y410, grows up [E audit-pfd]
+ {const rows=failAlerts().filter(a=>a.level!=="MESSAGE").slice(0,14);
+  if(rows.length){const h=rows.length*19+8,y=410-h;
+   rect(c,876,y,148,h,"rgba(0,0,0,0.88)",C.w);
+   rows.forEach((a,i)=>txt(c,a.msg,880,y+14+i*19,12,a.level==="WARNING"?C.red:C.yel));}}
  // Lower-right window, one at a time
  {const f=fmsWin("PFD"),w={WPE:drawPfdWptEntry,HOLD:drawPfdHold,FPLWIN:drawPfdFplWin,AWY:drawPfdAirway}[f]||PFD_WINDOWS[pfdWindow()];if(w)w(c);if(f==="ASK")drawFmsAsk(c,WIN.x+12,WIN.bottom-WIN.h/2,WIN.w-24);}
  // ENGINE/LEAN/SYSTEM softkeys control MFD EIS strip only; no EIS on PFD [Guy Dec 21]
