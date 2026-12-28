@@ -11,7 +11,7 @@ Sources (public domain, no login):
              Warning/Alert/other incl. NY SFRA).
 
 Subset: KCDW-centred bbox ~200 NM. Polygons/lines clipped to the bbox and
-Douglas-Peucker simplified; coordinates rounded to 4 dp (~11 m) and stored
+Douglas-Peucker simplified, airspace is not; coordinates rounded to 4 dp (~11 m) and stored
 as flat [lon,lat,...] arrays. Training only, NOT for navigation; airspace
 expires at CIFP cycle end.
 
@@ -163,27 +163,28 @@ def alt_ft(s):
     if s == "UNLTD": return 99999
     return int(s) if s.isdigit() else None
 
-def arc_points(p_from, p_to, centre, radius_nm, via):
+def steps(radius_nm, angle):
+    """How many chords keep an arc within 0.002 NM (12 ft) of its curve."""
+    return max(2, math.ceil(abs(angle) / (2 * math.acos(1 - 0.002 / max(radius_nm, 0.1)))))
+
+def arc_points(p_from, p_to, centre, via):
     """Sample an arc boundary segment. via R = clockwise (right) arc,
-    L = counter-clockwise, in lat/lon space about centre."""
-    def ang(p):
-        return math.atan2(p[0]-centre[0], (p[1]-centre[1]) * math.cos(math.radians(centre[0])))
-    a0, a1 = ang(p_from), ang(p_to)  # bearing-like: atan2(dlat, dlon*cos)
-    # convert to standard math angle in (x=lon*cos, y=lat) plane
-    def m(p): return math.atan2(p[0]-centre[0], (p[1]-centre[1]) * math.cos(math.radians(centre[0])))
-    a0, a1 = m(p_from), m(p_to)
+    L = counter-clockwise, about centre. The radius runs from the one
+    point's distance to the other's: the published radius is only to a
+    tenth of a mile and would leave a step at both ends."""
+    k = math.cos(math.radians(centre[0]))
+    def polar(p):
+        x, y = (p[1]-centre[1]) * k, p[0]-centre[0]
+        return math.atan2(y, x), math.hypot(x, y)
+    (a0, r0), (a1, r1) = polar(p_from), polar(p_to)
     if via == "R":  # clockwise north-up (bearing increasing, math angle decreasing)
-        while a1 > a0: a1 -= 2*math.pi
-        if a1 == a0: a1 -= 2*math.pi
+        while a1 >= a0: a1 -= 2*math.pi
     else:           # L counter-clockwise
-        while a1 < a0: a1 += 2*math.pi
-        if a1 == a0: a1 += 2*math.pi
-    steps = max(2, int(abs(a1-a0) / math.radians(4)))
-    r_lat = radius_nm / 60.0
-    r_lon = r_lat / math.cos(math.radians(centre[0]))
-    return [(centre[0] + r_lat*math.sin(a0 + (a1-a0)*i/steps),
-             centre[1] + r_lon*math.cos(a0 + (a1-a0)*i/steps))
-            for i in range(1, steps+1)]
+        while a1 <= a0: a1 += 2*math.pi
+    n = steps(r0*60, a1-a0)
+    at = lambda f: (a0 + (a1-a0)*f, r0 + (r1-r0)*f)
+    return [(centre[0] + d*math.sin(a), centre[1] + d*math.cos(a)/k)
+            for a, d in (at(i/n) for i in range(1, n))] + [p_to]
 
 def parse_airspace(text):
     """Group UC/UR records into areas. Each record: boundary via at [30:32]
@@ -225,23 +226,23 @@ def parse_airspace(text):
                 rad = l[70:74].strip()
                 rad = int(rad)/10.0 if rad.isdigit() else None
                 if via.startswith("C") and ctr and rad:      # full circle
+                    n = steps(rad, 2*math.pi)
                     ring = [(ctr[0] + rad/60*math.sin(t),
                              ctr[1] + rad/60/math.cos(math.radians(ctr[0]))*math.cos(t))
-                            for t in [k*math.pi/24 for k in range(48)]]
+                            for t in [k*2*math.pi/n for k in range(n)]]
                     break
                 pt, nxt = pts[i], pts[(i+1) % len(recs)]
                 if pt is None: continue
                 if not ring: ring.append(pt)
                 if nxt is None: continue
                 if via[:1] in ("R", "L") and ctr and rad:
-                    ring += arc_points(pt, nxt, ctr, rad, via[0])
+                    ring += arc_points(pt, nxt, ctr, via[0])
                 elif nxt != pt:
                     ring.append(nxt)
             if len(ring) < 3: continue
             if not any(in_bbox(p[1], p[0], 0.5) for p in ring): continue
-            ring = dp([(p[1], p[0]) for p in ring], 0.0025)
-            if len(ring) < 3: continue
-            areas.append({"f": floor, "c": ceil, "r": flat(ring)})
+            if ring[0] == ring[-1]: ring.pop()
+            areas.append({"f": floor, "c": ceil, "r": [round(v, 5) for p in ring for v in (p[1], p[0])]})
         if not areas: continue
         if kind == "UC":
             out.append({"id": a, "name": g["name"].title(), "cls": b, "areas": areas})

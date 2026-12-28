@@ -2710,6 +2710,14 @@ console.log("ALL PASS (NRST/TMR)");
  S.engine.ff=keep.ff;S.engine.galRem=keep.galRem;delete keep.ff;delete keep.galRem;Object.assign(S,keep);}
 console.log("ALL PASS (MFD data bar)");
  console.log("ALL PASS (DTO fields/course/ident)");}
+{ // Airspace follows the FAA's arcs: KCDW's Class D lies on its circle, corner to corner
+ const k=airspaceTest.all().find(a=>a.id==="KCDW"&&a.cls==="D").areas[0].r,mid=airspaceTest.ringCenter([0,0,4,0,4,2,0,2]);A(Math.abs(mid[0]-2)+Math.abs(mid[1]-1)<1e-9,"the middle of an area");
+ let off=0,arcs=0;
+ for(const a of airspaceTest.all().filter(a=>a.cls==="D"))for(const{r}of a.areas)for(let i=0;i<r.length;i+=2){
+  const p=n=>[r[(i+n)%r.length]*Math.cos(r[i+1]*Math.PI/180)*60,r[(i+n+1)%r.length]*60],[a1,b1]=p(0),[a2,b2]=p(2),[a3,b3]=p(4);
+  const l=Math.hypot(a2-a1,b2-b1),m=Math.hypot(a3-a2,b3-b2),t=Math.atan2(b3-b2,a3-a2)-Math.atan2(b2-b1,a2-a1),turn=Math.abs(Math.atan2(Math.sin(t),Math.cos(t)));
+  if(turn>.01&&turn<.5&&Math.abs(l/m-1)<.1){arcs++;off=Math.max(off,l*turn/8);} } // two chords alike are part of an arc
+ A(k.length/2>60&&arcs>3000&&off<.0025,"Class D curves within "+(off*6076).toFixed(0)+" ft of true, in "+arcs+" turns"); console.log("ALL PASS (airspace arcs)"); }
 // --- The FMS knob, against the Cessna Nav III guide ---
 let fmsAt=1e9; // each drawing later than any before, or it is skipped
 const FMS=u=>globalThis.KNOBS.find(k=>k.unit===(u==="PFD"?"pfdUnit":"mfdUnit")&&k.label.startsWith("FMS"));
