@@ -2274,6 +2274,13 @@ function drawMfdContent(c,page){
  else if(page==="CHKLIST")drawChecklist(c);
  else drawAux(c,page);
 }
+// The page selection window, up for a few seconds once the FMS knob turns: the pages of the group over the page group tabs [guide Fig 1-22, p. 38]
+const pageTabs=()=>S.mfd.tabsUntil>Date.now()&&!S.mfd.cursorOn&&!S.mfd.menu&&!S.mfd.chart&&!fmsWin("MFD")&&!(S.dtoWin&&S.dtoWin.unit!=="PFD");
+function drawPageTabs(c,page){ const g=FMS_GROUPS.find(([,l])=>l.includes(page)),l=g?g[1]:[],tab=n=>n==="LST"?"\u2713LST":n,w=FMS_GROUPS.reduce((a,[n])=>a+txtW(c,tab(n),17)+12,16),h=30+l.length*24,x=1020-w,y=741-h,ty=741-28;
+ rect(c,x,y,w,h,"#202020","#808080"); l.forEach((p,i)=>txt(c,MFD_TITLES[p].split(" - ")[1],x+12,y+16+i*24,17,p===page?C.cyn:"#808080"));
+ let px=x+14; const at=[x]; for(const[n]of FMS_GROUPS){const on=g&&n===g[0],tw=txtW(c,tab(n),17);txt(c,tab(n),px,ty+15,17,on?C.cyn:"#808080");
+  if(on){LN(c,px-10,ty,px-3,741,C.w,1);LN(c,px+tw+3,741,px+tw+10,ty,C.w,1);at.push(px-10,px+tw+10);} px+=tw+12;}
+ at.push(x+w); for(let i=0;i<at.length;i+=2)LN(c,at[i],ty,at[i+1],ty,C.w,1); }
 function drawMFD(c){
  if((failOn("pfdDisplay")||S.displayBackup)&&!failOn("mfdDisplay")){ // reversionary composite: PFD + EIS on MFD [App A; DISPLAY BACKUP manual reversionary]
   S._reversion=true;drawPFD(c);S._reversion=false;drawEIS(c);return;}
@@ -2294,19 +2301,7 @@ function drawMFD(c){
  if(page==="FPL"&&S.awy&&S.awy.unit==="MFD")title="FPL - SELECT AIRWAY";
  if(page==="FPLCAT"&&S.mfd.catEdit)title="FPL - STORED FLIGHT PLAN";
  drawTopBar(c,"MFD",title);
- // Page group icons bottom right [guide Fig 1-22: MAP WPT AUX NRST +
- // page squares, selected filled; NOT dots next to title - invented,
- // removed]. Strip above softkeys, right-aligned.
- const eff=eisFullActive()?null:FMS_GROUPS.some(([,p])=>p.includes(page))?page:S.mfd.prevPage;
- const g=FMS_GROUPS.find(([,pages])=>pages.includes(eff));
- if(g&&!["FPL","FPLCAT","PROC"].includes(page)&&!(S.dtoWin&&S.dtoWin.unit!=="PFD")&&!(S.wpe&&S.wpe.unit==="MFD")&&!(S.holdEdit&&S.holdEdit.unit!=="PFD")&&!S.fplWin){const gw=FMS_GROUPS.reduce((a,[n])=>a+txtW(c,n,14)+12,0);
-  const sw=g[1].length*16,w=gw+sw+16,x=1024-4-w,y=741-24;
-  rect(c,x,y,w,24,C.blk);
-  let px=x+8;
-  for(const[n]of FMS_GROUPS){txt(c,n,px,y+12,14,n===g[0]?C.cyn:"#808080");px+=txtW(c,n,14)+12;}
-  g[1].forEach((pg,i)=>{const sx=px+i*16;
-   if(pg===page)rect(c,sx,y+6,11,11,C.cyn);
-   else rect(c,sx,y+6,11,11,null,"#808080");});}
+ if(pageTabs())drawPageTabs(c,page);
  drawSoftkeys(c,mfdSoftLabels(),"MFD");
  dimScreen(c,S.backlight["MFD DSPL"]);
 }

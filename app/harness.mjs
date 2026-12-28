@@ -135,6 +135,7 @@ const fmsKnob=findKnob("mfdUnit","FMS"), navKnob=findKnob("pfdUnit","NAV tuning"
       comKnob=findKnob("pfdUnit","COM tuning"), crsKnob=findKnob("pfdUnit","CRS/BARO");
 A(!!fmsKnob&&!!navKnob&&!!comKnob&&!!crsKnob,"dual knobs present in DOM");
 // FMS: outer ALWAYS group, inner page within group, push cursor gates editing
+S.setup.pageNav="ON"; // a page per click; the first click with OFF is tested with the page group tabs
 S.mfd.page="NAVMAP"; S.mfdSoft=0; S.mfd.cursorOn=false;
 wheel(fmsKnob,43,43); A(S.mfd.page==="TRAFFIC"&&fmsPageGroup(S.mfd.page)==="MAP","FMS inner NAVMAP->TRAFFIC within MAP group");
 wheel(fmsKnob,43,43); A(S.mfd.page==="STRMSCP","FMS inner TRAFFIC->STRMSCP");
@@ -1151,7 +1152,7 @@ console.log("ALL PASS (FAA data)");
 {const mfd=fs.readFileSync("app/mfd.js","utf8"),pfd=fs.readFileSync("app/pfd.js","utf8");
  A((mfd.match(/151\+577/g)||[]).length>=4,"PROC/DTO/MENU/MAPSETUP/INFO right panel field x577 abs728");
  A(!mfd.includes("group + page dots"),"invented title dots removed");
- A(mfd.includes("Page group icons bottom right"),"page group icons bottom right Fig1-22");
+ A(mfd.includes("pages of the group over the page group tabs"),"page selection window bottom right Fig1-22");
  A(pfd.includes("drawPageMenu(c,728,0,"),"PFD PAGE MENU right panel x728");
  // DTO window box stack [guide Fig 5-51]: each box holds its lines (44 for one, 100 for
  // the identifier's two), titles (y-9) clear of the box above, COURSE clear of ACTIVATE? beside it
@@ -2759,3 +2760,11 @@ const fmsPick=(label,pfd)=>{api.rightKey("MENU",pfd);const m=pfd?S.pfdMenu:S.mfd
  fmsSmall("MFD");A(x.cat==="MUSIC","small knob: a category");ent();A(x.cat==="NEWS"&&x.ch===13,"ENT selects it");fmsBig("MFD");fmsPush("MFD");A(x.ch===13&&!m.editing,"a push keeps the channel");
  fmsClean("XM");api.onSoftkey("MFD",api.mfdSoftLabels().indexOf("VOL"));fmsSmall("MFD",2);A(x.vol===7&&m.page==="XM","after VOL the small knob is the volume");
  Object.assign(x,x0);fmsClean();console.log("ALL PASS (XM knob)");}
+{ // Page selection window: the first click shows it, the next ones turn the pages, and it goes away [guide Fig 1-22, p. 30, 38]
+ const m=S.mfd,now=Date.now,T=S.setup.pageNavTimeout,box=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000);return m.tabsUntil>Date.now();};let t=now();Date.now=()=>t;
+ Object.assign(S.setup,{pageNav:"OFF",pageNavTimeout:"3"});fmsClean("NAVMAP");
+ fmsSmall("MFD");A(m.page==="NAVMAP"&&box(),"first click: the tabs, no page change");fmsSmall("MFD");A(m.page==="TRAFFIC","second click: the next page");t+=2900;fmsBig("MFD");A(m.page==="WPTAPT","still up: the large knob goes to the next group");
+ t+=3100;A(!box(),"gone after the timeout");fmsBig("MFD");A(m.page==="WPTAPT","then a click shows it again");fmsBig("MFD",2);A(m.page==="FPL","MAP, WPT, AUX, FPL");fmsSmall("MFD");A(m.page==="FPLCAT","small knob: the catalog [guide p. 32]");fmsBig("MFD");A(m.page==="CHKLIST","LST: the Checklist Page [guide p. 32, 576]");fmsBig("MFD");A(m.page==="NRSTAPT","NRST");
+ fmsPush("MFD");A(m.cursorOn&&!box(),"the cursor puts it away");fmsClean("GPS");fmsSmall("MFD",2);A(m.page==="SETUP","System Setup comes after GPS Status [guide Fig 1-25]");
+ api.rightKey("FPL",false);A(!box(),"so does a page key");S.setup.pageNav="ON";fmsClean("NAVMAP");t+=9000;fmsSmall("MFD");A(m.page==="TRAFFIC"&&box(),"with ON the first click moves too [guide p. 38]");
+ Date.now=now;S.setup.pageNavTimeout=T;fmsClean();console.log("ALL PASS (page selection window)");}
