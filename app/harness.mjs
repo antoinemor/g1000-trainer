@@ -3122,4 +3122,8 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  put(40,-69.2,43000,90,120);S.wptCursor=0;if(!api.airspaceAlerts().length)shows("____________________","___");
  console.log("ALL PASS (NRST airspaces)");
  {const[setup,c,n,fpl,act,dto]=JSON.parse(keep);Object.assign(S,{setup,com:c,nav:n,fpl,fplActive:act,directTo:dto});[S.lat,S.lon,S.gs,S.alt,S.trk,S.paused]=pos;m.nrstField="APT";S.alerts=[];}
+ // The Procedures window opens over the page it was called from: that one is still drawn behind it
+ for(const [p,t] of [["WPTAPT","AIRPORT"],["WPTINT","INTERSECTION"],["WPTNDB","NDB"],["WPTVOR","VOR"],["WPTUSR","USER WAYPOINT"],["NRSTAPT","NEAREST AIRPORTS"],["NRSTINT","NEAREST INT"],["NRSTVOR","NEAREST VOR"],["NRSTUSR","NEAREST USR"],["NRSTFREQ","NEAREST ARTCC"],["NRSTAIRSPACE","AIRSPACE ALERTS"],["TRIP","TRIP STATS"],["SETUP","DATE / TIME"]]){
+  open("NAVMAP");fmsClean();api.setMfdPage(p);const want=see().filter(x=>x===t).length;A(want>0,p+" has "+t);key("PROC");A(m.page==="PROC","PROC over "+p);const l=see();A(l.includes("PROCEDURES")&&l.includes(t),p+" behind the Procedures window");key("PROC"); }
+ console.log("ALL PASS (behind the Procedures window)");
  fmsClean();}
