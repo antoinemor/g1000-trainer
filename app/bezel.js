@@ -310,6 +310,8 @@ function buildUnit(unit,isPFD){
    else if((isPFD?S.pfd.procWindow:S.mfd.page==="PROC")&&procChoices())S.proc.shut=true; // leaves the list [guide p. 242]
    else if(isPFD){ if(S.pfdPanel==="TMR")S.refs.cursor=true;
     else if(pfdWindow()==="DME")S.pfd.dmeWin.pick=null;
+    else if(S.pfd.nrstInfo)S.pfd.nrstInfo=false; // back to the list [I]
+    else if(S.pfd.nrstWindow)Object.assign(S.pfd,{nrstCur:!S.pfd.nrstCur,nrstFreq:false});
     else if(S.pfd.fplWindow)S.pfd.fplCursorOn=!S.pfd.fplCursorOn; } // push toggles flashing cursor [guide]
    else if(S.mfd.editing)S.mfd.editing=false; // the old value stays
    else if(wxWin()&&!S.mfd.mapSetup)wxShut();
@@ -642,7 +644,7 @@ function rightKey(lab,isPFD){ const unit=isPFD?"PFD":"MFD"; S.fmsUnit=unit;
    // the highlighted nearest airport is the destination [guide]
    if(S.pfd.fplWindow)openDtoWindow(true,S.fplHead==null&&S.fpl[S.fplCursor],S.fplCursor); // D-> from highlighted FPL wpt [guide]
    else if(S.pfd.nrstWindow){const a=nearestApt()[clamp(S.pfd.nrstIdx||0,0,24)];
-    openDtoWindow(true,a?a.id:null);}
+    openDtoWindow(true,a&&S.pfd.nrstCur?a.id:null);}
    else openDtoWindow(true); }
   else if(lab==="FPL"){ // Flight Plan Window on PFD, toggles [guide Fig 5-57]
    if(pfdToggle("FPL")){
@@ -675,12 +677,13 @@ function pfdShow(name){ const P=S.pfd; fmsDrop("PFD");
  P.setup=name==="SETUP"?{row:0,col:1,kind:["DSPL","DSPL"],pick:null}:null;
  S.pfdPanel=name==="TMR"||name==="ALERTS"?name:null;
  if(P.dmeWin){P.dmeWin.open=name==="DME";P.dmeWin.pick=null;}
- P.nrstInfo=P.nrstFreq=false;S.pfdMenu=null; }
+ P.nrstInfo=P.nrstFreq=P.nrstCur=false;S.pfdMenu=null; }
 function pfdToggle(name){ pfdShow(pfdWindow()===name?null:name); return pfdWindow()===name; }
 // NEAREST AIRPORTS: the cursor goes from an airport to its frequency and on to the
 // next airport. ENT on a frequency makes it the COM standby [guide p. 107]; on an
 // airport it shows its information, and again returns, on the next one [guide pp. 171-172].
-function nrstTurn(d){ const P=S.pfd,L=nearestApt().slice(0,25); if(P.nrstInfo)return;
+// The push shows and removes the cursor [guide p. 172]; the first click shows it too, on the airport it was on [guide p. 107, I].
+function nrstTurn(d){ const P=S.pfd,L=nearestApt().slice(0,25); if(P.nrstInfo)return; if(!P.nrstCur){P.nrstCur=true;return;}
  for(;d;d-=Math.sign(d)){ const i=clamp(P.nrstIdx||0,0,L.length-1);
   if(d>0){if(!P.nrstFreq&&L[i]?.freq)P.nrstFreq=true;else if(i<L.length-1){P.nrstIdx=i+1;P.nrstFreq=false;}}
   else if(P.nrstFreq)P.nrstFreq=false;else if(i>0){P.nrstIdx=i-1;P.nrstFreq=!!L[i-1].freq;} } }
@@ -700,7 +703,7 @@ function nrstPageEnt(){ const p=S.mfd.page,m=mfdSoftInit(),f=S.mfd.cursorOn?m.nr
  else if(NRST_BOXES[p]&&f==="FREQ"){if(a)tuneStby(p==="NRSTVOR"?a.freq:(aptFreqRows(a)[m.nrstFreq||0]||[])[1]);}
  else if(p==="NRSTAPT"&&(f==="RNWY"||f==="APR")||!n);
  else{S.wptCursor=(clamp(S.wptCursor,0,n-1)+1)%n;m.nrstApr=m.nrstFreq=0;} } // the next one [guide p. 172-178]
-function nrstEnt(){ const P=S.pfd,L=nearestApt().slice(0,25),i=clamp(P.nrstIdx||0,0,L.length-1); if(!L[i])return;
+function nrstEnt(){ const P=S.pfd,L=nearestApt().slice(0,25),i=clamp(P.nrstIdx||0,0,L.length-1); if(!L[i]||!P.nrstCur)return;
  if(P.nrstFreq)tuneStby(L[i].freq);
  else if(P.nrstInfo){P.nrstInfo=false;P.nrstIdx=Math.min(i+1,L.length-1);}
  else P.nrstInfo=true; }

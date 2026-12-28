@@ -924,7 +924,7 @@ function drawNearest(c){const rows=nearestApt().slice(0,25),info=S.pfd.nrstInfo&
  if(!rows.length)return winVal(c,"NONE WITHIN 200NM",7,y+33);
  const idx=clamp(S.pfd.nrstIdx||0,0,rows.length-1),first=clamp(idx-1,0,Math.max(rows.length-3,0));
  rows.slice(first,first+3).forEach((a,i)=>{const yy=y+33+63*i;
-  const cur=first+i===idx;winVal(c,a.id,7,yy,{on:cur&&!S.pfd.nrstFreq});drawMapSymbol(c,a,WIN.x+70,yy,.85);
+  const cur=first+i===idx&&S.pfd.nrstCur;winVal(c,a.id,7,yy,{on:cur&&!S.pfd.nrstFreq});drawMapSymbol(c,a,WIN.x+70,yy,.85);
   winVal(c,ang3(dispAngle(a.brg)),126,yy,{align:"r"});winVal(c,U.dis(a.dist),209,yy,{align:"r"});
   winVal(c,approachAt(a.id),287,yy,{align:"r"});
   winLab(c,a.towered?"TOWER":"CTAF",8,yy+24);winVal(c,a.freq?(+a.freq).toFixed(3):"_______",153,yy+24,{align:"r",on:cur&&!!S.pfd.nrstFreq});

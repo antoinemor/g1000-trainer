@@ -575,7 +575,7 @@ A(S.dtoWin.stage==="activate"&&!S.directTo,"PFD DTO first ENT highlights ACTIVAT
 api.rightKey("ENT",true);
 A(!S.dtoWin&&S.directTo==="KHPN"&&api.activeDest().id==="KHPN","PFD DTO second ENT activates direct KHPN");
 // PFD DTO from NRST window: highlighted nearest airport is destination
-S.directTo=null;S.pfd.nrstWindow=true;S.pfd.nrstIdx=0;
+S.directTo=null;S.pfd.nrstWindow=S.pfd.nrstCur=true;S.pfd.nrstIdx=0;
 const nrst0=api.nearestApt()[0];
 api.rightKey("D→",true);
 A(!!S.dtoWin&&S.dtoWin.unit==="PFD"&&S.dtoWin.id===nrst0.id&&!S.pfd.nrstWindow,"NRST + D-> opens DTO on highlighted airport");
@@ -1341,7 +1341,7 @@ console.log("ALL PASS (weather)");
  S.mfd.chart=false;S.mfdSoft=0;S.mfd.cursorOn=false;S.mfd.page="NAVMAP";}
 console.log("ALL PASS (charts)");
 // --- NRST window + TMR/REF (guide Fig 4-8 / 2-5, lower-right slot) ---
-{S.pfd.nrstWindow=true;S.pfd.nrstIdx=0;
+{S.pfd.nrstWindow=S.pfd.nrstCur=true;S.pfd.nrstIdx=0;
  const fms=globalThis.KNOBS.find(k=>k.unit==="pfdUnit"&&k.label.startsWith("FMS")),turn=d=>{for(;d;d-=Math.sign(d))fms.turn(Math.sign(d),"inner",false);};
  const a0=api.nearestApt()[0],was=S.com[0].s,sel=S.tuneCom,s1=S.com[1].s;S.tuneCom="COM2";
  turn(1);A(S.pfd.nrstIdx===0&&S.pfd.nrstFreq,"NRST: the cursor goes from the airport to its frequency");
@@ -2782,3 +2782,8 @@ const fmsPick=(label,pfd)=>{api.rightKey("MENU",pfd);const m=pfd?S.pfdMenu:S.mfd
  api.chartOpen("KCDW");fmsPush("MFD");fmsBig("MFD");A(m.chartBox==="APR"&&!m.chartPick,"large knob: the Approach Box");fmsSmall("MFD");A(m.chartPick&&m.chartIdx===0&&m.chartPdf===first,"small knob: the list");fmsBig("MFD",2);fmsSmall("MFD",-1);A(m.chartIdx===1&&m.chartApt==="KCDW","either knob scrolls it");draw();
  fmsPush("MFD");A(!m.chartPick&&m.chartCur&&m.chartPdf===first,"a push closes the list");ent();A(m.chartPdf===first,"then ENT changes nothing");fmsSmall("MFD");fmsSmall("MFD");ent();A(m.chartPdf===api.chartList()[1].pdf&&!m.chartPick,"ENT shows the chart");
  fmsPush("MFD");S.setup.pageNav="ON";fmsBig("MFD");A(m.page==="WPTAPT"&&!m.chart,"without the cursor the knob turns the pages");m.chart=false;fmsClean();console.log("ALL PASS (chart boxes)");}
+{ // PFD Nearest Airports Window: the push activates the cursor [guide p. 172]
+ const P=S.pfd,ent=()=>api.rightKey("ENT",true),nrst=()=>api.onSoftkey("PFD",10),L=api.nearestApt(),was=JSON.stringify(S.com);fmsClean();S.pfdSoft=0;P.nrstIdx=0;nrst();
+ A(P.nrstWindow&&!P.nrstCur,"it opens without a cursor");ent();A(!P.nrstInfo,"so ENT does nothing");fmsPush("PFD");A(P.nrstCur&&P.nrstIdx===0&&!P.nrstFreq,"the push puts it on the first airport");{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000);}
+ fmsSmall("PFD");A(P.nrstFreq,"then to its frequency");fmsPush("PFD");A(!P.nrstCur&&P.nrstWindow,"another push removes the cursor");ent();A(JSON.stringify(S.com)===was,"and ENT tunes nothing");
+ fmsSmall("PFD");A(P.nrstCur&&P.nrstIdx===0&&!P.nrstFreq,"the first click shows it [guide p. 107]");ent();A(P.nrstInfo,"ENT: its information");fmsPush("PFD");A(!P.nrstInfo&&P.nrstWindow,"a push goes back to the list");nrst();A(!P.nrstWindow&&!P.nrstCur,"closed");fmsClean();console.log("ALL PASS (PFD nearest cursor)");}
