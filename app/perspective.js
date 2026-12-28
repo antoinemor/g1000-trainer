@@ -346,6 +346,9 @@ const S = { // interaction state
   // Slice 26 real-data selection state (FAA CIFP/NASR subset).
   wptSel: null, nrstSel: 0, nrstTab: "APT", chartSel: 0,
   chartTab: "APR", wxProd: "NEXRAD", userWpts: [],
+  // Phase 1C checklist state (G1000 SYSTEM/CHECK/UNCHECK/EMERGCY
+  // pattern ported; captured Perspective spellings Group/EMER win).
+  chk: { g: 0, list: 0, item: 0, done: {}, emerg: false, prev: null },
   nav: { active: [], standby: [], catalog: [], activeLeg: 0,
          cursor: 0, proc: { APR: null, ARR: null, DEP: null },
          vnv: { wpt: null, alt: null, offset: 0, fpa: 3.0,
@@ -1578,6 +1581,9 @@ function perspKnob(name, dir, opts) {
       }
       perspRender(); return true;
     }
+    if (S.mfdPage === "Checklist" && !coarse) {
+      chkScroll(dir); perspRender(); return true;
+    }
     if (S.nav.cursorOn && !coarse) {
       const max = S.mfdPage === "Flight Plan Catalog"
         ? S.nav.catalog.length
@@ -1694,6 +1700,12 @@ function perspExpireSublevel(nowMs) {
   return false;
 }
 function mfdRowLabels() {
+  if (S.mfdRow === "Checklist Ops") {
+    const row = PERSP.mfdRows[S.mfdRow].slice();
+    // CHECK<->UNCHECK dynamic label (G1000 pattern); slot candidate.
+    row[4] = chkDoneHere() ? "Uncheck" : "Check";
+    return row;
+  }
   if (S.mfdRow) return PERSP.mfdRows[S.mfdRow];
   if (typeof PAGE_DEFS !== "undefined" && PAGE_DEFS[S.mfdPage])
     return PAGE_DEFS[S.mfdPage].row.slice();
@@ -1879,6 +1891,8 @@ function perspPressGCU(k) {
              S.procWin.stage === "trans") S.procWin.stage = "proc";
     else if (S.popup === "proc") { S.popup = null; S.procWin = null;
       setStatus("PROC window closed."); }
+    else if (S.mfdPage === "Checklist" && !m.entryKind && !S.popup)
+      chkUncheck();
     else if (m.dto && !m.entryKind) perspDtoCancel();
     else { m.entryKind = null; perspBezelKey("PFD CLR"); } }
   else if (k === "ENT") {
@@ -1926,6 +1940,7 @@ function perspPressGCU(k) {
       setStatus("ATK OFS " + S.nav.atkOfs + "NM (candidate).");
       m.entry = ""; m.entryKind = null; S.popup = null;
     }
+    else if (S.mfdPage === "Checklist" && !m.entryKind) chkEnt();
     else if (S.nav.cursorOn && S.mfdGroup === "FPL") {
       if (S.mfdPage === "Flight Plan Catalog")
         perspCatalogActivate();
@@ -1994,9 +2009,20 @@ function perspPressMFD(i) {
     else if (label === "Checklist") perspSetMFD("CHKLST", "Checklist");
     else setStatus("W&B Graph " + label + " — manual tree, candidate slot.");
   } else if (S.mfdRow === "Checklist Ops") {
-    if (label === "Exit") S.mfdRow = null;
+    // G1000 SYSTEM/CHECK/UNCHECK/EMERGCY pattern, Perspective
+    // captured vocabulary: Group=SYSTEM selector, EMER=EMERGCY.
+    // Slots remain candidate (Check/Return/Exit proven vocabulary).
+    if (label === "Exit") chkExit();
     else if (label === "Engine") perspSetMFD("EIS", "Engine");
+    else if (label === "Group") chkCycleGroup();
+    else if (label === "Checklist") chkCycleList();
+    else if (label === "Check") chkCheck();
+    else if (label === "Uncheck") chkUncheck();
+    else if (label === "Return") chkReturn();
+    else if (label === "EMER") chkEmerg();
     else setStatus("Checklist " + label + " — proven vocabulary, candidate slot.");
+  } else if (S.mfdPage === "Checklist" && label === "EMER" && !S.mfdRow) {
+    chkEmerg();
   } else if (S.mfdRow === "Map Opt") {
     if (label === "Back") S.mfdRow = null;
     else if (label === "Engine") perspSetMFD("EIS", "Engine");
@@ -4802,34 +4828,360 @@ function drawCatalog(c) {
   mtxt(c, "layout candidate · FMS cursor + ENT activates",
     500, 545, 13, "#fa8");
 }
+// ---- Phase 1C: AUX / checklist / chart port from legacy G1000 ----
+// Behaviour patterns ported from app/mfd.js + app/bezel.js (same
+// repo): NOAA sunrise/sunset in Trip Planning, checklist scroll /
+// checkmarks / SYSTEM-CHECK-UNCHECK-EMERGCY, FliteCharts Airport +
+// Approach header boxes. Captured Perspective vocabulary wins over
+// legacy spellings (Group for SYSTEM, EMER for EMERGCY, Check /
+// Uncheck / Return / Exit candidate slots). Layouts are candidate
+// (uncaptured) and labelled on-page; no invented cycle strip on the
+// chart page (legacy lesson: database cycle lives on AUX System
+// Status, not on FliteCharts).
+function fitTextSize(s, availNative, baseSize, minSize) {
+  // Shrink-to-fit by advance sums (native px = guest * s), the
+  // slice-25 candidate-page rule generalised for boxes/rows.
+  const capG = baseSize * CAP_RATIO / PERSP.guest.s;
+  const need = advWidth(s, capG, false) * PERSP.guest.s;
+  if (need <= availNative) return baseSize;
+  return Math.max(minSize || 11, baseSize * availNative / need);
+}
+function textWNative(s, size) {
+  return advWidth(s, size * CAP_RATIO / PERSP.guest.s, false) *
+    PERSP.guest.s;
+}
+// Sunrise/sunset: NOAA solar algorithm (public-domain formulas),
+// zenith 90.833 deg. Returns local HH:MM at lat/lon for date.
+// Ported verbatim from legacy sunTimes (app/mfd.js).
+function sunTimes(lat, lon, date, tzOffH) {
+  const start = Date.UTC(date.getUTCFullYear(), 0, 0);
+  const doy = Math.floor((Date.UTC(date.getUTCFullYear(),
+    date.getUTCMonth(), date.getUTCDate()) - start) / 864e5);
+  const g = 2 * Math.PI / 365 * (doy - 1 + 0.5);
+  const eq = 229.18 * (0.000075 + 0.001868 * Math.cos(g) -
+    0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) -
+    0.040849 * Math.sin(2 * g));
+  const decl = 0.006918 - 0.399912 * Math.cos(g) +
+    0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) +
+    0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) +
+    0.00148 * Math.sin(3 * g);
+  const latR = lat * Math.PI / 180;
+  const cosHa = Math.cos(90.833 * Math.PI / 180) /
+    (Math.cos(latR) * Math.cos(decl)) -
+    Math.tan(latR) * Math.tan(decl);
+  if (cosHa > 1) return { sunrise: "---", sunset: "---" }; // polar night
+  if (cosHa < -1) return { sunrise: "24H", sunset: "24H" }; // polar day
+  const ha = Math.acos(cosHa) * 180 / Math.PI;
+  const fmt = min => { min = ((min + tzOffH * 60) % 1440 + 1440) % 1440;
+    return String(Math.floor(min / 60)).padStart(2, "0") + ":" +
+      String(Math.round(min % 60)).padStart(2, "0"); };
+  return { sunrise: fmt(720 - 4 * (lon + ha) - eq),
+           sunset: fmt(720 - 4 * (lon - ha) - eq) };
+}
+// Trip Planning sunrise/sunset at the destination (last FPL leg,
+// else DTO, else present position — legacy sunAt rule), local time.
+function tripSun(date, tzOffH) {
+  const destId = S.nav.active[S.nav.active.length - 1] || S.sim.dto;
+  const dest = destId ? perspWpt(destId) : null;
+  const at = dest && dest.lat !== undefined
+    ? { id: dest.id, lat: dest.lat, lon: dest.lon }
+    : { id: "P.POS", lat: S.sim.lat, lon: S.sim.lon };
+  const d = date || new Date();
+  const tz = tzOffH === undefined
+    ? -d.getTimezoneOffset() / 60 : tzOffH;
+  const sun = sunTimes(at.lat, at.lon, d, tz);
+  return { at: at.id, sunrise: sun.sunrise, sunset: sun.sunset,
+    date: d.getFullYear() + "-" +
+      String(d.getMonth() + 1).padStart(2, "0") + "-" +
+      String(d.getDate()).padStart(2, "0") };
+}
+// Checklist content. "Before Starting Engine" is the existing
+// on-page content (unchanged text). Every other list has no Cirrus
+// source in this repo, so it is candidate-labelled on-page and in
+// status text; item wording is generic trainer content, not a POH.
+const CHK_GROUPS = [
+  { group: "Normal Procedures", lists: [
+    { name: "Before Starting Engine", entries: [
+      { t: "Preflight Inspection", r: "COMPLETED" },
+      { warn: ["WARNING: Ensure that the airplane is properly loaded and within the AFM's weight and",
+               "balance limitations prior to takeoff."] },
+      { t: "Weight and Balance", r: "VERIFY WITHIN LIMITS" },
+      { t: "Emergency Equipment", r: "ON BOARD" },
+      { t: "Passengers", r: "BRIEFED" },
+      { note: ["NOTE: Ensure all the passengers have been fully briefed on smoking, the use of the",
+               "seat belts, doors, emergency exits, egress hammer, and CAPS. Verify CAPS handle",
+               "safety pin is removed."] },
+      { t: "Seats, Seat Belts, and Harnesses", r: "ADJUST AND SECURE" },
+      { caution: ["CAUTION: Crew seats must be locked in position and control handles fully down before",
+                  "flight. Ensure seat belt harnesses are not twisted."] },
+    ] },
+    { name: "Before Takeoff", candidate: true, entries: [
+      { t: "Flight Controls", r: "FREE AND CORRECT" },
+      { t: "Trim", r: "SET" }, { t: "Flaps", r: "SET" },
+      { t: "Mixture", r: "RICH" }, { t: "Fuel Quantity", r: "CHECK" },
+      { t: "Doors", r: "SECURE" }, { t: "Seat Belts", r: "SECURE" },
+      { t: "Transponder", r: "ALT" },
+      { note: ["NOTE: Candidate trainer content only — verify against",
+               "the aircraft checklist before flight."] },
+      { t: "Altimeter", r: "SET" }, { t: "Heading Bug", r: "SET" },
+      { t: "Cabin Heat", r: "AS REQUIRED" },
+      { t: "Pitot Heat", r: "AS REQUIRED" },
+    ] },
+    { name: "Cruise", candidate: true, entries: [
+      { t: "Power", r: "SET" }, { t: "Mixture", r: "LEAN" },
+      { t: "Fuel", r: "MONITOR" }, { t: "Engine Instruments", r: "CHECK" },
+    ] },
+    { name: "Before Landing", candidate: true, entries: [
+      { t: "Seat Belts", r: "SECURE" }, { t: "Mixture", r: "RICH" },
+      { t: "Fuel Selector", r: "BOTH" }, { t: "Flaps", r: "AS REQUIRED" },
+      { t: "Landing Light", r: "ON" },
+    ] },
+  ] },
+  { group: "Emergency Procedures", candidate: true, lists: [
+    { name: "Engine Failure", candidate: true, entries: [
+      { t: "Airspeed", r: "BEST GLIDE" },
+      { t: "Best Field", r: "SELECT" },
+      { t: "Mixture", r: "IDLE CUT-OFF" },
+      { t: "Fuel Selector", r: "OFF" },
+      { t: "Magnetos", r: "OFF" },
+      { t: "Mayday", r: "TRANSMIT" },
+      { t: "CAPS", r: "CONSIDER" },
+    ] },
+    { name: "Forced Landing", candidate: true, entries: [
+      { t: "Seat Belts", r: "SECURE" },
+      { t: "Doors", r: "UNLATCH" },
+      { t: "Electrical", r: "OFF" },
+      { t: "Touchdown", r: "LOWEST SPEED" },
+    ] },
+  ] },
+];
+const CHK_EMERG_GROUP = CHK_GROUPS.length - 1;
+try { if (typeof localStorage !== "undefined") {
+  const v = localStorage.getItem("perspchk");
+  if (v) S.chk.done = JSON.parse(v);
+} } catch (e) {}
+function chkList() {
+  const g = CHK_GROUPS[clamp(S.chk.g, 0, CHK_GROUPS.length - 1)];
+  return g.lists[clamp(S.chk.list, 0, g.lists.length - 1)];
+}
+function chkItems() { return chkList().entries.filter(e => e.t); }
+function chkKey(item) {
+  return S.chk.g + ":" + S.chk.list + ":" + item;
+}
+function chkDoneHere() {
+  return S.chk.item < chkItems().length &&
+    !!S.chk.done[chkKey(S.chk.item)];
+}
+function chkPersist() {
+  try { if (typeof localStorage !== "undefined")
+    localStorage.setItem("perspchk", JSON.stringify(S.chk.done));
+  } catch (e) {}
+}
+function chkStatus(extra) {
+  const lst = chkList();
+  setStatus("Checklist " + CHK_GROUPS[S.chk.g].group + " / " +
+    lst.name + (lst.candidate
+      ? " — candidate content, no Cirrus source" : "") +
+    (extra ? " " + extra : ""));
+}
+// Row geometry for the items panel (native px). Pure: reads state,
+// returns rows in content coords + clamped scroll window, so tests
+// can assert text-fit / selection visibility without a canvas.
+const CHK_VIEW = { x0: 130, y0: 140, x1: 832, y1: 563 };
+function chkLayout() {
+  const lst = chkList(), rows = [];
+  let y = 0, checkIdx = 0;
+  lst.entries.forEach(e => {
+    if (e.t) {
+      const label = (checkIdx + 1) + ". " + e.t;
+      const avail = 812 - 172 - 24; // text x172, response right 812
+      const size = fitTextSize(label + " " + e.r, avail, 17, 11);
+      rows.push({ kind: "item", checkIdx, label, resp: e.r,
+        y, h: 34, size, avail,
+        textW: textWNative(label, size),
+        respW: textWNative(e.r, size),
+        done: !!S.chk.done[chkKey(checkIdx)],
+        sel: S.chk.item === checkIdx });
+      checkIdx++; y += 34;
+    } else {
+      const kind = e.warn ? "warn" : e.caution ? "caution" : "note";
+      const lines = e[kind];
+      const size = Math.min(...lines.map(ln =>
+        fitTextSize(ln, 812 - (kind === "note" ? 156 : 140), 16, 11)));
+      rows.push({ kind, lines, y, h: lines.length * 28, size,
+        textW: Math.max(...lines.map(ln => textWNative(ln, size))),
+        avail: 812 - (kind === "note" ? 156 : 140), sel: false });
+      y += lines.length * 28;
+    }
+  });
+  rows.push({ kind: "next", label: "Go to Next Checklist?",
+    y, h: 34, size: 17, textW: textWNative("Go to Next Checklist?", 17),
+    avail: 812 - 172, sel: S.chk.item >= checkIdx });
+  const totalH = y + 34, viewH = CHK_VIEW.y1 - CHK_VIEW.y0 - 16;
+  const maxScroll = Math.max(0, totalH - viewH);
+  const scroll = clamp(S.chk.scroll || 0, 0, maxScroll);
+  return { rows, totalH, viewH, maxScroll, scroll,
+    view: CHK_VIEW, candidate: !!lst.candidate,
+    allDone: chkItems().every((_, i) => S.chk.done[chkKey(i)]) };
+}
+function chkEnsureVisible() {
+  const L = chkLayout();
+  const sel = L.rows.find(r => r.sel);
+  if (!sel) return;
+  let sc = L.scroll;
+  if (sel.y < sc) sc = sel.y;
+  if (sel.y + sel.h > sc + L.viewH) sc = sel.y + sel.h - L.viewH;
+  S.chk.scroll = clamp(sc, 0, L.maxScroll);
+}
+function chkScroll(dir) {
+  const n = chkItems().length;
+  S.chk.item = clamp(S.chk.item + dir, 0, n); // n = Go-to-Next row
+  chkEnsureVisible();
+  return S.chk.item;
+}
+function chkAdvanceList() {
+  // Go-to-Next: next list, then next group (legacy chkAdvance).
+  const g = CHK_GROUPS[S.chk.g];
+  if (S.chk.list < g.lists.length - 1) S.chk.list++;
+  else if (S.chk.g < CHK_GROUPS.length - 1) {
+    S.chk.g++; S.chk.list = 0;
+  } else { chkStatus("— last checklist."); return false; }
+  if (S.chk.g !== CHK_EMERG_GROUP) S.chk.emerg = false;
+  S.chk.item = 0; S.chk.scroll = 0; chkStatus();
+  return true;
+}
+function chkCheck() {
+  const n = chkItems().length;
+  if (S.chk.item >= n) return chkAdvanceList();
+  S.chk.done[chkKey(S.chk.item)] = true; chkPersist();
+  S.chk.item = Math.min(S.chk.item + 1, n); chkEnsureVisible();
+  return true;
+}
+function chkEnt() {
+  // ENT checks + advances; on a checked item just advances, on
+  // Go-to-Next moves to the next checklist (legacy ENT rule).
+  if (S.chk.item >= chkItems().length) return chkAdvanceList();
+  if (!chkDoneHere()) return chkCheck();
+  S.chk.item = Math.min(S.chk.item + 1, chkItems().length);
+  chkEnsureVisible(); return true;
+}
+function chkUncheck() {
+  if (S.chk.item >= chkItems().length) return false;
+  delete S.chk.done[chkKey(S.chk.item)]; chkPersist();
+  chkStatus("— item unchecked (candidate slot).");
+  return true;
+}
+function chkCycleGroup() {
+  S.chk.g = (S.chk.g + 1) % CHK_GROUPS.length;
+  S.chk.list = 0; S.chk.item = 0; S.chk.scroll = 0;
+  S.chk.emerg = false; S.chk.prev = null; chkStatus();
+  return S.chk.g;
+}
+function chkCycleList() {
+  const g = CHK_GROUPS[S.chk.g];
+  S.chk.list = (S.chk.list + 1) % g.lists.length;
+  S.chk.item = 0; S.chk.scroll = 0; chkStatus();
+  return S.chk.list;
+}
+function chkEmerg() {
+  if (!S.chk.emerg)
+    S.chk.prev = [S.chk.g, S.chk.list, S.chk.item];
+  S.chk.emerg = true; S.chk.g = CHK_EMERG_GROUP;
+  S.chk.list = 0; S.chk.item = 0; S.chk.scroll = 0;
+  S.mfdRow = "Checklist Ops"; // Check/Return visible (candidate)
+  chkStatus("— EMER jump, Return goes back (candidate slots).");
+  return true;
+}
+function chkReturn() {
+  if (!S.chk.emerg || !S.chk.prev) {
+    setStatus("Checklist Return — only from emergency (candidate).");
+    return false;
+  }
+  [S.chk.g, S.chk.list, S.chk.item] = S.chk.prev;
+  S.chk.emerg = false; S.chk.prev = null; S.chk.scroll = 0;
+  chkEnsureVisible(); chkStatus("— returned from emergency.");
+  return true;
+}
+function chkExit() {
+  // Exit leaves the ops sublevel for the captured top row
+  // (candidate behaviour; no prev-page capture exists).
+  S.mfdRow = null; return true;
+}
 function drawChecklist(c) {
+  const L = chkLayout(), lst = chkList();
   prect(c, 122, 43, 718, 526, "#000");
   nPanel(c, 130, 48, 832, 132, null);
-  mtxt(c, "Normal Procedures", 140, 68, 19, CYAN);
-  mtxt(c, "Before Starting Engine", 154, 96, 19, CYAN);
-  nPanel(c, 130, 140, 832, 563, null);
-  const item = (n, t, r, y) => { prect(c, 146, y - 8, 16, 16, "#000", "#aaa");
-    mtxt(c, n + ". " + t, 172, y, 17, "#fff");
-    // dot leaders to right-aligned response
-    const capG = 17 * CAP_RATIO / PERSP.guest.s;
-    const tw = advWidth(n + ". " + t, capG, false) * PERSP.guest.s;
-    const rw = advWidth(r, capG, false) * PERSP.guest.s;
-    let dots = ""; for (let x = 172 + tw + 8; x < 822 - rw - 10; x += 11) dots += ". ";
-    mtxt(c, dots, 172 + tw + 8, y, 16, "#ccc");
-    mtxt(c, r, 822, y, 17, "#fff", "right"); };
-  item(1, "Preflight Inspection", "COMPLETED", 168);
-  mtxt(c, "WARNING: Ensure that the airplane is properly loaded and within the AFM's weight and", 140, 198, 16, YEL);
-  mtxt(c, "balance limitations prior to takeoff.", 140, 224, 16, YEL);
-  item(2, "Weight and Balance", "VERIFY WITHIN LIMITS", 262);
-  item(3, "Emergency Equipment", "ON BOARD", 294);
-  item(4, "Passengers", "BRIEFED", 326);
-  mtxt(c, "NOTE: Ensure all the passengers have been fully briefed on smoking, the use of the", 156, 356, 16, "#eee");
-  mtxt(c, "seat belts, doors, emergency exits, egress hammer, and CAPS. Verify CAPS handle", 156, 384, 16, "#eee");
-  mtxt(c, "safety pin is removed.", 156, 412, 16, "#eee");
-  item(5, "Seats, Seat Belts, and Harnesses", "ADJUST AND SECURE", 448);
-  mtxt(c, "CAUTION: Crew seats must be locked in position and control handles fully down before", 140, 480, 16, "#eee");
-  mtxt(c, "flight. Ensure seat belt harnesses are not twisted.", 140, 508, 16, "#eee");
-  mtxt(c, "Go to Next Checklist?", 822, 548, 17, CYAN, "right");
+  mtxt(c, CHK_GROUPS[S.chk.g].group, 140, 68, 19, CYAN,
+    null, null, { maxW: 430 });
+  mtxt(c, lst.name, 154, 96, 19, CYAN, null, null, { maxW: 416 });
+  if (L.candidate)
+    mtxt(c, "candidate content — no Cirrus source", 822, 68, 13,
+      "#fa8", "right", null, { maxW: 300 });
+  mtxt(c, L.allDone ? "*Checklist Finished*"
+      : "*Checklist Not Finished*",
+    822, 96, 15, L.allDone ? "#00c000" : YEL, "right",
+    null, { maxW: 300 });
+  nPanel(c, 130, 140, 832, 563, null); // CHK_VIEW rect
+  c.save(); c.beginPath();
+  c.rect(CHK_VIEW.x0 + 2, CHK_VIEW.y0 + 2,
+    CHK_VIEW.x1 - CHK_VIEW.x0 - 4, CHK_VIEW.y1 - CHK_VIEW.y0 - 4);
+  c.clip();
+  const top = CHK_VIEW.y0 + 8 - L.scroll;
+  for (const r of L.rows) {
+    const y = top + r.y, base = y + 22;
+    if (y + r.h < CHK_VIEW.y0 || y > CHK_VIEW.y1) continue;
+    if (r.kind === "item") {
+      if (r.sel) prect(c, 138, y + 2, 682, 30, null, "#fff");
+      prect(c, 146, y + 6, 16, 16, "#000", r.done ? "#00c000" : "#aaa");
+      if (r.done) mtxt(c, "✓", 154, base - 1, 16, "#00c000", "center");
+      const col = r.done ? "#00c000" : "#fff";
+      mtxt(c, r.label, 172, base, r.size, col);
+      const tw = textWNative(r.label, r.size);
+      const rw = textWNative(r.resp, r.size);
+      let dots = "";
+      for (let x = 172 + tw + 8; x < 812 - rw - 10; x += 11) dots += ". ";
+      mtxt(c, dots, 172 + tw + 8, base, 16, "#ccc");
+      mtxt(c, r.resp, 812, base, r.size, col, "right");
+    } else if (r.kind === "next") {
+      if (r.sel) prect(c, 138, y + 2, 682, 30, null, "#fff");
+      mtxt(c, r.label, 812, base, 17, CYAN, "right");
+    } else {
+      const x = r.kind === "note" ? 156 : 140;
+      const col = r.kind === "warn" ? YEL : "#eee";
+      r.lines.forEach((ln, i) =>
+        mtxt(c, ln, x, y + 20 + i * 28, r.size, col));
+    }
+  }
+  c.restore();
+  if (L.scroll > 0) mtxt(c, "^", 824, CHK_VIEW.y0 + 18, 14, CYAN, "center");
+  if (L.scroll < L.maxScroll)
+    mtxt(c, "v", 824, CHK_VIEW.y1 - 12, 14, CYAN, "center");
+}
+// FliteCharts header: Airport Identifier Box + Approach Box
+// (legacy guide Fig 8-50/8-52 pattern). No cycle strip. Geometry
+// is candidate for Perspective (uncaptured), boxes stay inside the
+// chart area left of the selection list panel (x620).
+const CHART_HDR = { apt: [130, 50, 112, 36], appr: [250, 50, 362, 36] };
+function chartHeaderLayout(aptId, name) {
+  const aptSize = fitTextSize(aptId || "----", CHART_HDR.apt[2] - 12, 20, 11);
+  const apprSize = fitTextSize(name || "", CHART_HDR.appr[2] - 16, 17, 11);
+  const aptTextW = textWNative(aptId || "----", aptSize);
+  const apprTextW = textWNative(name || "", apprSize);
+  return { aptBox: CHART_HDR.apt, apprBox: CHART_HDR.appr,
+    aptSize, apprSize, aptTextW, apprTextW,
+    fits: aptTextW <= CHART_HDR.apt[2] - 12 &&
+          apprTextW <= CHART_HDR.appr[2] - 16 };
+}
+function drawChartHeader(c, aptId, name) {
+  const L = chartHeaderLayout(aptId, name);
+  prect(c, ...L.aptBox, "#000", "#fff");
+  mtxt(c, aptId || "----", L.aptBox[0] + L.aptBox[2] / 2,
+    L.aptBox[1] + L.aptBox[3] / 2, L.aptSize, CYAN, "center");
+  prect(c, ...L.apprBox, "#000", "#fff");
+  if (name) mtxt(c, name, L.apprBox[0] + 8,
+    L.apprBox[1] + L.apprBox[3] / 2, L.apprSize, "#fff",
+    null, null, { maxW: L.apprBox[2] - 16 });
+  return L;
 }
 function drawNRST(c) {
   if (perspInCoverage()) { drawNrstReal(c, "APT", "Nearest Airports"); return; }
@@ -5106,6 +5458,27 @@ function drawCandidatePage(c, def) {
       ["Satellites", ["SV list|?", "Signal bars|?"]],
       ["Receiver", ["GPS 1|?", "GPS 2|?", "SBAS/WAAS|?"]]] };
   }
+  if (S.mfdPage === "Trip Planning") {
+    // Phase 1C: computed From/To/Distance/ETE from the active FPL
+    // + NOAA sunrise/sunset at destination (legacy Trip pattern).
+    const legs = fplLegStats(S.nav.active);
+    const dis = legs.reduce((a, l) => a + (l.dis || 0), 0);
+    const sun = tripSun();
+    def = { ...def, panels: [
+      ["Trip Plan (computed)", [
+        "From|" + (S.nav.active[0] || "P.POS"),
+        "To|" + (S.nav.active[S.nav.active.length - 1] || "----"),
+        "Distance|" + (S.nav.active.length
+          ? dis.toFixed(1) + " NM" : "---- NM"),
+        "ETE|" + (S.nav.active.length && S.sim.gs > 20
+          ? Math.floor(dis / S.sim.gs) + ":" +
+            String(Math.round(dis / S.sim.gs % 1 * 60)).padStart(2, "0")
+          : "--:--")]],
+      ["Sunrise / Sunset (NOAA)", [
+        "At|" + sun.at, "Sunrise (local)|" + sun.sunrise,
+        "Sunset (local)|" + sun.sunset, "Date|" + sun.date]],
+      ...def.panels.slice(1)] };
+  }
   const sub = S.pageSub[S.mfdPage];
   const panels = (sub && def.subs && def.subs[sub])
     ? [def.subs[sub], ...def.panels] : def.panels;
@@ -5124,10 +5497,7 @@ function drawCandidatePage(c, def) {
       // Font-anchor audit: shrink to fit panel inner width using
       // advance sums (native px = guest * s), never overflow.
       const inner = x1 - x0 - 28;
-      const capG = 16 * CAP_RATIO / PERSP.guest.s;
-      const need = (advWidth(a, capG, false) +
-        (b ? advWidth(b, capG, false) + 18 : 0)) * PERSP.guest.s;
-      const size = need > inner ? Math.max(11, 16 * inner / need) : 16;
+      const size = fitTextSize(a + (b ? "   " + b : ""), inner, 16, 11);
       mtxt(c, a, x0 + 14, y, size, "#ddd");
       if (b) mtxt(c, b, x1 - 14, y, size, CYAN, "right");
     });
@@ -5148,34 +5518,37 @@ function drawMapPageReal(c, kind) {
     S.chartSel = clamp(S.chartSel, 0, Math.max(0, list.length - 1));
     const sel = list[S.chartSel];
     prect(c, 122, 43, 718, 526, "#222");
+    // Phase 1C FliteCharts header: Airport + Approach boxes, no
+    // invented cycle strip (cycle is on AUX Databases/System).
+    drawChartHeader(c, aptId, sel ? sel.name
+      : tab === "INFO" ? "INFO" : "");
     // Plate image (FAA d-TPP public domain) when bundled.
     const imgSrc = sel && perspData().chartImgs[sel.pdf];
     let drew = false;
     if (imgSrc && typeof Image !== "undefined") {
       const im = perspImage(imgSrc);
       if (im) {
-        const sc = Math.min(470 / im.naturalWidth, 500 / im.naturalHeight);
-        c.drawImage(im, 140, 56, im.naturalWidth * sc,
+        const sc = Math.min(470 / im.naturalWidth, 452 / im.naturalHeight);
+        c.drawImage(im, 140, 98, im.naturalWidth * sc,
           im.naturalHeight * sc);
         drew = true;
       }
     }
     if (!drew) {
-      prect(c, 140, 56, 460, 500, "#e8e4d8", "#888");
-      mtxt(c, aptId, 370, 100, 26, "#222", "center");
-      mtxt(c, sel ? sel.name : "No chart in subset", 370, 132, 16, "#444", "center");
-      mtxt(c, sel ? sel.pdf : "", 370, 156, 14, "#666", "center");
-      mtxt(c, "plate image loading / not bundled", 370, 490, 13, "#a60", "center");
+      prect(c, 140, 98, 460, 452, "#e8e4d8", "#888");
+      mtxt(c, aptId, 370, 142, 26, "#222", "center");
+      mtxt(c, sel ? sel.name : "No chart in subset", 370, 174, 16, "#444", "center", null, { maxW: 430 });
+      mtxt(c, sel ? sel.pdf : "", 370, 198, 14, "#666", "center");
+      mtxt(c, "plate image loading / not bundled", 370, 520, 13, "#a60", "center");
     }
     nPanel(c, 620, 52, 833, 562, aptId + " Charts " + tab);
     list.slice(0, 14).forEach((ch, i) => {
       const y = 82 + i * 30;
       if (i === S.chartSel) prect(c, 626, y - 13, 200, 26, "rgba(0,240,241,.18)");
-      mtxt(c, ch.name.slice(0, 24), 634, y, 14,
-           i === S.chartSel ? CYAN : "#fff"); });
-    mtxt(c, "FAA d-TPP " + (perspData().chartMeta
-      ? perspData().chartMeta.cycle : "?") + " · layout candidate",
-      634, 545, 12, "#fa8");
+      mtxt(c, ch.name, 634, y, 14,
+           i === S.chartSel ? CYAN : "#fff", null, null,
+           { maxW: 188 }); });
+    mtxt(c, "FAA d-TPP · layout candidate", 634, 545, 12, "#fa8");
     return;
   }
   const dark = kind === "Traffic Map" || kind === "Stormscope";
@@ -5272,12 +5645,11 @@ function drawMapPage(c, kind) {
     c.beginPath(); c.ellipse(600, 260, 180, 90, 0.3, 0, 7); c.fill();
     mtxt(c, "REL TERRAIN (candidate)", 600, 130, 15, "#fff", "center");
   } else if (kind === "IFR/VFR Charts") {
-    prect(c, 300, 90, 380, 420, "#e8e4d8", "#888");
-    mtxt(c, "KIXD", 490, 130, 24, "#222", "center");
-    mtxt(c, "AIRPORT DIAGRAM", 490, 156, 15, "#444", "center");
-    pline(c, [[470, 190], [455, 470]], "#666", 26);
+    drawChartHeader(c, "KIXD", "AIRPORT DIAGRAM");
+    prect(c, 300, 110, 380, 400, "#e8e4d8", "#888");
+    pline(c, [[470, 150], [455, 470]], "#666", 26);
     pline(c, [[360, 430], [620, 250]], "#666", 22);
-    mtxt(c, "18", 474, 205, 16, "#fff", "center");
+    mtxt(c, "18", 474, 165, 16, "#fff", "center");
     mtxt(c, "36", 452, 455, 16, "#fff", "center");
     mtxt(c, "candidate chart depiction — no chart data", 490, 492, 13, "#a60", "center");
   }
@@ -5318,7 +5690,8 @@ function drawEISSub(c) {
        481, 545, 13, "#fa8", "center");
 }
 function drawMFD(c) {
-  const title = (S.mfdRow && S.mfdRow !== "Map Opt" ? S.mfdRow : null) || (S.mfdGroup === "Map" ? "Map – " + S.mfdPage :
+  const title = (S.mfdRow && S.mfdRow !== "Map Opt" &&
+                 S.mfdRow !== "Checklist Ops" ? S.mfdRow : null) || (S.mfdGroup === "Map" ? "Map – " + S.mfdPage :
                 S.mfdGroup === "EIS" ? "EIS – " + S.mfdPage :
                 S.mfdGroup + " – " + (S.mfdPage === "Airport Info" ? "Airport Information" : S.mfdPage));
   const engine = S.mfdPage === "Engine" && !S.mfdRow;
@@ -5340,7 +5713,8 @@ function drawMFD(c) {
              "Standby Flight Plan"].includes(S.mfdPage)) drawFPL(c);
     else if (!S.mfdRow && S.mfdPage === "Flight Plan Catalog")
       drawCatalog(c);
-    else if (!S.mfdRow && S.mfdPage === "Checklist") drawChecklist(c);
+    else if ((!S.mfdRow || S.mfdRow === "Checklist Ops") &&
+             S.mfdPage === "Checklist") drawChecklist(c);
     else if (!S.mfdRow && S.mfdPage === "Nearest Airports") drawNRST(c);
     else if (!S.mfdRow && perspInCoverage() &&
              NRST_KINDS[S.mfdPage])
@@ -5950,6 +6324,10 @@ if (typeof globalThis !== "undefined") globalThis.__PERSP = {
   perspVnvSet, perspProcOpen, perspProcCycleKind, perspProcLoad,
   perspProcActivate, perspProcRemove, perspMissed, perspNewUserWpt,
   perspTune, perspFlipFlop, perspSelectRadio, perspFreqEntry,
+  sunTimes, tripSun, fitTextSize, textWNative, CHK_GROUPS, CHK_VIEW,
+  chkCheck, chkUncheck, chkEnt, chkScroll, chkCycleGroup,
+  chkCycleList, chkEmerg, chkReturn, chkExit, chkLayout, chkDoneHere,
+  CHART_HDR, chartHeaderLayout,
   perspFreqEntryCommit, perspAutoTune, navStation, cdiInfo,
   perspCycleCdi, perspToggleObs, dmeInfo, bearingInfo,
   perspCycleBearing, perspXpdr,
