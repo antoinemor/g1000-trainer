@@ -476,6 +476,7 @@ function gaPress(){ const a=S.afcs,wasAp=a.ap;
  a.fd=true; a.ap=false; a.cws=false;
  if(wasAp)a.apDiscUntil=S.time+5; // AP annunciation flashes yellow 5 s [guide p481]
  a.rollCoupled="GA"; a.pitchCoupled="GA"; // wings level, 7-degree pitch-up, both fields annunciate GA
+ S.throttle=Math.max(S.throttle,0.85); // no autothrottle on the real unit: the demo pilot adds climb power, else GA at approach power descends [trainer]
  a.rollArmed=""; a.pitchArmed2=""; a.apr=false; // armed modes cancelled; ALTS re-arms below
  a.rollLost=""; a.pitchLost=""; a.rollAuto=""; a.pitchAuto="";
  const L=aprLoaded(),lab=cdiLabel();
@@ -664,7 +665,9 @@ function legSteerRoll(){ return gpsSteerRoll(); }
 // this power, and more only while there is speed to trade.
 function climbPitch(){ const vy=acft().speeds.vy,vyTas=vy*(1+S.altTrue/45000);
  return Math.asin(clamp((levelFlight(S.throttle).tas-vyTas)/climbCost(),-0.2,0.5))*180/Math.PI+(S.ias-vy)*0.4; }
-function demoCommands(fd){ const d=demoTrack(fd); return{...d,pitchCmd:Math.min(d.pitchCmd,climbPitch())}; }
+function demoCommands(fd){ const d=demoTrack(fd);
+ if(S.afcs.pitchCoupled==="GA")return{...d,pitchCmd:fd.pitchCmd}; // demo pilot flies the GA pitch-up, not the demo altitude [guide sec.7]
+ return{...d,pitchCmd:Math.min(d.pitchCmd,climbPitch())}; }
 function demoTrack(fd){ const a=S.afcs;
  if(S.demoMode==="TRK FPL")return{pitchCmd:altHoldPitch(S.demoAlt),rollCmd:clamp(legSteerRoll(),-20,20),pitchLag:0.8,rollLag:1.4};
  if(S.demoMode==="TRK FPL+V"){ let pitchCmd;

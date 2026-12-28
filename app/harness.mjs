@@ -1872,6 +1872,85 @@ console.log("ALL PASS (NRST/TMR)");
  A(api.cdiLabel()==="GPS"&&S.proc.missedActive,"ILS19 SUSP sequences CDI back to GPS, got "+api.cdiLabel());
  console.log("ALL PASS (KTEB ILS 19 workthrough + missed)");
 }
+// --- Approach/AP scenario matrix, flown end-to-end at max rate (stepSim
+// direct): LOC-only, LPV, LP/LNAV, VTF+HDG intercept, HDG->NAV, FLC/VS/ALT,
+// APR disarm, missed+hold [guide sec.7]. ILS+missed above; holds flown in
+// the flight-plan section. ---
+{
+ const step=n=>{for(let i=0;i<40*n;i++)api.stepSim(1/40);};
+ const until=(max,fn)=>{for(let s=0;s<max;s+=5){step(5);if(fn())return s+5;}return 0;};
+ const setup=(apt,alt,hdg)=>{S.fpl=[apt];S.fplActive=0;S.proc.loaded.APR=null;S.proc.active=false;
+  S.proc.susp=false;S.proc.missedActive=false;S.proc.vtf=false;S.directTo=null;S.hold=null;S.holds=[];
+  S.seqSuspended=false;S.throttle=0.45;S.alt=S.altTrue=alt;S.hdg=S.trk=hdg;S.hdgBug=hdg;S.demoHdg=hdg;
+  S.ias=S.tas=110;S.vs=0;S.pitch=0;S.roll=0;S.cdiSource="GPS";S.obs=false;S.demoMode="MANUAL";
+  S.windSpd=0;S.phase="ENR";S.altBug=alt;S.demoAlt=alt;
+  Object.assign(S.afcs,{ap:false,fd:true,rollCoupled:"ROL",rollArmed:"",pitchCoupled:"PIT",pitchArmed2:"",pitchArmed:"ALTS",apr:false});};
+ const load=(apt,name)=>{const i=api.procList(apt,"APR").findIndex(p=>p.name===name);
+  A(i>=0&&api.procLoad(apt,i),"MATRIX load "+name);};
+ const before=(fix,nm,crs)=>{const p=api.destPt(api.wpt(fix),crs+180,nm);S.lat=p.lat;S.lon=p.lon;};
+ // LOC-only KCDW LOC 22: APR arms LOC, never GS; ALT holds; MAP SUSP; GA
+ // sequences CDI to GPS and climbs from approach power.
+ setup("KCDW",3000,223);load("KCDW","LOC RWY 22");before("FAAIR",6,223);
+ api.procActivateApproach();api.dtoActivate("FAAIR",S.fpl.indexOf("FAAIR"));
+ api.afcsPress("AP");api.afcsPress("ALT");api.afcsPress("APR");
+ A(S.afcs.rollArmed==="LOC1"&&S.afcs.pitchArmed2==="","MATRIX LOC APR arms LOC only, no GS");
+ A(until(120,()=>S.afcs.rollCoupled==="LOC1")>0,"MATRIX LOC captures");
+ A(until(500,()=>S.proc.susp)>0&&S.afcs.pitchCoupled==="ALT","MATRIX LOC MAP SUSP, ALT held (no GS)");
+ const locAlt=S.alt;api.gaPress();step(30);
+ A(api.cdiLabel()==="GPS"&&S.alt>locAlt+150,"MATRIX LOC GA: CDI GPS, climbs "+Math.round(locAlt)+"->"+Math.round(S.alt));
+ // LPV KFOK RNAV 24: APR arms GP, GP captures, LPV phase, MAP SUSP, missed.
+ setup("KFOK",3000,240);load("KFOK","RNAV (GPS) RWY 24");before("HAGIK",8,240);
+ api.procActivateApproach();api.dtoActivate("HAGIK",S.fpl.indexOf("HAGIK"));
+ api.afcsPress("AP");api.afcsPress("ALT");api.afcsPress("NAV");step(10);
+ A(S.afcs.rollCoupled==="GPS","MATRIX LPV NAV captures GPS");
+ api.afcsPress("APR");
+ A(S.afcs.pitchArmed2==="GP","MATRIX LPV APR arms GP");
+ A(until(300,()=>S.afcs.pitchCoupled==="GP")>0,"MATRIX LPV GP captures");
+ A(until(500,()=>S.proc.susp)>0&&S.phase==="LPV","MATRIX LPV MAP SUSP, phase LPV");
+ api.gaPress();A(S.proc.missedActive&&api.cdiLabel()==="GPS","MATRIX LPV GA missed, CDI GPS");
+ // LP KCDW RNAV 04: no vertical guidance to arm; VS descent to MAP.
+ setup("KCDW",3000,43);load("KCDW","RNAV (GPS) RWY 04");before("ZOGUD",7,43);
+ api.procActivateApproach();api.dtoActivate("ZOGUD",S.fpl.indexOf("ZOGUD"));
+ api.afcsPress("AP");api.afcsPress("ALT");api.afcsPress("NAV");step(10);api.afcsPress("APR");
+ A(S.afcs.pitchArmed2===""&&S.afcs.rollCoupled==="GPS","MATRIX LP APR: GPS roll, no GP/GS armed");
+ api.setAltBug(800);api.afcsPress("VS");for(let i=0;i<7;i++)api.afcsPress("DN");
+ A(until(600,()=>S.proc.susp)>0,"MATRIX LP VS descent to MAP SUSP");
+ // VTF + HDG intercept ILS 19: VTF puts LOC on CDI at once [guide p.63],
+ // HDG steers, APR arms LOC+GS, both capture.
+ setup("KTEB",2500,240);S.lat=41.15;S.lon=-73.95;load("KTEB","ILS OR LOC RWY 19");
+ api.procVectorToFinal();
+ A(S.proc.vtf&&api.cdiLabel()==="LOC1","MATRIX VTF LOC on CDI immediately");
+ api.afcsPress("AP");api.afcsPress("ALT");api.afcsPress("HDG");api.afcsPress("APR");
+ A(S.afcs.rollCoupled==="HDG"&&S.afcs.rollArmed==="LOC1"&&S.afcs.pitchArmed2==="GS",
+  "MATRIX VTF HDG coupled, LOC+GS armed");
+ A(until(400,()=>S.afcs.rollCoupled==="LOC1")>0,"MATRIX VTF HDG intercept captures LOC");
+ A(until(400,()=>S.afcs.pitchCoupled==="GS")>0,"MATRIX VTF GS captures");
+ A(until(400,()=>S.proc.susp)>0,"MATRIX VTF MAP SUSP");
+ // APR second press disarms [guide p.465].
+ setup("KTEB",2500,195);before("TUGGZ",10,195);load("KTEB","ILS OR LOC RWY 19");
+ api.procActivateApproach();api.dtoActivate("TUGGZ",S.fpl.indexOf("TUGGZ"));
+ api.afcsPress("AP");api.afcsPress("ALT");api.afcsPress("NAV");step(10);api.afcsPress("APR");
+ A(S.afcs.rollArmed==="LOC1"&&S.afcs.pitchArmed2==="GS","MATRIX APR arms LOC+GS");
+ api.afcsPress("APR");
+ A(S.afcs.rollArmed===""&&S.afcs.pitchArmed2==="","MATRIX APR second press disarms");
+ // HDG -> NAV GPS intercept capture.
+ setup("KCDW",3000,90);S.lat=40.9;S.lon=-74.4;S.fpl=["KCDW","KTEB"];api.dtoActivate("KTEB");
+ api.afcsPress("AP");api.afcsPress("ALT");api.afcsPress("HDG");api.afcsPress("NAV");
+ A(S.afcs.rollCoupled==="HDG"&&S.afcs.rollArmed==="GPS","MATRIX HDG coupled, GPS armed");
+ A(until(180,()=>S.afcs.rollCoupled==="GPS")>0,"MATRIX NAV captures from HDG");
+ // FLC climb and VS descent capture selected altitude (ALTS->ALT).
+ setup("KCDW",3000,90);S.lat=40.9;S.lon=-74.3;S.throttle=0.8; // climb power: FLC pitches for speed, pilot owns throttle
+ api.afcsPress("AP");api.setAltBug(4000);api.afcsPress("FLC");
+ A(S.afcs.pitchCoupled==="FLC","MATRIX FLC coupled");
+ A(until(300,()=>S.afcs.pitchCoupled==="ALT")>0&&Math.abs(S.alt-4000)<120,
+  "MATRIX FLC captures ALT 4000, alt "+Math.round(S.alt));
+ api.setAltBug(2500);api.afcsPress("VS");for(let i=0;i<10;i++)api.afcsPress("DN");
+ A(S.afcs.pitchCoupled==="VS"&&S.afcs.vsRef===-1000,"MATRIX VS -1000 coupled");
+ A(until(300,()=>S.afcs.pitchCoupled==="ALT")>0&&Math.abs(S.alt-2500)<120,
+  "MATRIX VS captures ALT 2500, alt "+Math.round(S.alt));
+ console.log("ALL PASS (approach/AP scenario matrix)");
+}
+
 
 // --- AFCS lateral NAV arm/capture (Guy: DTO + NAV stayed armed grey) ---
 {
