@@ -832,7 +832,10 @@ api.onSoftkey("MFD",10);A(!S.mfd.eis,"EIS BACK");
 {const keep={ac:S.aircraft,mix:S.mixture,lat:S.lat,lon:S.lon,alt:S.alt,altTrue:S.altTrue,
   hdg:S.hdg,trk:S.trk,ias:S.ias,tas:S.tas,gs:S.gs,vs:S.vs,pitch:S.pitch,roll:S.roll,
   time:S.time,fplActive:S.fplActive,thr:S.throttle};
- const sweep=to=>{for(let m=S.mixture;m>to;m-=0.01){S.mixture=Math.round((m-0.01)*100)/100;api.stepSim(1/40);}};
+ // Lean, then wait: EGT indication lags the lever (mixLag), so
+ // peaks register as the indication catches up, as in the airplane.
+ const sweep=to=>{for(let m=S.mixture;m>to;m-=0.01){S.mixture=Math.round((m-0.01)*100)/100;api.stepSim(1/40);}
+  for(let i=0;i<800;i++)api.stepSim(1/40);};
  api.setAircraft("DA40");S.mixture=1;S.mfd.page="NAVMAP";S.mfd.eis=null;S.mfdSoft=0;
  api.onSoftkey("MFD",0);
  A(S.mfd.eis==="ENGINE"&&!S.engine.assist&&api.eisReadings().belowPeak===null,
@@ -852,7 +855,7 @@ api.onSoftkey("MFD",10);A(!S.mfd.eis,"EIS BACK");
   A(r.peaks.every((p,i)=>p>r.egts[i]),"DA40 every peak marker above its EGT lean of peak");
   A(r.belowPeak<-20&&S.engine.cyl===3,"DA40 delta-peak of the last cylinder "+Math.round(r.belowPeak));
   A(S.engine.ff<ffRich*0.85,"DA40 fuel flow falls as leaned "+ffRich.toFixed(1)+"->"+S.engine.ff.toFixed(1));}
- {const pk=S.engine.peaks[3];S.mixture=0.63;api.stepSim(1/40);
+ {const pk=S.engine.peaks[3];S.mixture=0.63;for(let i=0;i<1600;i++)api.stepSim(1/40); // enrich, wait for EGT to catch up
   A(Math.abs(api.eisReadings().belowPeak)<12&&S.engine.peaks[3]===pk,
    "DA40 enriching back to peak: delta-peak to ~0, peak not updated");}
  api.onSoftkey("MFD",5);
@@ -4063,7 +4066,7 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  for(let i=0;i<2400;i++)api.stepSim(1/40);
  A(S.engine.cht<chtClosed-30,"182 cowl flaps open cool CHT "+Math.round(chtClosed)+"->"+Math.round(S.engine.cht));
  api.setLever("mixture",0);
- for(let i=0;i<40;i++)api.stepSim(1/40);
+ for(let i=0;i<400;i++)api.stepSim(1/40); // mixture lag: engine stops as metering catches up
  A(S.engine.ff===0&&S.engine.power===0&&S.engine.rpm<1000,"mixture idle cutoff stops fuel flow/power, prop windmills ff="+S.engine.ff.toFixed(2)+" rpm="+Math.round(S.engine.rpm));
  // POH engine response per type: power/TAS/CHT vs levers, mixture
  // roughness and cutoff well before the lever reaches 0.
@@ -4077,11 +4080,11 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
   A(peak.ff<rich.ff*0.9&&peak.pwr>rich.pwr*0.9,ac+" lean to peak: FF falls, power held ff "+rich.ff.toFixed(1)+"->"+peak.ff.toFixed(1));
   A(lean.pwr<peak.pwr*0.95&&lean.tas<peak.tas,ac+" lean of peak: power/TAS fall pwr "+peak.pwr.toFixed(2)+"->"+lean.pwr.toFixed(2)+" tas "+Math.round(peak.tas)+"->"+Math.round(lean.tas));
   A(rich.cht>300&&rich.cht<460,ac+" cruise CHT in POH band "+Math.round(rich.cht));
-  S.mixture=0.35; for(let i=0;i<40;i++)api.stepSim(1/40);
+  S.mixture=0.35; for(let i=0;i<400;i++)api.stepSim(1/40);
   A(S.engine.rough===true&&S.engine.power<rich.pwr*0.7,ac+" mixture 0.35: rough, power well down");
-  S.mixture=0.25; for(let i=0;i<40;i++)api.stepSim(1/40);
+  S.mixture=0.25; for(let i=0;i<400;i++)api.stepSim(1/40);
   A(S.engine.power===0||S.mixture>0.2,ac+" cutoff check at 0.25");
-  S.mixture=0.15; for(let i=0;i<40;i++)api.stepSim(1/40);
+  S.mixture=0.15; for(let i=0;i<400;i++)api.stepSim(1/40);
   A(S.engine.power===0&&S.engine.ff===0,ac+" engine stopped at mixture 0.15, well before 0");
   S.mixture=1; for(let i=0;i<400;i++)api.stepSim(1/40);
   A(S.engine.power>0.5,ac+" enriching restarts (windmilling) pwr="+S.engine.power.toFixed(2));
@@ -4099,4 +4102,24 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  A(S.engine.cht<500,"DA40 full power CHT under 500 max "+Math.round(S.engine.cht));
  Object.assign(S,{throttle:keep.thr,prop:keep.prop,mixture:keep.mix,cowlFlaps:keep.cowl});
  S.engine.cht=keep.cht; api.setAircraft(keep.ac); api.buildQuadrant();
+ { // Mixture lag: a quick pull moves EGT/FF/power slowly, on a
+  // curve -- fast at first, tailing off -- not in a step.
+  api.setAircraft("182T"); S.throttle=0.75; S.prop=1; S.mixture=1;
+  for(let i=0;i<2400;i++)api.stepSim(1/40);
+  const egt0=Math.max(...api.leanEgts()),ff0=S.engine.ff,pwr0=S.engine.power;
+  S.mixture=0.55; // yank it lean of peak in one move
+  for(let i=0;i<10;i++)api.stepSim(1/40); // 0.25 s later
+  const egtQ=Math.max(...api.leanEgts());
+  A(Math.abs(egtQ-egt0)<25&&S.engine.ff>ff0*0.92,
+   "182T quick mixture pull: EGT/FF barely moved after 0.25s egt "+Math.round(egt0)+"->"+Math.round(egtQ)+" ff "+ff0.toFixed(1)+"->"+S.engine.ff.toFixed(1));
+  const marks=[]; // EGT at 1,2,4,8,16 s after the pull
+  for(const wait of [30,40,80,160,320]){ for(let i=0;i<wait;i++)api.stepSim(1/40);
+   marks.push(Math.max(...api.leanEgts())); }
+  const inc=marks.map((v,i)=>Math.abs(v-(i?marks[i-1]:egtQ)));
+  A(marks[4]>egt0+40,"182T EGT rises toward peak as indication catches up "+marks.map(Math.round).join("/"));
+  A(inc[3]<inc[1]&&inc[4]<inc[2],"182T EGT response is a curve, increments tail off "+inc.map(v=>Math.round(v)).join("/"));
+  A(S.engine.ff<ff0*0.9&&S.engine.power<pwr0,"182T FF/power follow the lagged mixture ff "+ff0.toFixed(1)+"->"+S.engine.ff.toFixed(1));
+  A(Math.abs(S.mixEff-0.55)<0.01&&Math.abs(S.egtMix-0.55)<0.03,
+   "182T effective/indicated mixture converge on the lever "+S.mixEff.toFixed(2)+"/"+S.egtMix.toFixed(2));
+  S.mixture=1; for(let i=0;i<800;i++)api.stepSim(1/40); }
  console.log("ALL PASS (engine quadrant levers + cowl flaps)");}

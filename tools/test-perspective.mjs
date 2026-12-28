@@ -1707,5 +1707,18 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
   P.perspSetMixture(1);
   for (let i = 0; i < 200; i++) P.perspSimStep(0.1);
   A(S.sim.power > 0.5, "persp enriching restarts");
+  // Mixture lag: quick pull, slow exponential EGT/FF response.
+  const egt0 = S.sim.engEgt, ff0 = S.sim.ff;
+  P.perspSetMixture(0.55);
+  for (let i = 0; i < 3; i++) P.perspSimStep(0.1); // 0.3 s
+  A(Math.abs(S.sim.engEgt - egt0) < 20 && S.sim.ff > ff0 * 0.9,
+    "persp quick mixture pull: EGT/FF barely moved after 0.3s egt " +
+    Math.round(egt0) + "->" + Math.round(S.sim.engEgt));
+  for (let i = 0; i < 200; i++) P.perspSimStep(0.1);
+  A(Math.abs(S.sim.mixEff - 0.55) < 0.01 && Math.abs(S.sim.egtMix - 0.55) < 0.02 &&
+    S.sim.ff < ff0 * 0.9,
+    "persp lagged mixture converges on the lever " +
+    S.sim.mixEff.toFixed(2) + "/" + S.sim.egtMix.toFixed(2));
+  P.perspSetMixture(1);
 }
 console.log("ALL PASS (perspective)");

@@ -77,7 +77,7 @@ const PERSP = {
     // (condensed bold); softkey cap ~9px. OFL stack + 0.84 horiz scale.
     font: { stack: "'Arial Narrow','Noto Sans Condensed',Arial,sans-serif", xScale: 0.84, weight: 700 }, softBg: "#191919", bezel: "#343434", svtLocked: false },
   airframes: {
-    SR20: { cyl: 4, fuelGal: 56, eng:{hp:200,cht:[245,185],ffMax:16,mixPeak:0.68,mixRough:0.42,mixCutoff:0.22,rpmMax:2700}, // IO-360
+    SR20: { cyl: 4, fuelGal: 56, eng:{hp:200,cht:[245,185],ffMax:16,mixPeak:0.68,mixRough:0.42,mixCutoff:0.22,mixLag:[1.2,4],rpmMax:2700}, // IO-360
       fuelScaleMax: 25, tit: false, captured: true,
       ffBand: "cyan-lop",
       eis: { pwr: 67, rpm: 2300, man: 25.1, ff: 10.0, used: 7.6, oilF: 169,
@@ -94,7 +94,7 @@ const PERSP = {
     // and Alt1/Alt2+Batt1 / Ess+M1+M2 presence are INFERRED from
     // the shared SR22/SR22T strip figure. Engine softkey sublevel
     // is an inferred candidate (= SR22T row).
-    SR22: { cyl: 6, fuelGal: 92, eng:{hp:310,cht:[250,190],ffMax:28,mixPeak:0.68,mixRough:0.40,mixCutoff:0.20,rpmMax:2500}, // IO-550, internal only: display stays "?"
+    SR22: { cyl: 6, fuelGal: 92, eng:{hp:310,cht:[250,190],ffMax:28,mixPeak:0.68,mixRough:0.40,mixCutoff:0.20,mixLag:[1.6,5],rpmMax:2500}, // IO-550, internal only: display stays "?"
       fuelGalInferred: true, fuelScaleMax: 40,
       tit: false, captured: false, ffBand: "black-rop-lop",
       eis: { pwr: null, rpm: null, man: null, ff: null, used: null,
@@ -102,7 +102,7 @@ const PERSP = {
              egt: null, alt1: null, alt2: null, m1: null, m2: null,
              tks: null, o2: null },
       v: null },
-    SR22T: { cyl: 6, fuelGal: 92, eng:{hp:315,cht:[255,195],ffMax:32,mixPeak:0.68,mixRough:0.40,mixCutoff:0.20,rpmMax:2500}, // TSIO-550 turbo
+    SR22T: { cyl: 6, fuelGal: 92, eng:{hp:315,cht:[255,195],ffMax:32,mixPeak:0.68,mixRough:0.40,mixCutoff:0.20,mixLag:[1.6,5],rpmMax:2500}, // TSIO-550 turbo
       fuelScaleMax: 40, tit: true, captured: true,
       ffBand: "cyan-lop",
       eis: { pwr: 44, rpm: null, man: null, ff: null, used: null, oilF: null,
@@ -1078,7 +1078,7 @@ const SIM0 = () => ({
   running: false, t: 0, scenario: null, onGround: true,
   hdg: 355, pitch: 0, roll: 0, pitchRate: 0, rollRate: 0, yawRate: 0,
   ias: 0, tas: 0, gs: 0, trk: 355, alt: 1100, vs: 0, gamma: 0,
-  throttle: 0.67, mixture: 1, power: 0.67, ff: 10.0, // levers vs spooled power; Cirrus: black throttle + red mixture, prop governed with throttle (no blue lever)
+  throttle: 0.67, mixture: 1, mixEff: 1, egtMix: 1, power: 0.67, ff: 10.0, // levers vs spooled power; Cirrus: black throttle + red mixture, prop governed with throttle (no blue lever)
   engOilF: 169, engOilPsi: 58, engCht: 348, engEgt: 1350,
   fuelUsed: 7.6, fuelL: 24.8, fuelR: 23.6,
   hdgBug: 355, altSel: 4500, vsSel: 0, flcIas: 110, navXtk: 0,
@@ -1382,7 +1382,7 @@ const perspCurve = (pts, x) => { if (x <= pts[0][0]) return pts[0][1];
     return av + (bv - av) * (x - a) / (b - a); }
   return pts[pts.length - 1][1]; };
 function perspMixModel() { const c = perspEng(), m = S.sim;
-  const r = clamp(m.mixture ?? 1, 0, 1) * (1 + Math.max(0, m.alt) / 25000);
+  const r = clamp(m.mixEff ?? m.mixture ?? 1, 0, 1) * (1 + Math.max(0, m.alt) / 25000);
   const pk = c.mixPeak;
   return { r, stopped: r <= c.mixCutoff,
     rough: r > c.mixCutoff && r < c.mixRough && m.throttle > 0.15,
@@ -1499,6 +1499,15 @@ function perspSimStep(dt) {
   dt = Math.min(dt, 0.25); m.t += dt;
   const af = PERSP.airframes[perspAirframe];
   const fuelRem = Math.max(0, m.fuelL + m.fuelR);
+  // Mixture lag, as legacy: fuel metering first-order behind the
+  // lever, EGT indication behind that (mixLag s, synthetic [U]).
+  // A quick pull therefore moves FF/power/EGT slowly, on an
+  // exponential curve, not in a step.
+  { const [tf, te] = perspEng().mixLag || [1.2, 4], lever = clamp(m.mixture ?? 1, 0, 1);
+    if (m.mixEff == null) m.mixEff = lever;
+    if (m.egtMix == null) m.egtMix = m.mixEff;
+    m.mixEff += (lever - m.mixEff) * (1 - Math.exp(-dt / tf));
+    m.egtMix += (m.mixEff - m.egtMix) * (1 - Math.exp(-dt / te)); }
   // Engine spool lag: power chases the lever (tau ~1.4s up,
   // 0.9s down); fuel flow/temps lag behind power.
   const pTgt = fuelRem > 0 ? m.throttle * perspMixPower() : 0;
@@ -1528,7 +1537,7 @@ function perspSimStep(dt) {
     // EGT peaks lean of full rich, falls toward cutoff [U curve]
     m.engEgt = lag(m.engEgt, mixM.stopped ? 250 :
       1000 + 450 * m.power +
-      180 * (1 - Math.pow((mixM.r - 0.65) / 0.35, 2)) - 180, 8); }
+      180 * (1 - Math.pow(((m.egtMix ?? mixM.r) * (1 + Math.max(0, m.alt) / 25000) - 0.65) / 0.35, 2)) - 180, 8); }
   simAirData(m);
   // ALT capture: VS/FLC/VNV moving toward the selected altitude
   // captures to ALT inside a VS-scaled band (candidate logic).
