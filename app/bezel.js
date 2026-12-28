@@ -618,7 +618,7 @@ function refsTurn(d,outer){ const R=S.refs,T=S.timer,[k,on]=R.field.split(".");
  else if(on)(R.on=R.on||{})[k]=d>0; // clockwise ON
  else if(k==="minsMode"){const M=["OFF","BARO","TEMP COMP"];R.minsMode=M[clamp(M.indexOf(R.minsMode)+d,0,2)];}
  else if(k==="mins")R.mins=clamp(R.mins+50*d,0,16000);
- else if(k==="minsTemp")R.minsTemp=clamp((R.minsTemp??15)+d,-60,60);
+ else if(k==="minsTemp")R.minsTemp=clamp((R.minsTemp??15)+d,-59,59);
  else if(k!=="start")R[k]=clamp(R[k]+d,0,250); }
 function refsEnt(){ if(S.refs.field==="start")timerEnt(); else refsTurn(1,true); }
 function rightKey(lab,isPFD){ const unit=isPFD?"PFD":"MFD"; S.fmsUnit=unit;
