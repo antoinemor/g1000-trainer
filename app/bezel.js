@@ -737,6 +737,13 @@ function tripSetMode(mode){const m=mfdSoftInit();m.tripMode=mode;
 function chkAdvance(){const m=S.mfd,items=CHECKLIST[m.chkCat][1];
  if(m.chkItem<items.length)m.chkItem++; // onto GO TO NEXT CHECKLIST? row
  else if(m.chkCat<CHECKLIST.length-1){m.chkCat++;m.chkItem=0;m.chkEmerg=false;}}
+// RAIM PREDICTION: waypoint, arrival time, arrival date, then COMPUTE RAIM?; ENT goes on to the next [guide p. 27-28, 253-254]
+const raimDate=d=>clockStrings(d).date,raimTime=()=>{const m=mfdSoftInit(),utc=S.setup.timeFmt==="UTC";return m.raim.time||new Date(Date.now()+(utc?0:parseInt(S.setup.timeOff)||0)*3600e3).toISOString().slice(11,16)+(utc?"UTC":"");};
+function raimSet(k,v){ const m=mfdSoftInit(); m.raim[k]=v; m.raimState="COMPUTE RAIM?"; m.raimCur=["wpt","time","date"].indexOf(k)+1; return true; }
+function raimPick(d){ const m=mfdSoftInit(); if(m.gpsView!=="RAIM")return;
+ if(m.raimCur===0)wpeOpen("MFD",d,"RAIM");
+ else if(m.raimCur===1)numOpen("MFD","raim","00.60",raimTime().slice(0,5),(v,s)=>{if(+s.slice(0,2)<24)raimSet("time",s+raimTime().slice(5));});
+ else if(m.raimCur===2)S.mfd.editing={key:"raim",value:new Date(+(m.editing?m.editing.value:m.raim.date||new Date())+d*864e5)}; } // a day at a time [I]
 // Either knob scrolls the items, up to the CHECKLIST field (-1): there the small knob picks a checklist, ENT opens it [guide p. 576]
 function chkTurn(d,small){ const m=S.mfd,n=CHECKLIST[m.chkCat][1].length;
  if(small&&m.chkItem<0){const L=CHECKLIST.map(c=>c[0]),at=m.editing?m.editing.value:L[m.chkCat];m.editing={key:"checklist",value:L[clamp(L.indexOf(at)+d,0,L.length-1)]};return;}
@@ -827,6 +834,7 @@ function menuChoose(){ const m=S.mfd.menu; if(!m)return; const it=m.items[m.idx]
  else if(it==="Restore Defaults"){S.setup={...SETUP_DEFAULTS};S.pfd.fdFormat="SNGL";}
  else if(it==="Auto Mode"||it==="Manual Mode")tripSetMode(it==="Auto Mode"?"AUTO":"MANUAL");
  else if(it==="Flight Plan Mode")mfdSoftInit().tripSel="FPL";
+ else if(it==="Set WPT to Present Position"&&S.mfd.page==="GPS")raimSet("wpt","P.POS"); // [guide p. 254]
  else if(it==="Waypoints Mode"||it==="Set WPT to Present Position")mfdSoftInit().tripSel="WPTS";
  else if(it==="Reset Flight Timer")S.mfd.util.timer=0;
  else if(it==="Reset Departure Time")S.mfd.util.depTime=Date.now();
@@ -944,8 +952,9 @@ function entPress(){ const p=S.mfd.page; S.fmsUnit="MFD"; if(fmsWinKey("MFD","EN
   const e=S.mfd.editing;S.mfd.editing=false;
   if(m.utilCursor===2)timerEnt(); else if(e&&e.key==="timer")S.timer.mode=e.value; else if(e)u[e.key]=e.value;}
  else if(p==="GPS"){const m=mfdSoftInit();
-  if(m.gpsView==="RAIM")m.raimState=failOn("gps"+m.gpsRx)?"RAIM NOT AVAILABLE":"RAIM AVAILABLE";
-  else m.sbasOn=!m.sbasOn;} // uncheck WAAS box [guide p.28]
+  if(m.gpsView==="RAIM"){const e=S.mfd.editing;S.mfd.editing=false;if(e)raimSet("date",e.value);else if(m.raimCur<3)m.raimCur++;
+   else m.raimState=failOn("gps"+m.gpsRx)?"RAIM NOT AVAILABLE":"RAIM AVAILABLE";}
+  else if(m.sbasCur)m.sbas[m.sbasCur]=!m.sbas[m.sbasCur];else m.sbasOn=!m.sbasOn;} // unchecks the box [guide p.28]
  else if(p==="TRIP"&&mfdSoftInit().tripMode==="MANUAL")
   mfdSoftInit().tripCursor=(mfdSoftInit().tripCursor+1)%8;
 }
@@ -1000,6 +1009,7 @@ function fmsTurn(d,outer){ const p=S.mfd.page;
   else if(p==="CHKLIST")chkTurn(d);
   else if(p==="TRIP")mfdSoftInit().tripCursor=clamp(mfdSoftInit().tripCursor+d,0,7);
   else if(p==="UTILITY")mfdSoftInit().utilCursor=clamp(mfdSoftInit().utilCursor+d,0,4);
+  else if(p==="GPS"){const m=mfdSoftInit();if(m.gpsView==="RAIM")m.raimCur=clamp(m.raimCur+d,0,3);else m.sbasCur=clamp(m.sbasCur+d,0,2);}
   else if(p==="SYSTEM"){const m=mfdSoftInit();
    m.sysCursor=clamp(m.sysCursor+d,0,(m.sysWindow==="DB"?5:10)-1);}
   return; }
@@ -1033,6 +1043,7 @@ function fmsTurn(d,outer){ const p=S.mfd.page;
   if(adj)v[adj[0]]=Math.max(0,+(v[adj[0]]+d*adj[1]).toFixed(2));}
  else if(p==="UTILITY")utilPick(d);
  else if(p==="CHKLIST")chkTurn(d,true);
+ else if(p==="GPS")raimPick(d);
  else if(p==="XM")S.mfd.xm.ch=clamp(S.mfd.xm.ch+d,1,200);
  else if(p==="NAVMAP"||p==="WX")ptrMove(0,d*14);
 }

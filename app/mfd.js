@@ -132,7 +132,7 @@ function mfdSoftInit(){ const m=S.mfd; // lazy state (state.js untouched)
  m.wptProc??={DP:0,STAR:0,APR:0}; m.wptTrans??={DP:0,STAR:0,APR:0};
  m.nrstField??="APT"; m.nrstApr??=0;
  m.tripMode??="AUTO"; m.tripSel??="FPL"; m.tripManual??=null; m.tripCursor??=0;
- m.utilCursor??=0; m.gpsRx??=1; m.gpsView??="RAIM"; m.sbasOn??=true; m.raimState??="COMPUTE RAIM?";
+ m.utilCursor??=0; m.gpsRx??=1; m.gpsView??="RAIM"; m.sbasOn??=true; m.raimState??="COMPUTE RAIM?"; m.raim??={}; m.raimCur??=0; m.sbas??=[0,false,false]; m.sbasCur??=0;
  m.sysWindow??="LRU"; m.sysDb??="MFD1 DB"; m.sysCursor??=0; m.annTestAt??=-9;
  m.chartOptAt??=0; return m; }
 function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
@@ -1996,14 +1996,14 @@ function drawGPS(c){const m=mfdSoftInit(),rx=m.gpsRx,failed=failOn("gps"+rx);
    ["SBAS",!m.sbasOn?"DISABLED":failed?"INACTIVE":"ACTIVE"]]]]);
  gbox(c,606,148,240,176,m.gpsView==="RAIM"?"RAIM PREDICTION":"SBAS SELECTION");
  if(m.gpsView==="RAIM"){const d=activeDest();
-  [["WAYPOINT",d?d.id:dash],["ARRIVAL TIME",clockStrings().time],
-   ["ARRIVAL DATE",clockStrings().date]].forEach((r,i)=>{
-   lab(c,r[0],614,178+i*30);val(c,r[1],838,178+i*30,"r");});
-  if(S.mfd.cursorOn)rect(c,610,248,232,26,"rgba(0,255,255,0.18)");
+  if(S.mfd.cursorOn)rect(c,610,158+m.raimCur*30,232,26,m.editing?"rgba(255,255,0,0.25)":"rgba(0,255,255,0.18)");
+  [["WAYPOINT",m.raim.wpt||(d?d.id:dash)],["ARRIVAL TIME",raimTime()],
+   ["ARRIVAL DATE",raimDate(m.editing?m.editing.value:m.raim.date)]].forEach((r,i)=>{
+   lab(c,r[0],614,178+i*30);if(i!==1||!numDraw(c,"raim",838,170+i*30,"r"))val(c,r[1],838,178+i*30,"r");});
   val(c,failed?"RAIM NOT AVAILABLE":m.raimState,614,268);}
- else{[["WAAS",m.sbasOn],["EGNOS",false],["MSAS",false]].forEach((r,i)=>{
+ else{[["WAAS",m.sbasOn],["EGNOS",m.sbas[1]],["MSAS",m.sbas[2]]].forEach((r,i)=>{
    const y=178+i*30;
-   if(S.mfd.cursorOn&&i===0)rect(c,610,y-20,232,26,"rgba(0,255,255,0.18)");
+   if(S.mfd.cursorOn&&i===m.sbasCur)rect(c,610,y-20,232,26,"rgba(0,255,255,0.18)");
    lab(c,(r[1]?"[✓] ":"[ ] ")+r[0],614,y);});}
  gbox(c,26,344,820,220,"GPS SIGNAL STRENGTH");
  GPS_SATS.forEach(([prn,,,snr],i)=>{const x=70+i*96,bh=failed?0:snr*26;

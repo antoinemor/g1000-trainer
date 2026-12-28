@@ -842,7 +842,7 @@ console.log("ALL PASS");
   press(4);A(S.mfd.gpsRx===1,"GPS1 receiver select");
   press(7);A(S.mfd.gpsView==="SBAS","SBAS view");api.entPress();
   A(S.mfd.sbasOn===false,"SBAS WAAS uncheck [p.28]");api.entPress();
-  press(6);api.entPress();A(S.mfd.raimState==="RAIM AVAILABLE","RAIM compute [p.27]");
+  press(6);S.mfd.raimCur=0;for(let k=0;k<4;k++)api.entPress();A(S.mfd.raimState==="RAIM AVAILABLE","RAIM compute [p.27]");
   reset("SYSTEM");A(SK()==="ENGINE||MAP||LRU|ARFRM|MFD1 DB|ANN TEST||||CHKLIST","SYSTEM LRU/ARFRM/DB/ANN TEST [p.40]");
   press(6);A(S.mfd.sysDb==="MFD1 DB"&&S.mfd.sysWindow==="DB","DB softkey first press selects DATABASE window [p.40]");
   press(6);A(S.mfd.sysDb==="PFD1 DB","DB softkey repeat press cycles MFD1->PFD1 [p.40]");
@@ -2742,3 +2742,12 @@ const fmsPick=(label,pfd)=>{api.rightKey("MENU",pfd);const m=pfd?S.pfdMenu:S.mfd
  {const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000);}ent();A(m.chkCat===3&&m.chkItem===0&&!m.editing,"ENT opens it");fmsBig("MFD",-1);fmsSmall("MFD");fmsPush("MFD");A(m.chkCat===3&&!m.editing&&m.cursorOn,"a push leaves it closed");
  fmsSmall("MFD",9);ent();A(m.chkCat===L.length-1&&m.chkEmerg&&api.mfdSoftLabels()[9]==="RETURN","the last one is the emergency checklist");
  Object.assign(m,{chkCat:0,chkItem:0,chkEmerg:false});fmsClean();console.log("ALL PASS (checklist knob)");}
+{ // GPS Status: RAIM prediction and SBAS selection by knob [guide p. 27-28, 253-255]
+ const m=S.mfd,ent=()=>api.rightKey("ENT",false);fmsClean("GPS");Object.assign(m,{gpsView:"RAIM",raimCur:0,raim:{},raimState:"RAIM AVAILABLE"});fmsPush("MFD");
+ fmsSmall("MFD",-1);A(S.wpe&&S.wpe.use==="RAIM","small knob on WAYPOINT opens the Waypoint Information Window");S.wpe=null;fmsSmall("MFD");for(const ch of "KTEB")api.wpeType(ch);ent();
+ A(m.raim.wpt==="KTEB"&&m.raimCur===1&&m.raimState==="COMPUTE RAIM?","ENT keeps the waypoint, on to the time");
+ fmsSmall("MFD");A(S.num&&S.num.key==="raim","the arrival time is entered place by place");S.num.ch=[..."14:35"];ent();A(m.raim.time.startsWith("14:35")&&m.raimCur===2,"ENT keeps it");
+ fmsSmall("MFD",3);const day=m.editing.value;{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000);}A(!m.raim.date,"the date waits for ENT");ent();A(m.raim.date===day&&m.raimCur===3,"then COMPUTE RAIM?");ent();A(m.raimState==="RAIM AVAILABLE","ENT computes");
+ fmsPick("Set WPT to Present Position",false);A(m.raim.wpt==="P.POS"&&m.raimState==="COMPUTE RAIM?","menu: present position");
+ api.onSoftkey("MFD",api.mfdSoftLabels().indexOf("SBAS"));fmsBig("MFD");ent();A(m.sbas[1]&&m.sbasOn,"large knob to EGNOS, ENT checks that box and not WAAS");ent();
+ {const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000);}Object.assign(m,{gpsView:"RAIM",raimCur:0,sbasCur:0,raim:{},raimState:"COMPUTE RAIM?"});fmsClean();console.log("ALL PASS (GPS Status knob)");}
