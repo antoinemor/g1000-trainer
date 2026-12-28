@@ -17,6 +17,9 @@
 //         cylinder graphs, [name, top, bottom]. y is the line it stands on,
 //         a round one's center.
 // symbol  the airplane on the maps: "low" for a low wing. Without it, high.
+// levers  engine controls fitted, left to right: "throttle" (black),
+//          "prop" (blue, constant-speed only), "mixture" (red).
+//          propRpm [min,max] selected RPM range, propDefault lever 0-1.
 // performance
 //   power  level flight: [power 0-1, KTAS, RPM, GPH, manifold inHg]. The
 //          throttle picks the power and the rest is interpolated.
@@ -48,6 +51,7 @@ const EIS_COMMON={
 const DA40_ARC={cx:73,rad:67.5,start:213,name:[14,15],num:35.5,ends:[43,26]};
 const AIRCRAFT={
  "DA40":{ // Diamond DA 40 AFM Doc. 6.01.01-E Rev. 8/9 (IO-360 XLS, as N949KC)
+  levers:["throttle","prop","mixture"],propRpm:[1800,2700],propDefault:0.44, // IO-360 + constant-speed prop: three levers (AFM sec.7); cruise ~2200 selected
   speeds:{vr:59,vx:64,vy:66,vglide:73}, // lift-off/climb-out/glide at 1150kg; vx [U]
   symbol:"low", // DA40 and DA42 guides' maps
   asi:{red:[20,53],low:[53,58],white:[58,91],green:[58,129],yellow:[129,178]}, // AFMS 2.3
@@ -108,6 +112,7 @@ const AIRCRAFT={
     [1,142,2700,14,29]],
    climb:780,stall:52}},
  "182T":{ // handbook 182TPHBUS-03
+  levers:["throttle","prop","mixture"],propRpm:[1800,2400],propDefault:1,cowlFlaps:true, // constant-speed prop 2400 max; cowl flaps (182 only here)
   speeds:{vr:59,vx:65,vy:80,vglide:76}, // sec. 3 and 4; vr within its 50-60
   asi:{red:[20,41],white:[41,100],green:[51,140],yellow:[140,175]}, // POH Fig 2-2
   cylinders:6,
@@ -132,6 +137,7 @@ const AIRCRAFT={
     [1,150,2400,20.5,28]], // top speed: specifications; GPH: placard, sec. 4; inHg [U]
    climb:924,stall:51}},
  "172S":{ // handbook 172SPHBUS-00
+  levers:["throttle","mixture"], // fixed-pitch prop: no blue lever
   speeds:{vr:55,vx:62,vy:74,vglide:68}, // sec. 3 and 4
   asi:{red:[20,40],white:[40,85],green:[48,129],yellow:[129,163]}, // POH markings
   cylinders:4,
@@ -156,6 +162,10 @@ const AIRCRAFT={
    climb:730,stall:48}},
 };
 const acft=()=>AIRCRAFT[S.aircraft];
+// Engine levers fitted: explicit config, else a manifold-pressure
+// gauge implies a constant-speed prop [I for host configs].
+const leverList=()=>acft().levers||(acft().gauges.man?["throttle","prop","mixture"]:["throttle","mixture"]);
+const hasLever=l=>leverList().includes(l);
 
 // Adds an airplane, or says what is missing from it.
 function addAircraft(a){
@@ -165,6 +175,8 @@ function addAircraft(a){
  for(const k of["vr","vx","vy","vglide"])need(num(a.speeds?.[k]),"speeds."+k+" must be a number");
  for(const k of["red","white","green","yellow"])need(range(a.asi?.[k]),"asi."+k+" must be [from, to]");
  need(a.cylinders>0,"cylinders must be a number");
+ if(a.levers!==undefined){need(Array.isArray(a.levers)&&a.levers.length&&a.levers.every(l=>["throttle","prop","mixture"].includes(l))&&new Set(a.levers).size===a.levers.length,"levers must list throttle/prop/mixture once each");
+  if(a.levers.includes("prop"))need(range(a.propRpm),"propRpm must be [min, max] selected RPM"); }
  need(num(a.fuel?.full)&&(a.fuel.tabs===undefined||num(a.fuel.tabs)),"fuel.full must be a number, fuel.tabs if present");
  need(range(a.gauges?.fuel?.scale),"gauges.fuel.scale must be [min, max]");
  need(Array.isArray(a.eis?.ENGINE),"eis.ENGINE must list what the page shows");

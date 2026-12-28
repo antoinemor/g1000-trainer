@@ -1075,7 +1075,7 @@ const SIM0 = () => ({
   running: false, t: 0, scenario: null, onGround: true,
   hdg: 355, pitch: 0, roll: 0, pitchRate: 0, rollRate: 0, yawRate: 0,
   ias: 0, tas: 0, gs: 0, trk: 355, alt: 1100, vs: 0, gamma: 0,
-  throttle: 0.67, power: 0.67, ff: 10.0, // lever vs spooled power
+  throttle: 0.67, mixture: 1, power: 0.67, ff: 10.0, // levers vs spooled power; Cirrus: black throttle + red mixture, prop governed with throttle (no blue lever)
   engOilF: 169, engOilPsi: 58, engCht: 348, engEgt: 1350,
   fuelUsed: 7.6, fuelL: 24.8, fuelR: 23.6,
   hdgBug: 355, altSel: 4500, vsSel: 0, flcIas: 110, navXtk: 0,
@@ -1365,6 +1365,15 @@ function perspYokeInput(inp) {
 function perspSetThrottle(v) {
   S.sim.throttle = clamp(v, 0, 1); perspRender(); return S.sim.throttle;
 }
+function perspSetMixture(v) {
+  S.sim.mixture = clamp(v, 0, 1); perspRender(); return S.sim.mixture;
+}
+// Red lever: fuel flow falls as it leans, power falls lean of peak,
+// idle cutoff (fully back) stops both. Synthetic curve [U], as legacy.
+const perspMixFf = () => { const m = clamp(S.sim.mixture ?? 1, 0, 1);
+  return m < 0.03 ? m / 0.03 * 0.45 : 0.45 + 0.55 * m; };
+const perspMixPower = () => { const m = clamp(S.sim.mixture ?? 1, 0, 1);
+  return (1 - 0.18 * Math.max(0, 0.66 - m)) * clamp(m / 0.08, 0, 1); };
 function perspSetTrim(deg) {
   S.sim.trimPitch = clamp(deg, -6, 8); perspRender();
   return S.sim.trimPitch;
@@ -1433,7 +1442,7 @@ function perspScenario(name) {
     trimPitch: sc.trimPitch || 0, yokeRoll: sc.yokeRoll || 0,
     yokePitch: sc.yokePitch || 0, rudder: sc.rudder || 0,
     windDir: sc.windDir, windKt: sc.windKt });
-  m.ff = 1.0 + 12.5 * Math.pow(m.power, 1.2);
+  m.ff = (1.0 + 12.5 * Math.pow(m.power, 1.2)) * perspMixFf();
   seedFuel(sc.fuelRem === null ? undefined : sc.fuelRem);
   S.afcs = Object.assign({ ap: false, fd: false, lat: null, vert: null,
     armed: null, vertArmed: null }, sc.afcs);
@@ -1473,10 +1482,10 @@ function perspSimStep(dt) {
   const fuelRem = Math.max(0, m.fuelL + m.fuelR);
   // Engine spool lag: power chases the lever (tau ~1.4s up,
   // 0.9s down); fuel flow/temps lag behind power.
-  const pTgt = fuelRem > 0 ? m.throttle : 0;
+  const pTgt = fuelRem > 0 ? m.throttle * perspMixPower() : 0;
   const tau = pTgt > m.power ? 1.4 : 0.9;
   m.power += (pTgt - m.power) * (1 - Math.exp(-dt / tau));
-  const ffTgt = fuelRem > 0 ? 1.0 + 12.5 * Math.pow(m.power, 1.2) : 0;
+  const ffTgt = fuelRem > 0 ? (1.0 + 12.5 * Math.pow(m.power, 1.2)) * perspMixFf() : 0;
   m.ff += (ffTgt - m.ff) * (1 - Math.exp(-dt / 0.6));
   const burn = Math.min(fuelRem, m.ff * dt / 3600);
   if (burn > 0) { // drain the fuller tank first (demo selector)
@@ -1490,7 +1499,10 @@ function perspSimStep(dt) {
   m.engOilF = lag(m.engOilF, 140 + 55 * m.power, 60);
   m.engOilPsi = lag(m.engOilPsi, 35 + 35 * m.power, 5);
   m.engCht = lag(m.engCht, 280 + 110 * m.power, 45);
-  m.engEgt = lag(m.engEgt, 1150 + 320 * m.power, 8);
+  { const mix = clamp(m.mixture ?? 1, 0, 1);
+    // EGT peaks lean of full rich, falls toward cutoff [U curve]
+    m.engEgt = lag(m.engEgt, 1150 + 320 * m.power +
+      180 * (1 - Math.pow((mix - 0.65) / 0.35, 2)) - 180, 8); }
   simAirData(m);
   // ALT capture: VS/FLC/VNV moving toward the selected altitude
   // captures to ALT inside a VS-scaled band (candidate logic).
@@ -6712,7 +6724,7 @@ if (typeof document !== "undefined") {
     // Slice 18 sim loop + flight controls; slice 24: scenario
     // presets, drag-yoke pad, trim/wind inputs, live telemetry.
     const simBar = document.getElementById("persp-sim-controls");
-    let thrEl = null, trimEl = null, windDirEl = null, windKtEl = null,
+    let leverEls = {}, trimEl = null, windDirEl = null, windKtEl = null,
         yokeKnob = null, telemEl = null, flyBtnEl = null;
     const rateBtns = [];
     const syncSimControls = () => {
@@ -6724,8 +6736,15 @@ if (typeof document !== "undefined") {
         b.classList.toggle("pressed", on);
         b.setAttribute("aria-pressed", on ? "true" : "false");
       }
-      if (thrEl && document.activeElement !== thrEl)
-        thrEl.value = String(Math.round(m.throttle * 100));
+      for (const [l, e] of Object.entries(leverEls)) {
+        const v = l === "throttle" ? m.throttle : (m.mixture ?? 1);
+        e.knob.style.bottom = (8 + v * 92) + "px";
+        e.knob.style.transform = "translate(-50%,50%) scale(" +
+          (1.08 - 0.16 * v).toFixed(3) + ")"; // push/pull knob
+        e.val.textContent = Math.round(v * 100) + "%";
+        if (e.root.setAttribute) {
+          e.root.setAttribute("aria-valuenow", String(Math.round(v * 100)));
+          e.root.setAttribute("aria-valuetext", Math.round(v * 100) + "%"); } }
       if (trimEl && document.activeElement !== trimEl)
         trimEl.value = String(m.trimPitch);
       if (windDirEl && document.activeElement !== windDirEl)
@@ -6746,7 +6765,7 @@ if (typeof document !== "undefined") {
             `turn ${m.turnRate.toFixed(1)}°/s slip ${m.slip.toFixed(1)}° ${m.loadFactor.toFixed(2)}g ` +
             `AOA ${Math.round(m.aoaPct)}%${m.stall ? " STALL" : m.stallWarn ? " stall-warn" : ""}` +
             `${m.espActive ? " ESP" : ""} (cand.) · thr ${Math.round(m.throttle * 100)}% ` +
-            `pwr ${Math.round(m.power * 100)}% FF ${m.ff.toFixed(1)} fuel ${(m.fuelL + m.fuelR).toFixed(1)}gal ` +
+            `mix ${Math.round((m.mixture ?? 1) * 100)}% pwr ${Math.round(m.power * 100)}% FF ${m.ff.toFixed(1)} fuel ${(m.fuelL + m.fuelR).toFixed(1)}gal ` +
             `(L ${m.fuelL.toFixed(1)}/R ${m.fuelR.toFixed(1)}) trim ${m.trimPitch.toFixed(1)}° ` +
             `wind ${ang3(m.windDir)}/${Math.round(m.windKt)}kt ` +
             `range ${m.rangeNm}NM${m.mapPan ? " PAN" : ""}` +
@@ -6823,8 +6842,58 @@ if (typeof document !== "undefined") {
           syncSimControls(); });
         simBar.append(lab, el); return el;
       };
-      thrEl = slider("Throttle", "0", "100", "1", "67",
-        v => perspSetThrottle(v / 100));
+      // Engine quadrant: black throttle, red mixture (Cirrus prop is
+      // governed with the throttle — no blue lever). Drag/wheel/keys.
+      const quad = document.createElement("div");
+      quad.id = "persp-quadrant"; quad.setAttribute &&
+        quad.setAttribute("aria-label", "Engine levers");
+      [["throttle", "THROTTLE", () => S.sim.throttle, perspSetThrottle],
+       ["mixture", "MIXTURE", () => S.sim.mixture ?? 1, perspSetMixture]
+      ].forEach(([l, name, get, set]) => {
+        const root = document.createElement("div");
+        root.className = "persp-lever persp-lever-" + l; root.tabIndex = 0;
+        root.title = name + " push/pull knob — drag, wheel, or arrow keys (full forward up / pushed in)";
+        if (root.setAttribute) { root.setAttribute("role", "slider");
+          root.setAttribute("aria-label", name + " lever");
+          root.setAttribute("aria-valuemin", "0");
+          root.setAttribute("aria-valuemax", "100"); }
+        const track = document.createElement("div");
+        track.className = "persp-lever-track";
+        const knob = document.createElement("div");
+        knob.className = "persp-lever-knob"; track.appendChild(knob);
+        const lab = document.createElement("div");
+        lab.className = "persp-lever-name"; lab.textContent = name;
+        const val = document.createElement("div");
+        val.className = "persp-lever-val";
+        root.appendChild(track); root.appendChild(lab); root.appendChild(val);
+        const fromEvent = e => { const r = track.getBoundingClientRect &&
+            track.getBoundingClientRect();
+          if (!r || !r.height) return;
+          set(1 - (e.clientY - r.top - 8) / (r.height - 16));
+          if (!S.sim.running) perspSimStart(); syncSimControls(); };
+        let drag = false;
+        root.addEventListener("pointerdown", e => { drag = true;
+          if (root.setPointerCapture && e.pointerId !== undefined)
+            root.setPointerCapture(e.pointerId);
+          fromEvent(e); e.preventDefault(); });
+        root.addEventListener("pointermove", e => { if (drag) fromEvent(e); });
+        const end = () => drag = false;
+        root.addEventListener("pointerup", end);
+        root.addEventListener("pointercancel", end);
+        root.addEventListener("wheel", e => {
+          set(get() + (e.deltaY < 0 ? 0.02 : -0.02));
+          if (!S.sim.running) perspSimStart();
+          syncSimControls(); e.preventDefault(); });
+        root.addEventListener("keydown", e => { const v = get(),
+            step = e.shiftKey ? 0.1 : 0.02;
+          const nv = { ArrowUp: v + step, ArrowRight: v + step,
+            ArrowDown: v - step, ArrowLeft: v - step,
+            PageUp: v + 0.1, PageDown: v - 0.1, Home: 1, End: 0 }[e.key];
+          if (nv === undefined) return; set(nv);
+          if (!S.sim.running) perspSimStart();
+          syncSimControls(); e.preventDefault(); e.stopPropagation(); });
+        quad.appendChild(root); leverEls[l] = { root, knob, val }; });
+      simBar.appendChild(quad);
       trimEl = slider("Trim", "-6", "8", "0.5", "0",
         v => perspSetTrim(v));
       const windLab = document.createElement("span");
@@ -6846,7 +6915,7 @@ if (typeof document !== "undefined") {
       const hint = document.createElement("span");
       hint.className = "note";
       hint.textContent = "Hold arrow keys = yoke (AP off), Q/E rudder, " +
-        "+/- throttle, ,/. trim, 0 centre; drag YOKE pad; RANGE knob " +
+        "+/- throttle, [ ] mixture, ,/. trim, 0 centre; drag YOKE pad; RANGE knob " +
         "push = map pan (arrows/drag MFD), knobs drag/wheel (Shift = coarse).";
       simBar.appendChild(hint);
       syncSimControls();
@@ -6882,6 +6951,8 @@ if (typeof document !== "undefined") {
       }
       if (k === "+" || k === "=") perspSetThrottle(m.throttle + 0.05);
       else if (k === "-") perspSetThrottle(m.throttle - 0.05);
+      else if (k === "[") perspSetMixture((m.mixture ?? 1) - 0.02);
+      else if (k === "]") perspSetMixture((m.mixture ?? 1) + 0.02);
       else if (k === ",") perspSetTrim(m.trimPitch - 0.5);
       else if (k === ".") perspSetTrim(m.trimPitch + 0.5);
       else if (k === "0") { heldKeys.clear();
@@ -6963,7 +7034,7 @@ if (typeof globalThis !== "undefined") globalThis.__PERSP = {
   PERSP, S, advWidth, perspSetAirframe, perspPressPFD, perspSvtOn, perspSvtProject, perspSvtBasis, perspPressMFD, perspSetMFD,
   perspBezelKey, perspPressGMC, perspPressGCU, perspExpireSublevel,
   perspSimStart, perspSimStop, perspSimStep, PERSP_SIM_RATES, perspSetSimRate, perspStepSimRate, get perspSimRate() { return perspSimRate; }, perspKnob, perspKnobPush,
-  perspScenario, perspYokeInput, perspSetThrottle, perspSetTrim,
+  perspScenario, perspYokeInput, perspSetThrottle, perspSetMixture, perspSetTrim,
   perspSetWind, perspMapPan, simAnnunciations, afcsAnnunciations, popupLayout, mapOffsetPx, stdBank,
   hsiVariant, afcsClamp, advanceFit, perspOpenEngine,
   SIM_CAND, SCENARIOS, SIM0, simEngine, PAGE_DEFS,

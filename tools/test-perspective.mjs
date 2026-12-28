@@ -1685,4 +1685,20 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
     "persp direct perspSimStep unaffected by web rate");
   P.perspSetSimRate(1);
 }
+{
+  // Engine levers: black throttle + red mixture, no blue prop (Cirrus)
+  P.perspScenario("cruise"); P.perspSetThrottle(0.8); P.perspSetMixture(1);
+  for (let i = 0; i < 200; i++) P.perspSimStep(0.1);
+  const ffRich = S.sim.ff, pwrRich = S.sim.power;
+  P.perspSetMixture(0.65);
+  for (let i = 0; i < 200; i++) P.perspSimStep(0.1);
+  A(S.sim.ff < ffRich * 0.9 && S.sim.power > pwrRich * 0.9,
+    "persp leaning cuts fuel flow, power held ff " + ffRich.toFixed(1) +
+    "->" + S.sim.ff.toFixed(1));
+  P.perspSetMixture(0);
+  for (let i = 0; i < 200; i++) P.perspSimStep(0.1);
+  A(S.sim.ff < 0.5 && S.sim.power < 0.05,
+    "persp mixture idle cutoff stops fuel flow/power");
+  P.perspSetMixture(1);
+}
 console.log("ALL PASS (perspective)");

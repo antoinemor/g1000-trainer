@@ -4008,3 +4008,35 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
   "EIS/data-bar/trip fuel all read GAL REM "+e.galRem.toFixed(1));
  if(S.afcs.ap)api.afcsPress("AP"); api.setSimRate(1);
  console.log("ALL PASS (cross-country DP/STAR VNV fuel at 8x)");}
+{ // Engine quadrant: black throttle, blue prop, red mixture, cowl (182)
+ const keep={ac:S.aircraft,thr:S.throttle,prop:S.prop,mix:S.mixture,cowl:S.cowlFlaps,cht:S.engine.cht};
+ api.setAircraft("172S"); api.buildQuadrant();
+ A(api.leverList().join()==="throttle,mixture"&&!api.hasLever("prop"),"172S fixed-pitch: throttle+mixture, no blue lever");
+ A(api.setLever("prop",0.5)===false,"172S prop lever not fitted");
+ A(api.setLever("cowlFlaps",1)===false,"172S no cowl flaps");
+ api.setAircraft("182T"); api.buildQuadrant();
+ A(api.leverList().join()==="throttle,prop,mixture","182T three levers");
+ S.throttle=0.79; api.setLever("prop",1); for(let i=0;i<40;i++)api.stepSim(1/40);
+ A(Math.abs(S.engine.rpm-2400)<25,"182T prop full: 2400 RPM governed "+Math.round(S.engine.rpm));
+ api.setLever("prop",0); for(let i=0;i<40;i++)api.stepSim(1/40);
+ A(Math.abs(S.engine.rpm-1800)<25,"182T prop back: 1800 RPM selected "+Math.round(S.engine.rpm));
+ api.setLever("prop",1);
+ api.setAircraft("DA40"); api.buildQuadrant();
+ A(api.leverList().join()==="throttle,prop,mixture"&&Math.abs(api.propRpmSel()-2196)<5,
+  "DA40 IO-360 three levers, cruise prop ~2200 selected "+Math.round(api.propRpmSel()));
+ A(api.setLever("cowlFlaps",1)===false,"DA40 no cowl flap control");
+ // Mixture cutoff + cowl cooling on 182
+ api.setAircraft("182T"); S.throttle=0.85; S.mixture=1; S.cowlFlaps=0; S.engine.cht=360;
+ for(let i=0;i<400;i++)api.stepSim(1/40);
+ const chtClosed=S.engine.cht,ffRich=S.engine.ff;
+ api.setLever("cowlFlaps",0.53);
+ A(S.cowlFlaps===0.5,"cowl flap detents snap to eighths: "+S.cowlFlaps);
+ api.setLever("cowlFlaps",1);
+ for(let i=0;i<2400;i++)api.stepSim(1/40);
+ A(S.engine.cht<chtClosed-30,"182 cowl flaps open cool CHT "+Math.round(chtClosed)+"->"+Math.round(S.engine.cht));
+ api.setLever("mixture",0);
+ for(let i=0;i<40;i++)api.stepSim(1/40);
+ A(S.engine.ff<ffRich*0.1&&S.engine.rpm<100,"mixture idle cutoff stops fuel flow/RPM ff="+S.engine.ff.toFixed(2));
+ Object.assign(S,{throttle:keep.thr,prop:keep.prop,mixture:keep.mix,cowlFlaps:keep.cowl});
+ S.engine.cht=keep.cht; api.setAircraft(keep.ac); api.buildQuadrant();
+ console.log("ALL PASS (engine quadrant levers + cowl flaps)");}

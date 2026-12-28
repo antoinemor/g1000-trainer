@@ -90,7 +90,7 @@ const S={
  lat:40.895,lon:-74.30,hdg:360,trk:360,alt:2500,altTrue:2500,ias:105,tas:108,gs:108,vs:0,pitch:2,roll:0,slip:0, // S.alt = INDICATED alt (baro-driven, drawn by PFD/MFD); altTrue = pressure/geometric alt integrated by the flight model
  magvar:-13, // variation, east positive: New York's
  hdgBug:360,altBug:3000,crs:360,crsKept:360,baro:29.92,vsBug:0,iasBug:100,windDir:270,windSpd:8,oat:12,
- throttle:0.62,mixture:1,ail:0,ele:0,rud:0,paused:false,time:0,aircraft:"182T",
+ throttle:0.62,prop:1,mixture:1,cowlFlaps:0,ail:0,ele:0,rud:0,paused:false,time:0,aircraft:"182T",
  com:[{a:118.1,s:124.85},{a:121.9,s:118.0}],nav:[{a:115.7,s:110.3},{a:112.9,s:108.4}],
  tune:"COM1",xpdr:{mode:"ALT",code:1200,ident:0,entry:null,reply:0},
  cdiSource:"GPS",obs:false,phase:"TERM",brgSrc:["NAV1","GPS"],xpdrSel:1,
@@ -762,6 +762,19 @@ function flightPhase(L){ const own={lat:S.lat,lon:S.lon},i=legTo(),{DEP,ARR}=S.p
  const near=(id,nm)=>{const w=wpt(id);return !!w&&distNm(own,w)<=nm;};
  return near(L?L.apt:S.fpl[S.fpl.length-1],31)||near(S.fpl[0],30)||DEP&&i>0&&i<DEP.len||ARR&&i>=ARR.start+(S.directTo?0:1)?"TERM":"ENR"; } // direct to an arrival's first fix too [guide p. 267]
 
+// --- Propeller lever (blue): selects governed RPM on constant-speed
+// types. The governor holds the selected RPM while the throttle can
+// reach it; below that RPM follows the throttle [synthetic available-
+// RPM curve U]. TAS/FF shift a little with selected RPM about the
+// type's default setting, where the handbook table was taken.
+function propRpmSel(){ if(!hasLever("prop"))return null;
+ const[lo,hi]=acft().propRpm; return lo+clamp(S.prop??1,0,1)*(hi-lo); }
+function propRpm(lvl){ const sel=propRpmSel(); if(sel==null)return lvl.rpm;
+ const hi=acft().propRpm[1],avail=Math.min(hi,1000+S.throttle*3200);
+ return Math.min(sel,avail); }
+function propFactor(k){ if(!hasLever("prop"))return 1;
+ const[lo,hi]=acft().propRpm,def=lo+(acft().propDefault??1)*(hi-lo);
+ return 1+k*(propRpmSel()-def)/hi; }
 // --- Lean assist [DA40 Pilot's Guide 190-00592-07 sec.3.3; Cessna
 // 190-00498-08 sec.3.2]. S.mixture is the mixture lever, 1 = full
 // rich; Shift+Left/Right in the web chrome. Each cylinder peaks at
@@ -781,8 +794,8 @@ function leanChts(){ const m=clamp(S.mixture??1,0,1),mp=LEAN_PEAK_MIX[acft().cyl
  const g=x=>Math.exp(-(((x)/0.13)**2));
  return cylSpread(S.engine.cht,9).map((base,i)=>
   base+30*(g(m-mp[i]-0.05)-g(1-mp[i]-0.05))-90*Math.max(0,mp[i]-0.08-m)); }
-const leanFfFactor=()=>0.45+0.55*clamp(S.mixture??1,0,1);
-const leanPowerFactor=()=>1-0.18*Math.max(0,0.66-clamp(S.mixture??1,0,1));
+const leanFfFactor=()=>{const m=clamp(S.mixture??1,0,1);return m<0.03?m/0.03*0.45:0.45+0.55*m;}; // red lever to idle cutoff stops fuel flow
+const leanPowerFactor=()=>(1-0.18*Math.max(0,0.66-clamp(S.mixture??1,0,1)))*clamp(clamp(S.mixture??1,0,1)/0.08,0,1);
 // Entering assist (DA40: the LEAN softkey itself [sec.3.3]; Cessna:
 // ASSIST on the LEAN strip [sec.3.2]) seeks the hottest cylinder and
 // clears any peaks; leaving it removes the markers and delta-peak.
@@ -826,7 +839,7 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
     S.roll+=(clamp(dc.rollCmd,-60,60)-S.roll)*Math.min(1,dc.rollLag*h); } }
   // TAS: throttle target [E slew +5/-20 kt/s] with pitch energy coupling
   // (trainer has none; Guy: tapes must respond — climb bleeds, descent gains)
-  const lvl0=levelFlight(S.throttle),lvl={...lvl0,tas:lvl0.tas*leanPowerFactor()};
+  const lvl0=levelFlight(S.throttle),lvl={...lvl0,tas:lvl0.tas*leanPowerFactor()*propFactor(0.08)*(acft().cowlFlaps?1-0.02*clamp(S.cowlFlaps??0,0,1):1)};
   // Below the stall the nose drops, whatever holds it up. [rate U]
   const{stall}=acft().performance; if(S.tas<stall&&S.pitch>-10)S.pitch-=(stall-S.tas)*3*h;
   // clamp AFTER gravity: clamping thrust first locked TAS at 0 in a held
@@ -857,8 +870,12 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
   // +-0.4% RPM/MP, +-1% FF, +-0.5% temps/pressures, stable at fixed throttle.
   _wob+=h; const wave=1-2*Math.abs(((_wob*0.4)%2)-1); // -1..1 triangle
   const tri=1+0.004*wave, triF=1+0.01*wave, triT=1+0.005*wave;
-  S.engine.rpm=lvl.rpm*tri; if(lvl.man!=null)S.engine.man=lvl.man*tri;
-  S.engine.ff=lvl.ff*triF*leanFfFactor(); S.engine.oilP=clamp(75*triT,0,120); S.engine.cht=360; S.engine.egt=1350; leanStep();
+  S.engine.rpm=propRpm(lvl)*tri*clamp(clamp(S.mixture??1,0,1)/0.08,0,1); if(lvl.man!=null)S.engine.man=lvl.man*tri;
+  S.engine.ff=lvl.ff*triF*leanFfFactor()*propFactor(0.10); S.engine.oilP=clamp(75*triT,0,120);
+  // CHT follows power, lagged; open cowl flaps (182) cool ~45 F [U]
+  const chtTgt=300+S.throttle*90-(acft().cowlFlaps?45*clamp(S.cowlFlaps??0,0,1):0);
+  S.engine.cht+=(chtTgt-S.engine.cht)*Math.min(1,h/20);
+  S.engine.egt=1350; leanStep();
   if(S.xpdr.ident>0)S.xpdr.ident-=h;
   if(S.timer.running){S.timer.elapsed+=S.timer.mode==="DOWN"?-h:h;
    if(S.timer.mode==="DOWN"&&S.timer.elapsed<0){S.timer.mode="UP";S.timer.elapsed=-S.timer.elapsed;}} // countdown through zero counts up [guide p.41]
@@ -1768,8 +1785,9 @@ function wptSearch(q){ q=(q||"").toUpperCase(); if(!q)return WPTS.slice();
 function nrstSelect(i){ const kind=S.nrstTab==="FREQ"?"APT":S.nrstTab;
  const rows=nearest(kind); const t=rows[i]; if(!t)return false; return dtoActivate(t.id); }
 function setAircraft(id){ if(!Object.hasOwn(AIRCRAFT,id))return false;
- if(id!==S.aircraft)S.engine.fuelUsed=0; // what the last airplane used isn't this one's
- S.aircraft=id;
+ const changed=id!==S.aircraft;
+ if(changed)S.engine.fuelUsed=0; // what the last airplane used isn't this one's
+ S.aircraft=id; if(changed)S.prop=acft().propDefault??1;
  const{fuel,gauges,speeds}=acft(),side=gauges.fuel.scale[1],e=S.engine;
  e.fuelL=Math.min(e.fuelL,side); e.fuelR=Math.min(e.fuelR,side); e.galRem=Math.min(e.galRem??fuel.full,fuel.full);
  e.cyl=Math.min(e.cyl,acft().cylinders-1); leanReset(false);
