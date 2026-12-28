@@ -1945,14 +1945,14 @@ function drawUtility(c){const m=mfdSoftInit(),u=S.mfd.util,t=S.mfd.trip;
  c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");
  const gen=S.timer,genState=timerPrompt();
  const dep=u.depTime?clockStrings(new Date(u.depTime)).time:"---";
- const timers=[["GENERIC "+gen.mode,fmtHMS(gen.elapsed),genState],
-  ["FLIGHT",fmtHMS(u.timer),u.flightCrit],["DEPARTURE TIME",dep,u.depCrit]];
+ const e=m.editing||{},dir=e.key==="timer"?e.value:gen.mode;
+ const timers=[["GENERIC",fmtHMS(gen.elapsed),genState],
+  ["FLIGHT",fmtHMS(u.timer),e.key==="flightCrit"?e.value:u.flightCrit],["DEPARTURE TIME",dep,e.key==="depCrit"?e.value:u.depCrit]];
  gbox(c,26,24,397,14+timers.length*30,"TIMERS");
  timers.forEach((r,i)=>{const y=54+i*30;
-  // cursor fields: 0 generic dir, 1 start/stop/reset, 2 flight crit, 3 dep crit
-  const fld=i===0?(m.utilCursor<=1?m.utilCursor:-1):i+1;
-  if(S.mfd.cursorOn&&fld===m.utilCursor)rect(c,30,y-20,389,26,"rgba(0,255,255,0.18)");
-  lab(c,r[0],34,y);val(c,r[1],300,y,"r");val(c,r[2],415,y,"r");});
+  // cursor fields: 0 generic direction, 1 its time, 2 start/stop/reset, 3 flight criterion, 4 departure criterion
+  const field=(k,s,x)=>{if(S.mfd.cursorOn&&k===m.utilCursor)rect(c,x-txtW(c,s,17)-4,y-20,txtW(c,s,17)+8,26,e.key?"rgba(255,255,0,0.25)":"rgba(0,255,255,0.18)");val(c,s,x,y,"r");};
+  lab(c,r[0],34,y);if(!i)field(0,dir==="DOWN"?"DN":dir,160);if(i||!numDraw(c,"timer",300,y-8,"r"))field(i?-1:1,r[1],300);field(i+2,r[2],415);});
  auxBoxes(c,[["TRIP STATISTICS",449,24,397,[
    ["ODOMETER",U.dis(t.odo)],["TRIP ODOMETER",U.dis(t.tripOdo)],
    ["TRIP AVG GS",U.spd(t.tripTime>1?t.tripOdo/(t.tripTime/3600):0)],

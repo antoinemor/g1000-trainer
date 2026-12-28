@@ -935,16 +935,19 @@ function entPress(){ const p=S.mfd.page; S.fmsUnit="MFD"; if(fmsWinKey("MFD","EN
   else if(!S.mfd.chkDone[S.mfd.chkCat+":"+S.mfd.chkItem]){
    chkToggle(S.mfd.chkCat,S.mfd.chkItem);chkAdvance();} }
  else if(p==="UTILITY"){const m=mfdSoftInit(),u=S.mfd.util;
-  if(m.utilCursor===0)S.timer.mode=S.timer.mode==="UP"?"DOWN":"UP";
-  else if(m.utilCursor===1)timerEnt();
-  else if(m.utilCursor===2)u.flightCrit=u.flightCrit==="PWR-ON"?"IN-AIR":"PWR-ON";
-  else u.depCrit=u.depCrit==="PWR-ON"?"IN-AIR":"PWR-ON";}
+  const e=S.mfd.editing;S.mfd.editing=false;
+  if(m.utilCursor===2)timerEnt(); else if(e&&e.key==="timer")S.timer.mode=e.value; else if(e)u[e.key]=e.value;}
  else if(p==="GPS"){const m=mfdSoftInit();
   if(m.gpsView==="RAIM")m.raimState=failOn("gps"+m.gpsRx)?"RAIM NOT AVAILABLE":"RAIM AVAILABLE";
   else m.sbasOn=!m.sbasOn;} // uncheck WAAS box [guide p.28]
  else if(p==="TRIP"&&mfdSoftInit().tripMode==="MANUAL")
   mfdSoftInit().tripCursor=(mfdSoftInit().tripCursor+1)%8;
 }
+// The generic timer's direction, starting time and START?, then what starts the flight timer and sets the departure time [guide p. 41-42]
+function utilPick(d){ const m=mfdSoftInit(),u=S.mfd.util,T=S.timer,e=m.editing,pick=(key,opts,now)=>{m.editing={key,value:opts[(opts.indexOf(e?e.value:now)+d+opts.length)%opts.length]};},on=["PWR-ON","IN-AIR"];
+ if(m.utilCursor===0){if(!T.running)pick("timer",["UP","DOWN"],T.mode);}
+ else if(m.utilCursor===1){if(!T.running)numOpen("MFD","timer","00.60.60",fmtHMS(T.elapsed),(v,s)=>{const[h,min,sec]=s.split(":").map(Number);T.elapsed=T.preset=h*3600+min*60+sec;});}
+ else if(m.utilCursor===3)pick("flightCrit",on,u.flightCrit); else if(m.utilCursor===4)pick("depCrit",on,u.depCrit); }
 function wptRows(p){ const kind={WPTAPT:"APT",WPTINT:"FIX",WPTNDB:"NDB",WPTVOR:"VOR",WPTUSR:"USER",
   NRSTAPT:"APT",NRSTINT:"FIX",NRSTNDB:"NDB",NRSTVOR:"VOR",NRSTUSR:"USER"}[p];
  if(p==="NRSTFREQ"||p==="NRSTAIRSPACE")return nearestApt();
@@ -977,12 +980,12 @@ function fmsTurn(d,outer){ const p=S.mfd.page;
   const m=S.mfd.menu,dis=m.disabled||[];let i=m.idx;
   do{i=clamp(i+d,0,m.items.length-1);}while(dis.includes(m.items[i])&&i>0&&i<m.items.length-1);
   if(!dis.includes(m.items[i]))m.idx=i; return;}
- if(outer){ // large knob: move cursor / highlight field
+ if(outer){ S.mfd.editing=false; // large knob: move cursor / highlight field; a value not entered is not kept [I]
   if(p==="NAVMAP"||p==="WX")ptrMove(d*14,0);
   else if(p==="FPL")fplTurn(d,true);
   else if(p==="FPLCAT")catTurn(d);
   else if(p==="PROC")procKnob("MFD",d,true);
-  else if(p==="SETUP"){S.mfd.editing=false;S.setupCursor=clamp(S.setupCursor+d,0,SETUP_FIELDS.length-1);} // a value not entered is not kept [I]
+  else if(p==="SETUP")S.setupCursor=clamp(S.setupCursor+d,0,SETUP_FIELDS.length-1);
   else if(p==="WPTAPT"&&["DP","STAR","APR"].includes(mfdSoftInit().wptView)){
    const m=mfdSoftInit();m.wptField=clamp(m.wptField+d,0,4); } // large knob highlights box [guide]
   else if(p.startsWith("NRST"))nrstPageTurn(d);
@@ -993,7 +996,7 @@ function fmsTurn(d,outer){ const p=S.mfd.page;
    if(S.mfd.chkItem>items.length){S.mfd.chkCat=Math.min(S.mfd.chkCat+1,CHECKLIST.length-1);S.mfd.chkItem=0;}
    if(S.mfd.chkItem<0){S.mfd.chkCat=Math.max(S.mfd.chkCat-1,0);S.mfd.chkItem=CHECKLIST[S.mfd.chkCat][1].length;} }
   else if(p==="TRIP")mfdSoftInit().tripCursor=clamp(mfdSoftInit().tripCursor+d,0,7);
-  else if(p==="UTILITY")mfdSoftInit().utilCursor=clamp(mfdSoftInit().utilCursor+d,0,3);
+  else if(p==="UTILITY")mfdSoftInit().utilCursor=clamp(mfdSoftInit().utilCursor+d,0,4);
   else if(p==="SYSTEM"){const m=mfdSoftInit();
    m.sysCursor=clamp(m.sysCursor+d,0,(m.sysWindow==="DB"?5:10)-1);}
   return; }
@@ -1025,6 +1028,7 @@ function fmsTurn(d,outer){ const p=S.mfd.page;
   if(!m.tripManual)tripSetMode("MANUAL");const v=m.tripManual;
   const adj=[null,["gs",1],["ff",0.1],["fob",1],["cas",1],["alt",100],["baro",0.01],null][m.tripCursor];
   if(adj)v[adj[0]]=Math.max(0,+(v[adj[0]]+d*adj[1]).toFixed(2));}
+ else if(p==="UTILITY")utilPick(d);
  else if(p==="XM")S.mfd.xm.ch=clamp(S.mfd.xm.ch+d,1,200);
  else if(p==="NAVMAP"||p==="WX")ptrMove(0,d*14);
 }

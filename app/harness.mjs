@@ -828,12 +828,12 @@ console.log("ALL PASS");
    A(s.sunrise==="08:04"&&s.sunset==="15:53","NOAA sunrise/sunset London solstice "+s.sunrise+"/"+s.sunset);
    const n=api.sunTimes(40.71,-74,new Date(Date.UTC(2026,5,21)),-4);
    A(n.sunrise==="05:25","NOAA sunrise NYC Jun21 "+n.sunrise);}
-  reset("UTILITY");S.mfd.cursorOn=true;S.mfd.utilCursor=1;
+  reset("UTILITY");S.mfd.cursorOn=true;S.mfd.utilCursor=2;
   S.timer={running:false,elapsed:0,mode:"UP",preset:0};api.entPress();
   A(S.timer.running===true,"UTILITY generic START? [p.41]");api.entPress();
   A(S.timer.running===false,"UTILITY generic STOP?");api.entPress();
   A(S.timer.elapsed===0,"UTILITY generic RESET?");
-  S.mfd.utilCursor=2;api.entPress();A(S.mfd.util.flightCrit==="IN-AIR","flight timer IN-AIR criterion");
+  S.mfd.utilCursor=3;api.fmsTurn(1,false);api.entPress();A(S.mfd.util.flightCrit==="IN-AIR","flight timer IN-AIR criterion");
   api.openPageMenu();A(S.mfd.menu.items.includes("Reset Trip ODOM/AVG GS")&&
    S.mfd.menu.items.includes("Reset All"),"UTILITY reset menu [p.42]");
   S.mfd.trip.tripOdo=42;S.mfd.menu.idx=2;api.entPress();
@@ -1364,7 +1364,7 @@ console.log("ALL PASS (charts)");
  Object.assign(T,{running:false,elapsed:0,mode:"UP",preset:0});R.field="time";turn(2);ent();turn(1);ent();A(T.elapsed===120&&T.mode==="DOWN"&&R.field==="start","timer set to 2 minutes, DN [guide p. 41]");
  ent();T.elapsed=30;ent();ent();A(!T.running&&T.elapsed===120&&T.mode==="DOWN","RESET? before zero: back to 2 minutes");
  ent();T.mode="UP";T.elapsed=5;ent();ent();A(!T.running&&T.elapsed===0,"RESET? once it counts up: zero");
- R.field="time";turn(1);S.mfd.page="UTILITY";S.mfd.cursorOn=true;S.mfd.utilCursor=1;api.entPress();A(T.running&&T.elapsed===60,"a set time starts from the Utility page too");api.entPress();
+ R.field="time";turn(1);S.mfd.page="UTILITY";S.mfd.cursorOn=true;S.mfd.utilCursor=2;api.entPress();A(T.running&&T.elapsed===60,"a set time starts from the Utility page too");api.entPress();
  S.timer=was;S.mfd.cursorOn=false;S.mfd.page="NAVMAP";R.field="start";}
  const pfd=fs.readFileSync("app/pfd.js","utf8");
  A(pfd.includes("WIN={x:708,w:306,h:221,bottom:655}")&&pfd.includes('pfdWin(c,"REFERENCES"')&&
@@ -2725,3 +2725,13 @@ const fmsPick=(label,pfd)=>{api.rightKey("MENU",pfd);const m=pfd?S.pfdMenu:S.mfd
  at("NRSTFREQ");fmsPick("Select WX Window",false);key("ENT");A(com()===132.85,"nearest weather frequency to COM standby");fmsSmall("MFD",-1);key("ENT");A(com()===122.2,"either knob goes to the next box");
  for(const page of ["NRSTAPT","NRSTVOR","NRSTFREQ"]){api.setMfdPage(page);for(const b of ["RNWY","FREQ","APR","WX"]){m.nrstField=b;m.cursorOn=true;const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000);}}
  const [c0,n0]=JSON.parse(was);Object.assign(S,{com:c0,nav:n0});m.nrstField=m.wptTab="APT";m.nrstFreq=0;fmsClean();console.log("ALL PASS (nearest pages)");}
+{ // Utility: the small knob chooses, ENT enters; the starting time is a field of its own [guide p. 41-42]
+ const m=S.mfd,T0=S.timer,u0={...m.util},ent=()=>api.rightKey("ENT",false),at=k=>{fmsClean("UTILITY",true);m.utilCursor=0;fmsBig("MFD",k);};
+ const T=S.timer={running:false,elapsed:0,mode:"UP",preset:0};m.util.flightCrit=m.util.depCrit="PWR-ON";
+ at(0);ent();A(T.mode==="UP","ENT alone changes nothing");fmsSmall("MFD");A(T.mode==="UP"&&m.editing.value==="DOWN","small knob: DN");ent();A(T.mode==="DOWN","ENT enters it");
+ at(1);fmsSmall("MFD");A(!!S.num,"the time is entered place by place");fmsBig("MFD",3);fmsSmall("MFD",5);ent();A(T.elapsed===300&&T.preset===300,"to 00:05:00");
+ at(2);A(!m.editing,"on START?");ent();A(T.running,"ENT starts it");ent();T.elapsed=100;ent();A(T.elapsed===300,"RESET? gives the starting time back");
+ at(3);fmsSmall("MFD");fmsPush("MFD");ent();A(m.util.flightCrit==="PWR-ON"&&m.cursorOn,"a push takes the choice back");fmsSmall("MFD");ent();A(m.util.flightCrit==="IN-AIR","flight timer from IN-AIR");
+ at(4);fmsSmall("MFD");ent();A(m.util.depCrit==="IN-AIR","departure time from IN-AIR");
+ for(let k=0;k<5;k++){m.utilCursor=k;const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000);}
+ S.timer=T0;m.util=u0;m.utilCursor=0;fmsClean();console.log("ALL PASS (Utility page)");}
