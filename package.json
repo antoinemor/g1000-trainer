@@ -3,7 +3,7 @@
   "bugs": {
     "url": "https://github.com/gdickinson/g1000-trainer/issues"
   },
-  "description": "Unofficial embeddable G1000 PFD/MFD displays for the browser (Cessna 172S/182T legacy G1000). Training only \u2014 not for navigation.",
+  "description": "Unofficial embeddable G1000 PFD/MFD displays for the browser (Cessna 172S/182T, Diamond DA40 legacy G1000; procedures, synthetic vision, weather data link, failure modes). Training only \u2014 not for navigation.",
   "engines": {
     "node": ">=18"
   },
@@ -54,7 +54,11 @@
     "flight-simulator",
     "aviation",
     "cessna",
-    "trainer"
+    "trainer",
+    "diamond",
+    "da40",
+    "perspective",
+    "g1000-nxi"
   ],
   "license": "MIT",
   "main": "./dist/index.js",

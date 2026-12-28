@@ -1,7 +1,7 @@
 # Embedding the G1000 displays in your app
 
 `g1000-trainer` is an unofficial, embeddable legacy-G1000 PFD + MFD
-(Cessna 172S/182T) for the browser. **Training only — not for
+(Cessna 172S/182T, Diamond DA40) for the browser. **Training only — not for
 navigation.** Not affiliated with or endorsed by Garmin or
 Textron/Cessna; names are used nominatively. Keep that disclaimer
 visible wherever you embed it.
@@ -15,7 +15,7 @@ npm install g1000-trainer
 No-build / CDN:
 
 ```html
-<script src="https://cdn.jsdelivr.net/npm/g1000-trainer@0.1.0/dist/index.global.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/g1000-trainer@0.9.0/dist/index.global.js"></script>
 <script>
   const g = window.G1000Trainer.createG1000({ aircraft: "172S" });
 </script>
@@ -25,11 +25,11 @@ Entry points:
 
 | Import | Contents | Size (gzip) |
 |---|---|---|
-| `g1000-trainer` | Displays + bundled FAA/nav/map data (KCDW region) | ~258 KB |
-| `g1000-trainer/core` | Displays only; you supply waypoints/flight plan | ~122 KB |
-| `g1000-trainer/charts` | Opt-in FAA chart plates (KCDW/KTEB/KHPN) | ~1.96 MB |
-| `g1000-trainer/terrain` | Opt-in terrain for synthetic vision (KCDW region) | ~1.0 MB |
-| `g1000-trainer/global` | Classic-script build (`window.G1000Trainer`) | ~258 KB |
+| `g1000-trainer` | Displays + bundled FAA/nav/map data (KCDW region) | ~741 KB |
+| `g1000-trainer/core` | Displays only; you supply waypoints/flight plan | ~315 KB |
+| `g1000-trainer/charts` | Opt-in FAA chart plates (KCDW/KTEB/KHPN) | ~1.97 MB |
+| `g1000-trainer/terrain` | Opt-in terrain for synthetic vision (KCDW region) | ~1.12 MB |
+| `g1000-trainer/global` | Classic-script build (`window.G1000Trainer`) | ~741 KB |
 
 Bundled data covers roughly −80…−68.6° lon, 37.7…44.4° lat (FAA
 CIFP/NASR + Natural Earth, public domain, static cycle — may be
@@ -41,7 +41,7 @@ PFD works anywhere.
 ```js
 import { createG1000 } from "g1000-trainer";
 
-const g = createG1000({ aircraft: "172S" });   // or "182T" (default)
+const g = createG1000({ aircraft: "172S" });   // "182T" (default), "DA40", or your own config
 g.mountPFD(document.getElementById("pfd"));    // creates a 1024×768 canvas
 g.mountMFD(document.getElementById("mfd"));
 
@@ -117,12 +117,11 @@ its `width`/`height` before mounting, to a whole multiple of
 
 ## API
 
-- `createG1000(options?)` — `aircraft` (`"172S" | "182T"`), `font`
-  (`"inconsolata"`, the default: thinner, even strokes, or `"noto"`, same
-  layout, or [your own](#lettering)), `charts` (the `/charts` module), `flightPlan`, `state`, `deriveTrack`.
-- `createG1000(options?)` — `aircraft` (`"172S" | "182T"`, or a config
+- `createG1000(options?)` — `aircraft` (`"172S" | "182T" | "DA40"`, or a config
   of your own, see [Airplanes](#airplanes)), `charts`
-  (the `/charts` module), `flightPlan`, `state`, `deriveTrack`.
+  (the `/charts` module), `flightPlan`, `state`, `deriveTrack`, `font` (`"inconsolata"`,
+  the default, `"noto"`, or [your own bitmap faces](#lettering)),
+  `terrain` (the `/terrain` module).
 - `mountPFD(el)` / `mountMFD(el)` — element (canvas created, CSS
   width 100%) or an existing canvas. Backing store defaults to
   1024×768; if you set a different backing size, rendering scales to

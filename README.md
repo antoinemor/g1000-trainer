@@ -3,19 +3,88 @@
 [![npm](https://img.shields.io/npm/v/g1000-trainer)](https://www.npmjs.com/package/g1000-trainer)
 [![licence: MIT](https://img.shields.io/badge/licence-MIT-blue)](LICENSE)
 
-Browser-based legacy G1000 trainer for Cessna 172S/182T glass-cockpit practice:
-programmable PFD + MFD, flight plan, procedures, direct-to, radios, autopilot,
-charts and datalink weather. Live: https://g1000.flyingclub.org/
+Browser-based G1000 trainer for glass-cockpit practice, built
+clean-room against the Pilot's Guides. Two cockpits:
 
-**Unofficial. Not affiliated with or endorsed by Garmin or Textron/Cessna.
-Training only — not for navigation.** Names used nominatively.
+- **Legacy G1000** — Cessna 172S / 182T and Diamond DA40 (IO-360 XLS):
+  PFD + MFD, flight plan, procedures, direct-to, radios, GMA 1347 audio
+  panel, autopilot, charts, datalink weather, failure modes.
+  Live: https://g1000.flyingclub.org/
+- **Cirrus Perspective+ (G1000 NXi)** — SR20/SR22/SR22T with GCU 479 /
+  GMC 707 controls, at https://g1000.flyingclub.org/perspective/
+  (web trainer only; not in the npm package yet).
 
-![PFD and MFD embedded in a host page](https://raw.githubusercontent.com/gdickinson/g1000-trainer/main/docs/embed-example.png)
+**Unofficial. Not affiliated with or endorsed by Garmin, Textron/Cessna,
+Diamond or Cirrus. Training only — not for navigation.** Names used
+nominatively.
+
+![Legacy G1000 PFD and MFD with GMA 1347 audio panel](https://raw.githubusercontent.com/gdickinson/g1000-trainer/main/docs/legacy-pfd-mfd.png)
+
+## What's modelled (legacy)
+
+- **Aircraft as data** — 172S, 182T, DA40 built in; your own config
+  object for others (speeds, ASI bands, EIS gauges/pages, fuel,
+  performance). DA40 gets its rotary-dial full-page ENGINE display
+  (dual-needle OIL/FUEL), corrected strip scales/order, fuel
+  dead-zone.
+- **Navigation** — flight-plan pages/windows, stored plans and catalog,
+  DP/STAR/airways, procedure loading with transitions, approaches flown
+  from FAA CIFP data (FAF, missed, LPV/LNAV service levels, turn
+  anticipation, holds), altitude restrictions pre-populated from the
+  published procedure into FPL/VNV, VNV with TOD, direct-to with
+  course/altitude/offset entry, OBS/SUSP, parallel track.
+- **Map** — Navigation Map with Map Setup groups, Auto Zoom, pointer
+  info box, Measure Bearing/Distance, track/wind vectors, selected-
+  altitude arc, fuel range rings and Profile View; topography and
+  terrain in the guide's colours, airspace drawn along the FAA's own
+  arcs with alerts, airport size classes and range gates (Guide
+  Table 5-2), runway-aligned symbols, DOF obstacles, plain ceiling
+  labels, VOR subtypes and compass roses, MUTCD interstate shields
+  (US/state routes get their own glyphs), XM METAR flags, priority
+  label declutter. Airport maps open fitted to all runways.
+- **Pages** — WPT (Airport/DP/STAR/APR/WX, Intersection/NDB/VOR/User)
+  and NRST with full published frequency lists (ATIS, CLNC DEL,
+  Ground, Tower, Approach…), AUX trip planning with computed
+  sunrise/sunset, timers, GPS/system status, checklists with
+  checkmarks, FliteCharts plates.
+- **AFCS / audio** — FD/AP modes with arming and capture annunciation,
+  GA go-around, CWS, AP DISC, GMA 1347 audio panel (MIC/receiver
+  selection, isolation, playback, DISPLAY BACKUP reversion).
+- **Failure modes** — AHRS, magnetometer (HSI Track Mode), ADC, OAT,
+  GIA/COM/NAV/GS/GPS/XPDR, AFCS pitch/roll, GEA and per-sensor /
+  per-cylinder engine red-X, per-wing fuel quantity, display
+  reversion. Instructor Failures panel in the trainer; `fail()` API
+  in the package.
+- **Synthetic vision** — terrain, Pathways, flight path marker,
+  horizon headings, airport signs, runways, obstacles and traffic on
+  the PFD, field of view on the MFD, Terrain-SVS alerts (PFD > SYN
+  VIS). Terrain is an opt-in package entry point
+  (`g1000-trainer/terrain`, USGS/FAA data, 100 NM around KCDW) and
+  needs WebGL 2; without it the DA40 falls back to SVT-lite (flat
+  ground plane, 1 arc-minute gridlines, no Pathways) and the Cessnas
+  have no SYN VIS. Perspective+ has SVT-lite.
+- **Weather Data Link** — XM-style product suite (radar, echo tops,
+  lightning, cloud tops, SIGMET/AIRMET, fronts, freezing levels,
+  county warnings, cyclones) from NOAA/NWS and Iowa State IEM open
+  sources, with legends, ages and Weather Setup, on the nav map,
+  inset, WX page and Perspective+. Live fetch is opt-in in the
+  package; offline it is labelled SAMPLE DATA.
+
+![DA40 rotary-dial ENGINE page](https://raw.githubusercontent.com/gdickinson/g1000-trainer/main/docs/da40-engine.png)
+
+![DA40 synthetic vision on the PFD](https://raw.githubusercontent.com/gdickinson/g1000-trainer/main/docs/da40-svt-pfd.png)
+
+Known limits are labelled in-sim and in the docs: regional data
+(KCDW area), static FAA cycle, no SafeTaxi, some weather products
+(icing/turbulence/AIREP/TFR) not available from open sources,
+Perspective+ candidate pages and SR22 numerics still being verified
+against the real thing.
 
 ## Embed in your app (npm)
 
-The PFD/MFD displays are published as a package for downstream apps —
-flight-review tools, lesson players, panel builders — no copy-pasting:
+The legacy PFD/MFD displays are published as a package for downstream
+apps — flight-review tools, lesson players, panel builders — no
+copy-pasting:
 
 ```sh
 npm install g1000-trainer
@@ -29,7 +98,7 @@ npm install g1000-trainer
 ```js
 import { createG1000 } from "g1000-trainer";
 
-const g = createG1000({ aircraft: "172S" });   // or "182T", or your own config
+const g = createG1000({ aircraft: "172S" });   // "182T", "DA40", or your own config
 g.mountPFD(document.getElementById("pfd"));    // creates a 1024×768 canvas
 g.mountMFD(document.getElementById("mfd"));
 
@@ -42,13 +111,26 @@ g.setFlightPlan(
 g.setState({ lat: 40.90, lon: -74.40, alt: 1500, hdg: 120, trk: 118,
              pitch: 2, roll: 0, ias: 95, gs: 92, vs: 0 });
 g.render();
+
+// Instructor controls are programmatic too:
+g.fail("ahrs", true);        // red-X, AP disconnect, alerts
+g.audio("COM1 MIC");         // GMA 1347 panel
+g.ga();                      // go-around switch
 ```
 
-Entry points: `g1000-trainer` (with bundled regional nav/map data),
-`g1000-trainer/core` (displays only, ~122 KB gzip), `g1000-trainer/charts`
-(opt-in approach plates), `g1000-trainer/global` (CDN classic script,
-`window.G1000Trainer`). TypeScript types included; importing in Node/SSR
-is safe (mounting needs a DOM).
+Entry points: `g1000-trainer` (with bundled regional nav/map data,
+~741 KB gzip), `g1000-trainer/core` (displays only, ~315 KB gzip),
+`g1000-trainer/charts` (opt-in approach plates, ~1.97 MB gzip),
+`g1000-trainer/terrain` (opt-in synthetic-vision terrain, ~1.12 MB gzip),
+`g1000-trainer/global` (CDN classic script, `window.G1000Trainer`).
+TypeScript types included; importing in Node/SSR is safe (mounting
+needs a DOM). API surface: `setState`/`setFlightPlan`/`addWaypoints`,
+`setAircraft`/`aircraft`, `softkey`/`key`/`knob`/`afcs`,
+`audio`/`ga`/`cws`/`apDisc`, `fail`/`failures`, `step`, optional
+`start`/`stop`, `registerCharts`, `registerTerrain`, opt-in
+`fetchWeather`, `destroy`. Hosts replaying a flight can feed
+`measured` readings, set unknown fields to `null` to leave them out
+rather than invented, and supply their own bitmap font faces.
 
 Full API, React example, sizing guidance, licensing notes and migration
 guide: [docs/embedding.md](https://github.com/gdickinson/g1000-trainer/blob/main/docs/embedding.md).
@@ -60,13 +142,26 @@ Bugs and API requests: [GitHub issues](https://github.com/gdickinson/g1000-train
     node app/harness.mjs
     node tools/build-demo.mjs /tmp/index.html --variant=public
 Open the built file, click to start. No install, no server required.
+![Cirrus Perspective+ PFD and MFD](https://raw.githubusercontent.com/gdickinson/g1000-trainer/main/docs/perspective-plus.png)
+
+Perspective+ builds to `/perspective/` in the hosted demo; see
+[docs/perspective-plus.md](https://github.com/gdickinson/g1000-trainer/blob/main/docs/perspective-plus.md)
+for its spec, inventory and provenance labels.
+
+## Contributors
+
+Built by Guy Dickinson with extensive contributions from
+[Antoine Moreau](https://github.com/antoinemor) — approaches flown
+from CIFP, flight-plan pages and procedure loading, VNV/DTO/holds,
+map and PFD fidelity fixes across dozens of PRs.
 
 ## Clean-room assets
-Symbology originally redrawn as vector paths; bitmap font generated from
-Noto Sans Condensed SemiBold outlines (SIL OFL 1.1, see licenses/) at native
-pixel sizes with functional advance metrics; default face from
-Inconsolata (SIL OFL 1.1). No proprietary bitmaps, fonts,
-sounds, databases or code are included. Contributions must not add any —
+Symbology originally redrawn as vector paths; bitmap fonts generated from
+Noto Sans Condensed SemiBold and Inconsolata outlines (SIL OFL 1.1, see
+licenses/) at native pixel sizes with functional advance metrics;
+Perspective+ uses a clean-room condensed glyph atlas on the same basis.
+No proprietary bitmaps, fonts, sounds, databases or code are included.
+Contributions must not add any —
 see [CONTRIBUTING.md](https://github.com/gdickinson/g1000-trainer/blob/main/CONTRIBUTING.md).
 
 ## Data
