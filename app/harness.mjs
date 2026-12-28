@@ -706,6 +706,46 @@ api.onSoftkey("MFD",7);A(S.engine.galRem===64,"64 GAL tab set");
 api.onSoftkey("MFD",10);A(S.mfdSoft===2&&S.mfd.eis==="SYSTEM","GAL BACK -> SYSTEM level");
 S.engine.fuelUsed=5;api.onSoftkey("MFD",6);A(S.engine.fuelUsed===0&&S.engine.galRem===0,"RST FUEL zeroes used/rem");
 api.onSoftkey("MFD",10);A(!S.mfd.eis,"EIS BACK");
+{ // Gauges for two engines and for a Perspective strip, for a host's own airplane (setAircraft)
+ const K=api.EIS_KINDS,pen=()=>{const rects=[],polys=[],lines=[];let p=[];
+  const c=new Proxy({beginPath(){p=[];},moveTo(x,y){p.push([x,y]);},lineTo(x,y){p.push([x,y]);},
+   fill(){if(p.length)polys.push([c.fillStyle,...p]);},stroke(){if(p.length)lines.push([c.strokeStyle,...p]);},fillRect(x,y,w,h){rects.push([c.fillStyle,x,y,w,h]);}},
+   {get:(t,k)=>k in t?t[k]:()=>{},set:(t,k,v)=>{t[k]=v;return true;}}); return{c,rects,polys,lines};};
+ const draw=(g,r,...at)=>{const p=pen();K[g.kind](p.c,g,r,...at);return p;},W="#FFFFFF",Y="#FFFF00",RED="#FF0000",GRN="#008000";
+ // DA42 NG [190-00962-04 Fig 3-4, 3-5]
+ const load={kind:"slide",label:"LOAD %",values:["load1","load2"],every:20,scale:[0,100],bands:[[0,92,"green"],[92,100,"yellow"]]};
+ const tips=(a,b)=>draw(load,{load1:a,load2:b},91).polys.map(([,[x,y]])=>[x,Math.round(y)].join(" ")).join();
+ A(tips(0,100)==="21 91,129 10","slide: one pointer on each side, up its own scale: "+tips(0,100));
+ A(draw(load,{load1:null,load2:50},91).polys.length===1,"slide: an engine without a reading has no pointer");
+ const oil={kind:"pair",label:"OIL TEMP",values:["oilT1","oilT2"],scale:[0,100],bands:[[0,50,"yellow"],[50,100,"green"]]};
+ {const{polys}=draw(oil,{oilT1:0,oilT2:100},300); A(polys.length===2&&polys[0][1].join()==="10,300"&&polys[0][2][1]<300&&polys[1][1].join()==="137,300"&&polys[1][2][1]>300,"pair: L above the line, R under it");
+  A(polys[0][0]===Y&&polys[1][0]===W,"pair: a pointer takes the color of a caution, not the green"); }
+ // SR20 with Perspective [190-00820-11 Fig 3-3]
+ const pwr={kind:"arc",label:"% Pwr",value:"load1",dial:{cx:75,rad:63,start:180,sweep:141,beside:[91,139],name:[14,-2],num:-4},scale:[0,100],bands:[[0,100,"green"]]};
+ {const f=v=>{const{polys,lines}=draw(pwr,{load1:v},74),[,[x,y]]=polys[0];return[Math.round(Math.atan2(74-y,x-75)*180/Math.PI),lines.some(l=>l.length===3&&Math.hypot(l[1][0]-75,l[1][1]-74)<12)];};
+  A(f(0)[0]===180&&f(100)[0]===39&&!f(50)[1],"arc: as far round as its sweep, and no needle through the number beside it");}
+ A(draw({...api.AIRCRAFT["182T"].gauges.rpm},{rpm:0},180).lines.some(l=>l.length===3&&Math.hypot(l[1][0]-75,l[1][1]-180)<12),"arc: the others keep their needle");
+ const tanks={kind:"upright",label:"Gal",values:["fuelL","fuelR"],every:5,endLabel:"F",scale:[0,28],bands:[[0,8,"yellow"],[8,28,"green"]]},flow={kind:"upright",label:"FFlow GPH",value:"ff",digits:1,scale:[0,20],bands:[[0,20,"green"]]};
+ {const{polys,rects}=draw(tanks,{fuelL:28,fuelR:4},250); A(polys.map(([k,[x,y]])=>[k,x,y].join(" ")).join()===W+" 24 165,"+Y+" 55 238","upright: L and R beside their tanks, a low one yellow: "+polys.map(([k,[x,y]])=>[k,x,y].join(" ")));
+  A(rects.filter(([k,,,w])=>k===GRN&&w===7).length===2,"upright: two tanks");}
+ A(draw(flow,{ff:10},247).polys[0][1].join()==="118,204"||draw(flow,{ff:10},247).polys[0][1].join()==="118,205","upright: one reading, its pointer halfway");
+ A(draw(flow,{ff:null},247).polys.length===0,"upright: nothing measured, no pointer");
+ const cht={kind:"cylinders",label:"CHT °F",value:"chts",every:100,scale:[100,500],bands:[[100,420,"green"],[420,460,"yellow"],[460,500,"red"]]};
+ {const{rects}=draw(cht,{chts:[300,440,480,null,100,300]},544),cols=rects.filter(([,,y,w,h])=>w===9&&y+h===544).map(([k,,,,h])=>k+h);
+  A(cols.join()===[GRN+30,Y+51,RED+57,GRN+0,GRN+30].join(),"cylinders: each in the color of its reading, up to it: "+cols);
+  A(rects.filter(([k,,,w])=>k==="#00FFFF"&&w===12).length===1&&rects.find(([k])=>k==="#00FFFF")[1]===46,"cylinders: the hottest is marked, and its number shown");}
+ const oilF={kind:"bar",aside:true,label:"Oil °F",value:"oilT",scale:[0,100],bands:[[0,90,"green"],[90,100,"red"]]};
+ A(draw(oilF,{oilT:50},371).polys[0].length===4&&draw(api.AIRCRAFT["172S"].gauges.oilT,{oilT:200},371).polys[0].length===6,"bar: aside has a triangle, the others keep their pointer");
+ A(draw(oilF,{oilT:95},371).polys[0][0]===RED,"bar aside: red with a warning");
+ A(draw({kind:"line"},{},148).lines.length===1,"a line across the strip");
+ // On a strip: what fails is crossed out, and only that
+ const keep=S.aircraft,mine={...api.AIRCRAFT["182T"]}; mine.gauges={...mine.gauges,tanks,flow,cht2:cht,load,oil}; mine.eis={ENGINE:[["load",91],["oil",180],["tanks",320],["flow",316],["cht2",460]]};
+ api.AIRCRAFT.TEST=mine; api.setAircraft("TEST"); S.mfd.eis=null; const X=()=>{const p=pen();api.drawEIS(p.c);return p.lines.filter(l=>l[0]===RED&&l.length===3&&Math.abs(l[1][0]-l[2][0])>9&&Math.abs(l[1][1]-l[2][1])>9);};
+ S.engine.chts=[300,300,300,300,300,300]; A(X().length===0,"nothing crossed out while all is well");
+ api.setFail("fuelL",true); {const l=X(); A(l.length===2&&l.every(q=>Math.max(q[1][0],q[2][0])<44),"a failed left tank is crossed out, the right one not");} api.setFail("fuelL",false);
+ api.setFail("ff",true); {const l=X(); A(l.length===2&&l.every(q=>Math.min(q[1][0],q[2][0])>90),"nor the tanks with a failed fuel flow");} api.setFail("ff",false);
+ delete S.engine.chts; api.setAircraft(keep); delete api.AIRCRAFT.TEST;
+ console.log("ALL PASS (gauges for two engines and Perspective)"); }
 // DA40 strip scales/order + full-page EIS-ENGINE [Cockpit Ref p.5-9]
 {const da=api.AIRCRAFT["DA40"],g=da.gauges;
  A(g.man.scale[1]===31&&g.rpm.scale[1]===3000&&g.ff.scale[1]===25&&g.fuel.scale[1]===25,"DA40 strip scales MAN31 RPM3000 FF25 FUEL25");
@@ -1598,6 +1638,56 @@ console.log("ALL PASS (NRST/TMR)");
  {let side=0;const w=api.wpt("HUO");for(let i=0;i<40*200;i++){api.stepSim(1/40);side=Math.max(side,-api.distNm(w,S)*Math.sin(api.angDiff(api.brgTo(w,S),S.hold.course)*Math.PI/-180));}A(side>.5&&side<2.5,"right turns: on the right side of the course, "+side.toFixed(1)+" NM");
   A(S.hold.active,"goes on holding");api.suspPress();fly(400,()=>leg()==="HUO>IGN");A(leg()==="HUO>IGN"&&!S.hold,"SUSP pressed: over the fix, then on to IGN");}
  {const e=turn=>[90,250,330].map(h=>api.holdEntry({course:90,dir:"INBOUND",turn},h)).join();A(e("RIGHT")==="DIRECT,TEARDROP,PARALLEL","entries, right turns: "+e("RIGHT"));A(api.holdEntry({course:90,dir:"INBOUND",turn:"LEFT"},290)==="TEARDROP"&&api.holdEntry({course:90,dir:"INBOUND",turn:"LEFT"},210)==="PARALLEL","and left turns");}
+ // Every sector, both turn directions [AIM 5-3-8: direct 180, teardrop 70,
+ // parallel 110, mirrored for left turns], boundaries included as drawn
+ {const want=rel=>rel<=110||rel>=290?"DIRECT":rel<=180?"TEARDROP":"PARALLEL";let bad=[];
+  for(const turn of["RIGHT","LEFT"])for(let rel=0;rel<360;rel+=5){
+   const hdg=90+(turn==="LEFT"?-rel:rel);
+   if(api.holdEntry({course:90,dir:"INBOUND",turn},hdg)!==want(rel))bad.push(turn+rel);
+   if(api.holdEntry({course:90,dir:"INBOUND",turn},hdg+.04)!==want(rel))bad.push(turn+rel+"+");}
+  A(!bad.length,"hold entry sectors swept every 5 degrees, left and right: "+bad.join(" "));}
+ // Flown at the sim's max rate (0.25 s a call): each entry, left and right,
+ // in a 30 kt crosswind, and distance legs. Inbound 090 at HUO, so a north
+ // wind pushes a right-hand pattern wider and a left-hand one across the
+ // inbound course: the pattern must stay near the depicted racetrack.
+ {const fix=api.wpt("HUO"),mk=(id,p)=>{const w=api.wpt(id);if(w)Object.assign(w,p);else api.WPTS.push({id,name:id,...p,kind:"USER",freq:null});};
+  const flown=(turn,rel,mode="TIME",len=1,windDir=360,windSpd=30)=>{
+   const arr=((90+(turn==="LEFT"?-rel:rel))%360+360)%360;
+   mk("HIN1",api.destPt(fix,arr+180,14));mk("HOUT1",api.destPt(fix,90,25));
+   plan("HIN1","HUO","HOUT1");Object.assign(S,api.destPt(fix,arr+180,6),
+    {hdg:arr,trk:arr,tas:105,ias:100,gs:105,throttle:.55,windDir,windSpd});S.afcs.ap=false;
+   api.loadHold("HUO",{course:90,dir:"INBOUND",mode,len,turn});
+   const sgn=turn==="LEFT"?-1:1;let entry=null,prompt="",far=0,offLo=99,laps=0,was=null,outAt=null,outDurs=[],atds=[],cross=[];
+   for(let t=0;t<720;t+=.25){api.stepSim(.25);
+    if(!entry){const pr=api.turnPrompt();if(pr)prompt=pr;
+     if(S.hold&&S.hold.active)entry=S.hold.entry;continue;}
+    const d=api.distNm(S,fix),past=d*Math.cos(api.angDiff(api.brgTo(fix,S),90)*Math.PI/180),
+     off=d*Math.sin(api.angDiff(api.brgTo(fix,S),90)*Math.PI/180);
+    far=Math.max(far,d);offLo=Math.min(offLo,off*sgn);
+    const part=S.hold?S.hold.part:null;
+    if(part!==was){if(part==="IN"){if(outAt!=null)outDurs.push(S.time-outAt);atds.push(-past);}
+     if(part==="OUT"&&was==="IN"){laps++;cross.push(Math.abs(off));}was=part;}
+    if(S.hold&&S.hold.part==="OUT"&&S.hold.since!=null&&outAt==null)outAt=S.hold.since;
+    if(part==="IN")outAt=null;}
+   return{entry,prompt,far,offLo,laps,outDurs,atds,cross:cross.at(-1),still:!!(S.hold&&S.hold.active)};};
+  for(const turn of["RIGHT","LEFT"])for(const[rel,want]of[[0,"DIRECT"],[145,"TEARDROP"],[225,"PARALLEL"]]){
+   const r=flown(turn,rel);
+   A(r.entry===want&&r.prompt==="HOLD "+want,turn+" "+want.toLowerCase()+" entry announced then flown: "+r.prompt+" / "+r.entry);
+   A(r.still&&r.laps>=2&&r.far<3&&r.offLo>-.75,turn+" "+want.toLowerCase()+" in 30 kt crosswind: "+r.laps+" laps, "+r.far.toFixed(1)+" NM out, "+r.offLo.toFixed(2)+" NM to the non-holding side");
+   A(r.outDurs.length>=2&&r.outDurs.every(d=>Math.abs(d-60)<2)&&r.cross<.25,turn+" "+want.toLowerCase()+" outbound legs a minute, back over the fix within "+r.cross.toFixed(2)+" NM");}
+  for(const[turn,rel,want]of[["RIGHT",145,"TEARDROP"],["LEFT",225,"PARALLEL"]]){
+   const r=flown(turn,rel,"DIST",4);
+   A(r.entry===want&&r.laps>=1&&r.atds.length&&r.atds.every(d=>Math.abs(d-4)<.1),
+    turn+" "+want.toLowerCase()+" 4 NM distance leg ends outbound at ATD "+r.atds.map(d=>d.toFixed(2)).join("/"));}
+  for(const id of["HIN1","HOUT1"]){const i=api.WPTS.findIndex(w=>w.id===id);if(i>=0)api.WPTS.splice(i,1);}
+  // EFC: no message before it, HOLD EXPIRED after it [guide app. A]
+  plan("SAX","HUO","IGN");const hhmm=d=>String(d.getUTCHours()).padStart(2,"0")+String(d.getUTCMinutes()).padStart(2,"0"),
+   chk=()=>{for(let i=0;i<45;i++)api.checkAlerts(1);};
+  api.loadHold("HUO",{course:90,efc:hhmm(new Date(Date.now()+55*60000))});chk();
+  A(!S.alerts.some(m=>m.startsWith("HOLD EXPIRED")),"EFC ahead: no HOLD EXPIRED");
+  S.hold.efc=hhmm(new Date(Date.now()-5*60000));chk();
+  A(S.alerts.includes("HOLD EXPIRED - Holding EFC time expired."),"EFC passed: "+S.alerts.join("|"));
+  S.alerts=[];S.windSpd=0;}
  // In place of a procedure turn, once [KCDW RNAV 04 by SAX]
  plan("KMMU","KCDW");{const P=api.procList("KCDW","APR"),i=P.findIndex(p=>p.cifp==="R04");api.procApply("APR","KCDW",P[i],"SAX",true);
   A(api.fplRows().some((r,k,a)=>r.type==="hold"&&a[k-1].id==="YOVUN"),"HOLD under YOVUN in the plan");api.activateLeg(S.fpl.indexOf("YOVUN")-1);put("SAX","YOVUN",2);S.alt=S.altTrue=S.demoAlt=S.altBug=2700;fly(200,()=>S.hold&&S.hold.active);A(S.hold&&S.hold.active,"course reversal entered");
@@ -1781,7 +1871,7 @@ console.log("ALL PASS (NRST/TMR)");
  S.pfdSoft=0; api.onSoftkey("PFD",4);
  A(S.proc.susp===false&&S.proc.missedActive&&api.activeDest().id===(S.alt<600?"600FT":"SBJ"),"SUSP press -> missed "+api.activeDest().id);
  for(let i=0;i<40;i++)api.stepSim(1/40);
- A(S.phase==="MAPR"||api.cdiLabel()!=="GPS","missed phase/cdi phase="+S.phase);
+ A(api.cdiLabel()==="GPS","SUSP missed sequences CDI LOC->GPS, cdi="+api.cdiLabel()+" phase="+S.phase);
  // Replace approach: load RNAV 04, old region gone
  S.cdiSource="GPS";S.procAirport="KCDW";S.proc.kind="APR";S.proc.idx=1;S.proc.trans=api.transOf(api.procSel()).indexOf("SAX");
  S.proc.stage=4;S.procCursor=0;S.mfd.page="PROC";S.proc.view="load";api.entPress();
@@ -1804,6 +1894,332 @@ console.log("ALL PASS (NRST/TMR)");
    "PROC activate/missed disabled with no approach");
  console.log("ALL PASS (approach system)");
 }
+
+
+// --- KTEB ILS RWY 19 workthrough: DTO TUGGZ, NAV GPS coupled, APR before
+// the CDI auto-switch [guide pp. 59, 367, 372, 375, 388]. LOC+GS arm white
+// while GPS steers green; at the switch GPS keeps steering until LOC
+// capture and GS stays armed (regression: switch reverted to ROL and
+// cleared GS, so the approach flew through TUGGZ level).
+{
+ S.fpl=["KTEB"];S.fplActive=0;S.proc.loaded.APR=null;S.proc.active=false;
+ S.lat=41.27;S.lon=-74.0536;S.alt=S.altTrue=2000;S.hdg=S.trk=190;S.ias=110;S.tas=110;S.vs=0;S.pitch=0;
+ S.cdiSource="GPS";S.obs=false;S.demoMode="MANUAL";S.windSpd=0;
+ const idx=api.procList("KTEB","APR").findIndex(p=>p.name==="ILS OR LOC RWY 19");
+ A(idx>=0&&api.procLoad("KTEB",idx),"ILS19 load");
+ A(S.nav[0].a===110.15,"ILS19 auto-tuned NAV1 110.15, got "+S.nav[0].a);
+ api.procActivateApproach();
+ A(api.dtoActivate("TUGGZ",S.fpl.indexOf("TUGGZ")),"ILS19 DTO TUGGZ (FAF)");
+ Object.assign(S.afcs,{ap:false,fd:true,rollCoupled:"ROL",rollArmed:"",pitchCoupled:"PIT",pitchArmed2:"",apr:false});
+ api.afcsPress("AP");api.afcsPress("ALT");api.afcsPress("NAV");
+ for(let i=0;i<40*20;i++)api.stepSim(1/40);
+ A(S.afcs.rollCoupled==="GPS","ILS19 NAV captures GPS, coupled="+S.afcs.rollCoupled);
+ api.afcsPress("APR");
+ A(S.afcs.rollArmed==="LOC1"&&S.afcs.pitchArmed2==="GS"&&S.afcs.rollCoupled==="GPS",
+   "ILS19 APR before switch: LOC+GS armed, GPS still coupled "+S.afcs.rollCoupled+"/"+S.afcs.rollArmed+"/"+S.afcs.pitchArmed2);
+ let sawSwitch=false,locAt=0,gsAt=0,fafAlt=0;
+ for(let sec=0;sec<700&&!fafAlt;sec++){for(let i=0;i<40;i++)api.stepSim(1/40);
+  if(!sawSwitch&&api.cdiLabel()==="LOC1"){sawSwitch=true;
+   A(S.afcs.rollCoupled==="GPS"&&S.afcs.rollArmed==="LOC1"&&S.afcs.pitchArmed2==="GS",
+     "ILS19 CDI auto-switch: GPS steers, LOC+GS still armed "+S.afcs.rollCoupled+"/"+S.afcs.rollArmed+"/"+S.afcs.pitchArmed2);
+   A(S.crs===195,"ILS19 selected course 195, got "+S.crs);}
+  if(!locAt&&S.afcs.rollCoupled==="LOC1")locAt=sec;
+  if(!gsAt&&S.afcs.pitchCoupled==="GS")gsAt=sec;
+  if(api.activeDest()&&api.activeDest().id==="RW19")fafAlt=S.alt;}
+ A(sawSwitch,"ILS19 CDI auto-switched GPS->LOC1");
+ A(locAt>0&&gsAt>locAt,"ILS19 LOC captures before GS (loc "+locAt+"s gs "+gsAt+"s)");
+ A(fafAlt>1350&&fafAlt<1650,"ILS19 TUGGZ crossed on GS ~1500, alt "+Math.round(fafAlt));
+ // --- missed: fly to MAP, sequencing suspends (SUSP), GA switch
+ // disconnects AP, GA/GA annunciate, CDI sequences back to GPS and
+ // missed legs activate [guide sec.7 p.481, p.68].
+ let mapAt=0;
+ for(let sec=0;sec<400&&!mapAt;sec++){for(let i=0;i<40;i++)api.stepSim(1/40);
+  if(S.proc.susp)mapAt=sec;}
+ A(mapAt>0,"ILS19 MAP reached, sequencing suspended SUSP");
+ A(api.cdiLabel()==="LOC1","ILS19 CDI still LOC1 at MAP before GA, got "+api.cdiLabel());
+ A(S.afcs.rollCoupled==="LOC1"&&S.afcs.pitchCoupled==="GS","ILS19 LOC+GS coupled at MAP");
+ api.gaPress();
+ A(!S.afcs.ap,"ILS19 GA disconnects AP");
+ A(S.afcs.rollCoupled==="GA"&&S.afcs.pitchCoupled==="GA","ILS19 GA/GA annunciate");
+ A(api.cdiLabel()==="GPS","ILS19 GA sequences CDI back to GPS, got "+api.cdiLabel());
+ A(S.proc.missedActive&&!S.proc.susp,"ILS19 missed active, SUSP cleared");
+ A(api.activeDest()&&["500FT","BUBGE","EXAMM"].includes(api.activeDest().id),
+   "ILS19 missed climb leg active dest "+(api.activeDest()||{}).id);
+ const alt0=S.alt;
+ for(let i=0;i<40*30;i++)api.stepSim(1/40);
+ A(S.alt>alt0+200,"ILS19 GA pitch-up climbs, "+Math.round(alt0)+"->"+Math.round(S.alt));
+ // Pilot re-engages AP + NAV to couple GPS missed guidance.
+ api.afcsPress("AP");api.afcsPress("NAV");
+ let navAt=0;
+ for(let sec=0;sec<120&&!navAt;sec++){for(let i=0;i<40;i++)api.stepSim(1/40);
+  if(S.afcs.rollCoupled==="GPS")navAt=sec+1;}
+ A(navAt>0,"ILS19 AP+NAV recaptures GPS missed guidance");
+ A(api.cdiLabel()==="GPS","ILS19 CDI GPS on missed");
+ // SUSP-softkey path (no GA): same CDI sequencing LOC->GPS.
+ S.cdiSource="VOR1";S.proc.susp=true;S.proc.missedActive=false;
+ A(api.cdiLabel()==="LOC1","ILS19 SUSP scenario CDI LOC1");
+ A(api.suspPress()===true,"ILS19 SUSP press activates missed");
+ A(api.cdiLabel()==="GPS"&&S.proc.missedActive,"ILS19 SUSP sequences CDI back to GPS, got "+api.cdiLabel());
+ console.log("ALL PASS (KTEB ILS 19 workthrough + missed)");
+}
+// --- Approach/AP scenario matrix, flown end-to-end at max rate (stepSim
+// direct): LOC-only, LPV, LP/LNAV, VTF+HDG intercept, HDG->NAV, FLC/VS/ALT,
+// APR disarm, missed+hold [guide sec.7]. ILS+missed above; holds flown in
+// the flight-plan section. ---
+{
+ const step=n=>{for(let i=0;i<40*n;i++)api.stepSim(1/40);};
+ const until=(max,fn)=>{for(let s=0;s<max;s+=5){step(5);if(fn())return s+5;}return 0;};
+ const setup=(apt,alt,hdg)=>{S.fpl=[apt];S.fplActive=0;S.proc.loaded.APR=null;S.proc.active=false;
+  S.proc.susp=false;S.proc.missedActive=false;S.proc.vtf=false;S.proc.onLoc=false;
+  S.directTo=null;S.hold=null;S.holds=[];api.setBaro(29.92);
+  S.seqSuspended=false;S.throttle=0.45;S.alt=S.altTrue=alt;S.hdg=S.trk=hdg;S.hdgBug=hdg;S.demoHdg=hdg;
+  S.ias=S.tas=110;S.vs=0;S.pitch=0;S.roll=0;S.cdiSource="GPS";S.obs=false;S.demoMode="MANUAL";
+  S.windSpd=0;S.phase="ENR";S.altBug=alt;S.demoAlt=alt;
+  Object.assign(S.afcs,{ap:false,fd:true,rollCoupled:"ROL",rollArmed:"",pitchCoupled:"PIT",pitchArmed2:"",pitchArmed:"ALTS",apr:false});};
+ const load=(apt,name)=>{const i=api.procList(apt,"APR").findIndex(p=>p.name===name);
+  A(i>=0&&api.procLoad(apt,i),"MATRIX load "+name);};
+ const before=(fix,nm,crs)=>{const p=api.destPt(api.wpt(fix),crs+180,nm);S.lat=p.lat;S.lon=p.lon;};
+ // LOC-only KCDW LOC 22: APR arms LOC, never GS; ALT holds; MAP SUSP; GA
+ // sequences CDI to GPS and climbs from approach power.
+ setup("KCDW",3000,223);load("KCDW","LOC RWY 22");before("FAAIR",6,223);
+ api.procActivateApproach();api.dtoActivate("FAAIR",S.fpl.indexOf("FAAIR"));
+ api.afcsPress("AP");api.afcsPress("ALT");api.afcsPress("APR");
+ A(S.afcs.rollArmed==="LOC1"&&S.afcs.pitchArmed2==="","MATRIX LOC APR arms LOC only, no GS");
+ A(until(120,()=>S.afcs.rollCoupled==="LOC1")>0,"MATRIX LOC captures");
+ A(until(500,()=>S.proc.susp)>0&&S.afcs.pitchCoupled==="ALT","MATRIX LOC MAP SUSP, ALT held (no GS)");
+ const locAlt=S.alt;api.gaPress();step(30);
+ A(api.cdiLabel()==="GPS"&&S.alt>locAlt+150,"MATRIX LOC GA: CDI GPS, climbs "+Math.round(locAlt)+"->"+Math.round(S.alt));
+ // LPV KFOK RNAV 24: APR arms GP, GP captures, LPV phase, MAP SUSP, missed.
+ setup("KFOK",3000,240);load("KFOK","RNAV (GPS) RWY 24");before("HAGIK",8,240);
+ api.procActivateApproach();api.dtoActivate("HAGIK",S.fpl.indexOf("HAGIK"));
+ api.afcsPress("AP");api.afcsPress("ALT");api.afcsPress("NAV");step(10);
+ A(S.afcs.rollCoupled==="GPS","MATRIX LPV NAV captures GPS");
+ api.afcsPress("APR");
+ A(S.afcs.pitchArmed2==="GP","MATRIX LPV APR arms GP");
+ A(until(300,()=>S.afcs.pitchCoupled==="GP")>0,"MATRIX LPV GP captures");
+ A(until(500,()=>S.proc.susp)>0&&S.phase==="LPV","MATRIX LPV MAP SUSP, phase LPV");
+ api.gaPress();A(S.proc.missedActive&&api.cdiLabel()==="GPS","MATRIX LPV GA missed, CDI GPS");
+ // LP KCDW RNAV 04: no vertical guidance to arm; VS descent to MAP.
+ setup("KCDW",3000,43);load("KCDW","RNAV (GPS) RWY 04");before("ZOGUD",7,43);
+ api.procActivateApproach();api.dtoActivate("ZOGUD",S.fpl.indexOf("ZOGUD"));
+ api.afcsPress("AP");api.afcsPress("ALT");api.afcsPress("NAV");step(10);api.afcsPress("APR");
+ A(S.afcs.pitchArmed2===""&&S.afcs.rollCoupled==="GPS","MATRIX LP APR: GPS roll, no GP/GS armed");
+ api.setAltBug(800);api.afcsPress("VS");for(let i=0;i<7;i++)api.afcsPress("DN");
+ A(until(600,()=>S.proc.susp)>0,"MATRIX LP VS descent to MAP SUSP");
+ // VTF + HDG intercept ILS 19: VTF puts LOC on CDI at once [guide p.63],
+ // HDG steers, APR arms LOC+GS, both capture.
+ setup("KTEB",2500,240);S.lat=41.15;S.lon=-73.95;load("KTEB","ILS OR LOC RWY 19");
+ api.procVectorToFinal();
+ A(S.proc.vtf&&api.cdiLabel()==="LOC1","MATRIX VTF LOC on CDI immediately");
+ api.afcsPress("AP");api.afcsPress("ALT");api.afcsPress("HDG");api.afcsPress("APR");
+ A(S.afcs.rollCoupled==="HDG"&&S.afcs.rollArmed==="LOC1"&&S.afcs.pitchArmed2==="GS",
+  "MATRIX VTF HDG coupled, LOC+GS armed");
+ A(until(400,()=>S.afcs.rollCoupled==="LOC1")>0,"MATRIX VTF HDG intercept captures LOC");
+ A(until(400,()=>S.afcs.pitchCoupled==="GS")>0,"MATRIX VTF GS captures");
+ A(until(400,()=>S.proc.susp)>0,"MATRIX VTF MAP SUSP");
+ // APR second press disarms [guide p.465].
+ setup("KTEB",2500,195);before("TUGGZ",10,195);load("KTEB","ILS OR LOC RWY 19");
+ api.procActivateApproach();api.dtoActivate("TUGGZ",S.fpl.indexOf("TUGGZ"));
+ api.afcsPress("AP");api.afcsPress("ALT");api.afcsPress("NAV");step(10);api.afcsPress("APR");
+ A(S.afcs.rollArmed==="LOC1"&&S.afcs.pitchArmed2==="GS","MATRIX APR arms LOC+GS");
+ api.afcsPress("APR");
+ A(S.afcs.rollArmed===""&&S.afcs.pitchArmed2==="","MATRIX APR second press disarms");
+ // HDG -> NAV GPS intercept capture.
+ setup("KCDW",3000,90);S.lat=40.9;S.lon=-74.4;S.fpl=["KCDW","KTEB"];api.dtoActivate("KTEB");
+ api.afcsPress("AP");api.afcsPress("ALT");api.afcsPress("HDG");api.afcsPress("NAV");
+ A(S.afcs.rollCoupled==="HDG"&&S.afcs.rollArmed==="GPS","MATRIX HDG coupled, GPS armed");
+ A(until(180,()=>S.afcs.rollCoupled==="GPS")>0,"MATRIX NAV captures from HDG");
+ // FLC climb and VS descent capture selected altitude (ALTS->ALT).
+ setup("KCDW",3000,90);S.lat=40.9;S.lon=-74.3;S.throttle=0.8; // climb power: FLC pitches for speed, pilot owns throttle
+ api.afcsPress("AP");api.setAltBug(4000);api.afcsPress("FLC");
+ A(S.afcs.pitchCoupled==="FLC","MATRIX FLC coupled");
+ A(until(300,()=>S.afcs.pitchCoupled==="ALT")>0&&Math.abs(S.alt-4000)<120,
+  "MATRIX FLC captures ALT 4000, alt "+Math.round(S.alt));
+ api.setAltBug(2500);api.afcsPress("VS");for(let i=0;i<10;i++)api.afcsPress("DN");
+ A(S.afcs.pitchCoupled==="VS"&&S.afcs.vsRef===-1000,"MATRIX VS -1000 coupled");
+ A(until(300,()=>S.afcs.pitchCoupled==="ALT")>0&&Math.abs(S.alt-2500)<120,
+  "MATRIX VS captures ALT 2500, alt "+Math.round(S.alt));
+ console.log("ALL PASS (approach/AP scenario matrix)");
+}
+
+// --- Failure cascades mid-approach at the FAF, ILS + RNAV, flown
+// headless at max rate (stepSim direct). Annunciations/AP reversion/CDI
+// per guide App A + sec.7.1 (primary GIA loses FD, any GIA loses AP)
+// and the GFC 700 AFMS loss matrix (AHRS/ADC/PFD disconnect AP;
+// AHRS/PFD also FD inoperative; ADC leaves FD except ALT/VS/FLC;
+// heading loss reverts HDG->ROL; MFD loss keeps AP, no re-engage).
+// Each failure is injected just past the FAF, coupled LOC+GS / GPS+GP,
+// from a snapshot of the same flown approach. ---
+{
+ const step=n=>{for(let i=0;i<40*n;i++)api.stepSim(1/40);};
+ const until=(max,fn)=>{for(let s=0;s<max;s+=2){step(2);if(fn())return s+2;}return 0;};
+ const setup=(apt,alt,hdg)=>{S.fpl=[apt];S.fplActive=0;S.proc.loaded.APR=null;S.proc.active=false;
+  S.proc.susp=false;S.proc.missedActive=false;S.proc.vtf=false;S.proc.onLoc=false;
+  S.directTo=null;S.hold=null;S.holds=[];api.setBaro(29.92);
+  S.seqSuspended=false;S.throttle=0.45;S.alt=S.altTrue=alt;S.hdg=S.trk=hdg;S.hdgBug=hdg;S.demoHdg=hdg;
+  S.ias=S.tas=110;S.vs=0;S.pitch=0;S.roll=0;S.cdiSource="GPS";S.obs=false;S.demoMode="MANUAL";
+  S.windSpd=0;S.phase="ENR";S.altBug=alt;S.demoAlt=alt;S.fail={};S.alerts=[];
+  Object.assign(S.afcs,{ap:false,fd:true,rollCoupled:"ROL",rollArmed:"",pitchCoupled:"PIT",pitchArmed2:"",pitchArmed:"ALTS",apr:false,rollLost:"",pitchLost:"",yd:false});};
+ const load=(apt,name)=>{const i=api.procList(apt,"APR").findIndex(p=>p.name===name);
+  A(i>=0&&api.procLoad(apt,i),"FAILCASCADE load "+name);};
+ const before=(fix,nm,crs)=>{const p=api.destPt(api.wpt(fix),crs+180,nm);S.lat=p.lat;S.lon=p.lon;};
+ const snapS=()=>JSON.stringify(S);
+ const restoreS=j=>{const o=JSON.parse(j);
+  for(const k of Object.keys(S))if(!(k in o))delete S[k];Object.assign(S,o);};
+ const a=()=>S.afcs;
+ // ILS KTEB 19 coupled LOC+GS just past TUGGZ (FAF), dest RW19.
+ setup("KTEB",2000,195);before("TUGGZ",4,195);load("KTEB","ILS OR LOC RWY 19");
+ api.procActivateApproach();api.dtoActivate("TUGGZ",S.fpl.indexOf("TUGGZ"));
+ api.afcsPress("AP");api.afcsPress("ALT");api.afcsPress("NAV");step(5);api.afcsPress("APR");
+ A(until(400,()=>a().rollCoupled==="LOC1"&&a().pitchCoupled==="GS"&&api.activeDest()?.id==="RW19")>0,
+  "FAILCASCADE ILS coupled LOC+GS past FAF");
+ const ilsSnap=snapS();
+ const ilsFail=(names,fn)=>{restoreS(ilsSnap);for(const n of names)api.setFail(n,true);step(1);fn(names.join("+"));};
+ // Benign at the FAF: alert + red X only, LOC+GS coupling untouched.
+ // (Magnetometer: heading invalid, LOC/GS steering does not need it;
+ // both GPS: ILS guidance is not GPS. Engine/XPDR/COM likewise.)
+ for(const n of ["com1","com2","nav2","gs2","gps1","gps2","xpdr","gea","oilP","cht3","egt2","fuelL","oat","magnetometer"])
+  ilsFail([n],t=>A(a().ap&&a().fd&&a().rollCoupled==="LOC1"&&a().pitchCoupled==="GS"&&
+   api.cdiLabel()==="LOC1"&&api.navSignal()&&api.vertDev()?.kind==="GS"&&S.alerts.length,
+   "FAILCASCADE ILS "+t+" at FAF: LOC+GS continue, alert "+S.alerts.join(";")));
+ ilsFail(["gps1","gps2"],t=>A(a().ap&&a().rollCoupled==="LOC1"&&a().pitchCoupled==="GS",
+  "FAILCASCADE ILS both GPS at FAF: LOC+GS continue"));
+ // FD-inoperative failures: AP disconnects, mode annunciations blank,
+ // bezel cannot resurrect FD/AP/modes.
+ for(const n of ["ahrs","gia1","pfdDisplay","afcsPitch"])
+  ilsFail([n],t=>{A(!a().ap&&!a().fd&&!a().rollCoupled&&!a().pitchCoupled&&!a().rollArmed&&!a().pitchArmed2,
+    "FAILCASCADE ILS "+t+" at FAF: AP+FD inoperative, annunciations blank");
+   api.afcsPress("FD");api.afcsPress("HDG");api.afcsPress("ALT");api.afcsPress("AP");step(1);
+   A(!a().ap&&!a().fd&&!a().rollCoupled&&!a().pitchCoupled,
+    "FAILCASCADE ILS "+t+": FD/AP/mode keys cannot resurrect");});
+ ilsFail(["gia1"],t=>A(api.cdiLabel()==="LOC1"&&!api.navSignal()&&!api.vertDev(),
+  "FAILCASCADE ILS gia1: CDI LOC1 invalid, no GS deviation"));
+ ilsFail(["ahrs"],t=>{api.gaPress();step(2);
+  A(S.proc.missedActive&&api.cdiLabel()==="GPS"&&!a().fd&&!a().rollCoupled&&!a().pitchCoupled,
+   "FAILCASCADE ILS ahrs GA: missed activates, CDI GPS, no GA/GA FD annunciation");});
+ // ADC: AP disconnects, FD keeps LOC+GS (not air-data modes), air-data
+ // keys and AP re-engage refused.
+ ilsFail(["adc"],t=>{A(!a().ap&&a().fd&&a().rollCoupled==="LOC1"&&a().pitchCoupled==="GS",
+   "FAILCASCADE ILS adc at FAF: AP off, FD LOC+GS remain");
+  api.afcsPress("ALT");api.afcsPress("VS");api.afcsPress("FLC");api.afcsPress("AP");step(1);
+  A(!a().ap&&a().pitchCoupled==="GS","FAILCASCADE ILS adc: ALT/VS/FLC/AP refused");});
+ // GIA2: AP lost (any GIA), FD available on the surviving guidance.
+ ilsFail(["gia2"],t=>{A(!a().ap&&a().fd&&a().rollCoupled==="LOC1"&&a().pitchCoupled==="GS"&&api.navSignal(),
+   "FAILCASCADE ILS gia2 at FAF: AP off, FD LOC+GS remain");
+  api.afcsPress("AP");A(!a().ap,"FAILCASCADE ILS gia2: AP re-engage refused");});
+ // NAV1/GS1 signal loss: ROL/PIT reversion, lost mode flagged [p.443].
+ ilsFail(["nav1"],t=>A(a().ap&&a().rollCoupled==="ROL"&&a().rollLost==="LOC1"&&
+   a().pitchCoupled==="PIT"&&a().pitchLost==="GS"&&!api.navSignal()&&!api.vertDev(),
+  "FAILCASCADE ILS nav1 at FAF: ROL/PIT, LOC+GS flagged lost"));
+ ilsFail(["gs1"],t=>A(a().ap&&a().rollCoupled==="LOC1"&&a().pitchCoupled==="PIT"&&
+   a().pitchLost==="GS"&&api.navSignal()&&!api.vertDev(),
+  "FAILCASCADE ILS gs1 at FAF: LOC continues, PIT, GS flagged lost"));
+ // NAV1 recovery on NAV2: tune, CDI to LOC2, APR re-arms and captures.
+ restoreS(ilsSnap);api.setFail("nav1",true);step(1);
+ S.nav[1].a=110.15;api.cdiCycle();
+ A(api.cdiLabel()==="LOC2"&&api.navSignal()&&api.vertDev()?.kind==="GS",
+  "FAILCASCADE ILS nav1 recovery: CDI LOC2 valid with GS");
+ api.afcsPress("APR");
+ A(a().rollArmed==="LOC2"&&a().pitchArmed2==="GS","FAILCASCADE ILS nav1 recovery: APR arms LOC2+GS");
+ A(until(120,()=>a().rollCoupled==="LOC2"&&a().pitchCoupled==="GS")>0,
+  "FAILCASCADE ILS nav1 recovery: LOC2+GS capture");
+ // MFD display: AP stays engaged, cannot be re-engaged after disconnect.
+ ilsFail(["mfdDisplay"],t=>{A(a().ap&&a().rollCoupled==="LOC1"&&a().pitchCoupled==="GS",
+   "FAILCASCADE ILS mfdDisplay at FAF: AP remains coupled");
+  api.afcsPress("AP");api.afcsPress("AP");step(1);
+  A(!a().ap,"FAILCASCADE ILS mfdDisplay: AP cannot be re-engaged");});
+ // RNAV LPV KFOK 24 coupled GPS+GP just past HAGIK (FAF), dest RW24.
+ setup("KFOK",3000,240);before("HAGIK",8,240);load("KFOK","RNAV (GPS) RWY 24");
+ api.procActivateApproach();api.dtoActivate("HAGIK",S.fpl.indexOf("HAGIK"));
+ api.afcsPress("AP");api.afcsPress("ALT");api.afcsPress("NAV");step(10);api.afcsPress("APR");
+ A(until(500,()=>a().rollCoupled==="GPS"&&a().pitchCoupled==="GP"&&S.phase==="LPV"&&api.activeDest()?.id==="RW24")>0,
+  "FAILCASCADE RNAV coupled GPS+GP past FAF, LPV");
+ const rnavSnap=snapS();
+ const rnavFail=(names,fn)=>{restoreS(rnavSnap);for(const n of names)api.setFail(n,true);step(1);fn(names.join("+"));};
+ for(const n of ["com1","com2","nav1","nav2","gs1","gs2","gps1","gps2","xpdr","gea","oilP","cht3","fuelL","oat","magnetometer"])
+  rnavFail([n],t=>A(a().ap&&a().fd&&a().rollCoupled==="GPS"&&a().pitchCoupled==="GP"&&
+   api.cdiLabel()==="GPS"&&api.navSignal()&&api.vertDev()?.kind==="GP"&&S.phase==="LPV",
+   "FAILCASCADE RNAV "+t+" at FAF: GPS+GP continue (single GPS/GIA-side takeover)"));
+ for(const n of ["ahrs","gia1","pfdDisplay"])
+  rnavFail([n],t=>A(!a().ap&&!a().fd&&!a().rollCoupled&&!a().pitchCoupled,
+   "FAILCASCADE RNAV "+t+" at FAF: AP+FD inoperative, annunciations blank"));
+ rnavFail(["gia1"],t=>A(api.navSignal()&&api.vertDev()?.kind==="GP",
+  "FAILCASCADE RNAV gia1: GPS2 guidance itself still valid, only FD/AP lost"));
+ rnavFail(["gia2"],t=>A(!a().ap&&a().fd&&a().rollCoupled==="GPS"&&a().pitchCoupled==="GP",
+  "FAILCASCADE RNAV gia2 at FAF: AP off, FD GPS+GP remain"));
+ rnavFail(["adc"],t=>{A(!a().ap&&a().fd&&a().rollCoupled==="GPS"&&a().pitchCoupled==="GP",
+   "FAILCASCADE RNAV adc at FAF: AP off, FD GPS+GP remain");
+  api.afcsPress("ALT");api.afcsPress("AP");step(1);
+  A(!a().ap&&a().pitchCoupled==="GP","FAILCASCADE RNAV adc: ALT/AP refused");});
+ rnavFail(["gps1","gps2"],t=>{A(a().ap&&a().rollCoupled==="ROL"&&a().rollLost==="GPS"&&
+    a().pitchCoupled==="PIT"&&a().pitchLost==="GP"&&!api.navSignal()&&!api.vertDev(),
+   "FAILCASCADE RNAV both GPS at FAF: ROL/PIT, GPS+GP flagged lost, CDI invalid (LOI)");
+  api.gaPress();step(2);
+  A(S.proc.missedActive&&a().rollCoupled==="GA"&&a().pitchCoupled==="GA",
+   "FAILCASCADE RNAV both GPS GA: missed activates, GA/GA FD guidance");});
+ rnavFail(["gia1","gia2"],t=>A(!a().ap&&!a().fd&&!api.navSignal()&&!api.vertDev(),
+  "FAILCASCADE RNAV both GIA at FAF: AP+FD gone, GPS guidance invalid"));
+ // Armed pre-FAF cascades: white armed annunciations whose data has
+ // failed are removed, not left armed forever.
+ const armedIls=()=>{setup("KTEB",2000,195);before("TUGGZ",10,195);load("KTEB","ILS OR LOC RWY 19");
+  api.procActivateApproach();api.dtoActivate("TUGGZ",S.fpl.indexOf("TUGGZ"));
+  api.afcsPress("AP");api.afcsPress("ALT");api.afcsPress("NAV");step(5);api.afcsPress("APR");
+  A(a().rollArmed==="LOC1"&&a().pitchArmed2==="GS","FAILCASCADE armed ILS LOC+GS armed pre-FAF");};
+ armedIls();api.setFail("nav1",true);step(1);
+ A(!a().rollArmed&&!a().pitchArmed2&&["GPS","ROL"].includes(a().rollCoupled)&&a().pitchCoupled==="ALT",
+  "FAILCASCADE armed ILS nav1: LOC+GS arm removed, coupled roll+ALT continue");
+ armedIls();api.setFail("gs1",true);step(1);
+ A((a().rollArmed==="LOC1"||a().rollCoupled==="LOC1")&&!a().pitchArmed2,
+  "FAILCASCADE armed ILS gs1: GS arm removed, LOC arm/capture remains");
+ A(until(400,()=>a().rollCoupled==="LOC1")>0&&a().pitchCoupled==="ALT",
+  "FAILCASCADE armed ILS gs1: LOC captures, ALT held, no GS capture");
+ armedIls();api.setFail("gia1",true);step(1);
+ A(!a().ap&&!a().fd&&!a().rollArmed&&!a().pitchArmed2,
+  "FAILCASCADE armed ILS gia1: AP+FD and armed annunciations gone");
+ armedIls();api.setFail("gia2",true);step(1);
+ A(!a().ap&&a().fd&&(a().rollArmed==="LOC1"||a().rollCoupled==="LOC1")&&a().pitchArmed2==="GS",
+  "FAILCASCADE armed ILS gia2: AP off, FD LOC+GS stay armed/coupled");
+ armedIls();api.setFail("gps1",true);api.setFail("gps2",true);step(1);
+ A(((a().rollCoupled==="ROL"&&a().rollLost==="GPS"&&a().rollArmed==="LOC1")||a().rollCoupled==="LOC1")&&a().pitchArmed2==="GS",
+  "FAILCASCADE armed ILS both GPS: ROL (or LOC captured), LOC+GS stay armed for capture");
+ armedIls();api.setFail("adc",true);step(1);
+ A(!a().ap&&a().pitchCoupled==="PIT"&&a().pitchLost==="ALT"&&!a().pitchArmed&&
+   (a().rollArmed==="LOC1"||a().rollCoupled==="LOC1")&&a().pitchArmed2==="GS",
+  "FAILCASCADE armed ILS adc: AP off, PIT (ALT flagged), no ALTS, LOC+GS FD arm remains");
+ // APR pressed with the receiver already failed arms nothing dead.
+ setup("KTEB",2000,195);before("TUGGZ",10,195);load("KTEB","ILS OR LOC RWY 19");
+ api.procActivateApproach();api.dtoActivate("TUGGZ",S.fpl.indexOf("TUGGZ"));
+ api.setFail("gs1",true);api.afcsPress("AP");api.afcsPress("ALT");api.afcsPress("NAV");step(5);api.afcsPress("APR");
+ A(a().rollArmed==="LOC1"&&!a().pitchArmed2,"FAILCASCADE APR with gs1 failed: LOC arms, GS does not");
+ setup("KFOK",3000,240);before("HAGIK",8,240);load("KFOK","RNAV (GPS) RWY 24");
+ api.procActivateApproach();api.dtoActivate("HAGIK",S.fpl.indexOf("HAGIK"));
+ api.setFail("gps1",true);api.setFail("gps2",true);
+ api.afcsPress("AP");api.afcsPress("ALT");api.afcsPress("APR");step(1);
+ A(!a().pitchArmed2&&a().rollArmed!=="GPS","FAILCASCADE APR with both GPS failed: no GPS/GP arm");
+ // Heading loss and air-data capture, off-approach cascades.
+ setup("KTEB",3000,195);S.lat=41.2;S.lon=-74.05;
+ api.afcsPress("AP");api.afcsPress("ALT");api.afcsPress("HDG");step(2);
+ api.setFail("magnetometer",true);step(1);
+ A(a().ap&&a().rollCoupled==="ROL"&&a().rollLost==="HDG",
+  "FAILCASCADE HDG+magnetometer: ROL, HDG flagged lost, AP stays");
+ api.afcsPress("HDG");step(1);
+ A(a().rollCoupled==="ROL","FAILCASCADE HDG key refused with heading invalid");
+ setup("KTEB",3000,195);S.lat=41.2;S.lon=-74.05;
+ api.afcsPress("AP");api.afcsPress("ALT");api.setAltBug(2800);api.afcsPress("VS");
+ for(let i=0;i<5;i++)api.afcsPress("DN");step(2);api.setFail("adc",true);step(1);
+ A(!a().ap&&a().pitchCoupled==="PIT"&&a().pitchLost==="VS"&&!a().pitchArmed,
+  "FAILCASCADE VS+adc: AP off, PIT (VS flagged), ALTS disarmed");
+ step(31);
+ A(a().pitchCoupled==="PIT"&&!a().pitchArmed,"FAILCASCADE VS+adc: no ALTS/ALT capture without air data");
+ for(const n of api.FAIL_NAMES)api.setFail(n,false); // leave no failure set
+ S.fpl=["KCDW","DOWDY","KTEB"];S.fplActive=0;S.proc.loaded.APR=null;S.proc.active=false;
+ S.proc.susp=false;S.proc.missedActive=false;S.proc.vtf=false;S.proc.onLoc=false;
+ S.directTo=null;S.hold=null;S.holds=[];S.lat=40.895;S.lon=-74.30;S.cdiSource="GPS";
+ S.alt=S.altTrue=2500;api.setAltBug(3000);S.demoAlt=3000;S.vs=0;
+ Object.assign(S.afcs,{ap:false,fd:true,rollCoupled:"ROL",rollArmed:"",pitchCoupled:"PIT",pitchArmed2:"",pitchArmed:"ALTS",apr:false,rollLost:"",pitchLost:""});
+ console.log("ALL PASS (failure cascades at FAF, ILS+RNAV)");
+}
+
 
 // --- AFCS lateral NAV arm/capture (Guy: DTO + NAV stayed armed grey) ---
 {
@@ -3444,3 +3860,79 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  m.trafficMode=keep.mode;m.trafficAlt=keep.altMode;
  S.pfd.insetLayers=keep.inset;S.pfd.inset=keep.insetOn;
  console.log("ALL PASS (traffic + weather ageing)");}
+{ // Instructor sim rate: wall-clock scaling only, fixed 40 Hz substeps.
+ A(JSON.stringify(api.SIM_RATES)==="[1,2,4,8]"&&api.simRate===1,"sim rates 1/2/4/8, default 1x");
+ A(api.setSimRate(3)===false&&api.simRate===1,"sim rate rejects non-listed rate");
+ Object.assign(S,{paused:false,lat:40.895,lon:-74.30,alt:2500,altTrue:2500,ias:120,tas:120,gs:120,pitch:2,roll:0,throttle:0.62});
+ let t0=S.time; api.stepSimRate(0.1);
+ A(Math.abs(S.time-t0-0.1)<0.03,"1x: 0.1s wall = 0.1s sim ("+(S.time-t0).toFixed(3)+")");
+ A(api.setSimRate(8)===true&&api.simRate===8,"sim rate 8x set");
+ t0=S.time; api.stepSimRate(0.1);
+ A(Math.abs(S.time-t0-0.8)<0.03,"8x: 0.1s wall = 0.8s sim, chunked past 10-substep cap ("+(S.time-t0).toFixed(3)+")");
+ t0=S.time; api.stepSim(0.1);
+ A(Math.abs(S.time-t0-0.1)<0.03,"package/direct stepSim unaffected by web rate ("+(S.time-t0).toFixed(3)+")");
+ // AP stability at 8x: HDG capture over 50 sim-seconds of 60fps frames.
+ if(!S.afcs.fd)api.afcsPress("FD"); api.afcsPress("HDG"); if(!S.afcs.ap)api.afcsPress("AP");
+ S.hdgBug=((S.hdg+40)%360); let maxRoll=0;
+ for(let i=0;i<375;i++){ api.stepSimRate(1/60); maxRoll=Math.max(maxRoll,Math.abs(S.roll)); }
+ const hdgErr=Math.abs(((S.hdgBug-S.hdg+540)%360)-180);
+ A(hdgErr<5&&maxRoll<35&&Number.isFinite(S.alt)&&Number.isFinite(S.ias),
+  "8x AP HDG capture stable: err "+hdgErr.toFixed(1)+" maxRoll "+maxRoll.toFixed(1));
+ api.afcsPress("AP"); api.setSimRate(1);
+ console.log("ALL PASS (sim rate)");}
+{ // Cross-country at max sim rate: KTEB WENTZ1 DP, enroute SBJ, KBLM
+ // WAALK2 STAR, flown from 25 NM before WAALK at 8x. STAR altitudes
+ // are reference-only until designated with ENT [guide 5.7]; VNV then
+ // descends 9000 -> 8000/7000/5000 and the armed VPTH cancels at the
+ // last VNV waypoint [guide 7.3]. Fuel: GAL REM/GAL USED are the
+ // totalizer, independent of the quantity gauges [guide 3.3].
+ api.setAircraft("182T"); api.clearPlan();
+ S.fpl=["KTEB","SBJ","KBLM"]; S.fplActive=0; S.mfd.legAlt={};
+ api.procApply("DEP","KTEB",api.procList("KTEB","DEP")[0],null,false,"RW24");
+ api.procApply("ARR","KBLM",api.procList("KBLM","ARR").find(p=>p.cifp==="WAALK2"),null,false);
+ A(S.fpl.join()==="KTEB,DAVIM,WENTZ,RUUDY,SBJ,WAALK,CSINO,HOGGS,PANZE,FALON,KBLM",
+  "XC plan DP+STAR: "+S.fpl.join());
+ A(api.pubAlt(2).v===1500&&api.vnvAlt(2)===null,"WENTZ DP altitude 1500 FT reference-only");
+ const star=["WAALK","CSINO","PANZE","FALON"],alts=[8000,7000,5000,5000];
+ A(star.every((id,k)=>api.pubAlt(S.fpl.indexOf(id)).v===alts[k]&&api.vnvAlt(S.fpl.indexOf(id))===null
+   &&api.vnvShown(S.fpl.indexOf(id)).small&&!api.vnvShown(S.fpl.indexOf(id)).used),
+  "STAR altitudes small white, not designated, no approach loaded");
+ S.mfd.page="FPL"; S.mfd.cursorOn=true; S.fplHead=null; S.fplAlt=true;
+ for(const id of star){ S.fplCursor=S.fpl.indexOf(id); api.entPress(); }
+ A(star.every((id,k)=>api.vnvAlt(S.fpl.indexOf(id))===alts[k]),
+  "ENT designates each STAR altitude without an approach loaded: "+JSON.stringify(S.mfd.legAlt));
+ const crs=api.brgTo(api.wpt("SBJ"),api.wpt("WAALK")),at=api.destPt(api.wpt("WAALK"),crs+180,25);
+ Object.assign(S,at,{alt:9000,altTrue:9000,gs:138,tas:138,ias:124,vs:0,pitch:0,roll:0,
+  hdg:crs,trk:crs,throttle:0.79,windSpd:0,paused:false,cdiSource:"GPS",obs:false,seqSuspended:false});
+ S.fplActive=S.fpl.indexOf("SBJ"); S.demoMode="MANUAL"; S.mfd.cursorOn=false;
+ Object.assign(S.engine,{fuelL:32,fuelR:32,galRem:64,fuelUsed:0,ff:13.6});
+ Object.assign(S.vnv,{active:true,set:false,plan:false,fpa:2.5,seen:[],done:null,on:null,ack:false,now:null,at:null});
+ api.setAltBug(9000); S.demoAlt=9000;
+ Object.assign(S.afcs,{ap:false,fd:false,rollCoupled:"ROL",rollArmed:"",pitchCoupled:"PIT",pitchArmed:"",pitchArmedV:"",pitchArmed2:""});
+ api.afcsPress("AP"); api.afcsPress("NAV"); api.afcsPress("ALT"); api.afcsPress("VNV");
+ A(S.afcs.pitchArmed==="VPTH","VPTH armed for WAALK 8000 FT");
+ api.setSimRate(8);
+ const t0=S.time,levels=[]; let frames=0,ffInt=0,prevT=S.time,prevPitch=S.afcs.pitchCoupled,sawVpth=false;
+ while(frames<20000){ api.stepSimRate(1/60); frames++;
+  ffInt+=S.engine.ff*(S.time-prevT)/3600; prevT=S.time;
+  if(S.afcs.pitchCoupled==="VPTH")sawVpth=true;
+  if(prevPitch==="ALTV"&&S.afcs.pitchCoupled==="ALT")levels.push(S.afcs.altRef);
+  prevPitch=S.afcs.pitchCoupled;
+  const vc=api.vnvCalc();
+  if(vc&&S.afcs.pitchArmed==="VPTH"&&!S.vnv.ack&&vc.timeToTod<=5/60){
+   api.afcsPress("VNV"); api.setAltBug(vc.alt); }
+  if(api.legTo()===S.fpl.indexOf("KBLM")&&api.distNm(S,api.wpt("KBLM"))<8)break; }
+ const e=S.engine;
+ A(Math.abs((S.time-t0)-frames*8/60)<1,"8x XC: "+frames+" frames = "+Math.round(S.time-t0)+" sim s");
+ A(sawVpth&&levels.join()==="8000,7000,5000","VNV level-offs at the STAR altitudes: "+levels.join());
+ A(Math.abs(S.alt-5000)<75&&S.afcs.pitchCoupled==="ALT"&&S.afcs.pitchArmed!=="VPTH",
+  "past FALON level 5000 FT, armed VPTH canceled: alt "+Math.round(S.alt)+" "+S.afcs.pitchCoupled+"/"+S.afcs.pitchArmed);
+ A(e.fuelUsed>5&&Math.abs(e.galRem+e.fuelUsed-64)<0.01&&Math.abs(e.fuelL+e.fuelR+e.fuelUsed-64)<0.01
+   &&Math.abs(e.fuelUsed-ffInt)<0.05,
+  "fuel totalizer: GAL REM "+e.galRem.toFixed(2)+" + GAL USED "+e.fuelUsed.toFixed(2)
+  +" = 64 tabs, qty "+(e.fuelL+e.fuelR).toFixed(2)+", integral FF "+ffInt.toFixed(2));
+ A(api.eisReadings().galRem===e.galRem&&api.dataBarValue("FOB")===Math.round(e.galRem)+"GL"
+   &&Math.abs(api.tripCalc().inp.fob-e.galRem)<0.01&&api.tripCalc().remFuel<e.galRem,
+  "EIS/data-bar/trip fuel all read GAL REM "+e.galRem.toFixed(1));
+ if(S.afcs.ap)api.afcsPress("AP"); api.setSimRate(1);
+ console.log("ALL PASS (cross-country DP/STAR VNV fuel at 8x)");}

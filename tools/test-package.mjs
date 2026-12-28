@@ -481,6 +481,9 @@ A(true, "softkey/key/afcs/step do not throw");
   A(throws(() => g.setAircraft({ ...mine, gauges: { ...mine.gauges, rpm: { ...mine.gauges.rpm, kind: "spinner" } } }))?.includes("spinner"), "refused with a kind of gauge there is none of");
   A(throws(() => g.setAircraft({ ...mine, gauges: { ...mine.gauges, rpm: { ...mine.gauges.rpm, scale: undefined } } }))?.includes("gauges.rpm"), "refused without a scale");
   A(throws(() => g.setAircraft({ ...mine, performance: { ...mine.performance, power: [[0.5, 100, 2300, 8]] } }))?.includes("performance"), "refused when the power table does not run from 0 to 1");
+  const gauge = x => ({ ...mine, gauges: { ...mine.gauges, x }, eis: { ENGINE: [["x", 91]] } }), two = { kind: "slide", label: "LOAD %", values: ["load1", "load2"], every: 20, scale: [0, 100], bands: [] };
+  A(throws(() => g.setAircraft(gauge({ ...two, values: ["load1"] })))?.includes("two values"), "refused with one engine on a gauge for two");
+  A(throws(() => g.setAircraft(gauge({ ...two, every: 0 })))?.includes("every"), "refused with marks no distance apart");
   A(g.state.aircraft === "172R", "a refused airplane changes nothing");
 }
 
