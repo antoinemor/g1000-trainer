@@ -12,7 +12,9 @@ const C={skyHi:"#004CFF",skyLo:"#4C66E5",gnd:"#54360A",w:"#FFFFFF",blk:"#000000"
  wing:"#FCFC03",tapeBg:"rgba(64,64,64,0.431)",boxBg:"rgba(0,0,0,0.8)"};
 // txt: y = centre of cap ink, size = prototype pix height (cap ~0.9*size).
 // Bitmap glyph renderer (font.js, own-drawn atlas, extracted metrics).
-function txt(c,s,x,y,size,col,align,bold){ glyphText(c,s,x,y,size,col,align,bold); }
+function txt(c,s,x,y,size,col,align,bold){ // the harness reads the page
+ if(typeof globalThis!=="undefined"&&globalThis.__glyphLog)globalThis.__glyphLog.push(String(s));
+ glyphText(c,s,x,y,size,col,align,bold); }
 function txtW(c,s,size){ return glyphTextWidth(s,size); }
 function rect(c,x,y,w,h,fill,stroke){if(fill){c.fillStyle=fill;c.fillRect(x,y,w,h);}
  if(stroke){c.strokeStyle=stroke;c.lineWidth=1;c.strokeRect(x+.5,y+.5,w-1,h-1);}}

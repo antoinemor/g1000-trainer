@@ -694,7 +694,7 @@ A(api.mfdSoftLabels()[6]==="RST FUEL"&&api.mfdSoftLabels()[7]==="GAL REM","SYSTE
  // Where the guide's figures have them, whose strips are as large as this one
  const at=(id,page)=>api.AIRCRAFT[id].eis[page].map(x=>x.join(" ")).join();
  A(at("182T","ENGINE")==="man 68,rpm 180,ff 270,oilP 318,oilT 366,cht 414,egt 462,fuel 509,electrical 564,volts 610,amps 665","182T ENGINE as in Fig 3-5");
- A(at("182T","LEAN")==="man 68,rpm 180,ffRow 242,egtGraph 270 375,egtRow 405,peakRow 427,chtGraph 457 545,chtRow 575,fuel 641","182T LEAN as in Fig 3-8");
+ A(at("182T","LEAN")==="man 68,rpm 180,ffRow 242,egtGraph 270 375,egtRow 405,peakRow 427,chtGraph 457 545,chtRow 575,fuel 641 plain","182T LEAN as in Fig 3-8");
  A(at("182T","SYSTEM")==="man 68,rpm 180,oilPRow 243,oilTRow 273,hoursRow 303,vac 360,fuelCalc 373,ffRow 396,usedRow 426,remRow 456,fuel 509,electrical 564,volts 610,amps 665","182T SYSTEM as in Fig 3-10");
  A(at("172S","ENGINE")==="rpm 68,ff 173,oilP 231,oilT 291,egt 351,vac 411,fuel 473,hours 529,electrical 566,volts 612,amps 667","172S ENGINE as in Fig 3-5");
  A(at("172S","LEAN")==="rpm 68,egtGraph 172 252,egtRow 282,peakRow 312,chtGraph 377 465,chtRow 495,ffRow 555,fuel 636","172S LEAN as in Fig 3-8");
@@ -776,7 +776,10 @@ api.onSoftkey("MFD",10);A(!S.mfd.eis,"EIS BACK");
   amps:"+88.8",endur:"8:88",rangeNm:"888",oilP:"888",oilT:"888",egts:"8888",
   chts:"888",belowPeak:"-888°F"};
  for(const a of Object.values(api.AIRCRAFT))for(const page of Object.values(a.eis))
-  for(const [n] of page){const gg=a.gauges[n];if(gg.kind!=="row")continue;
+  for(const [n,,plain] of page){const gg=a.gauges[n];
+   if(gg.kind==="tank")A(api.txtW(null,plain?gg.label:gg.label+" GAL",14)<=138,
+    "tank label fits the strip "+(plain?gg.label:gg.label+" GAL"));
+   if(gg.kind!=="row")continue;
    A(10+api.txtW(null,gg.label,14)+6<=141-api.txtW(null,worst[gg.value]||"8888",17),
     "strip row label fits "+gg.label);}}
 S.mfd.page="CHKLIST";S.mfd.cursorOn=true;S.mfd.chkCat=0;S.mfd.chkItem=0;
