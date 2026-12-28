@@ -68,14 +68,13 @@
    <li>Nav data &amp; charts: <a href="https://www.faa.gov/">FAA</a> CIFP/NASR/d-TPP (public domain), cycle 2026-11-26, KCDW-region subset; KCDW/KTEB/KHPN plates via SHW CHRT. Obstacles: FAA Digital Obstacle File (public domain), 2026-11-22, &ge;200 ft AGL within 100 NM of KCDW. Static cycles — may be stale.</li>
    <li>Geography: <a href="https://www.naturalearthdata.com/">Natural Earth</a> (public domain).</li>
    <li>METAR/TAF/SIGMET/PIREP/cells/surface: <a href="https://mesonet.agron.iastate.edu/">Iowa Environmental Mesonet, Iowa State University</a>; alerts &amp; cyclone: <a href="https://www.weather.gov/">NOAA/NWS/NHC</a> (public domain).</li>
-   <li>Winds aloft &amp; freezing level: Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).</li>
-   <li>Radar: Weather data by <a href="https://www.rainviewer.com/">RainViewer</a>.</li>
-   <li>Lightning (LTNG) and cloud tops (CLD TOP): synthetic SAMPLE data, labelled in the sim. Other products fall back to labelled SAMPLE fixtures offline.</li>
+   <li>Winds aloft, freezing level &amp; city forecasts: Weather data by <a href="https://open-meteo.com/">Open-Meteo.com</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>).</li>
+   <li>Radar &amp; echo tops: <a href="https://mrms.nssl.noaa.gov/">NOAA MRMS</a>; lightning density &amp; cloud tops: <a href="https://nowcoast.noaa.gov/">NOAA nowCOAST</a> (public domain). Offline all of it is a synthetic day, labelled SAMPLE DATA; icing, turbulence, AIREPs and TFRs have no source and are N/A.</li>
    <li>Symbology originally redrawn; bitmap font generated from Noto Sans Condensed SemiBold (<a href="https://openfontlicense.org/">SIL OFL 1.1</a>).</li>
   </ul></div>
  </div>
  <p class="foot-note">Open source (MIT): <a class="gh-link" href="https://github.com/gdickinson/g1000-trainer" target="_blank" rel="noopener"><svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>github.com/gdickinson/g1000-trainer</a> — issues and PRs welcome.</p>
- <p class="foot-note">Weather presentation follows the legacy datalink style; live per product when online, SAMPLE otherwise (labelled LIVE/SAMPLE on the WX page).</p>
+ <p class="foot-note">Weather presentation follows the legacy datalink style; live when online, with each product's age, N/A where a source can't be read, and labelled SAMPLE DATA offline.</p>
 </footer>
 <!--@/public-only-->
 <!--@full-only-->
@@ -87,5 +86,5 @@
 <p>Private overlay build (not part of the public source). Nav data: FAA public-domain cycle 2026-11-26. Training only.</p></section>
 <!--@/full-only-->
 <script>const G1000_VARIANT="__VARIANT__";</script>
-<script src="font-__VARIANT__.js"></script><script src="font-inconsolata.js"></script><script src="textures-__VARIANT__.js"></script><script src="aircraft.js"></script><script src="state.js"></script><script src="data-faa.js"></script><script src="data-map.js"></script><script src="data-obstacles.js"></script><script src="wx.js"></script><script src="charts-data.js"></script><script src="pfd.js"></script><script src="eis.js"></script><script src="mfd.js"></script><script src="bezel.js"></script><script src="main.js"></script><script src="mobile.js"></script>
+<script src="font-__VARIANT__.js"></script><script src="font-inconsolata.js"></script><script src="textures-__VARIANT__.js"></script><script src="aircraft.js"></script><script src="state.js"></script><script src="data-faa.js"></script><script src="data-map.js"></script><script src="data-obstacles.js"></script><script src="data-terrain.js"></script><script src="wx.js"></script><script src="charts-data.js"></script><script src="pfd.js"></script><script src="eis.js"></script><script src="mfd.js"></script><script src="wpt.js"></script><script src="aux-pages.js"></script><script src="nrst.js"></script><script src="svt.js"></script><script src="topo.js"></script><script src="navmap.js"></script><script src="wxmap.js"></script><script src="bezel.js"></script><script src="main.js"></script><script src="mobile.js"></script>
 </body></html>

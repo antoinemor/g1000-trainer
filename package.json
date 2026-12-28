@@ -18,6 +18,11 @@
       "import": "./dist/charts.js",
       "types": "./charts.d.ts"
     },
+    "./terrain": {
+      "default": "./dist/terrain.js",
+      "import": "./dist/terrain.js",
+      "types": "./terrain.d.ts"
+    },
     "./core": {
       "default": "./dist/core.js",
       "import": "./dist/core.js",
@@ -30,6 +35,7 @@
     "dist",
     "index.d.ts",
     "charts.d.ts",
+    "terrain.d.ts",
     "examples",
     "docs/embedding.md",
     "licenses",

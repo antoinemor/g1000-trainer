@@ -954,7 +954,7 @@ S.sim = SIM0();
 // ---- Slice 26: real FAA data wiring (shared legacy modules) ----
 // app/data-faa.js (FAA CIFP/NASR, cycle in FAA_META), data-map.js
 // (Natural Earth + CIFP airspace), charts-data.js (FAA d-TPP) and
-// wx.js (IEM/Open-Meteo/RainViewer live + labelled SAMPLE) are the
+// wx.js (IEM/NOAA/Open-Meteo live + labelled SAMPLE) are the
 // SAME modules the legacy app loads; build-perspective inlines them
 // ahead of this file. All are public-domain / attributed sources
 // (see perspective.html footer). Static cycle may be stale (Guy OK).
@@ -4025,49 +4025,37 @@ function ringBounds(r) {
     _ringBounds.set(r, b); }
   return b;
 }
-const _radarTiles = {};
-function drawRadarTiles(c, proj, clip) {
-  // RainViewer live tiles (wx.js WX.radar), same scheme as legacy.
-  const wx = perspData().wx;
-  if (!wx || !wx.radar || typeof Image === "undefined") return false;
-  const R = 6378137, mpp = 156543.03392; // web-mercator m/px z0
-  const scaleNm = proj.scale; // px per NM
-  const mPerPx = 1852 / scaleNm;
-  const z = Math.max(3, Math.min(12, Math.round(Math.log2(mpp / mPerPx))));
-  const worldPx = 256 * Math.pow(2, z);
-  const toWorld = (lat, lon) => {
-    const x = (lon + 180) / 360 * worldPx;
-    const sl = Math.sin(lat * Math.PI / 180);
-    const y = (0.5 - Math.log((1 + sl) / (1 - sl)) / (4 * Math.PI)) * worldPx;
-    return [x, y]; };
-  const [ox, oy] = toWorld(S.sim.lat, S.sim.lon);
-  const pxPerWorld = mpp / Math.pow(2, z) / mPerPx; // screen px per world px
-  const [x0, y0, x1, y1] = clip;
-  const tx0 = Math.floor((ox - (proj.cx - x0) / pxPerWorld) / 256);
-  const tx1 = Math.floor((ox + (x1 - proj.cx) / pxPerWorld) / 256);
-  const ty0 = Math.floor((oy - (proj.cy - y0) / pxPerWorld) / 256);
-  const ty1 = Math.floor((oy + (y1 - proj.cy) / pxPerWorld) / 256);
-  let drew = false;
-  c.save(); c.globalAlpha = 0.75;
-  for (let tx = tx0; tx <= tx1; tx++) for (let ty = ty0; ty <= ty1; ty++) {
-    if (ty < 0 || ty >= Math.pow(2, z)) continue;
-    const key = wx.radar.path + "/" + z + "/" + tx + "/" + ty;
-    let im = _radarTiles[key];
-    if (!im) { im = new Image(); im.crossOrigin = "anonymous";
-      im.src = wx.radar.host + wx.radar.path + "/256/" + z + "/" +
-        ((tx % Math.pow(2, z)) + Math.pow(2, z)) % Math.pow(2, z) +
-        "/" + ty + "/6/1_1.png";
-      im.onload = () => perspRender();
-      _radarTiles[key] = im; }
-    if (im.complete && im.naturalWidth) {
-      const sx = proj.cx + (tx * 256 - ox) * pxPerWorld;
-      const sy = proj.cy + (ty * 256 - oy) * pxPerWorld;
-      // Heading-up rotation is not applied to tiles (candidate);
-      // north-up pages and small heading error only.
-      c.drawImage(im, sx, sy, 256 * pxPerWorld, 256 * pxPerWorld);
-      drew = true; }
-  }
-  c.restore(); return drew;
+// Radar cells of wx.js: NOAA MRMS when live, else the labelled SAMPLE.
+// One picture per grid, placed by three of its corners, so it turns
+// with the map. False when there is nothing to draw.
+const _radarPics = new Map();
+function radarPicture(g) {
+  let p = _radarPics.get(g);
+  if (p || typeof document === "undefined" || typeof ImageData === "undefined") return p || null;
+  const px = new Uint8ClampedArray(g.v.length * 4);
+  for (let i = 0; i < g.v.length; i++) {
+    const col = WX_RADAR[g.v[i] - 1]; // 0 no rain, WX_NC no coverage
+    if (col) { for (let k = 0; k < 3; k++) px[i * 4 + k] = parseInt(col.slice(1 + 2 * k, 3 + 2 * k), 16);
+      px[i * 4 + 3] = 255; } }
+  p = document.createElement("canvas"); p.width = g.w; p.height = g.h;
+  p.getContext("2d").putImageData(new ImageData(px, g.w, g.h), 0, 0);
+  if (_radarPics.size > 3) _radarPics.delete(_radarPics.keys().next().value);
+  _radarPics.set(g, p); return p;
+}
+function drawRadar(c, P, clip, vb) {
+  if (typeof wxCells !== "function" || wxExpired("NEXRAD")) return false;
+  const grids = wxCells("NEXRAD");
+  const g = grids.find(g => vb[0] >= g.west && vb[2] <= g.west + g.w * g.dx &&
+    vb[3] <= g.north && vb[1] >= g.north - g.h * g.dy) || grids[grids.length - 1];
+  const im = radarPicture(g); if (!im) return false;
+  const o = P(g.north, g.west), r = P(g.north, g.west + g.w * g.dx);
+  const d = P(g.north - g.h * g.dy, g.west);
+  c.save(); c.beginPath();
+  c.rect(clip[0], clip[1], clip[2] - clip[0], clip[3] - clip[1]); c.clip();
+  c.globalAlpha = 0.75; c.imageSmoothingEnabled = false;
+  c.transform((r[0] - o[0]) / g.w, (r[1] - o[1]) / g.w,
+    (d[0] - o[0]) / g.h, (d[1] - o[1]) / g.h, o[0], o[1]);
+  c.drawImage(im, 0, 0); c.restore(); return true;
 }
 
 // ---- Map symbology port (Phase 1 batch A) ----
@@ -4495,18 +4483,8 @@ function drawRealMap(c, cx, cy, scale, clip, opts) {
   // flags are deferred until after the airport symbols (below).
   const wx = d.wx;
   if (wx && opts.wx !== false) {
-    if (S.mapOpts.NEXRAD || opts.nexrad) {
-      if (!(wx.live && wx.live.NEXRAD && drawRadarTiles(c, proj, clip))) {
-        (wx.nexradCells || []).forEach(cell => {
-          const [px, py] = P(cell.lat, cell.lon);
-          if (px < x0 - 30 || px > x1 + 30 || py < y0 - 30 || py > y1 + 30) return;
-          c.fillStyle = typeof wxDbzCol === "function"
-            ? wxDbzCol(cell.dbz) : "rgba(30,160,60,.5)";
-          c.globalAlpha = 0.55;
-          c.beginPath(); c.arc(px, py, Math.max(4, 0.6 * scale), 0, 7); c.fill();
-          c.globalAlpha = 1; });
-      }
-    }
+    if (S.mapOpts.NEXRAD || opts.nexrad)
+      drawRadar(c, P, clip, vb);
     if (S.mapOpts.STRMSCP || opts.ltng) {
       (wx.ltng || []).forEach(p => { const [px, py] = P(p.lat, p.lon);
         if (px < x0 || px > x1 || py < y0 || py > y1) return;
@@ -4667,12 +4645,20 @@ function drawRealMap(c, cx, cy, scale, clip, opts) {
   c.restore();
   return true;
 }
+// A product's source and age: live, SAMPLE offline, N/A when its
+// source can't be read while others can.
+function wxProdLines(prod) {
+  const key = prod === "XM LTNG" ? "LTNG" : prod.toUpperCase();
+  const wx = perspData().wx, live = wx && wx.live[key];
+  if (!wx || wxNA(key)) return [["Source", "N/A"], ["Age", "--"]];
+  return [["Source", live ? "LIVE " + live.src : "SAMPLE"],
+    ["Age", key + "-" + String(Math.floor(wxAgeMin(key))).padStart(2, "0")]];
+}
 function dataAttribution() {
   const d = perspData();
   if (!perspHasData()) return "FAA data not loaded";
   const wx = d.wx;
-  const wxLab = wx && typeof wxSourceShort === "function"
-    ? wxSourceShort() : "WX SAMPLE";
+  const wxLab = wx && wx.source === "LIVE" ? "WX LIVE" : "WX SAMPLE";
   return "FAA " + (d.meta ? d.meta.cycle : "?") + " · " + wxLab;
 }
 // Declutter density by Detail level (All/3/2/1): fraction of
@@ -6012,14 +5998,8 @@ function drawMapPageReal(c, kind) {
   if (kind === "Weather Data Link") {
     cellBox(c, 720, 50);
     const prod = S.wxProd;
-    const live = wx && wx.live && wx.live[prod === "XM LTNG" ? "LTNG" : prod];
-    const age = wx && typeof wxAgeLabel === "function"
-      ? wxAgeLabel(prod === "XM LTNG" ? "LTNG" : prod) : "?";
     nPanel(c, 140, 60, 430, 210, "Weather " + prod);
-    const lines = [
-      ["Source", live ? "LIVE " + live.src : "SAMPLE"],
-      ["Age", age], ["Attribution", dataAttribution()],
-    ];
+    const lines = [...wxProdLines(prod), ["Attribution", dataAttribution()]];
     if (prod === "METAR" && wx) {
       const near = perspNearest("APT", 6)
         .find(w => wx.metars[w.id]);
@@ -6757,7 +6737,7 @@ if (typeof globalThis !== "undefined") globalThis.__PERSP = {
   PERSP_FONT: typeof PERSP_FONT !== "undefined" ? PERSP_FONT : null,
   perspData, perspHasData, perspInCoverage, perspWpt, perspNearest,
   perspSearch, perspProcs, perspCharts, perspSetPosition,
-  perspGoDataArea, drawRealMap, nrstRows, dataAttribution,
+  perspGoDataArea, drawRealMap, nrstRows, dataAttribution, drawRadar, wxProdLines,
   perspAptSizeClass, perspAptRunwayFt, perspObstacleColor,
   drawPerspMapSymbol, drawPerspRoadShield, drawPerspMetarFlag,
   drawPerspVorRose, perspPlaceLabels,

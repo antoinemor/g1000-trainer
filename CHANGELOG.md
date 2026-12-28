@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+Synthetic vision [Pilot's Guide 190-00498-08 sec. 8.1]: terrain,
+pathways, flight path marker, horizon headings, airport signs, runways,
+obstacles and traffic on the PFD, field of view on the MFD, and the
+Terrain-SVS alerts. Terrain and runway ends are a new opt-in entry
+point (`g1000-trainer/terrain`, USGS and FAA data, 100 NM around KCDW).
+
 ## 0.9.0 — 2026-12-27
 
 Perspective+ parity Phase 1 + graphics A-D: FPL/data ports,
