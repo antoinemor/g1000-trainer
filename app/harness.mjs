@@ -2796,3 +2796,11 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  fmsClean();S.pfdSoft=0;S.pfdPanel="ALERTS";fmsSmall("PFD",2);S.pfdPanel=null;A(r()===r0,"the inset's range is as it was");Object.assign(X,x0);S.pfdSoft=0;fmsClean();console.log("ALL PASS (transponder knob)");}
 { // The temperature for the minimums goes from -59 to 59, as on the loading page [guide p. 77]
  const R=S.refs,was={...R};fmsClean();S.pfdPanel="TMR";Object.assign(R,{minsMode:"TEMP COMP",minsTemp:null,field:"minsTemp"});fmsSmall("PFD",80);A(R.minsTemp===59,"59 at most, not "+R.minsTemp);fmsSmall("PFD",-160);A(R.minsTemp===-59,"-59 at least");Object.assign(R,was);S.pfdPanel=null;console.log("ALL PASS (minimums temperature)");}
+{ // The Active Flight Plan page and the PFD's Flight Plan Window each have their own cursor
+ const go=()=>{fmsClean("FPL");S.fpl=["KCDW","SAX","CMK","IGN","KPOU"];S.fplActive=0;S.recent=[];},at=u=>S.fplCur[u].fplCursor;go();
+ fmsPush("MFD");fmsBig("MFD",4);const m0=JSON.stringify(S.fplCur.MFD);A(at("MFD")===3,"MFD on IGN");api.rightKey("FPL",true);A(at("PFD")===1,"the PFD's opens on the active waypoint");fmsBig("PFD");
+ A(at("PFD")===2&&JSON.stringify(S.fplCur.MFD)===m0,"the PFD's knob leaves the MFD's cursor");{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000);}
+ api.rightKey("CLR",true);A(S.fmsAsk.unit==="PFD"&&S.fmsAsk.text==="Remove CMK?",S.fmsAsk.text);api.rightKey("ENT",true);A(S.fpl.join()==="KCDW,SAX,IGN,KPOU"&&S.fpl[at("MFD")]==="IGN","CLR there removes CMK, and the MFD's cursor stays on IGN: "+S.fpl[at("MFD")]);
+ api.rightKey("CLR",false);A(S.fmsAsk.text==="Remove IGN?","CLR on the MFD is for its own: "+S.fmsAsk.text);api.rightKey("CLR",false);
+ fmsBig("MFD",-9);fmsBig("MFD",-1);A(S.fplCur.MFD.fplHead==="NAME"&&S.fplCur.PFD.fplHead==null,"titles too");api.planView(S.mfd.catalog.find(Boolean));A(S.fplCur.MFD.fplHead==="NAME","a look at a stored plan moves none");
+ api.rightKey("FPL",true);fmsClean();console.log("ALL PASS (two flight plan cursors)");}

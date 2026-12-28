@@ -932,7 +932,8 @@ function drawNearest(c){const rows=nearestApt().slice(0,25),info=S.pfd.nrstInfo&
   rect(c,WIN.x+8,yy+41,282,1,"#808080");});
  winScroll(c,y+26,y+206,first,3,rows.length);}
 
-function drawFlightPlan(c){const y=pfdWin(c,"FLIGHT PLAN"),L=aprLoaded(),rows=fplRows(),n=5,at=i=>y+75+29*i,to=legTo();
+function drawFlightPlan(c){onUnit("PFD",()=>drawPlanWindow(c));}
+function drawPlanWindow(c){const y=pfdWin(c,"FLIGHT PLAN"),L=aprLoaded(),rows=fplRows(),n=5,at=i=>y+75+29*i,to=legTo();
  winVal(c,(S.fpl[0]||"_____")+" / "+(L?L.apt:S.fpl.length>1?S.fpl[S.fpl.length-1]:"_____"),47,y+33);winRule(c,y+44);
  txt(c,"DTK",WIN.x+204,y+56.5,14,C.w,"r");txt(c,"DIS",WIN.x+284,y+56.5,14,C.w,"r");
  const cur=fplAt(),first=clamp(cur-n+2,0,Math.max(rows.length-n,0));

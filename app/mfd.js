@@ -224,7 +224,8 @@ function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
  if(p==="PROC"){ if(S.proc.view==="load")return L({1:"ENGINE",6:"DP",7:"STAR",8:"APR",11:"GO BACK",12:"CHKLIST"});
   return L({}); } // oracle: PROC window softkeys blank
  return L({1:"ENGINE",3:"MAP",12:"CHKLIST"}); }
-function mfdSoftState(lb){ const p=S.mfd.page,m=mfdSoftInit();
+const mfdSoftState=lb=>onUnit("MFD",()=>mfdSoftStateOf(lb)); // of the MFD's cursor
+function mfdSoftStateOf(lb){ const p=S.mfd.page,m=mfdSoftInit();
  if(S.mfdSoft===1&&["TRAFFIC","TOPO","TERRAIN","STRMSCP","NEXRAD","XM LTNG","RADAR"].includes(lb))
   return m.layers[lb]?"sel":"";
  if(S.mfdSoft===1&&(lb==="AIRWAYS"||lb.startsWith("AIRWY")))return m.airwy?"sel":"";
@@ -2264,7 +2265,7 @@ function drawOverlays(c){
 }
 function drawMfdContent(c,page){
  if(page==="NAVMAP")drawNavMap(c);
- else if(page==="FPL")drawFPL(c);
+ else if(page==="FPL")onUnit("MFD",()=>drawFPL(c));
  else if(page==="FPLCAT")drawFPLCat(c);
  else if(page==="PROC")drawPROC(c);
  else if(page.startsWith("WPT")||page.startsWith("NRST"))drawWPTNRST(c,page);

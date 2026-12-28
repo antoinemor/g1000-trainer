@@ -289,7 +289,7 @@ function buildUnit(unit,isPFD){
    b.addEventListener("pointerup",()=>{if(t)clearTimeout(t);});
    b.onclick=()=>{if(!held)rightKey("CLR",isPFD);};} })); // CLR tap back-out, hold NAV MAP [guide]
  // FMS: outer ring page group, inner disc page-within-group / cursor
- makeKnob(unit,1338,848,86,"FMS — outer ring page group, inner disc page/cursor, push cursor", (d,outer)=>{ if(isPFD){
+ makeKnob(unit,1338,848,86,"FMS — outer ring page group, inner disc page/cursor, push cursor", (d,outer)=>{ S.fmsUnit=unitName(isPFD); if(isPFD){
    if(fmsWinTurn("PFD",d,outer));
    else if(S.pfdMenu){const m=S.pfdMenu,off=m.disabled||[];let i=m.idx+Math.sign(d);while(off.includes(m.items[i]))i+=Math.sign(d);if(m.items[i])m.idx=i;}
    else if(codeOn())codeTurn(d,outer);
@@ -303,7 +303,7 @@ function buildUnit(unit,isPFD){
    else if(S.pfdPanel==="TMR"){ // large/outer highlights, small/inner enters [guide]
     refsTurn(d,outer); }
    else if(S.pfdPanel!=="ALERTS")turnRange(true,d); } else fmsTurn(d,outer); },
-  ()=>{ const w=fmsWin(unitName(isPFD));
+  ()=>{ S.fmsUnit=unitName(isPFD); const w=fmsWin(S.fmsUnit);
    if(w)S[FMS_WINS[w]]=null; // cancels what is being entered, and nothing else [guide p. 122, 219; I for the others]
    else if(isPFD?S.pfdMenu:S.mfd.menu){if(isPFD)S.pfdMenu=null;else S.mfd.menu=null;} // removes the menu [guide p. 29]
    else if(isPFD&&codeOn())codeDrop();
@@ -1006,7 +1006,7 @@ function wptRows(p){ const kind={WPTAPT:"APT",WPTINT:"FIX",WPTNDB:"NDB",WPTVOR:"
  if(p.startsWith("NRST"))return kind==="APT"?nearestApt():
   nearest(kind).filter(w=>w.dist<=200).slice(0,25); // [guide pp.175-179]
  return WPTS.filter(w=>w.kind===kind); }
-function fmsTurn(d,outer){ const p=S.mfd.page;
+function fmsTurn(d,outer){ const p=S.mfd.page; S.fmsUnit="MFD";
  if(fmsWinTurn("MFD",d,outer))return;
  if(chartTop()&&chartTurn(d,outer))return;
  if(S.mfd.mapSetup){mapSetupTurn(d,outer);return;} // large=field, small=value [guide]
@@ -1082,7 +1082,7 @@ function fmsTurn(d,outer){ const p=S.mfd.page;
 // One lightning source at a time [guide p. 367].
 function lightningKey(L,lb){L[lb]=!L[lb];
  const other={STRMSCP:"XM LTNG","XM LTNG":"STRMSCP"}[lb];if(other&&L[lb])L[other]=false;}
-function onSoftkey(unit,i){
+function onSoftkey(unit,i){ S.fmsUnit=unit;
  if(unit==="PFD"){
   if((S.pfdSoft===3||S.pfdSoft===4)&&S.xpdrSoftAt!=null&&S.time-S.xpdrSoftAt>45){
    S.pfdSoft=0;S.xpdr.entry=null;S.xpdrSoftAt=null;} // 45s inactivity -> top [guide]
