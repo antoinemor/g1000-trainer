@@ -1453,7 +1453,7 @@ function drawPROC(c,look){
   // right panel 296 over previous page (guide Fig 5-88)
   c.restore();
   const prev=(S.mfd.prevPage&&S.mfd.prevPage!=="PROC")?S.mfd.prevPage:"NAVMAP";
-  drawMfdContent(c,prev);
+  { const m=S.mfd,{page,cursorOn}=m; Object.assign(m,{page:prev,cursorOn:false}); try{drawMfdContent(c,prev);}finally{Object.assign(m,{page,cursorOn});} } // as it was, without its cursor
   c.save();c.translate(151+577,56);
   rect(c,0,0,296,686,"#404040",C.w);
   txt(c,"PROCEDURES",148,28,17,C.w,"c");
