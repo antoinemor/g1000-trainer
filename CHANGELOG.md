@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.0 — 2026-12-28
+
+Approach/AP matrix, sim rate, exercises (XC/holds/lean/fuzz/wx/failures/Perspective+), twin+Perspective EIS kinds, unification plan.
+
 ## 0.10.1 — 2026-12-28
 
 182T LEAN FUEL QTY plain label per Fig 3-7; glyph log hook shared.
