@@ -1186,4 +1186,138 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
   S.sim = P.SIM0(); S.detail = "All"; S.mapOpts.METAR = false;
   P.perspSetMFD("Map", "Navigation Map");
 }
+
+// Phase 1C: AUX/checklist/chart port from legacy G1000
+{
+  const js1c = fs.readFileSync(new URL("../app/perspective.js", import.meta.url), "utf8");
+  // NOAA sunrise/sunset (same known values as legacy harness)
+  const london = P.sunTimes(51.5, -0.12, new Date(Date.UTC(2026, 11, 21)), 0);
+  A(london.sunrise === "08:04" && london.sunset === "15:53",
+    "phase1c NOAA London solstice " + london.sunrise + "/" + london.sunset);
+  const nyc = P.sunTimes(40.71, -74, new Date(Date.UTC(2026, 5, 21)), -4);
+  A(nyc.sunrise === "05:25", "phase1c NOAA NYC Jun21 sunrise " + nyc.sunrise);
+  A(P.sunTimes(80, 0, new Date(Date.UTC(2026, 11, 21)), 0).sunrise === "---" &&
+    P.sunTimes(80, 0, new Date(Date.UTC(2026, 5, 21)), 0).sunrise === "24H",
+    "phase1c NOAA polar night/day");
+  // Trip Planning sun at destination, else present position
+  S.nav.active = ["KCDW", "KTEB"]; S.sim.dto = null;
+  const sun = P.tripSun(new Date(2026, 5, 21, 12), -4);
+  A(sun.at === "KTEB" && /^\d\d:\d\d$/.test(sun.sunrise) &&
+    /^\d\d:\d\d$/.test(sun.sunset) && sun.sunrise < sun.sunset,
+    "phase1c tripSun destination KTEB " + sun.sunrise + "/" + sun.sunset);
+  S.nav.active = [];
+  A(P.tripSun(new Date(2026, 5, 21, 12), -4).at === "P.POS",
+    "phase1c tripSun present position fallback");
+  A(js1c.includes("Sunrise / Sunset (NOAA)") &&
+    js1c.includes("Trip Plan (computed)"),
+    "phase1c Trip Planning computed + NOAA panels");
+  // Checklist pattern: captured top row, ops sublevel, dynamic label
+  S.chk = { g: 0, list: 0, item: 0, done: {}, emerg: false, prev: null, scroll: 0 };
+  S.popup = null; S.sim.entryKind = null; S.radio.freqEntry = "";
+  P.perspSetMFD("CHKLST", "Checklist");
+  A(P.mfdRowLabels()[2] === "Group" && P.mfdRowLabels()[3] === "Checklist" &&
+    P.mfdRowLabels()[11] === "EMER",
+    "phase1c checklist captured row Group/Checklist/EMER");
+  P.perspPressMFD(2);
+  A(S.mfdRow === "Checklist Ops" && P.mfdRowLabels()[4] === "Check",
+    "phase1c Group opens ops, CHECK label");
+  P.perspPressMFD(4); // Check item 0
+  A(S.chk.done["0:0:0"] === true && S.chk.item === 1,
+    "phase1c CHECK marks + advances");
+  P.perspKnob("FMS", -1); // scroll back to checked item
+  A(S.chk.item === 0 && P.mfdRowLabels()[4] === "Uncheck",
+    "phase1c FMS scroll + UNCHECK dynamic label");
+  P.perspPressMFD(4); // Uncheck
+  A(!S.chk.done["0:0:0"], "phase1c UNCHECK clears");
+  P.perspPressGCU("ENT"); // ENT checks + advances
+  A(S.chk.done["0:0:0"] === true && S.chk.item === 1,
+    "phase1c ENT check+advance");
+  P.perspKnob("FMS", -1); P.perspPressGCU("CLR");
+  A(!S.chk.done["0:0:0"], "phase1c CLR unchecks");
+  // Scroll window keeps selection visible; candidate Before
+  // Takeoff overflows the panel (Before Starting Engine fits).
+  S.chk.list = 1; S.chk.item = 0; S.chk.scroll = 0;
+  let L = P.chkLayout();
+  A(L.maxScroll > 0 && L.totalH > L.viewH,
+    "phase1c checklist scrolls (total " + L.totalH + " > view " + L.viewH + ")");
+  P.chkScroll(99);
+  L = P.chkLayout();
+  const sel = L.rows.find(r => r.sel);
+  A(sel.kind === "next" && sel.y >= L.scroll &&
+    sel.y + sel.h <= L.scroll + L.viewH,
+    "phase1c Go-to-Next row scrolled into view");
+  P.perspPressGCU("ENT"); // go to next checklist
+  A(S.chk.list === 2 && S.chk.item === 0 && /candidate/.test(S.status),
+    "phase1c Go-to-Next -> Cruise, candidate-labelled");
+  A(P.chkLayout().candidate === true &&
+    P.CHK_GROUPS[0].lists[0].candidate === undefined,
+    "phase1c candidate content flag (existing list unflagged)");
+  // EMER jump + Return restores prior place
+  S.chk.list = 2; S.chk.item = 1;
+  P.perspSetMFD("CHKLST", "Checklist");
+  P.perspPressMFD(11); // EMER top row
+  A(S.chk.emerg === true && S.chk.g === P.CHK_GROUPS.length - 1 &&
+    S.mfdRow === "Checklist Ops",
+    "phase1c EMER jumps emergency group + ops row");
+  P.perspPressMFD(5); // Return
+  A(S.chk.emerg === false && S.chk.g === 0 && S.chk.list === 2 &&
+    S.chk.item === 1, "phase1c Return restores prior checklist/item");
+  // Group cycle (SYSTEM selector equivalent) + finished banner state
+  P.perspPressMFD(2); // ops Group -> Emergency Procedures
+  A(S.chk.g === P.CHK_GROUPS.length - 1, "phase1c Group cycles system/group");
+  S.chk.g = 0; S.chk.list = 2; S.chk.item = 0; S.chk.done = {};
+  for (let i = 0; i < 4; i++) P.chkCheck();
+  A(P.chkLayout().allDone === true && S.chk.item === 4,
+    "phase1c all checked -> finished, selection on Go-to-Next");
+  P.perspPressMFD(6); // Exit ops row
+  A(S.mfdRow === null, "phase1c Exit leaves ops sublevel");
+  // Text-fit geometry: every checklist row in every list fits
+  let worstChk = 0;
+  P.CHK_GROUPS.forEach((g, gi) => g.lists.forEach((lst, li) => {
+    S.chk.g = gi; S.chk.list = li; S.chk.item = 0; S.chk.scroll = 0;
+    for (const r of P.chkLayout().rows) {
+      const w = r.kind === "item" ? r.textW + r.respW : r.textW;
+      worstChk = Math.max(worstChk, w / r.avail);
+      A(w <= r.avail + 0.01,
+        "phase1c chk text fits " + lst.name + " " + r.kind +
+        " " + w.toFixed(1) + "<=" + r.avail);
+      A(r.size >= 11, "phase1c chk fitted size floor " + lst.name);
+    }
+  }));
+  A(worstChk <= 1, "phase1c chk worst fit ratio " + worstChk.toFixed(3));
+  // fitTextSize helper contract
+  const long = "Seats, Seat Belts, and Harnesses ADJUST AND SECURE";
+  const fitted = P.fitTextSize(long, 300, 17, 11);
+  A(fitted < 17 && P.textWNative(long, fitted) <= 300.01 &&
+    P.fitTextSize("Check", 300, 17, 11) === 17,
+    "phase1c fitTextSize shrinks long, keeps short");
+  // FliteCharts header boxes: geometry + every bundled chart name fits
+  const hdr = P.chartHeaderLayout("KCDW", "RNAV (GPS) RWY 4");
+  A(hdr.aptBox[0] >= 122 && hdr.apprBox[0] + hdr.apprBox[2] <= 612 &&
+    hdr.aptBox[0] + hdr.aptBox[2] < hdr.apprBox[0] && hdr.fits,
+    "phase1c chart header boxes inside chart area, no overlap");
+  let chartNames = 0, worstChart = 0;
+  for (const [apt, list] of Object.entries(P.perspData().charts))
+    for (const ch of list) {
+      chartNames++;
+      const hl = P.chartHeaderLayout(apt, ch.name);
+      worstChart = Math.max(worstChart,
+        hl.apprTextW / (hl.apprBox[2] - 16));
+      A(hl.fits && hl.apprSize >= 11,
+        "phase1c chart name fits approach box " + apt + " " + ch.name);
+    }
+  A(chartNames > 20 && worstChart <= 1,
+    "phase1c all " + chartNames + " chart names fit header (worst " +
+    worstChart.toFixed(3) + ")");
+  A(js1c.includes("drawChartHeader(c, aptId") &&
+    !js1c.includes('"FAA d-TPP " + (perspData().chartMeta'),
+    "phase1c FliteCharts header drawn, no invented cycle strip");
+  const html1c = fs.readFileSync(new URL("../app/perspective.html", import.meta.url), "utf8");
+  A(js1c.includes('S.mfdRow === "Checklist Ops") &&') &&
+    js1c.includes('S.mfdPage === "Checklist") drawChecklist(c)'),
+    "phase1c checklist draws under ops row (no placeholder)");
+  A(html1c.includes("Phase 1C"), "phase1c page note");
+  S.chk = { g: 0, list: 0, item: 0, done: {}, emerg: false, prev: null, scroll: 0 };
+  S.nav.active = []; P.perspSetMFD("Map", "Navigation Map");
+}
 console.log("ALL PASS (perspective)");
