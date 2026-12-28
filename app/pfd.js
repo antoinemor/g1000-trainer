@@ -58,7 +58,7 @@ function drawNavStatus(c,d,dis,brg){
    else{rect(c,x,12,18,5,C.mag);poly(c,[[x+18,8],[x+25,14.5],[x+18,21]],C.mag);}
    x+=Math.ceil(w)+7;}}
  // "TOD within 1 minute" annunciates here, in place of DIS/BRG [guide 5.1]
- if(vnvIndications().todSoon){txt(c,"TOD within 1 minute",651,14,17,C.mag,"c");return;}
+ {const m=vnvPrompt();if(m){txt(c,m,651,14,17,C.mag,"c");return;}} // and "BOD within 1 minute" [guide Fig 5-139]
  const v=d?U.dis(dis).replace(/NM|KM/,""):"__._",u=km?"KM":"NM",w=txtW(c,v,20);
  txt(c,"DIS",549,17,14,C.w);txt(c,v,586,14,20,C.mag);txt(c,u,586+Math.ceil(w)+1,17,14,C.mag);
  txt(c,"BRG",669,17,14,C.w);txt(c,d?ang3(dispAngle(brg)):"___°",702,14,20,C.mag);}
@@ -397,7 +397,7 @@ function drawTapes(c){
   // GS/GP/VDI scale only when a vertical regime applies [guide 2-9]:
   // GS = localizer received, heading within 107 degrees of the course
   // [guide p. 56]; GP = GPS approach w/ vertical guidance loaded;
-  // VDI = baro-VNV deviation near/after TOD. "NO GP" is not modelled.
+  // V = VNV, two dots 1000 ft [guide p. 56]. "NO GP" is not modelled.
   const vd=vertDev(),lab=cdiLabel(),loc=lab.startsWith("LOC");
   const showVdi=vi.vdi&&!vd;
   if(loc?navSignal(lab)&&Math.abs(angDiff(S.crs,S.hdg))<=107:vd||showVdi){
@@ -406,6 +406,7 @@ function drawTapes(c){
    for(const dy of vd||showVdi?[-86.8,-43.4,43.4,86.8]:[-86.8,86.8]){ // hollow dots, two is full scale [guide Fig 2-11]
     c.beginPath();c.arc(691.5,228.5+dy,3,0,7);c.lineWidth=1.5;c.strokeStyle=C.w;c.stroke();}
    if(showVdi){ // VDI magenta chevron, full scale 1000 ft [guide Fig 2-11]
+    rect(c,679,97,24,24,C.boxBg,C.w);txt(c,"V",691,109,17,C.mag,"c");
     const gy=228.5+clamp(vi.vc.vdev/1000,-1,1)*86.8;
     poly(c,[[683,gy-9],[700,gy],[683,gy+9],[688,gy]],C.mag);}
    else{ // NO GS takes the place of the diamond and the inner dots; the G stays [photo of a unit].
@@ -837,15 +838,16 @@ function drawFlightPlan(c){const y=pfdWin(c,"FLIGHT PLAN"),L=aprLoaded(),rows=fp
  txt(c,"DTK",WIN.x+204,y+56.5,14,C.w,"r");txt(c,"DIS",WIN.x+284,y+56.5,14,C.w,"r");
  const cur=fplAt(),first=clamp(cur-n+2,0,Math.max(rows.length-n,0));
  rows.slice(first,first+n).forEach((r,i)=>{const yy=at(i),on=S.pfd.fplCursorOn&&first+i===cur,x=27+8*(r.ind||0);
-  if(r.type==="hold"){winVal(c,"HOLD",37,yy,{on});winVal(c,ang3(dispAngle(r.course)),205,yy,{align:"r"});return winVal(c,r.mode==="DIST"?U.dis(r.len):holdTime(r.len),284,yy,{align:"r"});}
+  if(r.type==="hold"){winVal(c,"HOLD",37,yy,{on});winVal(c,ang3(dispAngle(r.course)),205,yy,{align:"r"});return winVal(c,S.hold&&S.hold.active&&S.hold.idx===r.of?U.dis(distNm(S,wpt(S.hold.fix)||S)):r.mode==="DIST"?U.dis(r.len):holdTime(r.len),284,yy,{align:"r"});}
   if(r.type==="header"){let x0=17;titleParts(r.label).forEach((s,k)=>{const pix=k===1?12:17,w=txtW(c,s,pix);if(on)rect(c,WIN.x+x0-2,yy-9,w+4,19,C.cyn);txt(c,s,WIN.x+x0,yy+(k===1?2:0),pix,on?C.blk:C.w);x0+=w+(k?3:0);});return;} // section titles white
   if(r.type==="blank")return winVal(c,"_____",x,yy,{on,w:120});
-  const st=legShown(r);winVal(c,r.id,x,yy,{on,w:120});
+  const st=legShown(r),[id0,ofs]=idParts(r.id);winVal(c,id0,x,yy,{on,w:120});if(ofs)txt(c,ofs,WIN.x+x+5+txtW(c,id0,17),yy+1.5,14,on?C.blk:C.cyn);
+  if(on&&numDraw(c,"atk",WIN.x+x+12+txtW(c,r.id,17),yy))return;
   if(legRole(r.idx))txt(c,legRole(r.idx),WIN.x+x+7+txtW(c,r.id,17),yy+1.5,14,on?C.blk:C.w);
   if(!r.idx)return;
   winVal(c,st&&st.dtk!=null?ang3(dispAngle(st.dtk)):"___°",205,yy,{align:"r"});winVal(c,st?U.dis(st.dis):"____NM",284,yy,{align:"r"});});
  // Active leg: an arrow from the last waypoint to the next; direct-to and vectors to final have no start
- const row=id=>rows.findIndex(r=>r.idx===id)-first,x=WIN.x+5;
+ const row=id=>rows.findIndex(r=>S.hold&&S.hold.active&&id===to?r.type==="hold"&&r.of===id:r.idx===id)-first,x=WIN.x+5;
  if(to>=0){const lone=S.directTo||S.proc.vtf||S.hold&&S.hold.active,a=lone?row(to):row(to-1),b=row(to);
   c.save();c.beginPath();c.rect(WIN.x+3,y+62,24,146);c.clip();
   if(!S.directTo){rect(c,x,at(a)-2,16,5,C.mag);rect(c,x,at(a)-2,5,at(b)-at(a)+5,C.mag);}
@@ -853,17 +855,17 @@ function drawFlightPlan(c){const y=pfdWin(c,"FLIGHT PLAN"),L=aprLoaded(),rows=fp
  winScroll(c,y+72,y+192,first,n,rows.length);}
 // The FMS windows on the PFD, over the flight plan's place
 function drawPfdWptEntry(c){const e=S.wpe,q=wpeMatch(),own={lat:S.lat,lon:S.lon},y=pfdWin(c,"WAYPOINT INFORMATION");
- if(e.tab!=null&&e.use==="DTO"){drawDirectTo(c,q);return wpeList(c,e,WIN.x+7,y+50);}
+ if(e.use==="DTO"){drawDirectTo(c,q||{id:"",name:"",none:true});if(e.tab!=null)wpeList(c,e,WIN.x+7,y+50);return;}
  wpeText(c,e,q,WIN.x+7,y+33,17);if(e.tab!=null)return wpeList(c,e,WIN.x+7,y+50);
  if(!q)return;drawMapSymbol(c,q,WIN.x+88,y+33,.85);winVal(c,(q.name||"").toUpperCase().slice(0,28),7,y+62);winRule(c,y+76);
  winLab(c,"BRG",7,y+100);winVal(c,ang3(dispAngle(brgTo(own,q))),43,y+100);winLab(c,"DIS",173,y+100);winVal(c,U.dis(distNm(own,q)),217,y+100);
  txt(c,'Press "ENT" to accept',WIN.x+WIN.w/2,y+196,14,C.w,"c");}
 function drawPfdHold(c){const h=S.holdEdit,y=pfdWin(c,"HOLD AT"),v=(f,s,x,yy,o)=>winVal(c,s,x,yy,{on:h.field===f,...o});
  winLab(c,"HOLD "+holdSide(h)+" OF",7,y+33);winVal(c,h.fix,292,y+33,{align:"r"});
- winLab(c,"COURSE",7,y+59);v(0,String(h.course).padStart(3,"0")+"°",82,y+59);v(1,h.dir,292,y+59,{align:"r"});winRule(c,y+73);
- winLab(c,"LEG",7,y+90);v(2,h.mode,82,y+90);v(3,h.mode==="TIME"?holdTime(h.len):U.dis(h.len),292,y+90,{align:"r"});
+ winLab(c,"COURSE",7,y+59);v(0,String(h.course).padStart(3,"0")+"°",82,y+59,{num:"hcrs"});v(1,h.dir,292,y+59,{align:"r"});winRule(c,y+73);
+ winLab(c,"LEG",7,y+90);v(2,h.mode,82,y+90);v(3,h.mode==="TIME"?holdTime(h.len):U.dis(h.len),292,y+90,{align:"r",num:"hlen"});
  winLab(c,"TURN",7,y+117);v(4,h.turn,82,y+117);winRule(c,y+131);
- winLab(c,"EXPECT FURTHER CLEARANCE",7,y+148);v(5,h.efc?h.efc.slice(0,2)+":"+h.efc.slice(2):"__:__",292,y+148,{align:"r"});
+ winLab(c,"EXPECT FURTHER CLEARANCE",7,y+148);v(5,(h.efc?h.efc.slice(0,2)+":"+h.efc.slice(2):"__:__")+"UTC",292,y+148,{align:"r",num:"hefc"});
  winButton(c,h.here?"ACTIVATE?":"LOAD?",189,y+180,113,h.field===6);}
 function drawPfdAirway(c){const w=S.awy,y=pfdWin(c,"SELECT AIRWAY"),row=(l,s,i,f)=>{winLab(c,l,7,y+36+32*i);winVal(c,s,118,y+36+32*i,{on:w.field===f});};
  row("ENTRY",w.entry,0,-1);row("AIRWAY",w.list[w.ai],1,0);row("EXIT",w.exits[w.ei],2,1);
@@ -885,13 +887,13 @@ function drawProcedures(c){const P=S.proc;
  winButton(c,"LOAD?",4,y+183,113,P.stage===4&&!act);if(P.kind==="APR")winButton(c,"ACTIVATE?",189,y+183,113,P.stage===4&&act);
  const L=procChoices();if(L)pickList(c,WIN.x+114,y+47+32*P.stage,L,6,WIN.bottom-2);}
 
-function drawDirectTo(c,q){const D=S.dtoWin,w=q||wpt(D.id),act=D.stage==="activate",f=s=>({on:D.stage===s});
+function drawDirectTo(c,q){const D=S.dtoWin,own=S.wpe&&S.wpe.use==="DTO"&&S.wpe.unit==="PFD",w=q?q.none?null:q:wpt(D.id),act=D.stage==="activate",f=s=>({on:D.stage===s});
  const y=pfdWin(c,"DIRECT TO"),me={lat:S.lat,lon:S.lon},b=w?brgTo(me,w):0,brg=w?ang3(dispAngle(b)):"___°";
- winVal(c,w?w.id:"_____",7,y+33,{...f("edit"),w:60});if(w){drawMapSymbol(c,w,WIN.x+88,y+33,.85);
+ if(own)wpeText(c,S.wpe,w,WIN.x+7,y+33,17);else winVal(c,w?w.id:"_____",7,y+33,{...f("edit"),w:60});if(w){drawMapSymbol(c,w,WIN.x+88,y+33,.85);
  winVal(c,(w.name||"").toUpperCase().slice(0,28),7,y+62);}winRule(c,y+76); // facility; the data has no city [U]
- winLab(c,"ALT",7,y+90);winVal(c,D.alt!=null?U.alt(D.alt)+(D.ref==="AGL"?" AGL":""):"_____FT",43,y+90,{on:act?false:["alt","ref"].includes(D.stage)});winLab(c,"OFFSET",173,y+90);winVal(c,(D.ofs>0?"+":"")+(D.ofs||"+0")+"NM",287,y+90,{align:"r",...f("ofs")});winRule(c,y+105);
+ winLab(c,"ALT",7,y+90);winVal(c,D.alt!=null?U.alt(D.alt):"_____FT",43,y+90,{...f("alt"),num:"dalt"});winLab(c,"OFFSET",173,y+90);winVal(c,(D.ofs||"+0")+"NM",287,y+90,{align:"r",...f("ofs"),num:"dofs"});winRule(c,y+105);
  winLab(c,"BRG",7,y+120);winVal(c,brg,43,y+120);winLab(c,"DIS",173,y+120);winVal(c,w?U.dis(distNm(me,w)):"____NM",217,y+120);
- winLab(c,"CRS",7,y+149);winVal(c,D.crs!=null?ang3(dispAngle(D.crs)):brg,43,y+149,f("crs"));
+ winLab(c,"CRS",7,y+149);winVal(c,D.crs!=null?ang3(dispAngle(D.crs)):brg,43,y+149,{...f("crs"),num:"dcrs"});
  winButton(c,"ACTIVATE?",4,y+185,110,act);}
 
 function drawDmeTuning(c){const y=pfdWin(c,"DME TUNING"),dw=S.pfd.dmeWin;

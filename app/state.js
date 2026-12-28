@@ -107,20 +107,20 @@ const S={
  com:[{a:118.1,s:124.85},{a:121.9,s:118.0}],nav:[{a:115.7,s:110.3},{a:112.9,s:108.4}],
  tune:"COM1",xpdr:{mode:"ALT",code:1200,ident:0,entry:null,reply:0},
  cdiSource:"GPS",obs:false,phase:"TERM",brgSrc:["NAV1","GPS"],xpdrSel:1,
- fpl:["KCDW","DOWDY","KTEB"],fplActive:0,fplCursor:1,directTo:null,dtoInput:"",dtoSearch:"",procAirport:"KCDW",procCursor:0,proc:{view:"window",kind:"APR",option:3,stage:0,idx:0,trans:0,mf:0,loaded:{APR:null,ARR:null,DEP:null},active:false,susp:false,vtf:false,missedActive:false,notGps:false},wptCursor:0,wptKind:"APT",setupCursor:0,
- wpe:null,awy:null,recent:[],fmsUnit:"MFD",fplHead:null,fplAlt:false,dtoWin:null,fmsAsk:null,airways:[],hold:null,obsLeg:null,fmsChapter:0, // FMS outer=chapter inner=cursor
+ fpl:["KCDW","DOWDY","KTEB"],fplActive:0,fplCursor:1,directTo:null,dtoInput:"",dtoSearch:"",procAirport:"KCDW",procCursor:0,proc:{view:"window",kind:"APR",option:3,stage:0,idx:0,trans:0,mf:0,loaded:{APR:null,ARR:null,DEP:null},active:false,susp:false,vtf:false,missedActive:false},wptCursor:0,wptKind:"APT",setupCursor:0,
+ wpe:null,awy:null,recent:[],fmsUnit:"MFD",fplHead:null,fplAlt:false,dtoWin:null,fmsAsk:null,airways:[],hold:null,holds:[],obsLeg:null,fmsChapter:0, // FMS outer=chapter inner=cursor
  nrstTab:"APT", // APT VOR NDB FIX FREQ
  declutterLevel:1, // default DCLTR-1: wide-range map readable (Guy video). declutter: 0=No,1,2,3 [guide Table 5-3], DCLTR softkey cycles
  afcs:{fd:true,ap:false,yd:false,rollCoupled:"ROL",rollLost:"",rollLostAt:0,pitchLost:"",pitchLostAt:0,rollAuto:"",rollAutoAt:0,pitchAuto:"",pitchAutoAt:0,rollArmed:"",pitchCoupled:"PIT",pitchArmed:"ALTS",pitchArmedV:"",pitchArmed2:"",vsRef:0,altRef:3000,apDiscUntil:0,cws:false}, // GFC700 kept per Guy; no WINGS mode exists
  pfdSoft:0,mfdSoft:0,pfd:{windMode:1,inset:true,fdFormat:"SNGL",hsiFormat:"360",altUnit:"IN",insetRangeIdx:14,insetLayers:{TRAFFIC:false,TOPO:true,TERRAIN:false,STRMSCP:false,NEXRAD:false,"XM LTNG":false},nrstWindow:false,fplWindow:false,procWindow:false,fplCursorOn:true,insetPan:false,insetPanX:0,insetPanY:0},
- mfd:{page:"NAVMAP",prevPage:"NAVMAP",range:20,rangeIdx:16,orient:"N-UP",panX:0,panY:0,cursorOn:false,menu:null,info:null,chart:false,
+ mfd:{page:"NAVMAP",prevPage:"NAVMAP",range:20,rangeIdx:16,orient:"N-UP",panX:0,panY:0,ptr:[0,0],fplPtr:false,cursorOn:false,menu:null,info:null,chart:false,
   layers:{TRAFFIC:false,TOPO:true,TERRAIN:false,AIRWAYS:false,STRMSCP:false,NEXRAD:false,"XM LTNG":false,RADAR:false},
   autoZoom:false,eis:null,mapSetup:false,fplView:"NARROW",fplCols:"LEG-LEG",atkOfst:0,atkEdit:false,
   catalog:[{name:"KCDW-KTEB",legs:["KCDW","DOWDY","KTEB"]},{name:"KCDW-KHPN",legs:["KCDW","GREKI","KHPN"]}],catCursor:0,
   legAlt:{},wptTab:"APT",chkCat:0,chkItem:0,chkDone:{},trip:{odo:0,tripOdo:0,tripTime:0,maxGs:0},util:{timer:0,flightCrit:"PWR-ON",depCrit:"PWR-ON",depTime:null},xm:{ch:1,vol:5,cat:"MUSIC"},
   trafficMode:"OPERATE",strmMode:"CELL",wxMode:"METAR"},
  setup:{...SETUP_DEFAULTS},
- vnv:{wpt:null,alt:1500,offset:0,fpa:3,edit:false,field:0,active:true,set:false,done:null,ack:false,immediate:false,nonPathAt:0,nonPathDev:0,prevVdev:null}, // active = VNV guidance enabled (ENBL VNV); on until canceled [guide p. 231]; set = altitude constraint designated by hand; done = the last one leveled off at
+ vnv:{wpt:null,alt:null,offset:0,fpa:2.5,now:null,at:null,down:null,seen:[],edit:false,field:0,active:true,set:false,plan:false,on:null,done:null,ack:false,immediate:false,nonPathAt:0,nonPathDev:0,prevVdev:null}, // active = VNV guidance enabled (ENBL VNV); on until canceled [guide p. 231]; set = waypoint chosen by hand, plan = at the altitude it has in the plan; on = being descended to; done = the last one leveled off at
  profile:{active:"DEFAULT",used:1,slots:{DEFAULT:null}},
  altAlert:{bug:null,phase:"",at:-9},alerts:[],arrivalAnnounced:false,timer:{running:false,elapsed:0,mode:"UP",preset:0},refs:{...AIRCRAFT["182T"].speeds,mins:500,field:0,on:{vglide:true,vr:true,vx:true,vy:true},minsMode:"OFF",minsTemp:null},backlight:Object.fromEntries(["PFD DSPL","PFD KEY","MFD DSPL","MFD KEY"].map(k=>[k,{mode:"AUTO",pct:100}])),pfdPanel:null,pfdMenu:null,alertMsg:"",
  demoMode:"TRK FPL+V",demoOverlayUntil:0,demoHdg:360,demoAlt:3000,seqSuspended:false,dtoFrom:null,dtoIndex:null,dtoCourse:null, // demo setup [E enum MANUAL/TRK FPL/TRK FPL+V gains §6; default MANUAL here so HDG bug steers no-input, trainer param default is TRK FPL+V - flagged]
@@ -209,7 +209,10 @@ function legRole(k){ const L=aprLoaded(); if(!L||k<L.start)return ""; // [guide 
 function pubAlt(k){ const L=aprLoaded(),id=S.fpl[k]; if(!L||!L.p||k<L.start)return null; const up=k>L.mapIdx&&(wpt(id)||{}).alt;
  const r=up?["+",up]:k>L.mapIdx?(L.p.missedAlt||{})[id]:(L.p.alt||{})[id]||((L.p.transAlt||{})[L.trans]||{})[id];
  return r?{v:altTarget(r),how:r[0]}:null; }
-const legAltAt=k=>S.mfd.legAlt[k]??(pubAlt(k)||{}).v;
+const pubAltAt=k=>(pubAlt(k)||{}).v;
+// The altitude of a flight plan waypoint: the one set there, else the published one
+// (false: not to be used for guidance, only shown)
+const legAltAt=k=>{const set=S.mfd.legAlt[k]; return typeof set==="number"?set:pubAltAt(k);};
 function finalCourse(){ const L=aprLoaded(); if(!L)return S.crs;
  const f=wpt(L.faf),m=wpt(S.fpl[L.mapIdx]); return (f&&m)?brgTo(f,m):S.crs; }
 function activeDest(){ if(S.hold&&S.hold.active)return wpt(S.hold.fix);
@@ -574,7 +577,7 @@ function afcsCapture(){ const a=S.afcs;
    // is now under 200 ft (or VNV pressed twice for immediate) [guide].
    const reOk=S.vnv.immediate||!S.vnv.nonPathAt||
     (S.time-S.vnv.nonPathAt>=10&&S.vnv.nonPathDev>250&&Math.abs(vc.vdev)<200);
-   if(ackOk&&reOk){S.vnv.on=vnvConstraint();autoPitch("VPTH");a.pitchArmed="";
+   if(ackOk&&reOk&&vc.altDiff>0){S.vnv.on={...vnvTarget(),own:S.vnv.set&&!S.vnv.plan};autoPitch("VPTH");a.pitchArmed="";
     S.vnv.nonPathAt=0;S.vnv.immediate=false;} }
   if(a.pitchCoupled==="VPTH"&&vc){
    if(a.pitchArmedV==="ALTS"&&S.vs<0&&S.alt>S.altBug&&S.alt-S.altBug<=nearV){
@@ -666,7 +669,7 @@ function flightPhase(L){ const own={lat:S.lat,lon:S.lon},i=legTo(),{DEP,ARR}=S.p
  if(L&&L.service&&onApproach()&&(i>fafIdx()||distNm(own,d)<=2&&along(S.trk)<45&&along(brgTo(own,d))<45))return L.service;
  if(DEP&&i===1&&DEP.len>1)return "DPRT";
  const near=(id,nm)=>{const w=wpt(id);return !!w&&distNm(own,w)<=nm;};
- return near(L?L.apt:S.fpl[S.fpl.length-1],31)||near(S.fpl[0],30)||DEP&&i>0&&i<DEP.len||ARR&&i>ARR.start?"TERM":"ENR"; }
+ return near(L?L.apt:S.fpl[S.fpl.length-1],31)||near(S.fpl[0],30)||DEP&&i>0&&i<DEP.len||ARR&&i>=ARR.start+(S.directTo?0:1)?"TERM":"ENR"; } // direct to an arrival's first fix too [guide p. 267]
 let _acc=0,_wob=0;
 function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
  while(_acc>=h&&n<10){ _acc-=h; n++;
@@ -748,7 +751,7 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
   {const burn=S.engine.ff*h/3600; S.engine.fuelUsed+=burn; S.engine.galRem=Math.max(0,(S.engine.galRem??60)-burn); const side=S.engine.fuelL>=S.engine.fuelR?"fuelL":"fuelR"; S.engine[side]=Math.max(0,S.engine[side]-burn);} // fuel burn synthetic
   if(S.xpdr.reply>0)S.xpdr.reply-=h;
   stepTraffic(h);checkTraffic(h);
-  checkAlerts(ddis); // VNV capture/reversion lives in afcsCapture [guide 7.3]
+  vnvStep(); checkAlerts(ddis); // VNV capture/reversion lives in afcsCapture [guide 7.3]
  }
 }
 // Minimums alerting [guide p. 76-77]: armed from 150 ft above; the box within
@@ -768,7 +771,7 @@ function stepFreq(kind,outer,dir){ const o=kind.startsWith("COM")?S.com[+kind.sl
  else o.s=+(o.s+dir*(com?(S.setup.comSpace==="8.33 kHz"?0.00833:0.025):0.05)).toFixed(com&&S.setup.comSpace==="8.33 kHz"?5:3);
  if(com)o.s=clamp(o.s,118,136.975); else o.s=clamp(+o.s.toFixed(2),108,117.95); }
 // --- Phase 2 FMS operations (pure state, harness-testable) ---
-function nearest(kind){ const o={lat:S.lat,lon:S.lon}; return WPTS.filter(w=>kind?w.kind===kind:w.kind!=="RWY"&&w.kind!=="ALT").map(w=>({...w,dist:distNm(o,w),brg:Math.round(brgTo(o,w))})).sort((a,b)=>a.dist-b.dist); }
+function nearest(kind){ const o={lat:S.lat,lon:S.lon}; return WPTS.filter(w=>kind?w.kind===kind:!["RWY","ALT","ATK"].includes(w.kind)).map(w=>({...w,dist:distNm(o,w),brg:Math.round(brgTo(o,w))})).sort((a,b)=>a.dist-b.dist); }
 // fplSplice is the one place that changes the flight plan: what points into it
 // (active leg, direct-to, altitudes, hold, airways, procedures) moves along.
 function fplSplice(at,del,...ids){
@@ -777,6 +780,7 @@ function fplSplice(at,del,...ids){
   S.fplActive=to(was)??Math.max(at-1,0); S.dtoIndex=to(S.dtoIndex); S.fplCursor=to(S.fplCursor)??at;
   S.mfd.legAlt=Object.fromEntries(Object.entries(S.mfd.legAlt).map(([k,v])=>[to(+k),v]).filter(([k])=>k!=null));
   if(S.hold&&S.hold.idx!=null){S.hold.idx=to(S.hold.idx);if(S.hold.idx==null)S.hold=null;}
+  S.holds=S.holds.filter(h=>(h.idx=to(h.idx))!=null);
   for(const o of [...S.airways,DEP,ARR])if(o){
    if(d>0){if(at<=o.start)o.start+=d;else if(at<o.start+o.len)o.len+=d;}
    else{const end=o.start+o.len,cutTo=at-d;o.len-=Math.max(0,Math.min(cutTo,end)-Math.max(at,o.start));o.start-=clamp(o.start-at,0,-d);}}
@@ -787,13 +791,14 @@ function fplSplice(at,del,...ids){
   if(first&&!ids.length&&S.fpl.length>1){S.directTo=S.fpl[0];S.dtoIndex=0;S.dtoCourse=null;S.dtoFrom={lat:S.lat,lon:S.lon};}} // the leg's start is gone, its end is still ahead
  if(ids.length){step(ids.length);S.fpl.splice(at,0,...ids);}
  S.airways=S.airways.filter(a=>a.len>0);
- if(L){L.legs=S.fpl.slice(L.start,L.missedStart);if(whole)L.all=L.legs;L.missed=S.fpl.slice(L.missedStart);}
+ if(L){L.legs=S.fpl.slice(L.start,L.missedStart);if(whole)L.all=L.legs;L.missed=S.fpl.slice(L.missedStart);if(L.hold&&!L.missed.includes(L.hold.fix))L.hold=null;} // no hold without its fix
+ dropAtk();
  S.fplActive=clamp(S.fplActive,0,Math.max(S.fpl.length-2,0)); S.fplCursor=clamp(S.fplCursor,0,S.fpl.length); S.fplHead=null;
  for(const k of ["DEP","ARR"])if(S.proc.loaded[k]&&!S.proc.loaded[k].len)S.proc.loaded[k]=null;
  gpsCrs(); }
 function fmsNote(text){ S.fmsAsk={text,note:true,unit:S.fmsUnit}; return false; }
 // A window with two answers, "OK or CANCEL", the first one highlighted [guide p. 213-216]
-function fmsConfirm(text,act,ok="OK"){ S.fmsAsk={text,act,ok,no:false,unit:S.fmsUnit}; return true; }
+function fmsConfirm(text,act,ok="OK",other){ S.fmsAsk={text,act,ok,no:false,unit:S.fmsUnit,other}; return true; } // other: [its name, what it does], in place of CANCEL
 // A number is entered place by place: the small knob turns the place the cursor is on, the large one goes
 // to the next, ENT takes it, CLR leaves the old one [guide p. 226, 234, 266]. In `tpl`, 0 is a digit, + a
 // sign, * the FL of a flight level and . is fixed; `set` gets the number and the text
@@ -801,16 +806,18 @@ const numPlaces=()=>[...S.num.tpl].flatMap((t,i)=>t==="."?[]:[i]);
 function numOpen(unit,key,tpl,text,set,alt){ S.num={unit,key,tpl,ch:[...text],set,alt:!!alt,pos:0}; S.num.pos=numPlaces()[0]; return true; }
 function numTurn(d,outer){ const n=S.num,at=numPlaces(),t=n.tpl[n.pos],s=Math.sign(d);
  if(outer){n.pos=at[clamp(at.indexOf(n.pos)+s,0,at.length-1)];return;}
+ if(t==="~"){n.ch[n.pos]=n.ch[n.pos]==="MSL"?"AGL":"MSL";return;}
  if(t==="+"){n.ch[n.pos]=n.ch[n.pos]==="-"?"+":"-";return;}
  const v=n.ch.filter(c=>/\d/.test(c)).join("");
  if(t==="*"){Object.assign(n,{tpl:"00000..",ch:[...(s>0?"0":"9")+v.slice(1)+"00FT"]});return;}
  const k=+n.ch[n.pos]+s;
  if(n.alt&&n.pos===0&&(k<0||k>9)){Object.assign(n,{tpl:"*.000",ch:[..."FL"+v.slice(0,3)]});return;} // past 0 or 9: flight levels [guide p. 234]
+ if(t==="6"){n.ch[n.pos]=String((k+6)%6);return;}
  n.ch[n.pos]=String((k+10)%10); }
-function numType(ch){ const n=S.num,at=numPlaces(); if(!/^\d$/.test(ch)||n.tpl[n.pos]!=="0")return; n.ch[n.pos]=ch; n.pos=at[Math.min(at.indexOf(n.pos)+1,at.length-1)]; }
+function numType(ch){ const n=S.num,at=numPlaces(); if(!/^\d$/.test(ch)||n.tpl[n.pos]!=="0"&&!(n.tpl[n.pos]==="6"&&ch<"6"))return; n.ch[n.pos]=ch; n.pos=at[Math.min(at.indexOf(n.pos)+1,at.length-1)]; }
 function numEnt(){ const n=S.num,s=n.ch.join(""),v=parseFloat(s.replace(/[^\d.]/g,""))*(s.includes("-")?-1:1)*(s.startsWith("FL")?100:1); S.num=null; n.set(v,s); }
 const altText=v=>String(clamp(Math.round(v||0),0,99999)).padStart(5,"0")+"FT",signed=(v,n)=>(v<0?"-":"+")+String(Math.abs(Math.round(v||0))).padStart(n,"0");
-function fmsAnswer(yes){ const q=S.fmsAsk; S.fmsAsk=null; if(yes&&q&&!q.note&&!q.no)q.act(); }
+function fmsAnswer(yes){ const q=S.fmsAsk; S.fmsAsk=null; if(yes&&q&&!q.note){if(!q.no)q.act(); else if(q.other)q.other[1]();} }
 const recall=id=>{S.recent=[id,...S.recent.filter(x=>x!==id)].slice(0,20);}; // the RECENT list
 const fplEnd=()=>aprLoaded()?aprLoaded().start:S.fpl.length; // new waypoints go here unless a place is given
 function fplAdd(id,at=fplEnd()){ if(!wpt(id))return false; const L=aprLoaded(); // duplicate waypoints allowed [guide]
@@ -819,8 +826,8 @@ function fplAdd(id,at=fplEnd()){ if(!wpt(id))return false; const L=aprLoaded(); 
  fplSplice(at,0,id); recall(id); return true; }
 // Nothing left of the old plan: navigation stops [guide p. 214]
 function clearPlan(){ const L=aprLoaded(); if(L)aprWpts(L.apt,L.p,false);
- Object.assign(S,{fpl:[],fplActive:0,fplCursor:0,directTo:null,dtoFrom:null,dtoIndex:null,obsLeg:null,obs:false,hold:null,airways:[],seqSuspended:false}); S.mfd.legAlt={};
- S.fplHead=null; S.proc.loaded={APR:null,ARR:null,DEP:null}; Object.assign(S.proc,{active:false,susp:false,vtf:false,missedActive:false,notGps:false}); vnvCancel(); Object.assign(S.vnv,{active:true,wpt:null,offset:0}); } // on until canceled [guide p. 230]
+ Object.assign(S,{fpl:[],fplActive:0,fplCursor:0,directTo:null,dtoFrom:null,dtoIndex:null,obsLeg:null,obs:false,hold:null,holds:[],airways:[],seqSuspended:false}); S.mfd.legAlt={}; dropAtk();
+ S.fplHead=null; S.proc.loaded={APR:null,ARR:null,DEP:null}; Object.assign(S.proc,{active:false,susp:false,vtf:false,missedActive:false}); vnvCancel(); Object.assign(S.vnv,{active:true,wpt:null,alt:null,offset:0,set:false,plan:false,at:null,seen:[]}); } // on until canceled [guide p. 230]
 // Airways from FAA CIFP ER records (data-faa.js FAA_AIRWAYS, fix-id
 // sequences). Expand route between two fixes for FPL entry.
 function airwayFixes(route,from,to){
@@ -837,26 +844,29 @@ function fplAddAirway(route,from,to,at=fplEnd()){ const seg=airwayFixes(route,fr
  const ids=seg.slice(1),there=S.fpl[at]===to; if(there)ids.pop();
  if(S.fpl.length+ids.length>99)return fmsNote("Flight plan is full. Remove unnecessary waypoints.");
  if(ids.length)fplSplice(at,0,...ids);
- S.airways.push({id:route,exit:to,start:at,len:seg.length-1,collapsed:false}); S.airways.sort((a,b)=>a.start-b.start); return true; }
+ S.airways.forEach(a=>{a.collapsed=false;}); S.airways.push({id:route,exit:to,start:at,len:seg.length-1,collapsed:false}); // all open, to look the plan over [guide p. 225]
+ S.airways.sort((a,b)=>a.start-b.start); return true; }
 // Holding patterns [guide p. 226-228]: user-defined at a flight plan waypoint or
 // at the present position, and the published ones: the missed approach's, and
 // the one flown once in place of a procedure turn (HF).
 function holdInbound(h){return h.dir==="OUTBOUND"?wrap360(h.course+180):h.course;}
 const makeHold=(fix,o,idx)=>({fix,idx,course:o.course??(Math.round(dtkLeg())||360),dir:o.dir||"INBOUND",mode:o.mode||"TIME",len:o.len??1,turn:o.turn||"RIGHT",efc:o.efc||"",published:!!o.published,once:!!o.once,active:false});
 function loadHold(fix,opts,idx=S.fpl.indexOf(fix)){ if(!wpt(fix))return false;
- S.hold=makeHold(fix,opts,idx<0?null:idx); return true; }
-function holdAtPresentPosition(opts){ const id="PPOS-H",own={lat:S.lat,lon:S.lon}; removeHold();
+ const h=makeHold(fix,opts,idx<0?null:idx),was=S.hold; S.holds=S.holds.filter(x=>x.idx!==h.idx);
+ if(was&&was.idx!=null&&was.idx!==h.idx){ if(was.active){S.holds.push(h);return true;} S.holds.push(was); } // one at each waypoint
+ S.hold=h; return true; }
+function holdAtPresentPosition(opts){ const id="PPOS-H",own={lat:S.lat,lon:S.lon}; leaveHold(); if(wpt(id))dropPpos();
  WPTS.push({id,name:"Hold present position",...own,kind:"USER",freq:null});
  const at=Math.max(legTo(),0)||S.fpl.length; fplSplice(at,0,id); S.fplActive=Math.max(at-1,0); S.directTo=S.dtoFrom=S.dtoIndex=null;
  loadHold(id,{course:Math.round(S.trk)||360,...opts},at); enterHold(S.hold); return true; }
 // The hold to fly at this place in the plan, if any
 function holdFor(i){ const L=aprLoaded(); if(i<0)return null;
- if(S.hold&&!S.hold.active&&S.hold.idx===i)return S.hold.leaving?null:S.hold;
+ const mine=holdsAt(i).find(h=>!h.active); if(mine)return mine.leaving?null:mine;
  if(!L)return null;
  if(L.hold&&S.proc.missedActive&&i===S.fpl.length-1&&S.fpl[i]===L.hold.fix)return makeHold(L.hold.fix,{...L.hold,dir:"INBOUND",published:true},i);
  return !L.reversed&&i===reversalIdx()?makeHold(L.reversal.fix,{...L.reversal,dir:"INBOUND",published:true,once:true},i):null; }
 function reversalIdx(){ const L=aprLoaded(); return L&&L.reversal&&L.legs===L.all?S.fpl.indexOf(L.reversal.fix,L.start):-1; }
-function enterHold(h){ S.hold=h; Object.assign(h,{active:true,part:"OUT",since:null,entry:holdEntry(h,S.trk),turning:true});
+function enterHold(h){ S.holds=S.holds.filter(x=>x!==h); if(S.hold&&S.hold!==h&&S.hold.idx!==h.idx)S.holds.push(S.hold); S.hold=h; Object.assign(h,{active:true,part:"OUT",since:null,entry:holdEntry(h,S.trk),turning:true});
  if(h.once)aprLoaded().reversed=true;
  S.directTo=S.dtoFrom=S.dtoIndex=S.obsLeg=null; if(h.idx>0)S.fplActive=h.idx-1;
  S.seqSuspended=true; gpsCrs(); }
@@ -880,12 +890,13 @@ function holdSteer(d){ const h=S.hold,inb=holdInbound(h),side=h.turn==="LEFT"?-1
  return clamp(turn*0.8,-25,25); }
 function dropPpos(){ const i=S.fpl.indexOf("PPOS-H"),k=WPTS.findIndex(w=>w.id==="PPOS-H"); if(i>=0)fplSplice(i,1); if(k>=0)WPTS.splice(k,1); }
 function exitHold(){ const h=S.hold; if(!h||!h.active)return false; h.leaving=true; S.seqSuspended=false; return true; } // SUSP: on from the fix
-function removeHold(){ const h=S.hold; S.hold=null;S.seqSuspended=false; if(h&&h.fix==="PPOS-H")dropPpos(); gpsCrs(); return !!h; }
+const holdsAt=i=>[S.hold,...S.holds].filter(h=>h&&!h.once&&h.idx===i);
+function removeHold(at){ const h=S.hold; if(at!=null&&(!h||h.idx!==at)){S.holds=S.holds.filter(x=>x.idx!==at);return true;} S.hold=null;S.seqSuspended=false; if(h&&h.fix==="PPOS-H")dropPpos(); gpsCrs(); return !!h; }
 function publishedHold(apt,cifp){ const e=PROCDB[apt]; if(!e)return null;
  const p=e.APR.find(x=>x.cifp===cifp); return p&&p.hold?p.hold:null; }
 function fplDelete(i){ const L=aprLoaded(); if(S.fpl.length<=1||i<0||i>=S.fpl.length)return false;
  if(L&&(i>=fafIdx()&&i<=L.mapIdx||(wpt(S.fpl[i])||{}).kind==="ALT"))return fmsNote("Invalid flight plan modification."); // [guide p. 214]
- if(S.fpl[i]==="PPOS-H")return removeHold();
+ if(S.fpl[i]==="PPOS-H")return removeHold(i);
  fplSplice(i,1); S.fplCursor=clamp(S.fplCursor,0,Math.max(S.fpl.length-1,0)); return true; }
 function activateLeg(i){ if(i<0||i>=S.fpl.length-1)return false;
  S.fplActive=i; S.directTo=S.dtoFrom=S.dtoIndex=S.obsLeg=null; S.seqSuspended=false; leaveHold();
@@ -908,12 +919,10 @@ function dtoActivate(id,idx,opts={}){ const w=wpt(id); if(!w)return false; leave
  if(opts.course!=null){S.dtoCourse=wrap360(opts.course);
   S.dtoFrom=destPt(w,S.dtoCourse+180,Math.max(distNm({lat:S.lat,lon:S.lon},w),10));}
  else{S.dtoCourse=null;S.dtoFrom={lat:S.lat,lon:S.lon};}
- if(opts.vnvAlt!=null){S.vnv.wpt=id;S.vnv.alt=opts.vnvAlt;S.vnv.offset=opts.offset||0;
-  S.vnv.set=true;S.vnv.active=true;S.vnv.ack=false;
-  if(S.dtoIndex!=null)for(const k in S.mfd.legAlt)if(+k<S.dtoIndex)delete S.mfd.legAlt[k];}
  S.obsLeg=null; S.seqSuspended=false; S.proc.vtf=false; S.proc.susp=false; S.obs=false; setCdi("GPS"); recall(id);
  const L=aprLoaded(); if(L&&idx>=L.start){S.proc.active=true;S.proc.missedActive=idx>L.mapIdx;if(idx<=reversalIdx())L.reversed=false;}
  else S.proc.active=S.proc.missedActive=false;
+ for(const k in S.mfd.legAlt)if(+k<idx)delete S.mfd.legAlt[k]; // altitudes before it go [guide p. 193]
  gpsCrs(); return true; } // no AFCS auto-arm [guide]
 function procList(apt,kind){ const d=PROCDB[apt]; return d?(d[kind||"APR"]||[]).filter(p=>!/^H/.test(p.cifp)):[]; } // RNP AR approaches need more than this system has [I]
 function procSel(){ return procList(S.procAirport,S.proc.kind)[S.proc.idx]||null; }
@@ -954,8 +963,8 @@ function procService(p){ return p.level==="LNAV"&&p.gp?"LNAV+V":p.level||(/RNAV|
 // ACTIVATE goes direct to the first approach fix (IAF/transition).
 function procRemoveApproach(){ const L=aprLoaded(); if(!L)return false;
  for(const k in S.mfd.legAlt)if(+k>=L.start)delete S.mfd.legAlt[k];
- S.fpl.splice(L.start); if(S.fpl[S.fpl.length-1]!==L.apt)S.fpl.push(L.apt); aprWpts(L.apt,L.p,false); S.fplHead=null; if(S.hold&&S.hold.idx>=S.fpl.length)S.hold=null; S.proc.loaded.APR=null; S.proc.active=false;
- S.proc.susp=false; S.proc.vtf=false; S.proc.missedActive=false; S.proc.notGps=false;
+ S.fpl.splice(L.start); if(S.fpl[S.fpl.length-1]!==L.apt)S.fpl.push(L.apt); aprWpts(L.apt,L.p,false); S.fplHead=null; if(S.hold&&S.hold.idx>=S.fpl.length)S.hold=null; S.holds=S.holds.filter(h=>h.idx<S.fpl.length); S.proc.loaded.APR=null; S.proc.active=false;
+ S.proc.susp=false; S.proc.vtf=false; S.proc.missedActive=false;
  if(S.directTo&&S.dtoIndex!=null&&S.dtoIndex>=L.start){S.directTo=null;S.dtoFrom=null;S.dtoIndex=null;S.dtoCourse=null;}
  S.fplActive=clamp(S.fplActive,0,Math.max(S.fpl.length-2,0));
  S.fplCursor=clamp(S.fplCursor,0,Math.max(S.fpl.length-1,0)); return true; }
@@ -998,7 +1007,6 @@ function procApply(kind,apt,p,trans,activate,rwy){
   faf:p.faf||legs[legs.length-2],service:procService(p),hold:p.hold||null,
   reversal:(p.reversal||[]).includes(trans)?p.holds.find(h=>h.type==="HF"&&legs.includes(h.fix))||null:null,reversed:false};
  S.proc.active=false; S.proc.susp=false; S.proc.vtf=false; S.proc.missedActive=false;
- S.proc.notGps=!procService(p); // LOC/ILS/VOR final: NOT APPROVED FOR GPS [guide]
  procTune();
  if(activate)return trans==="VECTORS"?procVectorToFinal():procActivateApproach();
  return true; }
@@ -1091,7 +1099,8 @@ const holdTime=m=>String(Math.floor(m)).padStart(2,"0")+":"+String(Math.round(m%
 // [guide Fig 5-66 to 5-73, 5-88, 5-102], and an empty row to add to at the end.
 // The names the unit lists: "RNAV 22GPS LPV", "TIFTO2" [guide Fig 5-94, 5-98]
 const procShort=p=>S.proc.kind==="APR"?aprShort(p.name,procService(p)):p.cifp||p.name;
-const aprTitle=L=>"Approach - "+L.apt+"-"+aprShort(L.name,L.service);
+const procTitle=(kind,L)=>kind==="APR"?L.apt+"-"+aprShort(L.name,L.service):kind==="DEP"?[L.apt+"-"+L.rwy,L.cifp,L.trans||L.legs[L.legs.length-1]].join("."):[L.apt+"-"+(L.trans||L.legs[0]),L.cifp,L.rwy].join(".");
+const aprTitle=L=>"Approach - "+procTitle("APR",L);
 const aprShort=(name,service)=>name.replace(/ OR LOC/,"").replace(/\((.*?)\) (?:([A-Z]) )?RWY (\S+)/,(m,g,v,r)=>(v?v+" ":"")+r+" "+g).replace(/ RWY /," ")+(service?" "+service:"");
 function airwayShown(a){ const to=legTo(),i=to>=0?to:S.fplActive+1; // the To and the Next waypoint always show [guide p. 225]
  return !a.collapsed||[i,i+1].some(k=>k>=a.start&&k<a.start+a.len); }
@@ -1099,24 +1108,25 @@ function fplRows(){ const L=aprLoaded(),{DEP,ARR}=S.proc.loaded,rows=[],title=(k
  const hold=(h,i,o)=>rows.push({type:"hold",idx:null,label:"HOLD",course:holdInbound(h),mode:h.mode,len:h.len,turn:h.turn,key:"HOLD"+i,of:i,sel:true,...o});
  let titled=false;
  S.fpl.forEach((id,i)=>{ const a=S.airways.find(a=>i>=a.start&&i<a.start+a.len),inApr=L&&i>=L.start;
-  if(DEP&&i===DEP.start-1){title("DEP","Departure - "+[DEP.apt+"-"+DEP.rwy,DEP.cifp,DEP.trans||DEP.legs[DEP.legs.length-1]].join("."));titled=true;}
+  if(DEP&&i===DEP.start-1){title("DEP","Departure - "+procTitle("DEP",DEP));titled=true;}
   else if(L&&i===L.start)title("APR",aprTitle(L));
-  else if(ARR&&i===ARR.start)title("ARR","Arrival - "+[ARR.apt+"-"+(ARR.trans||ARR.legs[0]),ARR.cifp,ARR.rwy].join("."));
+  else if(ARR&&i===ARR.start)title("ARR","Arrival - "+procTitle("ARR",ARR));
   else if(a&&i===a.start){const open=airwayShown(a);title("AWY","Airway - "+a.id+"."+S.fpl[a.start+a.len-1]+(open?"":" (collapsed)"),"AWY"+a.start);rows[rows.length-1].awy=a;titled=true;}
   else if(titled&&!a&&!inApr&&!(ARR&&i>ARR.start)&&(DEP&&i===DEP.start+DEP.len||S.airways.some(a=>i===a.start+a.len)))title("ENR","Enroute");
   if(a&&i<a.start+a.len-1&&!airwayShown(a))return;
   rows.push({type:"wpt",idx:i,id,key:i,sel:true,ind:a?2:inApr?1:0,from:a&&!airwayShown(a)?a.start:null,region:L?(i>=L.missedStart?"missed":i>=L.start?"approach":"enroute"):"enroute"});
-  if(S.hold&&S.hold.idx===i&&!S.hold.once)hold(S.hold,i,{});
+  const mine=holdsAt(i)[0]; if(mine)hold(mine,i,{});
   else if(i===reversalIdx())hold({...L.reversal,dir:"INBOUND"},i,{});
   else if(L&&L.hold&&L.missed.length&&i===S.fpl.length-1)hold({...L.hold,dir:"INBOUND"},i,{}); });
  rows.push({type:"blank",idx:S.fpl.length,key:S.fpl.length,sel:true}); return rows; }
 const fplAt=()=>{const r=fplRows();return Math.max(0,r.findIndex(x=>S.fplHead!=null?x.key===S.fplHead:x.idx===S.fplCursor));};
 // Large knob: the next row; on the MFD each waypoint's altitude comes after its name [I]
-function fplTurn(d,alt){ const rows=fplRows(); let i=fplAt(); S.fplAltEdit=null;
+function fplTurn(d,alt){ const rows=fplRows(); let i=fplAt();
+ if(S.vnv.edit){ S.vnv.field+=Math.sign(d); if(S.vnv.field<0)S.vnv.edit=false; S.vnv.field=clamp(S.vnv.field,0,1); return; } // past the last row: the VNV profile box [guide p. 232]
  for(let n=Math.abs(d);n--;){
   if(alt&&rows[i].type==="wpt"&&S.fplAlt===(d<0)){S.fplAlt=!S.fplAlt;continue;}
   let k=i;do k+=Math.sign(d);while(rows[k]&&!rows[k].sel);
-  if(!rows[k])break; i=k; S.fplAlt=!!alt&&d<0&&rows[i].type==="wpt"; }
+  if(!rows[k]){if(alt&&d>0){S.vnv.edit=true;S.vnv.field=0;}break;} i=k; S.fplAlt=!!alt&&d<0&&rows[i].type==="wpt"; }
  const r=rows[i]; S.fplHead=r.idx==null?r.key:null; if(r.idx!=null)S.fplCursor=r.idx; }
 // DTK and DIS as listed: dashes behind the airplane, what is left on the active
 // leg, the whole of a collapsed airway [guide p. 225, Fig 5-85]
@@ -1124,17 +1134,17 @@ function legShown(r){ const i=r.idx,to=legTo(); if(!(i>0)||i>=S.fpl.length)retur
  if(to>=0&&i<to||to>=0&&i<=S.fplActive&&!S.directTo&&!S.proc.vtf)return null;
  const leg=k=>k===to?{dis:distNm({lat:S.lat,lon:S.lon},wpt(S.fpl[k])),dtk:Math.round(dtkLeg())}:legStats(k-1)||{dis:0,dtk:0};
  let dis=0,cum=0; for(let k=r.from??i;k<=i;k++)dis+=leg(k).dis; for(let k=to>=0?to:1;k<=i;k++)cum+=leg(k).dis;
- return{dtk:r.from!=null&&r.from<i?null:leg(i).dtk,dis,cum,ete:S.gs>5?(cum)/S.gs:0}; }
+ return{dtk:r.from!=null&&r.from<i?null:leg(i).dtk,dis,cum,ete:S.gs>5?dis/S.gs:0,eteAll:S.gs>5?cum/S.gs:0}; }
 // CLR on a row [guide p. 214-215, 228]
 function fplClear(){ const r=fplRows()[fplAt()]; if(!r||r.type==="blank")return false;
- if(S.fplAlt&&r.type==="wpt"){ if(S.mfd.legAlt[r.idx]==null)return false; return fmsConfirm("Remove VNV altitude constraint?",()=>{delete S.mfd.legAlt[r.idx];}); }
- if(r.type==="wpt")return fmsConfirm("Remove "+r.id+"?",()=>fplDelete(r.idx));
+ if(S.fplAlt&&r.type==="wpt")return altClear(r.idx);
+ if(r.type==="wpt")return fmsConfirm(r.id==="PPOS-H"?"Remove Holding Pattern?":"Remove "+r.id+"?",()=>fplDelete(r.idx));
  if(r.kind==="AWY")return fmsConfirm("Remove "+r.label.slice(9).replace(" (collapsed)","")+"?",()=>fplSplice(r.awy.start,r.awy.len));
- if(r.type==="hold")return fmsConfirm("Remove Holding Pattern?",()=>{const L=aprLoaded(); if(S.hold&&S.hold.idx===r.of)removeHold(); else if(L&&r.of===reversalIdx())L.reversal=null; else if(L)L.hold=null;});
+ if(r.type==="hold")return fmsConfirm("Remove Holding Pattern?",()=>{const L=aprLoaded(); if(holdsAt(r.of).length)removeHold(r.of); else if(L&&r.of===reversalIdx())L.reversal=null; else if(L)L.hold=null;});
  return fmsConfirm("Remove "+r.label.replace(/^\w+ - /,"")+" from flight plan?",()=>procRemove(r.kind)); }
 // ENT on a waypoint, or ACT LEG: the leg TO it [guide p. 222]
 function askLeg(i){ if(!(i>0)||i>=S.fpl.length)return false; return fmsConfirm(S.fpl[i-1]+" \u2192 "+S.fpl[i],()=>activateLeg(i-1),"ACTIVATE"); }
-function invertPlan(){ if(aprLoaded())return false; // the airways' titles go [guide p. 204]; an arrival's and a departure's too [I]
+function invertPlan(){ if(aprLoaded())procRemoveApproach(); if(S.fpl.length<2)return false; // the airways' titles go [guide p. 204]; an arrival's and a departure's too [I]
  const legs=[...S.fpl].reverse(); clearPlan(); S.fpl=legs; S.fplCursor=1; gpsCrs(); return true; }
 // Stored flight plans keep their airways and procedures, not their altitudes [guide p. 230]
 function planSave(){ const L=aprLoaded(),{DEP,ARR}=S.proc.loaded,copy=o=>o&&{...o};
@@ -1235,11 +1245,35 @@ function procEnt(){ const P=S.proc;
  const p=procSel(); if(!p)return false;
  const trans=procTrans();
  const ok=procApply(P.kind,S.procAirport,p,trans,P.kind==="APR"&&S.procCursor===1,procRwy());
- P.view="window"; return ok?"loaded":false; }
+ P.view="window"; if(ok&&P.kind==="APR"&&!procService(p))fmsNote("NOT APPROVED FOR GPS"); // a message as it is loaded, not a label [guide p. 243]
+ return ok?"loaded":false; }
 function setupCycle(i,dir){ const f=SETUP_FIELDS[i]; if(!f)return false; const cur=f.opts.indexOf(S.setup[f.key]); S.setup[f.key]=f.opts[(cur+dir+f.opts.length)%f.opts.length]; // effects: units / CDI / data-bar take effect immediately where feasible
  if(f.key==="fdFmt")S.pfd.fdFormat=S.setup.fdFmt==="CROSS POINTER"?"XPOINTR":"SNGL"; return true; }
+// Identifiers first, the nearest first; then facility names
+// Along track offset waypoints [guide p. 218]: some miles before (-) or after (+) one of the plan,
+// less than the leg there, never at the final approach fix or past it
+const atkAt=id=>{const w=wpt(id);return w&&w.kind==="ATK"?w:null;};
+const idParts=id=>{const w=atkAt(id);return w?[w.of,(w.nm>0?"+":"")+w.nm+"NM"]:[id];};
+function atkRoom(i,before){ const w=wpt(S.fpl[i]),L=aprLoaded(); if(!w||w.kind==="ALT"||atkAt(w.id)||L&&(i>fafIdx()||i===fafIdx()&&!before)||!before&&L&&i+1>=L.start+L.legs.length)return null;
+ const a=before?i===legTo()?{lat:S.lat,lon:S.lon}:wpt(S.fpl[i-1]):wpt(S.fpl[i+1]); return a&&a.kind!=="ALT"?{w,a,most:Math.ceil(distNm(a,w))-1}:null; }
+function atkAdd(i,nm){ const r=nm&&atkRoom(i,nm<0); if(!r||Math.abs(nm)>r.most||S.fpl.length>=99)return fmsNote(S.fpl.length>=99?"Flight plan is full. Remove unnecessary waypoints.":"Invalid flight plan modification.");
+ const id=r.w.id+(nm>0?"+":"")+nm+"NM",at=nm<0?i:i+1; if(S.fpl.includes(id))return false;
+ WPTS.push({id,name:"Along track offset",kind:"ATK",freq:null,of:r.w.id,nm,...destPt(r.w,brgTo(r.w,r.a),Math.abs(nm))}); fplSplice(at,0,id); if(S.dtoIndex===at+1&&S.directTo===r.w.id)S.dtoIndex=at,S.directTo=id; return at; }
+function dropAtk(){ for(let k=WPTS.length;k--;)if(WPTS[k].kind==="ATK"&&!S.fpl.includes(WPTS[k].id))WPTS.splice(k,1); }
+const atkOpen=(unit,i)=>(atkRoom(i,true)||atkRoom(i,false))?numOpen(unit,"atk","+000..","-000NM",nm=>nm&&atkAdd(i,nm)):fmsNote("Invalid flight plan modification.");
+// The segment of the plan a leg to waypoint i belongs to [guide Table 5-7]
+function fplSeg(i){ const L=aprLoaded(),{DEP,ARR}=S.proc.loaded; return L&&i>=L.missedStart?4:L&&i>=L.start?3:ARR&&i>=ARR.start&&i<=ARR.start+ARR.len?2:DEP&&i<DEP.start+DEP.len?0:1; }
+// The map pointer: moves over the map, which follows once it is near the edge [guide p. 191, I]
+function mapFrame(){ const fpl=S.mfd.page==="FPL",up=S.mfd.orient==="N-UP"; return fpl?{cx:180,cy:470,box:[20,20,427,666]}:{cx:151+873/2,cy:56+686*(up?1/2:2/3),box:[181,86,994,712]}; }
+const ptrOn=()=>S.mfd.page==="FPL"?S.mfd.fplPtr&&S.mfd.fplView!=="WIDE":S.mfd.cursorOn&&["NAVMAP","WX"].includes(S.mfd.page);
+function ptrMove(dx,dy){ const m=S.mfd,{cx,cy,box}=mapFrame(),x=cx+m.ptr[0]+dx,y=cy+m.ptr[1]+dy,x1=clamp(x,box[0],box[2]),y1=clamp(y,box[1],box[3]); m.ptr=[x1-cx,y1-cy]; m.panX-=x-x1; m.panY-=y-y1; }
+function ptrSpot(){ const m=S.mfd,scale=686/Math.max(RANGE_STEPS[m.rangeIdx]||20,.1),a=rotForOrient()*Math.PI/180,px=(m.ptr[0]-m.panX)/scale,py=(m.ptr[1]-m.panY)/scale,x=px*Math.cos(a)-py*Math.sin(a),y=px*Math.sin(a)+py*Math.cos(a);
+ const at={lat:S.lat-y/60,lon:S.lon+x/54.6},on=WPTS.filter(w=>["APT","VOR","NDB","USER"].includes(w.kind)&&distNm(at,w)*scale<14).sort((a,b)=>distNm(at,a)-distNm(at,b))[0]; return{at,on:on||null}; }
+function userWpt(id,name,at){ const k=WPTS.findIndex(w=>w.id===id); if(k>=0)WPTS.splice(k,1); WPTS.push({id,name,kind:"USER",freq:null,lat:at.lat,lon:at.lon}); return id; }
+function ptrWpt(){ const{at,on}=ptrSpot(); return on?on.id:userWpt("MAPWPT","Map waypoint",at); }
+function loadWpt(){ if(!ptrOn())return false; let n=1; const id=()=>"USR"+String(n).padStart(3,"0"); while(wpt(id()))n++; const at=S.fplCursor,ok=fplAdd(userWpt(id(),"User waypoint "+n,ptrSpot().at)); S.fplCursor=at; return ok; } // at the plan's end [guide p. 202]
 function dtoMatches(q){ q=(q||"").toUpperCase(); if(!q)return WPTS.slice(0,8); const own={lat:S.lat,lon:S.lon},near=l=>l.map(w=>[distNm(own,w),w]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
- const m=WPTS.filter(w=>w.id.startsWith(q)&&w.kind!=="ALT"); return[...near(m.filter(w=>w.id===q)),...near(m.filter(w=>w.id!==q))].slice(0,8); }
+ const id=WPTS.filter(w=>w.id.startsWith(q)&&!["ALT","ATK","RWY"].includes(w.kind)); return[...near(id.filter(w=>w.id===q)),...near(id.filter(w=>w.id!==q))].slice(0,8); }
 function legStats(i){ const a=wpt(S.fpl[i]),b=wpt(S.fpl[i+1]); if(!a||!b)return null; const dis=distNm(a,b),dtk=Math.round(brgTo(a,b)); let cum=0; for(let k=0;k<=i;k++){const x=wpt(S.fpl[k]),y=wpt(S.fpl[k+1]); if(x&&y)cum+=distNm(x,y);} return{dtk,dis,cum,ete:S.gs>5?dis/S.gs:0}; }
 function declutterVisible(w){ const L=S.declutterLevel; // guide Table 5-3: airports shown No/1/2, NAVAIDs No/1
  if(w.kind==="APT")return L<=2; return L<=1; }
@@ -1454,20 +1488,38 @@ const U={
  fuel:g=>S.setup.fuelU==="L"?(g*3.785).toFixed(0)+"L":g.toFixed(0)+"GAL",
  press:inhg=>S.setup.pressure==="HPA"?Math.round(inhg*33.8639)+"HPA":inhg.toFixed(2)+"IN",
 };
-// The altitude designated at a waypoint: the one entered, else the one published
-// on the approach before its FAF
-function vnvAlt(i){ const L=aprLoaded(),set=S.mfd.legAlt[i]; if(set!=null)return set;
- return L&&i>=L.start&&(i<fafIdx()||i===fafIdx()&&!["LPV","L/VNAV","LNAV+V"].includes(L.service)&&!L.freq)?legAltAt(i):null; }
-// The altitude constraint that gives the descent: the edited CURRENT VNV
-// PROFILE, or the first one ahead in the flight plan [guide 5.7].
-// While descending to one, that one until leveled off, though the turn at its
-// waypoint has begun [I].
-function vnvConstraint(){ const v=S.vnv,to=Math.max(legTo(),0),on=v.on;
- if(on&&on.idx>=0&&on.idx<to&&on.id===v.wpt&&on.alt===v.alt&&S.fpl[on.idx]===on.id&&["VPTH","ALTV"].includes(S.afcs.pitchCoupled))return{...on,behind:true};
- if(v.set&&wpt(v.wpt))return{id:v.wpt,alt:v.alt,offset:v.offset,idx:S.fpl.indexOf(v.wpt,to)};
- for(let i=Math.max(to,1);i<S.fpl.length;i++){const alt=vnvAlt(i);
-  if(alt!=null&&wpt(S.fpl[i])&&v.done!==S.fpl[i]+alt)return{id:S.fpl[i],alt,offset:0,idx:i};}
- return null; }
+// --- Vertical navigation [guide p. 230-235, 271-280] ---
+const vertGuided=L=>["LPV","L/VNAV","LNAV+V"].includes(L.service)||/^ILS/.test((L.p||{}).name||L.name||"");
+// The altitude designated for guidance at a waypoint: the one entered, else the one published
+// on the approach before its FAF; the FAF's only by hand, without vertical guidance [guide p. 233]
+function vnvAlt(i){ const L=aprLoaded(),set=S.mfd.legAlt[i]; if(typeof set==="number")return set;
+ return set!==false&&L&&i>=L.start&&i<fafIdx()?legAltAt(i)??null:null; }
+const steep=(drop,nm)=>Math.atan2(drop,Math.max(nm,0.01)*6076)*180/Math.PI;
+const vnvFpa=()=>S.vnv.now??S.vnv.fpa,vnvKey=r=>r.id+":"+r.set;
+// The waypoints ahead: how far along the plan, the altitude designated, whether it can
+// be used, and the altitude worked out for the others [guide Table 5-8, p. 234]
+function vnvPath(){ const to=legTo(),own={lat:S.lat,lon:S.lon},d=activeDest(),L=aprLoaded(),v=S.vnv,out=[];
+ if(!d||S.hold&&S.hold.active)return out;
+ let dis=distNm(own,d); const last=L?fafIdx()-(vertGuided(L)?1:0):Infinity;
+ if(to<0)out.push({i:-1,id:d.id,dis});
+ else for(let i=to,p;i<S.fpl.length&&(!L||i<=L.mapIdx);i++){const w=wpt(S.fpl[i]);if(!w||w.kind==="ALT")break;if(p)dis+=distNm(p,w);out.push({i,id:w.id,dis});p=w;}
+ const at=v.set?out.findIndex(r=>r.id===v.wpt):0,tan=Math.tan(vnvFpa()*Math.PI/180)*6076; let a0=S.alt,d0=0,from=0;
+ out.forEach((r,k)=>{ const own=v.set&&k===at; r.at=r.dis-(own?v.offset:0); r.set=own&&!v.plan?v.alt:r.i<0?null:vnvAlt(r.i);
+  if(r.set==null||at<0||k<at||v.done===r.id+r.set)return; // done: leveled off there
+  const drop=a0-r.set,run=r.at-d0,first=!d0,deg=steep(drop,run),far=deg>6||S.gs>5&&drop/(Math.max(run,.01)/S.gs*60)>6000,seen=own||v.seen.includes(vnvKey(r));
+  // No climb, nothing past where it can be used, no top of descent behind the airplane unless it was flying to it
+  r.ok=r.i<=last&&run>0&&drop>=(first?-250:0)&&(first?seen||!far&&drop<=run*tan+50:!far); r.far=r.ok&&far; if(!r.ok)return;
+  for(;from<k;from++){const q=out[from];if(q.set==null||!q.ok)q.calc=Math.min(a0,r.set+Math.max(0,r.at-q.dis)*Math.max(tan,drop/run));}
+  from=k+1;a0=r.set;d0=r.at; });
+ return out; }
+// The point that far ahead on the course to fly
+function alongPlan(nm){ let a={lat:S.lat,lon:S.lon},d=0; for(const r of vnvPath()){const b=wpt(r.id);if(r.dis>=nm)return destPt(a,brgTo(a,b),nm-d);a=b;d=r.dis;} return null; }
+// The one that gives the descent: chosen, or the next that can be used. While descending to
+// one, that one until leveled off, though the turn at its waypoint has begun [I]
+function vnvTarget(P=vnvPath()){ const on=S.vnv.on;
+ if(on&&on.i>=0&&on.i<legTo()&&S.fpl[on.i]===on.id&&["VPTH","ALTV"].includes(S.afcs.pitchCoupled)&&on.set<S.alt+250)return{...on,behind:true};
+ return P.find(r=>r.ok)||null; }
+function vnvConstraint(){ const v=S.vnv,t=vnvTarget(); return t&&{id:t.id,alt:t.set,offset:v.set&&v.wpt===t.id?v.offset:0,idx:t.i}; }
 // VNV flight control availability [guide 7.3]: GPS source, enabled VNV
 // profile with a constraint, sequencing not suspended (VNV is inhibited
 // while suspended), no parallel track (ATK offset). Crosstrack/track
@@ -1475,18 +1527,18 @@ function vnvConstraint(){ const v=S.vnv,to=Math.max(legTo(),0),on=v.on;
 function vnvArmable(){return !!(S.vnv.active&&vnvConstraint()&&cdiLabel()==="GPS"
  &&navSignal("GPS")&&!S.obs&&!S.seqSuspended&&!S.proc.susp&&!S.mfd.atkOfst);}
 function vnvEnable(){ // ENBL VNV softkey / Enable VNV menu [guide 5.7]
- S.vnv.done=null; const c=vnvConstraint(); if(!c)return false;
- Object.assign(S.vnv,{wpt:c.id,alt:c.alt,offset:c.offset,active:true,ack:false});return true; }
-function vnvCalc(){ const v=S.vnv,t=!obsLabel()&&vnvConstraint(); if(!t)return null; // none in OBS mode or suspended [guide p. 230]
- if(!v.set)Object.assign(v,{wpt:t.id,alt:t.alt,offset:0}); // on to the next one
- const w=wpt(t.id),own={lat:S.lat,lon:S.lon},to=legTo(),tan=Math.tan(v.fpa*Math.PI/180)*6076;
- let dis=distNm(own,w); if(t.idx>to&&to>=0){dis=distNm(own,activeDest());for(let k=to+1;k<=t.idx;k++)dis+=distNm(wpt(S.fpl[k-1]),wpt(S.fpl[k]));} // along the plan
- const altDiff=S.alt-v.alt,todDist=altDiff>0?altDiff/tan:0; if(t.behind)dis=todDist+v.offset; // on down at the same angle
- const left=dis-v.offset,distToTod=left-todDist;
- return{wpt:t.id,alt:v.alt,dis,altDiff,todDist,distToTod,timeToTod:S.gs>5?distToTod/S.gs:0,
-  vsReq:S.gs>5?-Math.round(altDiff/(Math.max(left,0.01)/S.gs*60)):0, // from here to the waypoint
-  vsTgt:-Math.round(S.gs*101.27*Math.tan(v.fpa*Math.PI/180)),
-  vdev:Math.round(S.alt-v.alt-Math.max(0,left)*tan),fpa:v.fpa};}
+ Object.assign(S.vnv,{done:null,active:true,ack:false}); vnvCalc(); return true; }
+function vnvCalc(){ if(obsLabel())return null; const v=S.vnv,t=vnvTarget(); if(!t)return null; // none in OBS mode or suspended [guide p. 230]
+ const alt=t.set,fpa=vnvFpa(),tan=Math.tan(fpa*Math.PI/180)*6076;
+ if(v.set)v.alt=alt; else Object.assign(v,{wpt:t.id,alt,offset:0}); // on to the next one
+ if(t.behind)t.at=Math.max(S.alt-alt,0)/tan; // on down at the same angle
+ const left=Math.max(t.at,0.01);
+ const altDiff=S.alt-alt,todDist=altDiff>0?altDiff/tan:0,distToTod=t.at-todDist,h=x=>S.gs>5?x/S.gs:0;
+ const lost=altDiff<-250||S.cdiSource==="GPS"&&(Math.abs(xtkNm())>cdiFullScale()||Math.abs(angDiff(dtkLeg(),S.trk))>90); // [guide Table 2-2; which limits is U]
+ return{wpt:t.id,i:t.i,alt,dis:t.dis,altDiff,todDist,distToTod,timeToTod:h(distToTod),timeToBod:h(left),
+  vsReq:S.gs>5?-Math.round(altDiff/(left/S.gs*60)):0, // from here to the waypoint
+  vsTgt:-Math.round(S.gs*101.27*Math.tan(fpa*Math.PI/180)),vdev:Math.round(S.alt-alt-Math.max(0,t.at)*tan),fpa,
+  far:!!t.far,behind:!!t.behind,down:distToTod<=0||S.vnv.down===t.id,on:S.gs>5&&!lost&&altDiff>0&&distToTod/S.gs<=1/60}; } // on: from a minute before the top of descent [guide p. 72]
 // PFD VNV indications (target altitude, VDI, RVSI) appear with the
 // "TOD within 1 minute" message and are removed per Table 2-2:
 // cancelled, >1 min before TOD, >250 ft below the target. VDI/RVSI
@@ -1500,25 +1552,49 @@ function vnvIndications(){const vc=vnvCalc(),none={show:false,vdi:false,rvsi:fal
  if(!todSoon&&!onPath)return none;
  const run=Math.max(vc.dis-S.vnv.offset,0.01);
  const reqFpa=Math.atan2(Math.max(S.alt-S.vnv.alt,0),run*6076)*180/Math.PI;
- const reachable=reqFpa<=6&&vc.vsReq>=-6000;
+ const reachable=vc.behind||reqFpa<=6&&vc.vsReq>=-6000;
  return{show:true,vdi:reachable,rvsi:reachable&&S.afcs.pitchCoupled!=="ALTV",
   target:true,todSoon,vc}; }
-function vnvCycleField(d){S.vnv.field=(S.vnv.field+d+4)%4;return S.vnv.field;}
-function vnvAdjust(d){const v=S.vnv;
- if(v.field===0){const ids=S.fpl.length?S.fpl:WPTS.map(w=>w.id);
-  let i=ids.indexOf(v.wpt);i=(i+d+ids.length)%ids.length;v.wpt=ids[i];v.set=true;}
- else if(v.field===1){v.alt=clamp(v.alt+d*100,0,20000);v.set=true;
-  // Changing the target during ALTV capture reverts to PIT with VPTH
-  // and the appropriate capture re-armed [guide 7.3 ALTV].
-  if(S.afcs.pitchCoupled==="ALTV"){S.afcs.pitchCoupled="PIT";S.afcs.pitRef=S.pitch;
-   if(v.active)S.afcs.pitchArmed="VPTH";v.ack=false;}}
- else if(v.field===2)v.offset=clamp(+(v.offset+d*0.5).toFixed(1),0,10);
- else v.fpa=clamp(+(v.fpa+d*0.5).toFixed(1),1,6);
- return v;}
+// Once a waypoint is behind, the next one gives the guidance, down the angle set for all;
+// steeper when the way from there needs it
+function vnvStep(){ const v=S.vnv,P=vnvPath();
+ const a=S.afcs,on=v.on;
+ // The altitude changed while leveling off there: to pitch hold, the descent armed again [guide 7.3]
+ if(on&&a.pitchCoupled==="ALTV"){const at=on.own?v.alt:vnvAlt(on.i); if(at!=null&&at!==a.altRef){Object.assign(a,{pitchCoupled:"PIT",pitRef:S.pitch,pitchArmed:v.active?"VPTH":""});v.ack=false;}}
+ if(v.set&&!["VPTH","ALTV"].includes(a.pitchCoupled)){const r=P.find(r=>r.id===v.wpt);if(!r||r.at<=0.05||r.set==null)Object.assign(v,{set:false,plan:false,offset:0});}
+ const t=vnvTarget(P),key=t&&t.id; if(key!==v.at){if(v.at!=null)v.now=null;if(t&&v.at!=null&&v.seen.includes(vnvKey(t))&&t.at>0.5){const deg=steep(S.alt-t.set,t.at);if(deg>v.fpa)v.now=Math.min(deg,6);}v.at=key;}
+ v.seen=P.filter(r=>r.ok).map(vnvKey);
+ const c=t&&vnvCalc(); v.down=c&&c.on&&(c.down||v.down===t.id)?t.id:null; } // the top of descent is behind, though the airplane sinks a little below the path
+// What the PFD says about it [guide Fig 5-137, 5-139]
+function vnvPrompt(){ const c=S.vnv.active&&S.cdiSource==="GPS"&&vnvCalc(); if(!c||!c.on||c.altDiff<100)return "";
+ return !c.down?"TOD within 1 minute":c.timeToBod<=1/60?"BOD within 1 minute":""; }
+// The two values of the profile box [guide p. 232]; they last until its waypoint is behind [I]
+function vnvAdjust(){ const v=S.vnv,c=v.active&&vnvCalc(); if(!c)return false; const fpa=x=>{v.now=clamp(Math.abs(x),0.1,6);};
+ return v.field?numOpen("MFD","fpa",".0.0.","-"+c.fpa.toFixed(1)+"°",fpa):
+  S.gs>5&&numOpen("MFD","vs",".0000...",signed(c.vsTgt,4)+"FPM",x=>fpa(Math.atan(Math.abs(x)/(S.gs*101.27))*180/Math.PI)); }
+// A waypoint's altitude, digit by digit; an airport's is asked MSL or above it [guide p. 234]
+// MSL or above the ground there [guide p. 193, 234]
+function askAgl(unit,key,w,v,set){ if(!w||w.kind!=="APT")return set(v);
+ numOpen(unit,key,".~",["",""],(_,s)=>set(s.includes("AGL")?Math.round((v+(w.elev||0))/100)*100:v)); S.num.ch=[v+"FT ","MSL"]; return true; }
+const altShown=v=>v>=18000?"FL"+Math.round(v/100):U.alt(v);
+const altSet=(i,v)=>askAgl("MFD","alt",wpt(S.fpl[i]),v,x=>{S.mfd.legAlt[i]=x;});
+const altEdit=i=>numOpen("MFD","alt","00000..",altText(legAltAt(i)??vnvShown(i)?.v??Math.round(S.alt/100)*100),v=>altSet(i,v),true);
+function altEnt(i){ const p=pubAltAt(i); if(p==null||vnvAlt(i)!=null||i>=fafIdx()&&(i>fafIdx()||vertGuided(aprLoaded())))return false; S.mfd.legAlt[i]=p; return true; }
+function altClear(i){ const set=S.mfd.legAlt[i],p=pubAltAt(i),used=vnvAlt(i),drop=()=>{if(p==null)delete S.mfd.legAlt[i];else S.mfd.legAlt[i]=false;},back=()=>{delete S.mfd.legAlt[i];};
+ if(used==null)return p!=null&&(vnvShown(i)||{}).calc?fmsConfirm("Edit or Revert to published VNV altitude of "+p+"FT?",()=>altEdit(i),"EDIT",["REVERT",back]):false;
+ if(p==null||p===used)return fmsConfirm("Remove VNV altitude constraint?",drop);
+ return fmsConfirm("Remove or Revert to published VNV altitude of "+p+"FT?",drop,"REMOVE",["REVERT",back]); }
+// How a waypoint's altitude is shown [guide Table 5-8]: large white worked out, small white for
+// reference, blue for guidance and small as published, dim when it can't be used
+function vnvShown(i,P=S.vnv.active?vnvPath():[]){ const to=legTo(); if(to>=0&&i<to||i<1&&to!==0)return null;
+ const r=P.find(x=>x.i===i)||{},used=r.set??vnvAlt(i),p=pubAltAt(i);
+ if(used!=null)return{v:used,small:used===p,used:true,dim:S.vnv.active&&!r.ok&&(!S.vnv.set||P.findIndex(x=>x.i===i)>P.findIndex(x=>x.id===S.vnv.wpt))};
+ if(r.calc!=null&&(S.mfd.legAlt[i]===false||p==null))return{v:Math.round(r.calc/100)*100,calc:true};
+ return p!=null?{v:p,small:true}:null; }
 // CNCL VNV: guidance disabled until manually re-enabled; V DEV, VS REQ
 // and TIME TO TOD go invalid (dashed), VDI/RVSI are removed [guide 5.7].
 function vnvCancel(){S.vnv.active=false;S.vnv.edit=false;S.vnv.ack=false;
- S.vnv.immediate=false;S.vnv.nonPathAt=0;S.vnv.done=null;
+ S.vnv.immediate=false;S.vnv.nonPathAt=0;S.vnv.done=S.vnv.on=S.vnv.now=null;
  if(S.afcs.pitchArmed==="VPTH")S.afcs.pitchArmed="";
  S.afcs.pitchArmedV="";
  if(["VPTH","ALTV"].includes(S.afcs.pitchCoupled)){S.afcs.pitchCoupled="PIT";S.afcs.pitRef=S.pitch;}
@@ -1527,11 +1603,11 @@ function vnvCancel(){S.vnv.active=false;S.vnv.edit=false;S.vnv.ack=false;
 // waypoint's designated constraint while the flight plan is still
 // flown laterally; confirmation window first [guide 5.7]. A waypoint
 // without a designated constraint selects the first one that has one.
-function vnvDirectTo(){ const i=S.fplCursor,at=vnvAlt(i);
- let c=at!=null&&i>=Math.max(legTo(),1)?{id:S.fpl[i],alt:at,offset:0}:vnvConstraint(); if(!c)return false;
+function vnvDirectTo(){ const v=S.vnv,i=S.fplCursor,at=vnvAlt(i),here=at!=null&&i>=Math.max(legTo(),1);
+ const c=here?{id:S.fpl[i],alt:at,offset:0}:vnvConstraint(); if(!c)return false;
  return fmsConfirm("Activate vertical Direct-to to: "+c.alt+"FT at "+c.id+"?",()=>{ // down from here, spread along the plan [guide p. 231]
-  Object.assign(S.vnv,{wpt:c.id,alt:c.alt,offset:c.offset,set:true,active:true,done:null,ack:false});
-  const v=vnvCalc(); if(v&&v.altDiff>0)S.vnv.fpa=clamp(Math.atan2(v.altDiff,Math.max(v.dis-c.offset,.01)*6076)*180/Math.PI,.1,6); }); }
+  Object.assign(v,{wpt:c.id,alt:c.alt,offset:c.offset,plan:here||!v.set||!!v.plan,set:true,active:true,done:null,ack:false,now:null});
+  const t=vnvCalc(); if(t&&t.altDiff>0)v.now=clamp(steep(t.altDiff,t.dis-c.offset),.1,6); v.at=c.id; }); }
 // After ALTV capture: arm VPTH for the next designated constraint in
 // the plan, or, at the last VNV waypoint, hold altitude and cancel
 // armed VNV modes [guide 7.3].
