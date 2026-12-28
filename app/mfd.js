@@ -183,7 +183,7 @@ function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
   const o={1:"PREV",2:"OFF",9:"NEXT",10:"LEGEND",11:"BACK",12:"CHKLIST"};
   alts.forEach((a,i)=>o[3+i]=a); return L(o); }
  // Page top levels: base ENGINE1/MAP3/CHKLIST12 + page fragment
- if(p==="NAVMAP")return L({1:"ENGINE",3:"MAP",10:S.declutterLevel===0?"DCLTR":"DCLTR-"+S.declutterLevel,11:"SHW CHRT",12:"CHKLIST"});
+ if(p==="NAVMAP")return L({1:"ENGINE",3:"MAP",10:declutterLabel(),11:"SHW CHRT",12:"CHKLIST"});
  if(p==="TRAFFIC"&&S.mfdSoft===16)return L({1:"ENGINE",3:"MAP",5:"BELOW",6:"NORMAL",7:"ABOVE",8:"UNREST",11:"BACK",12:"CHKLIST"});
  if(p==="TRAFFIC")return L({1:"ENGINE",3:"MAP",5:"STANDBY",6:"OPERATE",7:"TEST",8:"ALT MODE",12:"CHKLIST"}); // oracle TAS
  if(p==="STRMSCP")return L({1:"ENGINE",3:"MAP",5:"MODE",6:"VIEW",8:"CLEAR",12:"CHKLIST"});
@@ -2127,8 +2127,7 @@ function drawOverlays(c){
   items.slice(off,off+vis).forEach((it0,ri)=>{const i=off+ri,y=77+ri*30,sel=i===S.mfd.menu.idx;
    const dis=S.mfd.menu.disabled&&S.mfd.menu.disabled.includes(it0);
    if(sel)rect(c,23,y-20,249,26,C.cyn);
-   txt(c,it0.slice(0,30),26,y-8,14,sel?C.blk:dis?"#808080":C.w);
-   if(it0==="Declutter")txt(c,S.declutterLevel===0?"NONE":String(S.declutterLevel),268,y-8,14,sel?C.blk:C.cyn,"r");});
+   txt(c,menuText(it0).slice(0,30),26,y-8,14,sel?C.blk:dis?"#808080":C.w);});
   if(off>0)txt(c,"▲",268,66,12,C.w,"r");
   if(off+vis<items.length)poly(c,[[258,47+bh-14],[268,47+bh-14],[263,47+bh-7]],C.w);
   txt(c,"Press the FMS CRSR knob to",148,47+bh+36,14,C.w,"c");

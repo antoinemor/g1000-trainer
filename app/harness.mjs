@@ -500,6 +500,13 @@ const mfdBefore=S.mfd.page;api.onSoftkey("PFD",10);A(S.pfd.nrstWindow===true&&S.
 S.declutterLevel=3;S.pfdSoft=1;api.onSoftkey("PFD",1);A(S.declutterLevel===0,"DCLTR 4 levels wrap (guide Table 5-3)");
 api.onSoftkey("PFD",3);A(S.pfd.insetLayers.TRAFFIC===1,"INSET TRAFFIC TRFC-1");
 api.onSoftkey("PFD",3);A(S.pfd.insetLayers.TRAFFIC===2,"INSET TRAFFIC TRFC-2");
+// TRFC-2 shows traffic only [DA40 guide p. 21], so the other map keys are subdued and do nothing [p. 20]
+{const keys=[1,4,5,6,7,8],labs=api.pfdSoftLabels(),st=()=>keys.map(i=>globalThis.softState("PFD",labs[i])).join(),was=JSON.stringify([S.declutterLevel,S.pfd.insetLayers]);
+ A(st()==="dim,dim,dim,dim,dim,dim","TRFC-2 subdues "+keys.map(i=>labs[i])+": "+st());
+ for(const i of keys)api.onSoftkey("PFD",i);
+ A(JSON.stringify([S.declutterLevel,S.pfd.insetLayers])===was,"subdued inset keys do nothing");
+ A(["OFF",labs[3],"BACK"].every(l=>globalThis.softState("PFD",l)!=="dim"),"OFF, TRFC-2 and BACK still work");
+ S.pfd.insetLayers.TRAFFIC=1;A(!st().includes("dim")&&globalThis.softState("PFD","TOPO")==="sel","TRFC-1 keeps them, TOPO as it was");S.pfd.insetLayers.TRAFFIC=2;}
 api.onSoftkey("PFD",3);A(S.pfd.insetLayers.TRAFFIC===false,"INSET TRAFFIC off");
 // --- PFD softkey tree vs softkeys.json trees 0/1 + guide ---
 {const P=globalThis.PFD_SOFT;
@@ -1952,6 +1959,8 @@ console.log("ALL PASS (NRST/TMR)");
  A2(api.PROC_OPTIONS[0]==="ACTIVATE VECTOR-TO-FINAL"&&api.PROC_OPTIONS[3]==="SELECT APPROACH","oracle PROC order");
  S.mfd.page="NAVMAP";api.openPageMenu();
  A2(S.mfd.menu.items.join("|")==="Map Setup|Declutter|Measure Bearing/Distance|Clear Stormscope\u00ae Lightning|Show Chart","oracle MAP PAGE MENU");
+ {const d=S.declutterLevel;S.declutterLevel=1;const one=globalThis.menuText("Declutter");S.declutterLevel=0;const none=globalThis.menuText("Declutter");S.declutterLevel=d;
+  A2(one==="Declutter (Current DCLTR-1)"&&none==="Declutter"&&globalThis.menuText("Map Setup")==="Map Setup","declutter level next to the menu option [guide Fig 5-4, 5-21]: "+one);}
  S.mfd.page="FPL";api.openPageMenu(); // toggles closed first
  api.openPageMenu();A2(S.mfd.menu.items.length===25,"FPL menu 25 items "+S.mfd.menu.items.length);
  S.mfd.menu=null;S.mfd.page="FPLCAT";api.openPageMenu();
