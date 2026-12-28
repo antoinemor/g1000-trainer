@@ -3574,6 +3574,7 @@ function mtxt(c, s, x, y, size, color, align, advCap, opts) {
 // drawing below is in native px. Original clean-room drawing.
 function nPanel(c, x0, y0, x1, y1, title) {
   panelFill(c, x0, y0, x1 - x0, y1 - y0);
+  hairRect(c, x0, y0, x1 - x0, y1 - y0, PT.panelEdge, 1);
   if (title) { const tw = advWidth(title, PT.txt.title * CAP_RATIO / PERSP.guest.s, false) * PERSP.guest.s + 16;
     rrect(c, x0 + 8, y0 - 9, tw, 18, 4); c.fillStyle = PT.titleTab; c.fill();
     c.strokeStyle = PT.panelEdge; c.lineWidth = 1; c.stroke();
