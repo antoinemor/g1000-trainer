@@ -299,11 +299,7 @@ function buildUnit(unit,isPFD){
     if(outer)fplTurn(d,false); else if(S.fplHead==null)wpeOpen("PFD",d,"FPL"); }
    else if(S.pfd.nrstWindow)nrstTurn(d);
    else if(S.pfdPanel==="TMR"){ // large/outer highlights, small/inner enters [guide]
-    if(outer)S.refs.field=clamp(S.refs.field+d,0,5); // 0 timer,1 GLIDE,2 VR,3 VX,4 VY,5 MINIMUMS
-    else if(S.refs.field===0&&!S.timer.running){S.timer.preset=clamp(S.timer.preset+d*60,0,36000);
-     S.timer.mode=S.timer.preset>0?"DOWN":"UP";S.timer.elapsed=S.timer.preset||0;}
-    else if(S.refs.field>0){const f=["vglide","vr","vx","vy","mins"][S.refs.field-1];
-     S.refs[f]=clamp(S.refs[f]+d*(f==="mins"?50:1),0,f==="mins"?16000:250);} }
+    refsTurn(d,outer); }
    else turnRange(true,d); } else fmsTurn(d,outer); },
   ()=>{ if(S.num&&S.num.unit===(isPFD?"PFD":"MFD"))S.num=null;
    else if((isPFD?S.pfd.procWindow:S.mfd.page==="PROC")&&procChoices())S.proc.shut=true; // leaves the list [guide p. 242]
@@ -589,6 +585,19 @@ function fplDo(it,unit){ const r=fplRows()[fplAt()]||{},ask=(k,what)=>{const R=S
  else return false;
  return true; }
 function vnvProfile(){ S.vnv.edit=true; S.vnv.field=0; S.mfd.cursorOn=true; }
+// REFERENCES window: the large FMS knob goes from field to field, the small one
+// changes the field, ENT goes to the next one [guide p. 41-42, 51, 77].
+const REF_FIELDS=()=>["time","dir","start","vglide","vglide.on","vr","vr.on","vx","vx.on","vy","vy.on","minsMode","mins",...S.refs.minsMode==="TEMP COMP"?["minsTemp"]:[]];
+function refsTurn(d,outer){ const R=S.refs,T=S.timer,[k,on]=R.field.split(".");
+ if(outer){const F=REF_FIELDS();R.field=F[clamp(F.indexOf(R.field)+d,0,F.length-1)];}
+ else if(k==="time"){if(!T.running)T.elapsed=T.preset=clamp((T.preset||0)+60*d,0,36000);} // by the minute [U]
+ else if(k==="dir"){if(!T.running)T.mode=d>0?"DOWN":"UP";}
+ else if(on)(R.on=R.on||{})[k]=d>0; // clockwise ON
+ else if(k==="minsMode"){const M=["OFF","BARO","TEMP COMP"];R.minsMode=M[clamp(M.indexOf(R.minsMode)+d,0,2)];}
+ else if(k==="mins")R.mins=clamp(R.mins+50*d,0,16000);
+ else if(k==="minsTemp")R.minsTemp=clamp((R.minsTemp??15)+d,-60,60);
+ else if(k!=="start")R[k]=clamp(R[k]+d,0,250); }
+function refsEnt(){ if(S.refs.field==="start")timerEnt(); else refsTurn(1,true); }
 function rightKey(lab,isPFD){ const unit=isPFD?"PFD":"MFD"; S.fmsUnit=unit; if(S.num&&S.num.unit===unit&&lab!=="ENT"&&lab!=="CLR")S.num=null;
  if((lab==="ENT"||lab==="CLR")&&fmsWinKey(unit,lab))return;
  if(isPFD){ // cross-unit keys act on own unit [guide]
@@ -615,12 +624,7 @@ function rightKey(lab,isPFD){ const unit=isPFD?"PFD":"MFD"; S.fmsUnit=unit; if(S
       S.fplCursor=clamp(S.fplActive+1,0,S.fpl.length-1);} }
     else if(S.pfd.fplWindow)askLeg(S.fplHead==null?S.fplCursor:0);
     else if(S.pfd.nrstWindow)nrstEnt();
-    else if(S.pfdPanel==="TMR"){const f=S.refs.field;
-     if(f===0){if(S.timer.running)S.timer.running=false;
-      else if(S.timer.elapsed!==(S.timer.preset||0))S.timer.elapsed=S.timer.preset||0; else S.timer.running=true;}
-     else if(f>=1&&f<=4){const k=["vglide","vr","vx","vy"][f-1];
-      S.refs.on=S.refs.on||{};S.refs.on[k]=!S.refs.on[k];} // ON/OFF field [guide]
-     else if(f===5)S.refs.minsMode=S.refs.minsMode==="BARO"?"OFF":"BARO"; }
+    else if(S.pfdPanel==="TMR")refsEnt();
     else if(S.pfdSoft===4&&S.xpdr.entry&&S.xpdr.entry.length===4){S.xpdr.code=parseInt(S.xpdr.entry,10);S.xpdr.entry=null;S.pfdSoft=3;} }
   else if(lab==="D→"){ // PFD Direct-To Window [guide Fig 5-50]; from NRST window
    // the highlighted nearest airport is the destination [guide]
@@ -906,9 +910,7 @@ function entPress(){ const p=S.mfd.page; S.fmsUnit="MFD"; if(fmsWinKey("MFD","EN
    chkToggle(S.mfd.chkCat,S.mfd.chkItem);chkAdvance();} }
  else if(p==="UTILITY"){const m=mfdSoftInit(),u=S.mfd.util;
   if(m.utilCursor===0)S.timer.mode=S.timer.mode==="UP"?"DOWN":"UP";
-  else if(m.utilCursor===1){if(S.timer.running)S.timer.running=false;
-   else if(S.timer.elapsed){S.timer.elapsed=S.timer.preset||0;} // RESET?
-   else S.timer.running=true;} // START?/STOP?/RESET? [guide p.41]
+  else if(m.utilCursor===1)timerEnt();
   else if(m.utilCursor===2)u.flightCrit=u.flightCrit==="PWR-ON"?"IN-AIR":"PWR-ON";
   else u.depCrit=u.depCrit==="PWR-ON"?"IN-AIR":"PWR-ON";}
  else if(p==="GPS"){const m=mfdSoftInit();

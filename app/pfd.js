@@ -793,14 +793,14 @@ function drawSetup(c){const y=pfdWin(c,"PFD SETUP MENU"),w=S.pfd.setup;
 // Manual display backlight. AUTO follows the cockpit's light, which isn't simulated.
 function dimScreen(c,l){if(l.mode==="MANUAL"&&l.pct<100){c.save();c.globalAlpha=.9*(1-l.pct/100);rect(c,0,0,1024,768,C.blk);c.restore();}}
 
-function drawReferences(c){const y=pfdWin(c,"REFERENCES",S.refs.minsMode==="TEMP COMP"?217:195),R=S.refs,e=Math.abs(S.timer.elapsed),two=n=>String(Math.floor(n)).padStart(2,"0");
- winLab(c,"TIMER",7,y+33);winVal(c,two(e/3600)+":"+two(e/60%60)+":"+two(e%60),70,y+33);winVal(c,S.timer.mode||"UP",172,y+33);
- winVal(c,S.timer.running?"STOP?":e!==(S.timer.preset||0)?"RESET?":"START?",222,y+33,{on:R.field===0});winRule(c,y+47);
+function drawReferences(c){const y=pfdWin(c,"REFERENCES",S.refs.minsMode==="TEMP COMP"?217:195),R=S.refs,at=k=>R.field===k,e=Math.abs(S.timer.elapsed),two=n=>String(Math.floor(n)).padStart(2,"0");
+ winLab(c,"TIMER",7,y+33);winVal(c,two(e/3600)+":"+two(e/60%60)+":"+two(e%60),70,y+33,{on:at("time")});winVal(c,S.timer.mode==="DOWN"?"DN":"UP",172,y+33,{on:at("dir")});
+ winVal(c,timerPrompt(),222,y+33,{on:at("start")});winRule(c,y+47);
  [["GLIDE","vglide"],["Vr","vr"],["Vx","vx"],["Vy","vy"]].forEach(([l,k],i)=>{const yy=y+61+22*i,on=!!(R.on&&R.on[k]);
-  winLab(c,l,7,yy);winVal(c,R[k]+"KT"+(R[k]!==acft().speeds[k]?"*":""),117,yy,{on:R.field===i+1}); // * = not the default [guide p. 51]
-  winArrow(c,234,yy,-1,on);txt(c,on?"ON":"OFF",WIN.x+261,yy,17,C.cyn,"c");winArrow(c,288,yy,1,!on);});
+  winLab(c,l,7,yy);winVal(c,R[k]+"KT"+(R[k]!==acft().speeds[k]?"*":""),117,yy,{on:at(k)}); // * = not the default [guide p. 51]
+  winArrow(c,234,yy,-1,on);winVal(c,on?"ON":"OFF",261-txtW(c,on?"ON":"OFF",17)/2,yy,{on:at(k+".on")});winArrow(c,288,yy,1,!on);});
  winRule(c,y+163);
- winLab(c,"MINIMUMS",7,y+178);minsRow(c,99,y+178,288,R.field===5?1:-1,7,y+200);}
+ winLab(c,"MINIMUMS",7,y+178);minsRow(c,99,y+178,288,R.field==="minsMode"?0:R.field==="mins"?1:R.field==="minsTemp"?2:-1,7,y+200);}
 // OFF, BARO or TEMP COMP and the altitude, then the temperature with the altitude it gives [guide Fig 2-41]
 function minsRow(c,x,y,right,at,tx,ty,apt){const R=S.refs,m=R.minsMode;
  winArrow(c,x,y,-1,m!=="OFF");winVal(c,m,x+10,y,{on:at===0});winArrow(c,x+17+txtW(c,m,17)+4,y,1,m!=="TEMP COMP");

@@ -525,7 +525,7 @@ api.onSoftkey("PFD",3);A(S.pfd.insetLayers.TRAFFIC===false,"INSET TRAFFIC off");
  A(wt(2,80,20,0)==='["20"]',"OPTN 2: speed");
  A(wt(3,328,4,0)==='["315","4"]',"OPTN 3: true direction, speed "+wt(3,328,4,0));
  A(wt(3,13,4,0)==='["360","4"]',"OPTN 3: north is 360 "+wt(3,13,4,0));}
-S.pfdSoft=0;S.pfdPanel=null;S.timer={running:false,elapsed:0};S.refs.field=0;
+S.pfdSoft=0;S.pfdPanel=null;S.timer={running:false,elapsed:0};S.refs.field="start";
 api.onSoftkey("PFD",9);A(S.pfdPanel==="TMR"&&S.pfdSoft===0,"TMR/REF opens window, stays top [E 255]");
 api.rightKey("ENT",true);A(S.timer.running===true,"TMR ENT START?");
 S.timer.elapsed=65;api.rightKey("ENT",true);A(S.timer.running===false&&S.timer.elapsed===65,"TMR ENT STOP?");
@@ -1341,11 +1341,17 @@ console.log("ALL PASS (charts)");
  {const cb=rafCb;rafCb=null;if(cb)cb(3990);}
  api.rightKey("ENT",true);A(!S.pfd.nrstInfo&&S.pfd.nrstIdx===1,"ENT on BACK: the list, on the next airport");S.pfd.nrstIdx=0;
  S.pfd.nrstWindow=false;
- S.pfdPanel="TMR";S.refs.field=1;api.rightKey("ENT",true);
- A(S.refs.on.vglide===false,"TMR ENT toggles GLIDE flag OFF");
- api.rightKey("ENT",true);A(S.refs.on.vglide===true,"TMR ENT toggles GLIDE ON");
- S.refs.field=5;S.refs.minsMode="BARO";api.rightKey("ENT",true);
- A(S.refs.minsMode==="OFF","MINIMUMS BARO->OFF");api.rightKey("ENT",true);
+ {const R=S.refs,T=S.timer,ent=()=>api.rightKey("ENT",true),big=d=>fms.turn(d,"outer",false),was=structuredClone(T);S.pfdPanel="TMR";R.field="time";
+ const seen=[R.field];for(let i=0;i<14;i++){big(1);if(seen.at(-1)!==R.field)seen.push(R.field);}
+ A(seen.join()==="time,dir,start,vglide,vglide.on,vr,vr.on,vx,vx.on,vy,vy.on,minsMode,mins","REFERENCES: the large knob stops at every field "+seen);
+ R.field="vglide";const g0=R.vglide;turn(1);ent();A(R.vglide===g0+1&&R.field==="vglide.on","ENT goes from the speed to its ON/OFF field [guide p. 51]");R.vglide=g0;
+ turn(-1);A(R.on.vglide===false&&R.on.vr,"small knob left: GLIDE OFF, only GLIDE");turn(1);A(R.on.vglide===true,"small knob right: ON");big(1);A(R.field==="vr","then the next speed");
+ R.field="minsMode";R.minsMode="OFF";turn(1);ent();A(R.minsMode==="BARO"&&R.field==="mins","MINIMUMS: BARO, ENT goes to the altitude [guide p. 77]");big(-1);turn(-1);A(R.minsMode==="OFF","and OFF again");
+ Object.assign(T,{running:false,elapsed:0,mode:"UP",preset:0});R.field="time";turn(2);ent();turn(1);ent();A(T.elapsed===120&&T.mode==="DOWN"&&R.field==="start","timer set to 2 minutes, DN [guide p. 41]");
+ ent();T.elapsed=30;ent();ent();A(!T.running&&T.elapsed===120&&T.mode==="DOWN","RESET? before zero: back to 2 minutes");
+ ent();T.mode="UP";T.elapsed=5;ent();ent();A(!T.running&&T.elapsed===0,"RESET? once it counts up: zero");
+ R.field="time";turn(1);S.mfd.page="UTILITY";S.mfd.cursorOn=true;S.mfd.utilCursor=1;api.entPress();A(T.running&&T.elapsed===60,"a set time starts from the Utility page too");api.entPress();
+ S.timer=was;S.mfd.cursorOn=false;S.mfd.page="NAVMAP";R.field="start";}
  const pfd=fs.readFileSync("app/pfd.js","utf8");
  A(pfd.includes("WIN={x:708,w:306,h:221,bottom:655}")&&pfd.includes('pfdWin(c,"REFERENCES"')&&
    pfd.includes('pfdWin(c,"NEAREST AIRPORTS"'),"NRST/TMR lower-right slot x708 y490, guide titles");
