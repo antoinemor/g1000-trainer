@@ -196,6 +196,15 @@ function setAltBug(v){ S.altBug=clamp(Math.round(v),0,15000); S.demoAlt=S.altBug
  // acknowledges the VPTH descent from Altitude Hold [guide 7.3 VPTH].
  if(S.afcs.pitchArmed==="VPTH"){const vc=vnvCalc(); if(vc&&vc.timeToTod<=5/60)S.vnv.ack=true;}
  return S.altBug; } // Selected Altitude only: the ALT reference stays [guide p447]
+// Metric altitude readouts, with those in feet [guide p. 53]; null when METERS is off
+const metersOn=()=>S.pfd.meters??S.pfd.altUnit==="METERS";
+const altMeters=()=>metersOn()?{sel:Math.round(S.altBug*0.3048),ind:Math.round(S.alt*0.3048)}:null;
+// ALT knob: thousands and hundreds of feet, or 500 and 50 m [guide p. 9]. From an
+// altitude that isn't a multiple of the small step, the next one that is [I].
+function altKnob(d,outer){ const ft=metersOn()?1/0.3048:1,step=metersOn()?50:100,n=S.altBug/ft/step;
+ const from=d>0?Math.floor(n+.01):Math.ceil(n-.01);
+ return setAltBug((from+d*(outer?10:1))*step*ft); }
+if(typeof globalThis!=="undefined")globalThis.altMeters=altMeters;globalThis.altKnob=altKnob;
 const DEMO_MODES=["MANUAL","TRK FPL","TRK FPL+V"];
 function setDemoMode(m){ if(!DEMO_MODES.includes(m))return false;
  S.demoMode=m; S.demoAlt=S.altBug; S.demoHdg=S.hdgBug; return true; } // capture current alt/bug on switch [I]

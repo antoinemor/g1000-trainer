@@ -113,8 +113,8 @@ window.addEventListener("keydown",e=>{
  const k=e.key.toLowerCase();
  if(k==="q")S.hdgBug=wrap360(S.hdgBug-1);
  else if(k==="a")S.hdgBug=wrap360(S.hdgBug+1);
- else if(k==="w")setAltBug(S.altBug+100);
- else if(k==="s")setAltBug(S.altBug-100);
+ else if(k==="w")altKnob(1,false);
+ else if(k==="s")altKnob(-1,false);
  else if(k==="d"){ cycleDemoMode(); S.demoOverlayUntil=S.time+6; renderHelp(); }
  else if(k==="g"){ gaPress(); if(centreRefresh)centreRefresh(); }
  else if(k==="c"){ if(!e.repeat){ cwsPress(true); if(centreRefresh)centreRefresh(); } }
