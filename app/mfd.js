@@ -203,7 +203,7 @@ function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
  if(auxSoft(p))return L(auxSoft(p));
  if(p==="CHKLIST"){ // SYSTEM/CHECK/EXIT/EMERGCY [guide Fig 8-103];
   // CHECK<->UNCHECK dynamic; RETURN from emergency [p.578]
-  const o={1:"SYSTEM",6:S.mfd.chkDone[S.mfd.chkCat+":"+S.mfd.chkItem]?"UNCHECK":"CHECK",
+  const o={1:"SYSTEM",6:chkIsDone(S.mfd.chkCat,S.mfd.chkItem)?"UNCHECK":"CHECK",
    11:"EXIT",12:"EMERGCY"};
   if(m.chkEmerg)o[10]="RETURN"; return L(o); }
  if(p==="PROC"){ if(S.proc.view==="load")return L({1:"ENGINE",6:"DP",7:"STAR",8:"APR",11:"GO BACK",12:"CHKLIST"});
@@ -244,7 +244,7 @@ function mfdSoftStateOf(lb){ const p=S.mfd.page,m=mfdSoftInit();
  if(nrstMine(p)&&nrstSoft(lb)!=null)return nrstSoft(lb);
  if(["BELOW","NORMAL","ABOVE","UNREST"].includes(lb))return (m.trafficAlt||"UNREST")===lb?"sel":"";
  if(lb==="CHECK"||lb==="UNCHECK")
-  return CHECKLIST[S.mfd.chkCat][1][S.mfd.chkItem]?"":"dim"; // the CHECKLIST field, GO TO NEXT row
+  return checklistCats()[S.mfd.chkCat][2][S.mfd.chkItem]?"":"dim"; // the CHECKLIST field, GO TO NEXT row
  if(p==="TRIP"&&["AUTO","MANUAL"].includes(lb))return m.tripMode===lb?"sel":"";
  if(p==="TRIP"&&["FPL","WPTS"].includes(lb))return m.tripSel===lb?"sel":"";
  if(p==="GPS"&&["GPS1","GPS2"].includes(lb))return m.gpsRx===+lb[3]?"sel":"";
@@ -1263,39 +1263,41 @@ function drawAux(c,page){
 }
 function drawChecklist(c){ // [guide p.576-578] GROUP/CHECKLIST fields,
  // green checkmark in box + green line when checked, white box on the
- // selected item, finished banner, GO TO NEXT CHECKLIST? row.
+ // selected item, finished banner, GO TO NEXT CHECKLIST? row. Long
+ // club-checklist items wrap inside the box (checklistLines).
  c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");
- const cat=CHECKLIST[S.mfd.chkCat],items=cat[1];
- gbox(c,72,35,730,600,"CHECKLIST - "+S.aircraft);
- lab(c,"GROUP",100,72);val(c,S.mfd.chkEmerg?"EMERGENCY PROCEDURES":cat[0],782,72,"r");
+ const cats=checklistCats(),cat=cats[Math.min(S.mfd.chkCat,cats.length-1)],items=cat[2];
+ gbox(c,72,35,730,600,"CHECKLIST - "+S.aircraft+(checklistTail()?" "+checklistTail():""));
+ lab(c,"GROUP",100,72);txt(c,cat[0],782,64,checklistFieldSize(cat[0]),C.cyn,"r");
  if(S.mfd.cursorOn&&S.mfd.chkItem<0)rect(c,96,82,690,26,S.mfd.editing?"rgba(255,255,0,0.25)":"rgba(0,255,255,0.18)");
- lab(c,"CHECKLIST",100,102);val(c,S.mfd.editing?S.mfd.editing.value:cat[0],782,102,"r");
+ lab(c,"CHECKLIST",100,102);{const v=S.mfd.editing?S.mfd.editing.value:cat[1];txt(c,v,782,94,checklistFieldSize(v),C.cyn,"r");}
  LN(c,90,116,784,116,C.w,1);
- const rows=[];CHECKLIST.forEach(([name,its],ci)=>{rows.push({cat:name,ci});
-  its.forEach((it,ii)=>rows.push({it,ci,ii}));
-  rows.push({next:true,ci,ii:its.length});});
+ const rows=[];cats.forEach(([group,name,its],ci)=>{rows.push({cat:name,emg:group.startsWith("EMERGENCY"),ci,h:28});
+  its.forEach((it,ii)=>{const lines=checklistLines(it);rows.push({it,lines,ci,ii,h:lines.length*22+6});});
+  rows.push({next:true,ci,ii:its.length,h:28});});
  const cur=rows.findIndex(r=>r.ci===S.mfd.chkCat&&r.ii===Math.max(S.mfd.chkItem,0));
- const vis=16,off=Math.max(0,Math.min(cur-vis+3,rows.length-vis));
+ let off=Math.max(0,cur-3),used=rows.slice(off,cur+1).reduce((a,r)=>a+r.h,0);
+ while(used>470&&off<cur){used-=rows[off].h;off++;}
  c.save();c.beginPath();c.rect(74,122,726,470);c.clip();
- let y=146;
- rows.slice(off,off+vis).forEach(r=>{
-  if(r.cat!==undefined)txt(c,r.cat,100,y,17,C.cyn);
+ let y=146,shown=0;
+ for(let ri=off;ri<rows.length&&shown<470;ri++){const r=rows[ri];
+  if(r.cat!==undefined)txt(c,r.cat,100,y,17,r.emg?C.yel:C.cyn);
   else if(r.next){const sel=S.mfd.cursorOn&&r.ci===S.mfd.chkCat&&r.ii===S.mfd.chkItem;
    if(sel)rect(c,96,y-20,680,28,null,C.w);
    txt(c,"GO TO NEXT CHECKLIST?",110,y,17,sel?C.w:C.cyn);}
-  else{const done=S.mfd.chkDone[r.ci+":"+r.ii],
+  else{const done=chkIsDone(r.ci,r.ii),
     sel=S.mfd.cursorOn&&r.ci===S.mfd.chkCat&&r.ii===S.mfd.chkItem;
-   if(sel)rect(c,96,y-20,680,28,null,C.w); // white box [p.576]
+   if(sel)rect(c,96,y-20,680,r.h,null,C.w); // white box [p.576]
    rect(c,110,y-17,18,18,null,done?"#00C000":C.w);
-   if(done)txt(c,"✓",119,y-2,17,"#00C000","c");
-   const warn=/WARNING/.test(r.it);
-   txt(c,checklistText(r.it),140,y,17,
-    done?"#00C000":warn?C.yel:sel?C.w:"#7FB2FF");}
-  y+=28;});
+   if(done)txt(c,"\u2713",119,y-2,17,"#00C000","c");
+   const warn=/^(WARNING|CAUTION)/.test(r.it);
+   r.lines.forEach((ln,li)=>txt(c,ln,140,y+li*22,17,
+    done?"#00C000":warn?C.yel:sel?C.w:"#7FB2FF"));}
+  y+=r.h;shown+=r.h;}
  c.restore();
  if(off>0)txt(c,"^",790,146,17,C.cyn,"c");
- if(off+vis<rows.length)txt(c,"v",790,146+(vis-1)*28,17,C.cyn,"c");
- const allDone=items.every((_,ii)=>S.mfd.chkDone[S.mfd.chkCat+":"+ii]);
+ if(off+1<rows.length&&shown>=470)txt(c,"v",790,570,17,C.cyn,"c");
+ const allDone=items.every((_,ii)=>chkIsDone(S.mfd.chkCat,ii));
  txt(c,allDone?"*Checklist Finished*":"*CHECKLIST NOT FINISHED*",
   100,622,17,allDone?"#00C000":C.yel); // [guide p.577]
  c.restore();}
