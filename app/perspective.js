@@ -3591,12 +3591,278 @@ function drawRadarTiles(c, proj, clip) {
   }
   c.restore(); return drew;
 }
+
+// ---- Map symbology port (Phase 1 batch A) ----
+// Legacy G1000 map fixes (app/pfd.js drawMapSymbol/placeMapLabels,
+// app/mfd.js drawBasemap/drawAirspace/drawObstacles/drawMetarFlag,
+// app/state.js aptSizeClass) ported to Perspective+ Detail levels.
+// Provenance is the legacy guide citations in those files (Pilot's
+// Guide App. F symbols, Tables 5-1/5-2/5-3 ranges/declutter, MUTCD
+// M1-1 shields, FAA DOF); Perspective+-specific styling is
+// candidate until an oracle map capture proves it. Already present
+// before this port: towered-blue vs non-towered disc, cyan fix
+// triangle, METAR category colour, VOR hexagon, DTO magenta line.
+// Fixed here: non-towered purple (was magenta), runway-aligned
+// airport symbol + serviced ticks / restricted R / soft hollow,
+// airport size classes, DOF obstacle carets, MUTCD road shields
+// (rd.c), plain airspace ceiling labels offset above markers,
+// XM METAR flags (was a dot), VOR subtypes + compass roses,
+// DTO destination barbs + boxed route labels, label declutter.
+const PERSP_MAGVAR = -13; // NY variation, east positive (legacy state.js)
+const perspTxtW = (s, size) =>
+  advWidth(s, size * CAP_RATIO / PERSP.guest.s, false) * PERSP.guest.s;
+function perspAptRunwayFt(w) {
+  if (w.rwyLen) return w.rwyLen;
+  const m = /(\d+)FT/.exec(w.rwy || "");
+  return m ? +m[1] : null;
+}
+// Size class [legacy Table 5-2]: Large >=8100 ft, Medium >=5000 ft
+// or towered, Small otherwise. Radii are the legacy symbol radii.
+function perspAptSizeClass(w) {
+  const ft = perspAptRunwayFt(w);
+  if (ft != null && ft >= 8100) return "LARGE";
+  if ((ft != null && ft >= 5000) || w.towered) return "MEDIUM";
+  return "SMALL";
+}
+const PERSP_APT_R = { LARGE: 11.5, MEDIUM: 9.5, SMALL: 7.5 };
+const PERSP_APT_RANGE = { LARGE: 250, MEDIUM: 150, SMALL: 50 };
+// Obstacle colour by top (MSL) vs aircraft altitude [legacy App. F]:
+// red within 100 ft or above, yellow 100-1000 ft below, gray beyond
+// (gray tier needs the legacy OBSTACLE setup feature: never drawn).
+function perspObstacleColor(amslFt) {
+  const d = S.sim.alt - amslFt;
+  return d <= 100 ? "#FF2020" : d <= 1000 ? "#FFD020" : "#A0A0A0";
+}
+// Road shields by route class [legacy App F; MUTCD M1-1]: Interstate
+// red crown / blue body / white border+number, US white oval, state
+// white circle. Class from Natural Earth level in data (rd.c).
+function drawPerspRoadShield(c, x, y, n, cls) {
+  const w = Math.max(19, perspTxtW(n, 10) + (cls === "I" ? 9 : 6));
+  const h = cls === "I" ? 20 : cls === "S" ? Math.min(w, 20) : 16;
+  const hw = w / 2, hh = h / 2;
+  if (cls === "I") {
+    const path = () => { c.beginPath();
+      c.moveTo(x - hw, y - hh + 2);
+      c.quadraticCurveTo(x - hw, y - hh, x - hw + 3, y - hh);
+      c.quadraticCurveTo(x, y - hh + 3, x + hw - 3, y - hh);
+      c.quadraticCurveTo(x + hw, y - hh, x + hw, y - hh + 2);
+      c.quadraticCurveTo(x + hw, y + hh - 3, x, y + hh);
+      c.quadraticCurveTo(x - hw, y + hh - 3, x - hw, y - hh + 2);
+      c.closePath(); };
+    path(); c.fillStyle = "#003DA5"; c.fill();
+    c.save(); path(); c.clip(); prect(c, x - hw, y - hh, w, 6, "#BF0A30");
+    c.restore();
+    path(); c.strokeStyle = "#fff"; c.lineWidth = 1.2; c.stroke();
+    mtxt(c, n, x, y + 3, 10, "#fff", "center");
+  } else { // U oval / S circle (wider ellipse for 3-digit/text names)
+    c.beginPath(); c.ellipse(x, y, hw, hh - 1, 0, 0, 7);
+    c.fillStyle = "#fff"; c.fill();
+    c.strokeStyle = "#000"; c.lineWidth = 1; c.stroke();
+    mtxt(c, n, x, y, 10, "#000", "center");
+  }
+  return [w, h];
+}
+// XM METAR flag at airport [legacy guide Fig 6-25/27]: pole + pennant
+// in flight-category colour, anchored right of the airport symbol.
+function drawPerspMetarFlag(c, x, y, cat) {
+  const col = (typeof WX_CAT_COL !== "undefined" && WX_CAT_COL[cat]) ||
+    "#808080";
+  pline(c, [[x, y], [x, y - 13]], "#fff", 1);
+  c.beginPath(); c.moveTo(x, y - 13); c.lineTo(x + 11, y - 9.5);
+  c.lineTo(x, y - 6); c.closePath();
+  c.fillStyle = col; c.fill();
+  c.strokeStyle = "#000"; c.lineWidth = 1; c.stroke();
+}
+// Map symbol [legacy drawMapSymbol]. mapUpDeg is the heading at the
+// top of the map (0 north-up) so the runway bar stays aligned to
+// the longest runway. Returns the symbol radius for label declutter.
+function drawPerspMapSymbol(c, w, x, y, mapUpDeg) {
+  c.save(); c.translate(x, y);
+  let r = 10;
+  if (w.kind === "APT") {
+    const col = w.towered ? "#3080FF" : "#A03080"; // blue / purple
+    r = PERSP_APT_R[perspAptSizeClass(w)];
+    // Serviced: protruding ticks at screen top/bottom/left/right
+    // [guide]. svc = fuel on field in NASR (proxy, as legacy).
+    const tabs = (n, lw, color) => { c.strokeStyle = color;
+      c.lineWidth = lw; c.beginPath();
+      c.moveTo(0, -n); c.lineTo(0, n);
+      c.moveTo(-n, 0); c.lineTo(n, 0); c.stroke(); };
+    if (w.svc) tabs(r + 4.5, 7.5, "#000");
+    c.beginPath(); c.arc(0, 0, r, 0, 7);
+    c.fillStyle = col; c.fill();
+    c.strokeStyle = "#000"; c.lineWidth = 1.5; c.stroke();
+    if (w.svc) tabs(r + 3.5, 5, col);
+    if (w.rstr) { // Restricted (private) [App F]: R centred, no runway
+      mtxt(c, "R", 0, r * 0.53, r * 1.47, "#fff", "center");
+    } else if (w.soft) { // soft-surface public: hollow circle centre
+      c.beginPath(); c.arc(0, 0, r * 0.42, 0, 7);
+      c.strokeStyle = "#fff"; c.lineWidth = 2; c.stroke();
+    } else {
+      c.save(); c.beginPath(); c.arc(0, 0, r, 0, 7); c.clip();
+      // Runway bar aligned to longest-runway orientation [guide]:
+      // NASR true alignment where known, else runway number
+      // magnetic + variation, minus map-up heading.
+      const rm = /^(\d{1,2})/.exec(w.rwy || "");
+      const trueHdg = w.rwyTrue != null ? w.rwyTrue :
+        rm ? +rm[1] * 10 + PERSP_MAGVAR : null;
+      c.rotate(trueHdg != null ?
+        (trueHdg - (mapUpDeg || 0) - 90) * Math.PI / 180 : -0.6);
+      prect(c, -(r - 3), -0.5, 2 * (r - 3), 1, "#fff");
+      c.restore();
+    }
+    if (w.svc) r += 4;
+  } else if (w.kind === "VOR") { // subtypes, cyan/black [legacy]
+    const hex = (rx, ry) => { c.beginPath();
+      for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3;
+        const px = Math.cos(a) * rx, py = Math.sin(a) * ry;
+        if (k) c.lineTo(px, py); else c.moveTo(px, py); }
+      c.closePath(); };
+    c.strokeStyle = CYAN; c.lineWidth = 1.8;
+    if (w.sub === "VOR/DME") {
+      c.strokeRect(-6.5, -5.5, 13, 11); hex(5, 4.2); c.stroke();
+    } else if (w.sub === "DME") {
+      c.strokeRect(-6.5, -5.5, 13, 11);
+      pline(c, [[-3, 0], [3, 0]], CYAN, 1.6);
+      pline(c, [[0, -3], [0, 3]], CYAN, 1.6);
+    } else if (w.sub === "VORTAC" || w.sub === "TACAN") {
+      hex(6.5, 5.5); c.stroke();
+      for (const a of [-Math.PI / 2, Math.PI / 6, 5 * Math.PI / 6]) {
+        c.save(); c.translate(Math.cos(a) * 6.5, Math.sin(a) * 5.5);
+        c.rotate(a + Math.PI / 2);
+        prect(c, -2.4, -1.6, 4.8, 3.2, CYAN); c.restore(); }
+    } else { hex(7.5, 6.5); c.stroke(); }
+    if (w.sub !== "DME") { c.beginPath(); c.arc(0, 0, 1.7, 0, 7);
+      c.fillStyle = CYAN; c.fill(); }
+  } else if (w.kind === "NDB") {
+    c.strokeStyle = MAG; c.lineWidth = 1.6;
+    c.beginPath(); c.ellipse(0, 0, 10.5, 5.5, 0, 0, 7); c.stroke();
+    c.beginPath(); c.ellipse(0, 0, 5.5, 2.8, 0, 0, 7); c.stroke();
+    c.beginPath(); c.arc(0, 0, 1.6, 0, 7); c.fillStyle = MAG; c.fill();
+    r = 11;
+  } else if (w.kind === "USER") { // orange diamond [legacy]
+    c.beginPath(); c.moveTo(0, -4.5); c.lineTo(4.5, 0);
+    c.lineTo(0, 4.5); c.lineTo(-4.5, 0); c.closePath();
+    c.fillStyle = "#FF8000"; c.fill();
+    c.strokeStyle = "#000"; c.lineWidth = 1; c.stroke();
+  } else { // Intersection: cyan triangle [legacy]
+    c.beginPath(); c.moveTo(0, -5); c.lineTo(-6, 2.5);
+    c.lineTo(6, 2.5); c.closePath();
+    c.fillStyle = CYAN; c.fill();
+    c.strokeStyle = "#000"; c.lineWidth = 1.2; c.stroke();
+  }
+  c.restore();
+  return r;
+}
+// VOR compass rose [legacy: 36 ticks, numeric labels every 30,
+// magnetic orientation, north arrow at radial 0]. Radius 150 px.
+function drawPerspVorRose(c, x, y, mapUpDeg, rr) {
+  rr = rr || 150; // legacy 150px on a 686px-high map; caller scales
+  c.save(); c.strokeStyle = "rgba(255,255,255,0.75)"; c.lineWidth = 1;
+  c.beginPath(); c.arc(x, y, rr, 0, 7); c.stroke();
+  for (let d = 0; d < 360; d += 10) {
+    const a = (d + PERSP_MAGVAR - mapUpDeg - 90) * Math.PI / 180;
+    pline(c, [[x + Math.cos(a) * 0.95 * rr, y + Math.sin(a) * 0.95 * rr],
+              [x + Math.cos(a) * rr, y + Math.sin(a) * rr]],
+          "rgba(255,255,255,0.75)", 1); }
+  for (let d = 0; d < 360; d += 30) {
+    const a = (d + PERSP_MAGVAR - mapUpDeg - 90) * Math.PI / 180;
+    mtxt(c, String(d / 10), x + Math.cos(a) * 0.90 * rr,
+         y + Math.sin(a) * 0.90 * rr, 11, "#fff", "center"); }
+  const a = (PERSP_MAGVAR - mapUpDeg - 90) * Math.PI / 180;
+  const ux = Math.cos(a), uy = Math.sin(a);
+  c.beginPath();
+  c.moveTo(x + ux * (rr + 11), y + uy * (rr + 11));
+  c.lineTo(x + ux * (rr - 1) - uy * 5, y + uy * (rr - 1) + ux * 5);
+  c.lineTo(x + ux * (rr - 1) + uy * 5, y + uy * (rr - 1) - ux * 5);
+  c.closePath(); c.fillStyle = "#fff"; c.fill();
+  c.restore();
+}
+// Label declutter [legacy placeMapLabels]: priority order (active
+// dest, route, Large/Medium/Small APT, VOR, NDB, FIX; nearer map
+// centre first within a rank), trying right/left/above/below/
+// diagonal/stacked offsets, skipped if every side collides with a
+// placed label, another symbol, an obstacle box (city/shield/
+// airspace/METAR flag) or the clip edge. Dest/route labels are
+// never dropped (least-overlapping candidate) and are boxed:
+// route black on white, dest magenta in a black frame [legacy
+// Fig 5-61]. Symbols always draw; only labels are dropped.
+function perspPlaceLabels(c, items, syms, obstacles, clip, routeIds) {
+  const destId = routeIds.length ? routeIds[routeIds.length - 1] : null;
+  const rank = w => w.id === destId ? 0 :
+    routeIds.includes(w.id) ? 1 :
+    w.kind === "APT" ? { LARGE: 2, MEDIUM: 3, SMALL: 4 }[perspAptSizeClass(w)] :
+    w.kind === "VOR" ? 5 : w.kind === "NDB" ? 6 : 7;
+  const ccx = (clip[0] + clip[2]) / 2, ccy = (clip[1] + clip[3]) / 2;
+  const sorted = [...items].sort((a, b) => rank(a.w) - rank(b.w) ||
+    Math.hypot(a.x - ccx, a.y - ccy) - Math.hypot(b.x - ccx, b.y - ccy));
+  const placed = [...(obstacles || [])], drawn = [];
+  const overlap = (b, o) =>
+    Math.max(0, Math.min(b[2], o[2]) - Math.max(b[0], o[0])) *
+    Math.max(0, Math.min(b[3], o[3]) - Math.max(b[1], o[1]));
+  const hit = (b, pad) => placed.some(o =>
+    b[0] - pad < o[2] && b[2] + pad > o[0] &&
+    b[1] - pad < o[3] && b[3] + pad > o[1]);
+  const OFF = { APT: 13, VOR: 10, NDB: 13, FIX: 13, USER: 8 };
+  for (const it of sorted) {
+    const sz = it.size, off = OFF[it.w.kind] || 12;
+    const wdt = perspTxtW(it.w.id, sz), h = sz;
+    const dyV = h / 2 + 9, stack = h + 3;
+    const cands = [[off, 0, "left"], [-off, 0, "right"],
+      [0, -dyV, "center"], [0, dyV, "center"],
+      [off, -dyV + 2, "left"], [off, dyV - 2, "left"],
+      [-off, -dyV + 2, "right"], [-off, dyV - 2, "right"],
+      [off, -stack, "left"], [off, stack, "left"],
+      [-off, -stack, "right"], [-off, stack, "right"],
+      [off, -2 * stack, "left"], [off, 2 * stack, "left"],
+      [-off, -2 * stack, "right"], [-off, 2 * stack, "right"],
+      [0, -dyV - stack, "center"], [0, dyV + stack, "center"]];
+    let fallback = null;
+    for (const [dx, dy, al] of cands) {
+      const tx = it.x + dx, ty = it.y + dy;
+      const x0 = al === "left" ? tx : al === "right" ? tx - wdt : tx - wdt / 2;
+      const b = [x0, ty - h / 2, x0 + wdt, ty + h / 2];
+      if (b[0] < clip[0] + 1 || b[2] > clip[2] - 1 ||
+          b[1] < clip[1] + 1 || b[3] > clip[3] - 1) continue;
+      const symHit = syms.some(s2 => s2.w !== it.w &&
+        b[0] < s2.x + s2.r && b[2] > s2.x - s2.r &&
+        b[1] < s2.y + s2.r && b[3] > s2.y - s2.r);
+      if (hit(b, 2) || symHit) {
+        if (rank(it.w) <= 1) {
+          const area = placed.reduce((a2, o) => a2 + overlap(b, o), 0) +
+            syms.reduce((a2, s2) => s2.w === it.w ? a2 :
+              a2 + overlap(b, [s2.x - s2.r, s2.y - s2.r,
+                               s2.x + s2.r, s2.y + s2.r]), 0);
+          if (!fallback || area < fallback.area)
+            fallback = { tx, ty, al, b, area };
+        }
+        continue;
+      }
+      fallback = { tx, ty, al, b, area: 0 }; break;
+    }
+    if (!fallback) continue;
+    const { tx, ty, al, b } = fallback;
+    const rk = rank(it.w);
+    if (rk <= 1) {
+      prect(c, b[0] - 3, b[1] - 2, b[2] - b[0] + 6, b[3] - b[1] + 4,
+            rk ? "#fff" : "#000", rk ? "#000" : MAG);
+      mtxt(c, it.w.id, tx, ty, sz, rk ? "#000" : MAG, al);
+      placed.push([b[0] - 3, b[1] - 2, b[2] + 3, b[3] + 2]);
+    } else {
+      mtxt(c, it.w.id, tx, ty, sz, "#fff", al, undefined, { halo: true });
+      placed.push(b);
+    }
+    drawn.push({ id: it.w.id, box: b });
+  }
+  return drawn;
+}
 function drawRealMap(c, cx, cy, scale, clip, opts) {
   opts = opts || {};
   if (!perspInCoverage()) return false;
   const d = perspData(), m = S.sim;
   const [x0, y0, x1, y1] = clip;
-  const rot = opts.northUp ? 0 : -m.hdg * Math.PI / 180;
+  const mapUp = opts.northUp ? 0 : m.hdg;
+  const rot = -mapUp * Math.PI / 180;
   const cosR = Math.cos(rot), sinR = Math.sin(rot);
   const proj = { cx, cy, scale };
   const P = (lat, lon) => {
@@ -3606,6 +3872,8 @@ function drawRealMap(c, cx, cy, scale, clip, opts) {
     return [cx + rx * scale, cy - ry * scale]; };
   proj.P = P;
   const viewNm = Math.max(x1 - x0, y1 - y0) / scale;
+  // Legacy range basis: full top-to-bottom height [Tables 5-1/5-2].
+  const rangeNm = (y1 - y0) / Math.max(scale, 0.01);
   const latPad = viewNm / 60 + 0.2;
   const lonPad = latPad / Math.max(0.3, Math.cos(m.lat * Math.PI / 180));
   const vb = [m.lon - lonPad, m.lat - latPad, m.lon + lonPad, m.lat + latPad];
@@ -3615,6 +3883,9 @@ function drawRealMap(c, cx, cy, scale, clip, opts) {
     for (let i = 0; i < r.length; i += 2) {
       const [px, py] = P(r[i + 1], r[i]);
       if (i === 0) c.moveTo(px, py); else c.lineTo(px, py); } };
+  // Label-declutter obstacle boxes (city/shield/airspace/flag) and
+  // deferred airspace shelf labels, drawn above airport markers.
+  const labelObstacles = [], pendingAirspace = [];
   c.save(); c.beginPath();
   if (opts.ellipse) c.ellipse(opts.ellipse[0], opts.ellipse[1],
     opts.ellipse[2], opts.ellipse[3], 0, 0, 7);
@@ -3636,9 +3907,26 @@ function drawRealMap(c, cx, cy, scale, clip, opts) {
     }
     c.strokeStyle = "rgba(60,110,180,.8)"; c.lineWidth = 1.2;
     geo.rivers.filter(ringVisible).forEach(r => { pathRing(r); c.stroke(); });
-    if (detail === "All") {
+    if (detail === "All") { // roads: Detail All only [legacy Table 5-3]
       c.strokeStyle = "rgba(80,70,50,.55)"; c.lineWidth = 1;
-      geo.roads.filter(ringVisible).forEach(r => { pathRing(r); c.stroke(); });
+      geo.roads.filter(rd => ringVisible(rd.p))
+        .forEach(rd => { pathRing(rd.p); c.stroke(); });
+      // Highway shields by route class rd.c [App F / MUTCD M1-1],
+      // one per route, range-gated as legacy (<=50 NM full height).
+      if (opts.labels !== false && rangeNm <= 50) {
+        const seen = new Set();
+        for (const rd of geo.roads) {
+          const key = (rd.c || "S") + rd.n;
+          if (!rd.n || seen.has(key) || !ringVisible(rd.p)) continue;
+          const mid = rd.p.length >> 2 << 1;
+          const [px, py] = P(rd.p[mid + 1], rd.p[mid]);
+          if (px < x0 + 20 || px > x1 - 20 ||
+              py < y0 + 14 || py > y1 - 14) continue;
+          seen.add(key);
+          const [w, h] = drawPerspRoadShield(c, px, py, rd.n, rd.c || "S");
+          labelObstacles.push([px - w / 2, py - h / 2, px + w / 2, py + h / 2]);
+        }
+      }
     }
     c.strokeStyle = "rgba(40,40,40,.5)"; c.lineWidth = 1;
     geo.states.filter(ringVisible).forEach(r => { pathRing(r); c.stroke(); });
@@ -3647,26 +3935,86 @@ function drawRealMap(c, cx, cy, scale, clip, opts) {
         if (ct.pop < (detail === "All" ? 50000 : 500000)) return;
         const [px, py] = P(ct.lat, ct.lon);
         if (px < x0 || px > x1 || py < y0 || py > y1) return;
-        mtxt(c, ct.n.toUpperCase(), px, py, 11, "rgba(30,30,30,.75)", "center"); });
+        const nm = ct.n.toUpperCase();
+        mtxt(c, nm, px, py, 11, "rgba(30,30,30,.75)", "center");
+        const w = perspTxtW(nm, 11);
+        labelObstacles.push([px - w / 2, py - 6, px + w / 2, py + 6]); });
   }
-  // Airspace (FAA CIFP UC/UR): candidate class colours.
+  // Airspace (FAA CIFP UC/UR) [legacy App. F]: Class B solid blue,
+  // Class C solid magenta, Class D dashed blue, SUA (MOA/Restricted/
+  // Prohibited/Warning/Alert/other) consecutive parallel lines.
+  // Shelf labels: ceiling over floor in hundreds (B/C); Class D is
+  // the ceiling only, a plain bold number with no brackets [legacy
+  // oracle]; SUA by name. Centroid of each shelf area, offset clear
+  // of any airport marker it would sit on (Class D centroid is the
+  // airport itself), preferring above-left [legacy oracle]. Labels
+  // are deferred until after the symbols so markers never cover
+  // the limits; their boxes still declutter waypoint labels.
   if (opts.airspace !== false && detail !== "1") {
-    const cols = { B: "#2470d8", C: "#c04ac0", D: "#2470d8",
-      M: "#a040a0", R: "#2470d8", P: "#2470d8", W: "#2470d8",
-      A: "#666", U: "#666" };
+    const style = {
+      B: { col: "#3080FF", w: 2, dash: [] },
+      C: { col: "#C000C0", w: 2, dash: [] },
+      D: { col: "#3080FF", w: 1.6, dash: [7, 5] },
+      M: { col: "#C000C0", w: 1.6, dash: [], sua: true },
+      R: { col: "#3080FF", w: 1.6, dash: [], sua: true },
+      P: { col: "#3080FF", w: 1.6, dash: [], sua: true },
+      W: { col: "#3080FF", w: 1.6, dash: [], sua: true },
+      A: { col: "#3080FF", w: 1.6, dash: [], sua: true },
+      U: { col: "#3080FF", w: 1.6, dash: [], sua: true } };
+    const aptXY = d.wpts.filter(w => w.kind === "APT")
+      .map(w => P(w.lat, w.lon));
+    const placedShelf = [];
     d.map.airspace.forEach(a => {
       if (detail === "2" && !["B", "C", "D"].includes(a.cls)) return;
-      c.strokeStyle = cols[a.cls] || "#2470d8";
-      c.lineWidth = a.cls === "B" ? 2 : 1.4;
-      c.setLineDash(a.cls === "D" ? [6, 5] : []);
+      const st = style[a.cls] || style.U;
       a.areas.forEach(ar => {
         if (!ringVisible(ar.r)) return;
         // Hide areas whose floor is far above ownship at detail 2/3.
         if (detail !== "All" && ar.f > m.alt + 4000) return;
-        pathRing(ar.r); c.closePath(); c.stroke(); });
-      c.setLineDash([]); });
+        c.strokeStyle = st.col; c.lineWidth = st.w;
+        c.setLineDash(st.dash);
+        pathRing(ar.r); c.closePath(); c.stroke(); c.setLineDash([]);
+        if (st.sua) { // second parallel line offset inward ~3px
+          const pts = [];
+          for (let i = 0; i < ar.r.length; i += 2)
+            pts.push(P(ar.r[i + 1], ar.r[i]));
+          const gx = pts.reduce((s2, q) => s2 + q[0], 0) / pts.length;
+          const gy = pts.reduce((s2, q) => s2 + q[1], 0) / pts.length;
+          c.beginPath();
+          pts.forEach(([px, py], i) => {
+            const dd = Math.hypot(gx - px, gy - py) || 1;
+            const ox = px + (gx - px) / dd * 3;
+            const oy = py + (gy - py) / dd * 3;
+            if (i) c.lineTo(ox, oy); else c.moveTo(ox, oy); });
+          c.closePath(); c.stroke();
+        }
+        if (opts.labels === false || rangeNm > 100) return;
+        let lon = 0, lat = 0;
+        for (let i = 0; i < ar.r.length; i += 2) {
+          lon += ar.r[i]; lat += ar.r[i + 1]; }
+        lon /= ar.r.length / 2; lat /= ar.r.length / 2;
+        let [px, py] = P(lat, lon);
+        if (aptXY.some(([ax, ay]) => Math.hypot(ax - px, ay - py) < 24)) {
+          for (const [dx, dy] of [[-22, -18], [22, -18], [-22, 18],
+               [34, 0], [-34, 0], [0, -26], [0, 26], [34, -20], [-34, 20]]) {
+            const nx = px + dx, ny = py + dy;
+            if (!aptXY.some(([ax, ay]) =>
+                Math.hypot(ax - nx, ay - ny) < 24)) { px = nx; py = ny; break; }
+          }
+        }
+        if (px < x0 + 26 || px > x1 - 26 ||
+            py < y0 + 14 || py > y1 - 14) return;
+        if (placedShelf.some(q =>
+            Math.abs(q[0] - px) < 54 && Math.abs(q[1] - py) < 26)) return;
+        placedShelf.push([px, py]);
+        pendingAirspace.push({ x: px, y: py, cls: a.cls, id: a.id,
+                               ceil: ar.c, floor: ar.f, col: st.col });
+        labelObstacles.push([px - 26, py - 14, px + 26, py + 14]);
+      });
+    });
   }
-  // Weather overlays from wx.js (live or labelled SAMPLE).
+  // Weather overlays from wx.js (live or labelled SAMPLE). METAR
+  // flags are deferred until after the airport symbols (below).
   const wx = d.wx;
   if (wx && opts.wx !== false) {
     if (S.mapOpts.NEXRAD || opts.nexrad) {
@@ -3687,30 +4035,63 @@ function drawRealMap(c, cx, cy, scale, clip, opts) {
         if (px < x0 || px > x1 || py < y0 || py > y1) return;
         mtxt(c, "✦", px, py, 13, "#0ff", "center"); });
     }
-    if (S.mapOpts.METAR || opts.metar) {
-      for (const id in (wx.metars || {})) {
-        const w = perspWpt(id); if (!w) continue;
-        const [px, py] = P(w.lat, w.lon);
-        if (px < x0 || px > x1 || py < y0 || py > y1) continue;
-        const cat = wx.metars[id].cat || "UNKNOWN";
-        c.fillStyle = (typeof WX_CAT_COL !== "undefined" &&
-          WX_CAT_COL[cat]) || "#808080";
-        c.beginPath(); c.arc(px + 10, py - 8, 6, 0, 7); c.fill();
-        c.strokeStyle = "#000"; c.lineWidth = 1; c.stroke(); }
-    }
   }
-  // Route / DTO magenta line (real waypoint coordinates).
+  // Route / DTO magenta line (real waypoint coordinates), with
+  // cyan arrowhead barbs at the destination along the leg
+  // direction [legacy DTO glyph].
   const routeIds = opts.route === false ? [] :
     (S.nav.active.length ? S.nav.active : (m.dto ? [m.dto] : []));
   if (routeIds.length) {
-    const pts = [[cx - m.panE * scale, cy + m.panN * scale]];
-    // ownship point in rotated frame:
-    pts[0] = P(m.lat, m.lon);
+    const pts = [P(m.lat, m.lon)];
     routeIds.forEach(id => { const w = perspWpt(id);
       if (w) pts.push(P(w.lat, w.lon)); });
-    if (pts.length > 1) pline(c, pts, MAG, 3);
+    if (pts.length > 1) {
+      pline(c, pts, MAG, 3);
+      const [x2, y2] = pts[pts.length - 1];
+      const [x1b, y1b] = pts[pts.length - 2];
+      const ang = Math.atan2(y2 - y1b, x2 - x1b);
+      pline(c, [[x2, y2],
+        [x2 - Math.cos(ang - 0.42) * 10, y2 - Math.sin(ang - 0.42) * 10]],
+        CYAN, 2);
+      pline(c, [[x2, y2],
+        [x2 - Math.cos(ang + 0.42) * 10, y2 - Math.sin(ang + 0.42) * 10]],
+        CYAN, 2);
+    }
   }
-  // Waypoint symbology by declutter level.
+  // DOF obstacles (app/data-obstacles.js, FAA Digital Obstacle File
+  // public domain, >=200 ft AGL [legacy App. B]): caret symbol,
+  // larger at >=1000 ft AGL, rays when lighted [App. F Table F-1].
+  // Colour by top vs altitude; the gray/safe tier never draws
+  // (legacy OBSTACLE setup feature unmodelled). Detail All/3 and
+  // the legacy 50 NM nav-map range gate; the legacy TERRAIN-layer
+  // gate has no proven Perspective+ equivalent, so Detail is the
+  // declutter control here [candidate].
+  if ((detail === "All" || detail === "3") && rangeNm <= 50 &&
+      typeof OBSTACLES !== "undefined" && OBSTACLES.length) {
+    for (let i = 0; i < OBSTACLES.length; i += 5) {
+      const lat = OBSTACLES[i] / 10000, lon = OBSTACLES[i + 1] / 10000;
+      if (lon < vb[0] || lon > vb[2] || lat < vb[1] || lat > vb[3]) continue;
+      const agl = OBSTACLES[i + 2], amsl = OBSTACLES[i + 3];
+      const lit = OBSTACLES[i + 4];
+      const col = perspObstacleColor(amsl);
+      if (col === "#A0A0A0") continue;
+      const [px, py] = P(lat, lon);
+      if (px < x0 - 14 || px > x1 + 14 || py < y0 - 14 || py > y1 + 14) continue;
+      const h = agl >= 1000 ? 13 : 9, w = h * 0.65;
+      for (const [cc, lw] of [["#000", 3.5], [col, 2]]) {
+        c.strokeStyle = cc; c.lineWidth = lw; c.beginPath();
+        c.moveTo(px - w, py + h / 2); c.lineTo(px, py - h / 2);
+        c.lineTo(px + w, py + h / 2); c.stroke();
+        if (lit) for (const dx of [-0.7, 0, 0.7]) { c.beginPath();
+          c.moveTo(px + dx * 4, py - h / 2 - 1.5);
+          c.lineTo(px + dx * 6, py - h / 2 - 4.5); c.stroke(); }
+      }
+    }
+  }
+  // Waypoint symbology by declutter level. Airport symbols are
+  // size-class range-gated [legacy Table 5-2: 250/150/50]; route
+  // waypoints always draw. A non-route intersection sitting on an
+  // airport/route symbol is suppressed [legacy declutter].
   const kinds = detail === "All" ? ["APT", "VOR", "NDB", "FIX"] :
     detail === "3" ? ["APT", "VOR", "NDB", "FIX"] :
     detail === "2" ? ["APT", "VOR"] : ["APT"];
@@ -3721,46 +4102,77 @@ function drawRealMap(c, cx, cy, scale, clip, opts) {
   let fixCount = 0;
   const inView = [];
   d.wpts.concat(S.userWpts).forEach(w => {
-    if (!kinds.includes(w.kind)) return;
+    if (!kinds.includes(w.kind) && !routeIds.includes(w.id)) return;
     const [e, n] = perspOffsetNm(w.lat, w.lon);
     if (Math.abs(e - m.panE) > viewNm || Math.abs(n - m.panN) > viewNm) return;
     inView.push(w); });
   inView.sort((a, b) => distNm(m, a) - distNm(m, b));
+  const aptPts = inView
+    .filter(w => w.kind === "APT" || routeIds.includes(w.id))
+    .map(w => P(w.lat, w.lon));
+  const syms = [], labs = [];
   inView.forEach(w => {
+    const inRoute = routeIds.includes(w.id);
+    if (!inRoute && (w.kind === "FIX" || w.kind === "NDB") &&
+        rangeNm > 15) return; // INT/NDB range [legacy Table 5-2]
+    if (!inRoute && w.kind === "VOR" && rangeNm > 150) return;
+    if (w.kind === "APT" && !inRoute &&
+        rangeNm > PERSP_APT_RANGE[perspAptSizeClass(w)]) return;
     const [px, py] = P(w.lat, w.lon);
+    // VOR compass rose [legacy: range 2-80 NM, not for DME-only].
+    if (w.kind === "VOR" && w.sub !== "DME" &&
+        (detail === "All" || detail === "3") &&
+        rangeNm >= 2 && rangeNm <= 80 &&
+        px > x0 - 160 && px < x1 + 160 && py > y0 - 160 && py < y1 + 160)
+      drawPerspVorRose(c, px, py, mapUp, Math.round(0.22 * (y1 - y0)));
     if (px < x0 - 20 || px > x1 + 20 || py < y0 - 20 || py > y1 + 20) return;
-    if (w.kind === "FIX") {
+    if (w.kind === "FIX" && !inRoute) {
+      if (aptPts.some(([ax, ay]) => Math.hypot(ax - px, ay - py) < 14)) return;
       if (++fixCount > maxFix) return;
-      c.fillStyle = "#00FFFF"; c.strokeStyle = "#000"; c.lineWidth = 1.2;
-      c.beginPath();
-      c.moveTo(px, py - 6); c.lineTo(px - 6, py + 5); c.lineTo(px + 6, py + 5);
-      c.closePath(); c.fill(); c.stroke();
-    } else if (w.kind === "APT") {
-      c.fillStyle = w.towered ? "#2470d8" : MAG;
-      c.beginPath(); c.arc(px, py, 7, 0, 7); c.fill();
-      c.strokeStyle = "#fff"; c.lineWidth = 1.5; c.stroke();
-      mtxt(c, "✈", px, py, 10, "#fff", "center");
-    } else if (w.kind === "VOR") {
-      c.strokeStyle = "#2470d8"; c.lineWidth = 2;
-      c.beginPath();
-      for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3;
-        const vx = px + 8 * Math.cos(a), vy = py + 8 * Math.sin(a);
-        if (k === 0) c.moveTo(vx, vy); else c.lineTo(vx, vy); }
-      c.closePath(); c.stroke();
-      c.fillStyle = "#2470d8"; c.beginPath(); c.arc(px, py, 2, 0, 7); c.fill();
-    } else if (w.kind === "NDB") {
-      c.fillStyle = MAG; c.beginPath(); c.arc(px, py, 3, 0, 7); c.fill();
-      c.strokeStyle = MAG; c.setLineDash([2, 3]);
-      c.beginPath(); c.arc(px, py, 8, 0, 7); c.stroke(); c.setLineDash([]);
-    } else { // USER
-      c.fillStyle = "#fff"; c.beginPath();
-      c.moveTo(px, py - 7); c.lineTo(px + 7, py); c.lineTo(px, py + 7);
-      c.lineTo(px - 7, py); c.closePath(); c.fill();
     }
-    if (labelKinds.includes(w.kind) && opts.labels !== false)
-      mtxt(c, w.id, px + 10, py - 8, w.kind === "FIX" ? 11 : 13,
-           w.kind === "APT" ? "#10204a" : "#222");
+    const r = drawPerspMapSymbol(c, w, px, py, mapUp);
+    syms.push({ w, x: px, y: py, r });
+    if (opts.labels !== false &&
+        (labelKinds.includes(w.kind) || inRoute))
+      labs.push({ w, x: px, y: py, size: w.kind === "FIX" ? 11 : 13 });
   });
+  // XM METAR flags above the airport symbols [legacy Fig 6-25/27].
+  if (wx && opts.wx !== false && (S.mapOpts.METAR || opts.metar)) {
+    for (const id in (wx.metars || {})) {
+      const w = perspWpt(id); if (!w) continue;
+      const [px, py] = P(w.lat, w.lon);
+      if (px < x0 + 8 || px > x1 - 16 || py < y0 + 16 || py > y1 - 8) continue;
+      drawPerspMetarFlag(c, px + 9, py - 6, wx.metars[id].cat || "UNKNOWN");
+      labelObstacles.push([px + 9, py - 19, px + 20, py - 6]);
+    }
+  }
+  // Decluttered waypoint labels around the ownship obstacle.
+  if (opts.labels !== false) {
+    const [ox, oy] = P(m.lat, m.lon);
+    perspPlaceLabels(c, labs, syms,
+      [[ox - 12, oy - 16, ox + 12, oy + 16], ...labelObstacles],
+      [x0, y0, x1, y1], routeIds);
+  }
+  // Airspace shelf labels last, above airport markers [legacy].
+  const hund = v => v == null ? "" : v === 0 ? "SFC" :
+    String(Math.round(v / 100));
+  for (const { x, y, cls, id, ceil, floor, col } of pendingAirspace) {
+    if (cls === "B" || cls === "C") {
+      mtxt(c, hund(ceil), x + 1, y - 6, 12, "#000", "center");
+      mtxt(c, hund(ceil), x, y - 7, 12, col, "center");
+      pline(c, [[x - 11, y + 1], [x + 11, y + 1]], col, 1);
+      mtxt(c, hund(floor), x + 1, y + 10, 12, "#000", "center");
+      mtxt(c, hund(floor), x, y + 9, 12, col, "center");
+    } else if (cls === "D") { // plain bold ceiling, no brackets
+      mtxt(c, hund(ceil), x + 1, y + 1, 12, "#000", "center",
+           undefined, { halo: true });
+      mtxt(c, hund(ceil), x, y, 12, col, "center",
+           undefined, { halo: true });
+    } else {
+      mtxt(c, id.toUpperCase(), x + 1, y + 1, 12, "#000", "center");
+      mtxt(c, id.toUpperCase(), x, y, 12, col, "center");
+    }
+  }
   // Traffic (demo targets, relative) when enabled.
   if ((S.mapOpts.Traffic || opts.traffic) && opts.traffic !== false) {
     m.traffic.forEach(t => {
@@ -3769,7 +4181,7 @@ function drawRealMap(c, cx, cy, scale, clip, opts) {
       const tx = cx + rx * scale, ty = cy - ry * scale;
       if (tx < x0 || tx > x1 || ty < y0 || ty > y1) return;
       c.save(); c.translate(tx, ty);
-      c.rotate((t.dh - (opts.northUp ? 0 : m.hdg)) * Math.PI / 180);
+      c.rotate((t.dh - mapUp) * Math.PI / 180);
       c.fillStyle = "#fff"; c.strokeStyle = "#000";
       c.beginPath(); c.moveTo(0, -9); c.lineTo(8, 7); c.lineTo(-8, 7);
       c.closePath(); c.fill(); c.stroke(); c.restore();
@@ -3884,8 +4296,8 @@ function drawNavMap(c) {
         { labels: false, traffic: false });
       mtxt(c, "INSET (candidate)", 720, 420, 13, CYAN, "center"); }
     if (S.mapOpts.Legend) { prect(c, 140, 400, 250, 150, "#000", "#666");
-      ["Legend (candidate layout)", "Airport ✈ blue/magenta", "VOR hexagon",
-       "NDB dotted", "Fix △ cyan", dataAttribution()]
+      ["Legend (candidate layout)", "Airport blue/purple, runway bar",
+       "VOR subtype + rose", "NDB ellipses", "Fix △ cyan, METAR flag", dataAttribution()]
         .forEach((t, i) => mtxt(c, t, 154, 424 + i * 26, 14, "#ddd")); }
     prect(c, 122, 546, 330, 22, "rgba(0,0,0,.75)");
     mtxt(c, dataAttribution() + " · Detail " + S.detail, 130, 557, 13, "#ddd");
@@ -5527,6 +5939,9 @@ if (typeof globalThis !== "undefined") globalThis.__PERSP = {
   perspData, perspHasData, perspInCoverage, perspWpt, perspNearest,
   perspSearch, perspProcs, perspCharts, perspSetPosition,
   perspGoDataArea, drawRealMap, nrstRows, dataAttribution,
+  perspAptSizeClass, perspAptRunwayFt, perspObstacleColor,
+  drawPerspMapSymbol, drawPerspRoadShield, drawPerspMetarFlag,
+  drawPerspVorRose, perspPlaceLabels,
   distNm, brgTo, fplLegStats, perspFplAdd, perspFplDelete,
   perspFplMove, perspActivateLeg, perspActivateStandby,
   perspCatalogStore, perspCatalogActivate, perspCatalogDelete,

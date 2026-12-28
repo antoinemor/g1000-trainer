@@ -710,3 +710,29 @@ audit over all pages/rows/popups/airframes/scenarios: remaining
 overlaps are covered-by-design (tape drum, engine window over
 inset, popup over FEET, rotated W&B axis label). Values unchanged,
 zero invention.
+
+## Slice 31 map symbology port (Phase 1 batch A, Dec 27, 2026)
+Legacy G1000 map fixes ported into `drawRealMap` (public clean-room
+only; provenance = legacy guide citations in `app/pfd.js` App. F
+symbols, `app/mfd.js` Tables 5-1/5-2/5-3 + MUTCD M1-1 shields,
+`app/state.js` size classes, FAA DOF public domain). Already
+present: towered-blue disc, cyan fix triangle, METAR category
+colour, VOR hexagon, DTO magenta line. Fixed gaps: non-towered
+purple `#A03080` (was magenta), runway-aligned airport symbol with
+serviced ticks / restricted `R` / soft-surface hollow centre,
+airport size classes (Large ≥8100 ft r11.5 / Medium ≥5000 ft or
+towered r9.5 / Small r7.5, range-gated 250/150/50), DOF obstacle
+carets (red/yellow tiers, ≥1000 ft AGL larger, lighted rays;
+`data-obstacles.js` now inlined by build-perspective; Detail All/3
++ 50 NM gate replaces the legacy TERRAIN-layer gate, which has no
+proven Perspective+ equivalent — candidate), MUTCD Interstate/US/
+state road shields from `rd.c` (Detail All, ≤50 NM), plain airspace
+ceiling labels (B/C ceiling-over-floor, Class D plain bold ceiling
+no brackets, SUA name; centroid offset above-left clear of airport
+markers, drawn above markers), XM METAR pennant flags (was a dot),
+VOR subtypes (VOR/DME, DME, VORTAC/TACAN tabs) + compass roses
+(Detail All/3, 2–80 NM), DTO cyan destination barbs + boxed route
+labels, and priority label declutter (dest > route > airport size
+> VOR > NDB > FIX; city/shield/airspace/flag obstacle boxes;
+coincident-fix suppression). Perspective+-specific styling remains
+candidate until an oracle map capture proves it.
