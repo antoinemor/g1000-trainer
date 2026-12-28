@@ -1627,6 +1627,10 @@ function startAircraft(query){ setAircraft((new URLSearchParams(query).get("airc
 // The generic timer's prompt, and ENT on it [guide p. 41-42]. A countdown not
 // yet at zero is reset to its starting time, a timer counting up to zero.
 function timerPrompt(){const T=S.timer;return T.running?"STOP?":T.elapsed!==(T.preset||0)?"RESET?":"START?";}
+// The direction, by the small knob on UP/DN. From DN to UP it goes to zero, not on from the
+// countdown's time [I]; a starting time can then be entered for UP as well [guide p. 41-42].
+function timerDir(mode){const T=S.timer;if(T.running||mode===T.mode)return;
+ T.mode=mode;if(mode==="UP")T.elapsed=T.preset=0;}
 function timerEnt(){const T=S.timer,p=timerPrompt();T.running=p==="START?";
  if(p==="RESET?"){if(T.mode!=="DOWN")T.preset=0;T.elapsed=T.preset||0;}}
 function dispAngle(a){return Math.round(wrap360(a+(S.setup.navAngle==="TRUE"?S.magvar:0)))||360;}
