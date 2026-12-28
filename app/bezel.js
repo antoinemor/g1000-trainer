@@ -292,6 +292,7 @@ function buildUnit(unit,isPFD){
  makeKnob(unit,1338,848,86,"FMS — outer ring page group, inner disc page/cursor, push cursor", (d,outer)=>{ if(isPFD){
    if(fmsWinTurn("PFD",d,outer));
    else if(S.pfdMenu){const m=S.pfdMenu,off=m.disabled||[];let i=m.idx+Math.sign(d);while(off.includes(m.items[i]))i+=Math.sign(d);if(m.items[i])m.idx=i;}
+   else if(codeOn())codeTurn(d,outer);
    else if(pfdWindow()==="DTO")dtoTurn(d,outer);
    else if(S.pfd.setup)setupTurn(d,outer);   else if(pfdWindow()==="DME"){const dw=S.pfd.dmeWin; // opens the list; ENT selects, CLR or push cancels [guide p. 122]
     dw.pick=DME_MODES[clamp(DME_MODES.indexOf(dw.pick||dw.src)+(dw.pick?d:0),0,2)];}
@@ -301,10 +302,11 @@ function buildUnit(unit,isPFD){
    else if(S.pfd.nrstWindow)nrstTurn(d);
    else if(S.pfdPanel==="TMR"){ // large/outer highlights, small/inner enters [guide]
     refsTurn(d,outer); }
-   else turnRange(true,d); } else fmsTurn(d,outer); },
+   else if(S.pfdPanel!=="ALERTS")turnRange(true,d); } else fmsTurn(d,outer); },
   ()=>{ const w=fmsWin(unitName(isPFD));
    if(w)S[FMS_WINS[w]]=null; // cancels what is being entered, and nothing else [guide p. 122, 219; I for the others]
    else if(isPFD?S.pfdMenu:S.mfd.menu){if(isPFD)S.pfdMenu=null;else S.mfd.menu=null;} // removes the menu [guide p. 29]
+   else if(isPFD&&codeOn())codeDrop();
    else if(S.dtoWin&&S.dtoWin.unit===unitName(isPFD))S.dtoWin=null; // [I]
    else if(!isPFD&&S.mfd.page==="PROC"&&S.proc.chan)Object.assign(S.proc,{chan:null,stage:0}); // as CLR does [I]
    else if((isPFD?S.pfd.procWindow:S.mfd.page==="PROC")&&procChoices())S.proc.shut=true; // leaves the list [guide p. 242]
@@ -478,7 +480,15 @@ function buildCentrePanel(unit){
 function fmsWin(unit){ return S.fmsAsk&&S.fmsAsk.unit===unit?"ASK":S.num&&S.num.unit===unit?"NUM":S.wpe&&S.wpe.unit===unit?"WPE":S.fplWin&&S.fplWin.unit===unit?"FPLWIN":S.holdEdit&&(S.holdEdit.unit||"MFD")===unit?"HOLD":S.awy&&S.awy.unit===unit?"AWY":""; }
 const FMS_WINS={ASK:"fmsAsk",NUM:"num",WPE:"wpe",FPLWIN:"fplWin",HOLD:"holdEdit",AWY:"awy"},unitName=isPFD=>isPFD?"PFD":"MFD";
 // Another page or window was asked for: nothing half entered stays, for a later ENT to carry out. `told`: a message stays
-function fmsDrop(unit,told){ for(const k of Object.values(FMS_WINS))if(S[k]&&(S[k].unit||"MFD")===unit&&!(told&&S[k].note))S[k]=null; if(unit==="MFD")S.mfd.editing=false; }
+function fmsDrop(unit,told){ for(const k of Object.values(FMS_WINS))if(S[k]&&(S[k].unit||"MFD")===unit&&!(told&&S[k].note))S[k]=null; if(unit==="MFD")S.mfd.editing=false; else codeDrop(); }
+// The transponder code by knob: the small one enters two digits, the large one goes to the other two, ENT completes it.
+// CLR, a push or another window: the code stays as it was [guide p. 127]
+const codeOn=()=>S.pfdSoft===4&&S.xpdr.entry!=null;
+function codeDrop(){ if(codeOn()){S.xpdr.entry=null;S.pfdSoft=3;} }
+function codeTurn(d,outer){ const X=S.xpdr,now=String(X.code).padStart(4,"0"),e=X.entry,k=e.length>2?2:0,two=e.slice(k,k+2).padEnd(2,"0"); S.xpdrSoftAt=X.at=S.time;
+ if(outer)X.entry=d<0?e.slice(0,2):e.length>2?e:(e.length===2?e:now.slice(0,2))+now.slice(2);
+ else X.entry=e.slice(0,k)+((parseInt(e.length?two:now.slice(0,2),8)+d+64)%64).toString(8).padStart(2,"0"); }
+function codeEnt(){ const X=S.xpdr; if(X.entry.length===4){X.code=parseInt(X.entry,10);X.entry=null;S.pfdSoft=3;} }
 function fmsWinKey(unit,key){ const w=fmsWin(unit),yes=key==="ENT"; if(!w)return false;
  if(w==="ASK")fmsAnswer(yes);
  else if(w==="NUM"){ if(yes)numEnt(); else S.num=null; }
@@ -629,6 +639,7 @@ function rightKey(lab,isPFD){ const unit=isPFD?"PFD":"MFD"; S.fmsUnit=unit;
      if(it==="Restore Defaults")Object.assign(S.refs,acft().speeds);
      else if(it==="All References On"&&S.refs.on)for(const k in S.refs.on)S.refs.on[k]=true;
      else if(it==="All References Off"&&S.refs.on)for(const k in S.refs.on)S.refs.on[k]=false; }
+    else if(codeOn())codeEnt();
     else if(S.dtoWin&&S.dtoWin.unit==="PFD")dtoEnt(); // ACTIVATE? first, ENT again activates [guide p. 190]
     else if(S.pfd.setup)setupEnt();
     else if(pfdWindow()==="DME"){if(S.pfd.dmeWin.pick)dmeTune(S.pfd.dmeWin.pick);}
@@ -639,7 +650,7 @@ function rightKey(lab,isPFD){ const unit=isPFD?"PFD":"MFD"; S.fmsUnit=unit;
     else if(S.pfd.fplWindow)askLeg(S.fplHead==null?S.fplCursor:0);
     else if(S.pfd.nrstWindow)nrstEnt();
     else if(S.pfdPanel==="TMR")refsEnt();
-    else if(S.pfdSoft===4&&S.xpdr.entry&&S.xpdr.entry.length===4){S.xpdr.code=parseInt(S.xpdr.entry,10);S.xpdr.entry=null;S.pfdSoft=3;} }
+    }
   else if(lab==="D→"){ // PFD Direct-To Window [guide Fig 5-50]; from NRST window
    // the highlighted nearest airport is the destination [guide]
    if(S.pfd.fplWindow)openDtoWindow(true,S.fplHead==null&&S.fpl[S.fplCursor],S.fplCursor); // D-> from highlighted FPL wpt [guide]
@@ -895,9 +906,10 @@ function menuChoose(){ const m=S.mfd.menu; if(!m)return; const it=m.items[m.idx]
  else if(it==="RESET CHECKLIST")S.mfd.chkDone={};
 }
 function clrPress(hold,isPFD){
- if(isPFD){ if(hold){S.pfdSoft=0;pfdShow(null);}
+ if(isPFD){ if(hold){pfdShow(null);S.pfdSoft=0;}
   else if(fmsWinKey("PFD","CLR"));
   else if(S.pfdMenu)S.pfdMenu=null;
+  else if(codeOn())codeDrop();
   else if(S.dtoWin&&S.dtoWin.unit==="PFD")dtoClr();
   else if(S.pfd.procWindow){ if(procChoices())S.proc.shut=true; else if(S.proc.view==="load")S.proc.view="window";
    else S.pfd.procWindow=false; }
@@ -1108,7 +1120,7 @@ function onSoftkey(unit,i){
   else if(lb==="VFR"){if(S.xpdr.code!==1200){S.xpdr.prev=S.xpdr.code;S.xpdr.code=1200;}else S.xpdr.code=S.xpdr.prev??1200; // again: the previous code [guide p. 128]
    S.xpdr.entry=null;S.pfdSoft=0;} // VFR -> top [E next_page 0]
   else if(lb==="CODE"){S.xpdr.entry="";S.pfdSoft=4;}
-  else if(/^[0-7]$/.test(lb)&&S.pfdSoft===4){ S.xpdr.entry=(S.xpdr.entry||"")+lb;
+  else if(/^[0-7]$/.test(lb)&&S.pfdSoft===4){ S.xpdr.entry=(S.xpdr.entry||"").replace(/^(..)..$/,"$1")+lb;
    if(S.xpdr.entry.length===4){S.xpdr.code=parseInt(S.xpdr.entry,10);S.xpdr.entry=null;S.pfdSoft=0;} } // oracle auto-return top
   else if(lb==="BKSP")S.xpdr.entry=(S.xpdr.entry||"").slice(0,-1);
   else if(lb==="NRST")pfdToggle("NRST"); // PFD window, no MFD jump

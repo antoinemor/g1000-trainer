@@ -1036,6 +1036,7 @@ function drawPFD(c){
   redX(c,312,184,400,400);return;}
  if((S.pfdSoft===3||S.pfdSoft===4)&&S.xpdrSoftAt!=null&&S.time-S.xpdrSoftAt>45){
   S.pfdSoft=0;S.xpdr.entry=null;S.xpdrSoftAt=null;} // 45s XPDR softkey inactivity -> top [guide]
+ if(codeOn()&&S.xpdr.entry.length===4&&S.time-S.xpdr.at>10)codeEnt(); // a code entered by knob, 10 s later [guide p. 127]
  c.clearRect(0,0,1024,768);rect(c,0,0,1024,768,C.blk);
  c.save();c.translate(0,56);
  drawAttitude(c);
