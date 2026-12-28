@@ -12,17 +12,36 @@ const EIS_X=10,EIS_W=127; // scales and rules: from the left edge, and how long
 const eisX=(g,v,x,w)=>Math.round((x??EIS_X)+(w??EIS_W)*clamp(eisAt(g,v),0,1));
 // The bands of a scale lying down.
 const eisBands=(c,g,y,h,x,w)=>{for(const[lo,hi,col]of g.bands)rect(c,eisX(g,lo,x,w),y,eisX(g,hi,x,w)-eisX(g,lo,x,w),h,EIS_COLOR[col]);};
-// Round dials (full-page EIS): angle in degrees, math convention.
+// Round dials of the full page [DA40 guide Fig 3-4]: angle in degrees, math
+// convention. rad is that of the white line a scale stands on, 96 px on the
+// four large ones; everything else is in the figure's pixels at that size.
 const eisPt=(cx,cy,rad,deg)=>{const t=deg*Math.PI/180;return[cx+rad*Math.cos(t),cy-rad*Math.sin(t)];};
 const eisRing=(c,cx,cy,rad,a0,a1,col,w)=>{c.lineWidth=w;c.strokeStyle=col;c.beginPath();
  const n=Math.max(2,Math.ceil(Math.abs(a1-a0)/3));
  for(let i=0;i<=n;i++){const p=eisPt(cx,cy,rad,a0+(a1-a0)*i/n);i?c.lineTo(...p):c.moveTo(...p);}c.stroke();};
-const eisNeedle=(c,cx,cy,rad,deg)=>{const[mx,my]=eisPt(cx,cy,rad-18,deg),[tx,ty]=eisPt(cx,cy,rad-6,deg);
- const ux=(tx-mx)/12,uy=(ty-my)/12;
- LN(c,...eisPt(cx,cy,10,deg),...eisPt(cx,cy,rad-24,deg),C.w,3);
- poly(c,[[tx,ty],[mx-uy*6,my+ux*6],eisPt(cx,cy,rad-30,deg),[mx+uy*6,my-ux*6]],C.w);
- c.fillStyle=C.w;c.beginPath();c.arc(cx,cy,6,0,7);c.fill();};
-const eisShown=(g,v)=>g.deadZone&&v>g.deadZone[0]&&v<g.deadZone[1]?g.deadZone[0]:v;
+const eisDisc=(c,cx,cy,rad,fill)=>{c.fillStyle=fill;c.beginPath();c.arc(cx,cy,rad,0,7);c.fill();};
+// The face and its rim, which fades into the page. The guide prints black as
+// #151919 and the softkeys' #202020 as #2E3235: these grays are its less that.
+const eisFace=(c,cx,cy,rad)=>{const k=rad/96,rim=c.createRadialGradient(cx,cy,99*k,cx,cy,114*k);
+ for(const[at,col]of[[0,"#333333"],[.2,"#323232"],[.35,"#292929"],[.6,"#252525"],[.75,"#1D1D1D"],[1,C.blk]])rim.addColorStop(at,col);
+ eisDisc(c,cx,cy,114*k,rim);eisDisc(c,cx,cy,99*k,"#141414");eisDisc(c,cx,cy,11*k,"#0C0C0C");};
+// A scale on a dial: its bands, ticks across them and the numbers inside.
+// at: the angle of a fraction of the scale.
+const eisScale=(c,g,cx,cy,rad,at)=>{const k=rad/96,ticks=g.ticks||[],a=v=>at(eisAt(g,v));
+ const tick=(v,r)=>LN(c,...eisPt(cx,cy,rad,a(v)),...eisPt(cx,cy,r*k,a(v)),C.w,1.5);
+ for(const[lo,hi,col]of g.bands)eisRing(c,cx,cy,89*k,a(lo),a(hi),EIS_COLOR[col],9*k);
+ eisRing(c,cx,cy,rad,at(0),at(1),C.w,1.5);
+ if(g.minor)for(let v=g.scale[0]+g.minor;v<=g.scale[1];v+=g.minor)if(!ticks.includes(v))tick(v,84);
+ for(const v of ticks)tick(v,78);
+ for(const v of g.numbers||ticks){const s=String(v),t=a(v)*Math.PI/180; // as far from its tick at any angle
+  const[x,y]=eisPt(cx,cy,74*k-Math.abs(Math.cos(t))*txtW(c,s,14)/2-Math.abs(Math.sin(t))*6,a(v));eisTxt(c,s,x,y-1,14,C.w,"c");}};
+// It starts at the hub's edge and ends in the band.
+const eisNeedle=(c,cx,cy,rad,deg)=>{const k=rad/96,p=(r,side)=>{const[x,y]=eisPt(cx,cy,r*k,deg),t=deg*Math.PI/180;
+  return[x+Math.sin(t)*side*k,y+Math.cos(t)*side*k];};
+ LN(c,...p(12,0),...p(66,0),"#D8D8D8",2.5);
+ poly(c,[p(89,0),p(73,9),p(63,0),p(73,-9)],C.w,C.blk,1);};
+// What a tank shows: not what it can't measure, nor more than g.max.
+const eisShown=(g,v)=>g.deadZone&&v>g.deadZone[0]&&v<g.deadZone[1]?g.deadZone[0]:Math.min(v,g.max??v);
 const eisAt=(g,v)=>(v-g.scale[0])/(g.scale[1]-g.scale[0]);
 const eisHas=v=>v!=null&&Number.isFinite(v);
 // To a number of decimals, or to the nearest step.
@@ -32,9 +51,8 @@ const eisNum=(g,v)=>!eisHas(v)?"___":(g.signed&&v>=0?"+":"")+
 // Centered or right aligned letters, on whole pixels.
 const eisTxt=(c,s,x,y,size,col,al)=>{const w=txtW(c,s,size);txt(c,s,Math.round(al==="c"?x-w/2:al==="r"?x-w:x),y,size,col);};
 
-// Dual-dial digital placement [Cockpit Ref p.6 figure]: inset from the
-// rim bands, clear of the circle at that height (harness-asserted).
-const EIS_DUAL={off:.36,unitY:.24,digY:.58,digSize:19};
+// Where a dual dial has its units and numbers, over rad [DA40 guide Fig 3-4].
+const EIS_DUAL={off:.345,unitY:.18,digY:.68,digSize:19};
 const EIS_KINDS={
  // A round one, its number under the name. start: the angle of its low end;
  // it goes 225 degrees round from there.
@@ -120,29 +138,62 @@ const EIS_KINDS={
  title(c,g,r,y){ const half=Math.ceil(txtW(c,g.label,14)/2)+3;
   eisTxt(c,g.label,73,y,14,C.w,"c");
   LN(c,EIS_X,y+.5,73-half,y+.5,C.w,1);LN(c,73+half,y+.5,EIS_X+EIS_W,y+.5,C.w,1); },
- // Full round dial [DA40 guide EIS-ENGINE page]: 270-degree sweep, low at
- // lower left, high at lower right. ticks: numbers round the rim;
- // digital: reading shown under the label (defaults to value).
+ // Round dial of the full page [DA40 guide Fig 3-4]: 225 degrees from lower
+ // left, like arc. ticks: the long ones, numbered unless numbers says which;
+ // minor: a short one every so many; note: over the hub; digital: the reading
+ // shown under the label (value's own by default, false for none).
  dial(c,g,r,cx,cy,rad){
-  const v=r[g.value],at=f=>225-270*f;
-  c.strokeStyle=C.w;c.lineWidth=2;c.beginPath();c.arc(cx,cy,rad,0,7);c.stroke();
-  for(const[lo,hi,col]of g.bands)eisRing(c,cx,cy,rad-7,at(eisAt(g,lo)),at(eisAt(g,hi)),EIS_COLOR[col],7);
-  for(const t of g.ticks||[]){const f=eisAt(g,t);
-   LN(c,...eisPt(cx,cy,rad-2,at(f)),...eisPt(cx,cy,rad-12,at(f)),C.w,2);
-   const[lx,ly]=eisPt(cx,cy,rad-26,at(f));eisTxt(c,String(t),lx,ly+5,15,C.w,"c");}
-  if(eisHas(v))eisNeedle(c,cx,cy,rad,at(clamp(eisAt(g,eisShown(g,v)),0,1)));
-  g.label.split("\n").forEach((ln,i)=>eisTxt(c,ln,cx,cy+rad*(.40+i*.16),14,C.w,"c"));
-  if(g.digital!==false)eisTxt(c,eisNum(g,r[g.digital||g.value]),cx,cy+rad*.74,26,C.w,"c");},
- // Dual-needle dial [DA40 OIL and FUEL]: left needle sweeps the left half
- // (low at bottom, high at top), right needle the right half. Each side
- // has its own scale, bands, unit and digital; a failed side loses its
- // needle and digital (red X drawn by the page).
+  const v=r[g.value],k=rad/96,at=f=>210-225*f;
+  eisFace(c,cx,cy,rad);eisScale(c,g,cx,cy,rad,at);
+  if(g.note)eisTxt(c,g.note,cx-3,cy-25*k,14,C.w,"c");
+  g.label.split("\n").forEach((ln,i)=>eisTxt(c,ln,cx,cy+55*k+i*15,14,C.w,"c"));
+  if(g.digital!==false)eisTxt(c,eisNum(g,r[g.digital||g.value]),cx,cy+79*k,25,C.w,"c");
+  if(eisHas(v))eisNeedle(c,cx,cy,rad,at(clamp(eisAt(g,eisShown(g,v)),0,1)));},
+ // Two on one dial [DA40 guide Fig 3-4, OIL and FUEL]: 100 degrees on each
+ // side, both low at the bottom. Each has its own scale, bands, unit and
+ // number; a failed side loses its needle and number (red X drawn by the page).
  dual(c,g,r,cx,cy,rad){
-  c.strokeStyle=C.w;c.lineWidth=2;c.beginPath();c.arc(cx,cy,rad,0,7);c.stroke();
-  g.needles.forEach((n,i)=>{const dir=i?1:-1,at=f=>270+dir*180*f,v=r[n.value];
-   for(const[lo,hi,col]of n.bands)eisRing(c,cx,cy,rad-7,at(eisAt(n,lo)),at(eisAt(n,hi)),EIS_COLOR[col],7);
-   if(eisHas(v))eisNeedle(c,cx,cy,rad,at(clamp(eisAt(n,v),0,1)));
-   eisTxt(c,n.unit,cx+dir*rad*EIS_DUAL.off,cy+rad*EIS_DUAL.unitY,14,C.w,"c");
-   eisTxt(c,eisNum(n,v),cx+dir*rad*EIS_DUAL.off,cy+rad*EIS_DUAL.digY,EIS_DUAL.digSize,C.w,"c");});
-  eisTxt(c,g.label,cx,cy-rad*.62,14,C.w,"c");},
+  eisFace(c,cx,cy,rad);eisTxt(c,g.label,cx,cy-rad*.875,14,C.w,"c");
+  g.needles.forEach((n,i)=>{const dir=i?1:-1,at=f=>i?100*f-40:220-100*f,v=r[n.value],x=cx+dir*rad*EIS_DUAL.off;
+   eisScale(c,n,cx,cy,rad,at);
+   eisTxt(c,n.unit,x,cy+rad*EIS_DUAL.unitY,14,C.w,"c");
+   eisTxt(c,eisNum(n,v),x,cy+rad*EIS_DUAL.digY,EIS_DUAL.digSize,C.w,"c");
+   if(eisHas(v))eisNeedle(c,cx,cy,rad,at(clamp(eisAt(n,v),0,1)));});},
+ // One lying down on the full page [DA40 guide Fig 3-4, AMPS and VOLTS], its
+ // number between the name and the pointer.
+ meter(c,g,r,y,x,w){ const v=r[g.value],cx=x+w/2;
+  eisBands(c,g,y-10,9,x,w);
+  LN(c,x,y-.5,x+w+1,y-.5,C.w,1);for(const e of[x,x+w])LN(c,e+.5,y-20,e+.5,y,C.w,1);
+  if(g.ends)g.scale.forEach((s,i)=>eisTxt(c,String(s),x+i*w,y+9.5,14,C.w,"c"));
+  eisTxt(c,g.label,cx,y-53,14,C.w,"c");eisTxt(c,eisNum(g,v),cx,y-34,17,C.w,"c");
+  if(eisHas(v)){const p=eisX(g,v,x,w)+.5;poly(c,[[p,y-1],[p-9.5,y-22],[p+9.5,y-22]],C.w,C.blk,1);}},
+ // The full page's columns [DA40 guide Fig 3-4, 3-7]: the scale and its bands
+ // at x, a long tick every g.every and a short one halfway, each reading over
+ // its column on two heights. A line crosses them where yellow and red start,
+ // and a column there takes the color [guide p. 86]. peaked: the cylinder
+ // whose peak g.peak is, marked in light blue; sel: the one whose reading is boxed.
+ graph(c,g,r,top,bottom,x,sel,peaked){
+  const vals=r[g.value],pitch=153/vals.length,bw=Math.round(pitch*.81),at=v=>Math.round(bottom-(bottom-top)*eisAt(g,v));
+  const caution=g.bands.filter(b=>b[2]!=="green"),half=g.every/2;
+  eisTxt(c,g.label,x-47,top-27,14,C.w);
+  for(const[lo,hi,col]of g.bands)rect(c,x+1,at(hi),10,at(lo)-at(hi),EIS_COLOR[col]);
+  rect(c,x,top,1,bottom-top+1,C.w);
+  for(let i=0,v;(v=g.scale[0]+i*half)<=g.scale[1];i++){rect(c,x,at(v),i%2?11:19,1,C.w);
+   if(i%2===0)eisTxt(c,String(v),x-3,at(v)-1,14,C.w,"r");}
+  for(const[lo,,col]of caution)rect(c,x+22,at(lo),154,1,EIS_COLOR[col]);
+  vals.forEach((v,i)=>{const bx=Math.round(x+29.5+i*pitch),mx=bx+bw/2,ry=top-(i%2?38:12);
+   if(eisHas(v)){const y=at(clamp(v,...g.scale)),lit=caution.filter(b=>v>=b[0]).pop();
+    c.save();c.setLineDash([2.5,3.5]);LN(c,mx,ry+13,mx,y,"#787878",2);c.restore();
+    rect(c,bx,y,bw,bottom+1-y,lit?EIS_COLOR[lit[2]]:C.w);
+    const shade=c.createLinearGradient(bx,0,bx+bw,0); // round, by its edges
+    for(const[f,a]of[[0,.55],[.27,0],[.73,0],[1,.55]])shade.addColorStop(f,`rgba(0,0,0,${a})`);
+    rect(c,bx,y,bw,bottom+1-y,shade);}
+   else{LN(c,bx,top,bx+bw,bottom,C.red,2);LN(c,bx+bw,top,bx,bottom,C.red,2);} // failed probe
+   if(i===sel)rect(c,Math.round(mx)-23,ry-11,46,23,C.blk,C.cyn);
+   eisTxt(c,eisHas(v)?String(Math.round(v)):"___",mx,ry,17,C.w,"c");
+   if(peaked>=0){if(i===peaked){ // no numbers then [Fig 3-7]
+     if(eisHas(r[g.peak]))rect(c,bx,at(r[g.peak])-1,bw,3,C.cyn);
+     const w=txtW(c,"1st",14);rect(c,Math.round(mx-w/2)-2,bottom+3,w+4,16,C.cyn);eisTxt(c,"1st",mx,bottom+11,14,C.blk,"c");}}
+   else{if(i===sel)rect(c,Math.round(mx)-6,bottom+3,12,13,C.cyn);
+    eisTxt(c,String(i+1),mx+.5,bottom+9,10,i===sel?C.blk:C.w,"c");}});},
 };

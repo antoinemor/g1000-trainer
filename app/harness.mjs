@@ -1,7 +1,7 @@
 // Node DOM/canvas harness: node app/harness.mjs  (dependency-free stubs, executes real app scripts)
 import fs from "fs";
 const calls={text:0};
-function ctx2d(){ return new Proxy({canvas:null,measureText:()=>({width:10}),createLinearGradient:()=>({addColorStop(){}})}, {get(t,k){ if(k in t)return t[k]; return (...a)=>{ if(k==="fillText")calls.text++; }; }, set(t,k,v){t[k]=v;return true;}}); }
+function ctx2d(){ return new Proxy({canvas:null,measureText:()=>({width:10}),createLinearGradient:()=>({addColorStop(){}}),createRadialGradient:()=>({addColorStop(){}})}, {get(t,k){ if(k in t)return t[k]; return (...a)=>{ if(k==="fillText")calls.text++; }; }, set(t,k,v){t[k]=v;return true;}}); }
 class El{ constructor(t){this.tag=t;this.children=[];this.style={};this.className="";this._listeners={};}
  appendChild(c){this.children.push(c);return c;} addEventListener(n,f){(this._listeners[n]??=[]).push(f);}
  getContext(){return ctx2d();} querySelectorAll(){return [];} }
@@ -688,11 +688,37 @@ api.onSoftkey("MFD",10);A(!S.mfd.eis,"EIS BACK");
  api.setFail("oilP",true);A(api.eisReadings().oilP===null&&api.eisReadings().oilT!=null,"DA40 dual needle fails per side");
  api.setFail("oilP",false);api.setAircraft(keep);S.mfd.eis=null;S.mfdSoft=0;
  // Geometry: dual digitals inside dial rim; lean indicia no overlap.
- {const rad=98,dy=rad*api.EIS_DUAL.digY,chord=Math.sqrt(rad*rad-dy*dy)-12; // inside bands
+ {const rad=96,dy=rad*api.EIS_DUAL.digY,chord=Math.sqrt(rad*rad-dy*dy)-12; // inside bands
   for(const t of["194","75.0","12.2","25.0","___"])
    A(rad*api.EIS_DUAL.off+api.txtW(null,t,api.EIS_DUAL.digSize)/2<chord,"DA40 dual digital "+t+" inside dial");
-  A(372-17>128&&api.LEAN_DY-14>381&&api.LEAN_DY+4<426,"DA40 lean marker/delta rows clear of cyl numbers and CHT label");
-  A(520+api.txtW(null,"Δ PEAK",14)<592,"DA40 delta-peak label clear of value");}
+  A(api.LEAN_DY-9>349+19&&api.LEAN_DY+9<490-38-9,"DA40 lean delta row clear of the 1st tag and the CHT readings");
+  A(604+api.txtW(null,"Δ PEAK",14)<708-api.txtW(null,"-888",17),"DA40 delta-peak label clear of value");}
+ // What the full page draws [DA40 guide Fig 3-4, 3-7]: every filled shape, by color.
+ {const pen=()=>{const rects=[],polys=[];let p=[];const grad={addColorStop(){}};
+   const c=new Proxy({createLinearGradient:()=>grad,createRadialGradient:()=>grad,
+    beginPath(){p=[];},moveTo(x,y){p.push([x,y]);},lineTo(x,y){p.push([x,y]);},
+    fill(){if(p.length)polys.push(p);},fillRect(x,y,w,h){rects.push([c.fillStyle,x,y,w,h]);}},
+    {get:(t,k)=>k in t?t[k]:()=>{},set:(t,k,v)=>{t[k]=v;return true;}});
+   return{c,rects,polys};};
+  const needles=(name,r)=>{const{c,polys}=pen();api.EIS_KINDS[g[name].kind](c,g[name],r,0,0,96);
+   return polys.map(([[x,y]])=>Math.round(Math.atan2(-y,x)*180/Math.PI));}; // where each points
+  A(needles("manDial",{man:24.3})[0]===57&&needles("rpmDial",{rpm100:23})[0]===37,"DA40 dials: 24.3 in at 57 deg, 2300 RPM at 37");
+  A(needles("oilDial",{oilT:194,oilP:75}).join()==="171,29","DA40 OIL: 194 F and 75 PSI point where the figure's do");
+  A(needles("fuelDial",{ff:12.2,fuelPres:25}).join()==="171,23","DA40 FUEL: 12.2 GPH and 25 PSI too");
+  const qty=v=>needles("fuelLDial",{fuelL:v})[0];
+  A(qty(25)===qty(24)&&qty(17)===qty(16)&&qty(20)<qty(16),"DA40 fuel quantity: 24 at most, and 16 in the break");
+  A(needles("manDial",{man:null}).length===0,"DA40 dial without a reading has no needle");
+  const hot=(v,col)=>{const{c,rects}=pen();api.EIS_KINDS.graph(c,g.chtPage,{chts:[v]},490,703,569,-1,-1);
+   return rects.some(([f,x,,w,h])=>f===col&&x>590&&w<154&&h>100);};
+  A(hot(400,"#FFFFFF")&&hot(480,"#FFFF00")&&hot(510,"#FF0000"),"DA40 CHT column white, yellow from 475, red from 500");
+  const cyan=()=>{const{c,rects}=pen();api.drawEisFull(c);return rects.filter(([f,,,w])=>f==="#00FFFF"&&w>5).map(([,x])=>x);};
+  api.setAircraft("DA40");const e={...S.engine};S.engine.assist=false;S.engine.leanPeak=null;S.engine.cyl=0;
+  S.mfd.eis="ENGINE";A(cyan().length===0,"DA40 ENGINE page marks no cylinder");
+  const egts=api.eisReadings().egts,hi=egts.indexOf(Math.max(...egts));
+  S.mfd.eis="LEAN";A(hi>0&&cyan().length===1&&cyan()[0]>599+hi*38,"DA40 LEAN marks the hottest EGT");
+  S.engine.assist=true;S.engine.leanPeak=1500;
+  A(cyan().length===2&&cyan().every(x=>x>590&&x<632),"DA40 LEAN: the peaked cylinder's peak and 1st tag");
+  Object.assign(S.engine,e);api.setAircraft(keep);S.mfd.eis=null;}
  // Strip rows fit: label (x=10, size 14) clear of right-aligned value
  // (right edge 141, size 17); worst value is 6 chars (e.g. 2455.9).
  // SVT-lite [Cockpit Ref p.51]: DA40 only, SYN VIS softkeys, projection.

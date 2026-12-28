@@ -12,6 +12,7 @@
 //         it, bands [from,to,color]. ticks, ends, digits,
 //         step, every: as drawn.
 //         deadZone [from,to]: fuel the tank can't measure, shown as from.
+//         max: the most a dial shows.
 // eis     what each EIS page shows and where: [name, y] or, for the
 //         cylinder graphs, [name, top, bottom]. y is the line it stands on,
 //         a round one's center.
@@ -71,17 +72,25 @@ const AIRCRAFT={
    voltsRow:{kind:"row",label:"VOLTS",value:"volts",digits:1},
    ampsRow:{kind:"row",label:"AMPS",value:"amps",digits:1,signed:true},
    fuel:{kind:"tank",label:"FUEL QTY",values:["fuelL","fuelR"],scale:[0,25],endLabel:"25",bands:[[0,3,"yellow"],[3,16,"green"],[19,25,"green"]],every:5,deadZone:[16,19]}, // AFMS: yellow 0-3, break 16-19, max indicated 24 on a 0-25 scale
-   // Full-page EIS-ENGINE dials [Cockpit Reference p.6-9].
-   manDial:{kind:"dial",label:"MAN IN HG",value:"man",digits:1,scale:[10,31],ticks:[10,15,20,25,30],bands:[[10,31,"green"]]},
-   rpmDial:{kind:"dial",label:"RPM",value:"rpm100",digital:"rpm",step:10,scale:[0,30],ticks:[0,5,10,15,20,25,30],bands:[[5,27,"green"],[27,30,"red"]]},
+   // Full-page EIS-ENGINE display: scales and colors as in guide Fig 3-4, whose
+   // unmarked ends are the ones that put its bands on the limits and its
+   // needles on its readings [I]. The strip's come from the Cockpit Reference.
+   manDial:{kind:"dial",label:"MAN IN HG",value:"man",digits:1,scale:[10,31],ticks:[10,15,20,25,30],minor:1,bands:[[13,30,"green"]]},
+   rpmDial:{kind:"dial",label:"RPM",note:"x100",value:"rpm100",digital:"rpm",step:10,scale:[0,30],ticks:[0,5,10,15,20,25,30],minor:1,bands:[[5,27,"green"],[27,30,"red"]]},
    oilDial:{kind:"dual",label:"OIL",needles:[
-    {value:"oilT",unit:"°F",scale:[100,250],bands:[[100,149,"yellow"],[149,230,"green"],[230,245,"yellow"],[245,250,"red"]]},
-    {value:"oilP",unit:"PSI",digits:1,scale:[0,120],bands:[[0,25,"red"],[25,55,"yellow"],[56,95,"green"],[96,120,"yellow"]]}]},
+    {value:"oilT",unit:"°F",scale:[140,250],ticks:[140,250],numbers:[],bands:[[149,230,"green"],[230,245,"yellow"],[245,250,"red"]]},
+    {value:"oilP",unit:"PSI",digits:1,scale:[20,100],ticks:[20,100],numbers:[],bands:[[20,25,"red"],[25,55,"yellow"],[55,95,"green"],[95,97,"yellow"],[97,100,"red"]]}]},
+   // Fuel pressure: only on an EASA certified DA40 [guide p. 81].
    fuelDial:{kind:"dual",label:"FUEL",needles:[
-    {value:"ff",unit:"GPH",digits:1,scale:[0,25],bands:[[0,2,"red"],[2,20,"green"],[20,25,"yellow"]]},
-    {value:"fuelPres",unit:"PSI",digits:1,scale:[0,50],bands:[[0,10,"red"],[10,40,"green"],[40,50,"yellow"]]}]}, // fuel pressure scale [U]
-   fuelLDial:{kind:"dial",label:"L FUEL QTY\nGAL",value:"fuelL",digital:false,scale:[0,25],ticks:[0,5,10,15,20,25],bands:[[0,3,"yellow"],[3,16,"green"],[19,25,"green"]],deadZone:[16,19]},
-   fuelRDial:{kind:"dial",label:"R FUEL QTY\nGAL",value:"fuelR",digital:false,scale:[0,25],ticks:[0,5,10,15,20,25],bands:[[0,3,"yellow"],[3,16,"green"],[19,25,"green"]],deadZone:[16,19]}},
+    {value:"ff",unit:"GPH",digits:1,scale:[0,25],ticks:[0,5,10,15,20,25],numbers:[0,25],minor:2.5,bands:[[1,20,"green"],[20,25,"red"]]},
+    {value:"fuelPres",unit:"PSI",digits:1,scale:[0,40],ticks:[0,40],numbers:[],bands:[[0,14,"red"],[14,35,"green"],[35,40,"red"]]}]},
+   // At most 24 [guide p. 80]; the break is the AFMS's, the figure's about 15 to 18.
+   fuelLDial:{kind:"dial",label:"L FUEL QTY\nGAL",value:"fuelL",digital:false,scale:[0,25],ticks:[0,5,10,15,20,25],bands:[[0,1,"red"],[1,3,"yellow"],[3,16,"green"],[19,24,"green"]],deadZone:[16,19],max:24},
+   fuelRDial:{kind:"dial",label:"R FUEL QTY\nGAL",value:"fuelR",digital:false,scale:[0,25],ticks:[0,5,10,15,20,25],bands:[[0,1,"red"],[1,3,"yellow"],[3,16,"green"],[19,24,"green"]],deadZone:[16,19],max:24},
+   egtPage:{kind:"graph",label:"EGT °F",value:"egts",peak:"leanPeak",scale:[1300,1700],every:100,bands:[]},
+   chtPage:{kind:"graph",label:"CHT °F",value:"chts",scale:[100,520],every:100,bands:[[150,475,"green"],[475,500,"yellow"],[500,520,"red"]]},
+   ampsPage:{kind:"meter",label:"AMPS",value:"amps",signed:true,ends:true,scale:[0,80],bands:[[2,75,"green"]]},
+   voltsPage:{kind:"meter",label:"VOLTS",value:"volts",digits:1,scale:[23,33],bands:[[23,24,"red"],[24,25,"yellow"],[25,30,"green"],[30,32,"yellow"],[32,33,"red"]]}},
   eisFull:true, // ENGINE softkey opens the full-page EIS-ENGINE display
   svt:true, // SVS option [Cockpit Ref p.51]: SYN VIS softkeys, DA40 only in this trainer
   eis:{ // DA40 guide 190-00592-02 sec.3: single VOLTS/AMPS, no EGT bar
