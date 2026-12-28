@@ -1439,7 +1439,7 @@ const MAP_AUTOZOOM_MODES=["OFF","MFD ONLY","PFD ONLY","ALL ON"];
 function mapCfgDefaults(){ const item=([,k,rng])=>[k,{text:rng?"MED":"NONE",rng}];
  return{group:"MAP",cursor:0,
   autoZoom:"OFF",maxLookFwd:0,minLookFwd:0,timeOut:0, // 0 = guide semantics (2000nm / 1.5nm / never); factory defaults [U]
-  landData:true,topoData:true,topoRng:2000,fov:false,
+  landData:true,topoData:true,topoRng:2000,topoScale:false,fov:false,
   aviation:Object.fromEntries(MAP_AVIATION_ITEMS.map(item)),
   land:Object.fromEntries(MAP_LAND_ITEMS.map(item)),
   override:{MFD:null,PFD:null},prevGs:0}; }
@@ -1484,6 +1484,7 @@ function mapSetupFields(){ const c=mapCfg(),F=[];
    cycle:d=>{ const steps=MAP_RNG_STEPS.filter(r=>r<=2000);
      let i=steps.indexOf(c.topoRng); if(i<0)i=steps.length-1;
      c.topoRng=steps[clamp(i+d,0,steps.length-1)]; }});
+  if(svt.state!=="none")onOff("TOPO SCALE",()=>c.topoScale,v=>c.topoScale=v); // needs the terrain data [guide p. 151]
   if(svt.state!=="none")onOff("FIELD OF VIEW",()=>c.fov,v=>c.fov=v); // only with SVT [guide p. 499-500]
  } else {
   const items=c.group==="AVIATION"?MAP_AVIATION_ITEMS:MAP_LAND_ITEMS;

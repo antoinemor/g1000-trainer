@@ -16,9 +16,14 @@ function svtUnpack(d,b){ const n=d.cols*d.rows,h=new Int16Array(n),wet=new Uint8
  for(let y=0,i=0;y<d.rows;y++)for(let x=0;x<W;x++,i++)h[i]=z[i]+(x&&y?h[i-1]+h[i-W]-h[i-W-1]:x?h[i-1]:y?h[i-W]:0);
  for(let i=0;i<n;i++){h[i]*=d.unit;wet[i]=b[n+(i>>3)]>>(i&7)&1?255:0;}
  return{...d,data:null,h,wet}; }
+// The outlines of the water, tile by tile: rings of the sea, and of lakes and rivers
+function svtShores(d,b){ let at=0; const num=()=>{let n=0,k=1,q;do{q=b[at++];n+=(q&127)*k;k*=128;}while(q>127);return n;},by=()=>{const n=num();return n&1?-(n+1)/2:n/2;};
+ const u=d.shores.unit,T=d.shores.tile; return Array.from({length:num()},()=>{ const ty=num(),tx=num();
+  const rings=()=>Array.from({length:num()},()=>{let x=tx*T,y=ty*T;return Array.from({length:num()},()=>{x+=by();y+=by();return[d.west+x*u,d.north-y*u];}).flat();});
+  return{b:[d.west+(tx*T-3)*u,d.north-((ty+1)*T+3)*u,d.west+((tx+1)*T+3)*u,d.north-(ty*T-3)*u],sea:rings(),lakes:rings()}; }); }
 const svtLoad=d=>svt.load||=(async()=>{ svt.state="loading";
- try{ const s=atob(d.data),b=new Uint8Array(s.length);for(let i=0;i<b.length;i++)b[i]=s.charCodeAt(i);
-  svt.db=svtUnpack(d,new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer())); svt.state="ready"; }
+ const bytes=async s=>new Uint8Array(await new Response(new Blob([Uint8Array.from(atob(s),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
+ try{ if(d.wide)svt.wide=svtUnpack(d.wide,await bytes(d.wide.data)); if(d.shores)svt.shores=svtShores(d,await bytes(d.shores.data)); svt.db=svtUnpack(d,await bytes(d.data)); svt.state="ready"; }
  catch(_){ svt.state="failed"; } })();
 const svtIn=p=>{const d=svt.db;return !!d&&p.lat<d.north-.02&&p.lat>d.north-d.rows*d.step+.02&&p.lon>d.west+.02&&p.lon<d.west+d.cols*d.step-.02;};
 // Ground elevation, feet, between the cells' middles

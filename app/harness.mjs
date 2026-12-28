@@ -21,7 +21,7 @@ const stripVariant=s=>{const drop=VARIANT==="public"?"full":"public";return s.re
 const OVERLAY=(process.argv.find(a=>a.startsWith("--overlay="))||"").split("=")[1];
 const readApp=f=> (VARIANT==="full"&&OVERLAY&&(f.startsWith("font-")||f.startsWith("textures-")))
   ? fs.readFileSync(OVERLAY+"/"+f,"utf8") : fs.readFileSync(new URL(f,import.meta.url),"utf8");
-eval([`font-${VARIANT}.js`,`textures-${VARIANT}.js`,"aircraft.js","state.js","data-faa.js","data-map.js","data-obstacles.js","wx.js","charts-data.js","pfd.js","eis.js","mfd.js","svt.js","bezel.js","main.js","mobile.js"].map(f=>stripVariant(readApp(f))).join("\n"));
+eval([`font-${VARIANT}.js`,`textures-${VARIANT}.js`,"aircraft.js","state.js","data-faa.js","data-map.js","data-obstacles.js","wx.js","charts-data.js","pfd.js","eis.js","mfd.js","svt.js","topo.js","bezel.js","main.js","mobile.js"].map(f=>stripVariant(readApp(f))).join("\n"));
 const G=global.window.__G1000||global.__G1000; // main.js sets window.__G1000 on global window object (same here)
 const api=global.__G1000||G; if(!api) throw new Error("no __G1000");
 const A=(cond,msg)=>{ if(!cond) throw new Error("ASSERT "+msg); console.log("ok -",msg); };
@@ -2674,6 +2674,28 @@ console.log("ALL PASS (NRST/TMR)");
  await api.svtLoad({north:41.5,west:-75,step:.0025,cols:W,rows:H,unit:5,data:Buffer.from(deflateSync(b)).toString("base64"),runways:{}});
  A(api.svt.state==="ready"&&Math.round(api.svtGround(C0))===500,"terrain unpacks: 500 ft where flat");
  A(Math.round(api.svtGround({lat:41.5-300.5*.0025,lon:-74.5}))===3000,"and 3,000 ft on the ridge");
+ { // Topography [guide p. 149-151, Fig 5-14, 5-16] and terrain colors [Fig 6-115] from the same data
+  const eq=(a,b)=>a.join()===b.join();
+  A(eq(topoTest.topoColor(0),[98,167,120])&&eq(topoTest.topoColor(1000),[141,155,62])&&eq(topoTest.topoColor(5000),[216,141,71])&&eq(topoTest.topoColor(30000),[184,186,193]),"each step in the scale's own color");
+  A(eq(topoTest.topoColor(1330),[177,174,72]),"straight between them, as the ground of Fig 5-14: "+topoTest.topoColor(1330));
+  A(eq(topoTest.terrainColor(1900,2000),[239,70,27])&&eq(topoTest.terrainColor(1895,2000),[255,228,40])&&eq(topoTest.terrainColor(1000,2000),[255,228,40])&&eq(topoTest.terrainColor(995,2000),[0,0,0]),"red to 100 ft below, yellow to 1,000 ft, then black");
+  A(topoTest.topoScaleY(28000)===17&&topoTest.topoScaleY(0)===170&&topoTest.topoScaleY(-1000)===187&&topoTest.topoScaleY(6000)===93.5&&topoTest.topoScaleY(-9000)===204&&topoTest.topoScaleY(60000)===0,"the scale's steps are evenly spaced");
+  const P={lat:S.lat,lon:S.lon,mv:S.magvar};S.lat=41;S.lon=-74.5;
+  const m=[151,56,873,686],px=(t,lat,lon)=>{const d=api.svt.db,b=topoTest.topoPaint(t),i=(Math.floor((d.north-lat)/t.st)-t.y0)*t.w+Math.floor((lon-d.west)/t.st)-t.x0;return[...b.slice(i*4,i*4+3)];};
+  for(const nm of[5,30,80])for(const rot of[0,130]){const v=[587,399,686/nm,rot,20,-10],p=topoTest.projLL(-74.45,41.03,...v),q=topoTest.unprojLL(...p,...v);A(Math.abs(q[0]+74.45)<1e-9&&Math.abs(q[1]-41.03)<1e-9,"screen to place and back at "+nm+" NM, turned "+rot);}
+  for(const nm of[2,10,80]){const v=[587,399,686/nm,0,0,0],t=topoTest.topoGrid(m,v,{lakes:true,alt:null});A(t.w*t.h<4e5&&eq(px(t,41,-74.5),topoTest.topoColor(500)),nm+" NM: flat ground in the color of 500 ft, in "+t.w+" x "+t.h);
+   A(eq(px(topoTest.topoGrid(m,v,{lakes:true,alt:560}),41,-74.5),[239,70,27])&&eq(px(topoTest.topoGrid(m,v,{lakes:true,alt:3000}),41,-74.5),[0,0,0]),"and red or black by the airplane's altitude");}
+  const v80=[587,399,686/80,0,0,0],far=topoTest.topoGrid(m,v80,{lakes:true,alt:null});A(eq(px(far,41.5-300.5*.0025,-74.5),topoTest.topoColor(far.g.h[Math.floor(300/4)*far.g.cols+50]))&&px(far,41.5-300.5*.0025,-74.5)[0]>200,"the ridge is yellow at 80 NM");
+  { const src=readApp("data-terrain.js"),d=JSON.parse(src.slice(src.indexOf("TERRAIN=")+8).replace(/;\s*$/,"")),sh=topoTest.svtShores(d,new Uint8Array((await import("node:zlib")).inflateSync(Buffer.from(d.shores.data,"base64")))); // the real outlines
+   const wet=(lat,lon,k)=>{let n=0;const t=sh.find(t=>lon>=t.b[0]&&lon<=t.b[2]&&lat>=t.b[1]&&lat<=t.b[3]);for(const r of t?k?t[k]:[...t.sea,...t.lakes]:[])for(let i=0,j=r.length-2;i<r.length;j=i,i+=2)if((r[i+1]>lat)!==(r[j+1]>lat)&&lon<(r[j]-r[i])*(lat-r[i+1])/(r[j+1]-r[i+1])+r[i])n++;return n%2===1;};
+   for(const[name,lat,lon]of[["the Hudson off Midtown",40.77,-74.01],["Great Peconic Bay",40.94,-72.50],["the Atlantic",40.5,-73],["Shinnecock Bay behind the beach",40.855,-72.50],["where two surveys meet, off Plum Island",41.19,-72.2137]])A(wet(lat,lon,"sea"),name+" is sea");
+   A(wet(41.17,-74.333,"lakes"),"Greenwood Lake is a lake");
+   for(const[name,lat,lon]of[["Robins Island",40.965,-72.463],["Shelter Island",41.07,-72.33],["KFOK",40.8437,-72.6318],["KCDW",40.8752,-74.2813],["Manhattan",40.76,-73.98],["Fire Island",40.6525,-73.115],["Jones Beach",40.595,-73.51]])A(!wet(lat,lon),name+" is land"); }
+  A(topoTest.topoExtent(m,[587,399,686/20,0,0,0]).join()==="500,500"&&topoTest.topoExtent(m,v80).join()==="500,3000","MIN and MAX of what the map shows");
+  const pg=S.mfd.page,cg=S.mfd.mapCfg&&S.mfd.mapCfg.group;S.mfd.page="NAVMAP";const F=()=>topoTest.mapSetupFields().find(f=>f.label==="TOPO SCALE");
+  topoTest.mapSetupFields();S.mfd.mapCfg.group="MAP";A(F()&&F().value()==="OFF","TOPO SCALE is Off");F().cycle(1);A(topoTest.topoScaleOn(),"and On draws it");
+  S.mfd.layers.TOPO=false;A(!topoTest.topoScaleOn(),"not without topography");S.mfd.layers.TOPO=true;F().cycle(1);A(!topoTest.topoScaleOn(),"Off again");S.mfd.page=pg;S.mfd.mapCfg.group=cg||"MAP";S.lat=P.lat;S.lon=P.lon;
+  console.log("ALL PASS (topography)"); }
  Object.assign(S,{lat:41,lon:-74.5,alt:2000,altTrue:2000,hdg:12,trk:12,magvar:-12,pitch:0,roll:0,vs:0,gs:100});
  const cam=api.svtCam(),[x,y]=api.svtXY(api.svtAt(cam,{lat:41.1,lon:-74.5},2000));
  A(Math.abs(x-460)<1&&y>228&&y<231,"a point ahead at our altitude is by the airplane symbol, a little low as the earth curves");

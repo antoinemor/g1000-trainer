@@ -470,28 +470,27 @@ function drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,opts){
  const cfg=mapCfg(),land=cfg.land;
  const topo=opts.topo!==false&&rangeNm<=cfg.topoRng,terrain=!!opts.terrain; // TOPO DATA + range [guide]
  const panX=opts.panX??S.mfd.panX,panY=opts.panY??S.mfd.panY;
- rect(c,mx,my,mw,mh,topo||terrain?"#0B2440":"#000000"); // water / topo-off black [guide]
+ const v=[cx,cy,scale,rot,panX,panY],ground=(topo||terrain)&&topoReady(),lakes=cfg.landData&&mapItemVisible(land.riverLake,rangeNm);
+ rect(c,mx,my,mw,mh,topo||terrain||lakes&&topoReady()?WATER:"#000000");
  if(typeof MAP_DATA==="undefined")return;
- if(!topo&&!terrain)return; // TOPO off removes all cartographic data [guide]
  const G=MAP_DATA.geo,vb=viewBox(cx,cy,scale,mx,my,mw,mh,panX,panY);
  const vis=r=>{const b=ringBox(r);return b[2]>=vb[0]&&b[0]<=vb[2]&&b[3]>=vb[1]&&b[1]<=vb[3];};
  // land (TOPO/TERRAIN shading; black when topo removed [guide p.148])
- // TERRAIN: red <=100ft below, yellow 100-1000, black >1000 [guide].
- // No DEM in bundle: land treated as ~sea level [U], so colour keys
- // off aircraft height above sea level.
- c.fillStyle=terrain?(S.altTrue<=100?"#C00000":S.altTrue<=1000?"#C0A000":"#000000"):topo?"#1E4028":"#101010";c.beginPath();
+ // Where there is no terrain data, land is taken to be at sea level [U].
+ // Without TOPO everything is on black, water and roads too [guide p. 149, Fig 5-14].
+ const m=[mx,my,mw,mh],how={alt:terrain?Math.round(S.altTrue/20)*20:null};
+ c.save();c.fillStyle=topo||terrain?`rgb(${terrain?terrainColor(0,S.altTrue):topoColor(0)})`:"#000000";c.beginPath();
  for(const r of G.land)if(vis(r))traceRing(c,r,cx,cy,scale,rot,panX,panY,true);
- c.fill();
- if(cfg.landData&&decl===0&&rangeNm<=300){ // urban areas: land data, declutter-1 removes [Table 5-3 roads/cities]
-  c.fillStyle="rgba(150,140,110,0.35)";c.beginPath();
-  for(const r of G.urban)if(vis(r))traceRing(c,r,cx,cy,scale,rot,panX,panY,true);
-  c.fill(); }
+ c.fill();if(ground&&svt.wide&&!topoCovers(m,v)){c.clip();drawTopo(c,m,v,how,svt.wide);}c.restore();
+ if(topoReady()&&(topo||terrain||lakes)){ const d=svt.db,e=d.west+d.cols*d.step,s=d.north-d.rows*d.step;
+  if(topo||terrain)drawTopo(c,m,v,how);else{c.fillStyle="#000000";c.beginPath();traceRing(c,[d.west,d.north,e,d.north,e,s,d.west,s],...v,true);c.fill();}
+  drawShores(c,m,v,lakes); }
  // lakes + rivers: shown at every declutter level, RIVER/LAKE range [Table 5-1/5-3]
- if(cfg.landData&&mapItemVisible(land.riverLake,rangeNm)){
-  c.fillStyle=topo||terrain?"#14507E":"#0B2440";c.beginPath();
-  for(const r of G.lakes)if(vis(r))traceRing(c,r,cx,cy,scale,rot,panX,panY,true);
+ if(lakes){
+  c.fillStyle=WATER;c.beginPath();
+  for(const r of G.lakes)if(vis(r)&&!(topoReady()&&svtIn({lon:r[0],lat:r[1]})))traceRing(c,r,cx,cy,scale,rot,panX,panY,true); // the terrain data has its own
   c.fill();
-  c.strokeStyle="#2E7FC2";c.lineWidth=rangeNm<=50?2:1;c.beginPath();
+  c.strokeStyle=WATER;c.lineWidth=rangeNm<=50?2:1;c.beginPath();
   for(const rv of G.rivers)if(vis(rv.p))traceRing(c,rv.p,cx,cy,scale,rot,panX,panY,false);
   c.stroke(); }
  if(cfg.landData&&mapItemVisible(land.latLon,rangeNm)&&opts.grid!==false&&decl<=1){ // LAT/LON grid, default Off [Table 5-1]
@@ -516,7 +515,7 @@ function drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,opts){
  if(cfg.landData&&decl===0){ // roads/cities/state borders: No Declutter only [Table 5-3]
   { // FREEWAY (major) / LOCAL HWY (secondary) ranges [Table 5-1]
    for(const t of[2,1]){ if(!mapItemVisible(t===1?land.freeway:land.localHwy,rangeNm))continue;
-    c.strokeStyle=t===1?"rgba(230,225,205,0.85)":"rgba(170,170,170,0.6)";
+    c.strokeStyle="#4E5254"; // dark gray, on topo and on black [guide Fig 5-14, 5-43]
     c.lineWidth=t===1?1.6:1;c.beginPath();
     for(const rd of G.roads)if(rd.t===t&&vis(rd.p))traceRing(c,rd.p,cx,cy,scale,rot,panX,panY,false);
     c.stroke(); } }
@@ -532,7 +531,7 @@ function drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,opts){
     mapLabelObstacles.push([x-w/2,y-h/2,x+w/2,y+h/2]); } }
   // state/province border dashed white [Appendix F], STATE/PROV range
   if(mapItemVisible(land.stateProv,rangeNm)){
-   c.strokeStyle="rgba(255,255,255,0.55)";c.lineWidth=1;c.setLineDash([6,5]);c.beginPath();
+   c.strokeStyle="#E8E8E8";c.lineWidth=1;c.setLineDash([6,5]);c.beginPath();
    for(const r of G.states)if(vis(r))traceRing(c,r,cx,cy,scale,rot,panX,panY,false);
    c.stroke();c.setLineDash([]); }
   if(opts.labels!==false){ // cities by class range/text [Table 5-1]
@@ -541,28 +540,26 @@ function drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,opts){
     if(!mapItemVisible(item,rangeNm))continue;
     const[x,y]=projLL(city.lon,city.lat,cx,cy,scale,rot,panX,panY);
     if(x<mx+4||x>mx+mw-4||y<my+4||y>my+mh-4)continue;
-    c.fillStyle="#B0B0B0";c.beginPath();
-    c.arc(x,y,city.pop>200000?4:city.pop>50000?3:2,0,7);c.fill();
-    const px=mapTextPx(item.text,11);
-    if(px&&rangeNm<=100){txt(c,city.n,x+7,y+1,px,C.blk);txt(c,city.n,x+6,y,px,"#D8D8D8");
-     mapLabelObstacles.push([x+6,y-6,x+6+txtW(c,city.n,px),y+6]);} } }
+    c.fillStyle="#5F8A88";c.strokeStyle="#1D2020";c.lineWidth=1;c.beginPath();
+    c.arc(x,y,city.pop>200000?4:city.pop>50000?3:2.5,0,7);c.fill();c.stroke();
+    const px=mapTextPx(item.text,14),name=city.n.toUpperCase();
+    if(px&&rangeNm<=100){halo(c,name,x+7,y,px,"l","#B4B7BB");
+     mapLabelObstacles.push([x+7,y-8,x+7+txtW(c,name,px),y+8]);} } }
   if(opts.labels!==false&&rangeNm<=75&&land.riverLake.text!=="NONE"){ // river/lake names: No Declutter only [Table 5-3]
-   const rlPx=mapTextPx(land.riverLake.text,11);
+   const rlPx=mapTextPx(land.riverLake.text,14);
    const seen=new Set();
    for(const rv of G.rivers){ if(!rv.n||seen.has(rv.n)||!vis(rv.p))continue;
     const mid=rv.p.length>>2<<1;
     const[x,y]=projLL(rv.p[mid],rv.p[mid+1],cx,cy,scale,rot,panX,panY);
     if(x<mx+30||x>mx+mw-30||y<my+10||y>my+mh-10)continue;
     seen.add(rv.n);
-    txt(c,rv.n.toUpperCase(),x+1,y+1,rlPx,C.blk,"c");
-    txt(c,rv.n.toUpperCase(),x,y,rlPx,"#7FC4EE","c");
+    halo(c,rv.n.toUpperCase(),x,y,rlPx,"c","#0093D6");
     const rw=txtW(c,rv.n.toUpperCase(),rlPx);
     mapLabelObstacles.push([x-rw/2,y-6,x+rw/2,y+6]); } } }
 }
 function drawTerrain(c,mx,my,mw,mh,cx,cy,scale,rot){ // compat wrapper
  // Terrain Proximity page always shows terrain shading [guide]; other
- // maps only with the TERRAIN layer on. Shading itself is sea-level
- // approximate: no DEM is bundled [U] (see drawBasemap).
+ // maps only with the TERRAIN layer on.
  drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,
   {rangeNm:mh/Math.max(scale,0.01),topo:S.mfd.layers.TOPO,
    terrain:S.mfd.layers.TERRAIN||S.mfd.page==="TERRAIN"}); }
@@ -627,7 +624,7 @@ function drawAirspace(c,cx,cy,scale,rot,clip,rangeNm,panX,panY){
 function drawAirspaceLabels(c){
  const hund=v=>v==null?"":v===0?"SFC":String(Math.round(v/100));
  for(const{x,y,cls,id,c:ceil,f:floor,px}of pendingAirspaceLabels){
-  const col=(AIRSPACE_STYLE[cls]||AIRSPACE_STYLE.U).col===AIR_MAG?"#EBB4F7":"#B4D3FA"; // light, to read on the map [U]: no figure has them
+  const col=(AIRSPACE_STYLE[cls]||AIRSPACE_STYLE.U).col===AIR_MAG?"#EBB4F7":"#B4D3FA"; // light, to read on topo [U]: no figure has them
   if(cls==="B"||cls==="C"){
    txt(c,hund(ceil),x+1,y-6,px,C.blk,"c");txt(c,hund(ceil),x,y-7,px,col,"c");
    LN(c,x-11,y+1,x+11,y+1,col,1);
@@ -776,24 +773,19 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
   // everything else its Aviation/Land item. Inset basis is itemNm.
   if(!mapItemVisible(inFpl?cfg.aviation.activeFplWpt:mapSymbolItem(p),effNm))return;
   const[x,y]=proj(p,cx,cy,scale,rot);
+  // The rose is thin, blue-green and 10 NM around the VOR, a mark every 5
+  // degrees [guide Fig 5-43; the same on the Navigation Map, Fig 5-14, 5-26].
+  const rr=10*scale,ink="#007392";
   if(!itemNm&&p.kind==="VOR"&&p.sub!=="DME"&&rangeNm>=2&&rangeNm<=80&&
-     x>mx-160&&x<mx+mw+160&&y>my-160&&y<my+mh+160){
-   // VOR compass rose [extracted: range idx>=10, ids 158/159/161;
-   // 36 ticks, numeric labels every 30, magnetic orientation].
-   // Radius from feature record [U]: 150px screen approx.
-   const rr=150;
-   c.save();c.strokeStyle="rgba(255,255,255,0.75)";c.lineWidth=1;
+     x>mx-rr-10&&x<mx+mw+rr+10&&y>my-rr-10&&y<my+mh+rr+10){
+   c.save();c.strokeStyle=ink;c.lineWidth=1;
    c.beginPath();c.arc(x,y,rr,0,7);c.stroke();
-   for(let d=0;d<360;d+=10){const a=(d+S.magvar-rot-90)*Math.PI/180;
+   for(let d=0;d<360;d+=5){const a=(d+S.magvar-rot-90)*Math.PI/180;
     LN(c,x+Math.cos(a)*0.95*rr,y+Math.sin(a)*0.95*rr,
-       x+Math.cos(a)*rr,y+Math.sin(a)*rr,"rgba(255,255,255,0.75)",1);}
+       x+Math.cos(a)*rr,y+Math.sin(a)*rr,ink,1);}
    for(let d=0;d<360;d+=30){const a=(d+S.magvar-rot-90)*Math.PI/180;
-    txt(c,String(d/10),x+Math.cos(a)*0.90*rr,y+Math.sin(a)*0.90*rr,11,C.w,"c");}
-   {const a=(S.magvar-rot-90)*Math.PI/180,ux=Math.cos(a),uy=Math.sin(a);
-    // Magnetic-north arrow at radial 0, pointing outward.
-    poly(c,[[x+ux*(rr+11),y+uy*(rr+11)],
-            [x+ux*(rr-1)-uy*5,y+uy*(rr-1)+ux*5],
-            [x+ux*(rr-1)+uy*5,y+uy*(rr-1)-ux*5]],C.w);}
+    txt(c,String(d/10),x+Math.cos(a)*0.90*rr,y+Math.sin(a)*0.90*rr,14,ink,"c");}
+   {const a=(S.magvar-rot-90)*Math.PI/180;LN(c,x,y,x+Math.cos(a)*rr,y+Math.sin(a)*rr,ink,1);}
    c.restore();}
   if(x<mx-14||x>mx+mw+14||y<my-14||y>my+mh+14)return;
   if(p.kind==="FIX"&&!mine(p)&&
@@ -950,7 +942,7 @@ function drawNavMap(c){
    LN(c,px+dx*10,py+dy*10,px+dx*25,py+dy*25,C.w,1);
   const{on}=ptrSpot();if(on){const w=txtW(c,on.id,17);rect(c,px+14,py-34,w+8,22,C.cyn);txt(c,on.id,px+18,py-23,17,C.blk);}} // the name of what it is on is highlighted [guide p. 191]
  // synthetic layer overlays (values labelled synthetic in PROGRESS)
- if(S.mfd.layers.TRAFFIC){drawTraffic(c,cx,cy,scale,rot,[mx,my,mw,mh]);drawTrafficIcon(c,mx+mw-34,my+mh-52);}
+ if(S.mfd.layers.TRAFFIC){drawTraffic(c,cx,cy,scale,rot,[mx,my,mw,mh]);drawTrafficIcon(c,mx+mw-34-(topoScaleOn()?TOPO_SCALE_W:0),my+mh-52);}
  if(S.mfd.layers.STRMSCP)drawStrikes(c,cx,cy,scale,rot,[mx,my,mw,mh],rangeNm);
  {const prods=[]; // NEXRAD/XM LTNG: No/1/2 declutter only [Table 5-3]
   if(S.declutterLevel<3&&S.mfd.layers.NEXRAD)prods.push("NEXRAD");
@@ -975,6 +967,7 @@ function drawNavMap(c){
     i?c.lineTo(x,y):c.moveTo(x,y);}
    c.stroke();}}
  if(S.mfd.layers.RADAR)txt(c,"RADAR (synthetic)",mx+10,my+mh-12,12,C.cyn);
+ if(topoScaleOn()){const at=ptrOn()&&ptrSpot().at;drawTopoScale(c,mx+mw-TOPO_SCALE_W,my+mh-TOPO_SCALE_H,[mx,my,mw,mh],[cx,cy,scale,rot,S.mfd.panX,S.mfd.panY],at&&{ft:topoReady()&&svtIn(at)?svtGround(at):null});}
  c.restore();
  {const prods=wxActiveProducts();
   if(prods.length&&(S.mfd.page==="WX"||S.mfd.page==="NAVMAP"))
