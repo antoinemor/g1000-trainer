@@ -737,6 +737,11 @@ function tripSetMode(mode){const m=mfdSoftInit();m.tripMode=mode;
 function chkAdvance(){const m=S.mfd,items=CHECKLIST[m.chkCat][1];
  if(m.chkItem<items.length)m.chkItem++; // onto GO TO NEXT CHECKLIST? row
  else if(m.chkCat<CHECKLIST.length-1){m.chkCat++;m.chkItem=0;m.chkEmerg=false;}}
+// Either knob scrolls the items, up to the CHECKLIST field (-1): there the small knob picks a checklist, ENT opens it [guide p. 576]
+function chkTurn(d,small){ const m=S.mfd,n=CHECKLIST[m.chkCat][1].length;
+ if(small&&m.chkItem<0){const L=CHECKLIST.map(c=>c[0]),at=m.editing?m.editing.value:L[m.chkCat];m.editing={key:"checklist",value:L[clamp(L.indexOf(at)+d,0,L.length-1)]};return;}
+ m.chkItem+=d; if(m.chkItem>n&&m.chkCat<CHECKLIST.length-1){m.chkCat++;m.chkItem=0;} m.chkItem=clamp(m.chkItem,-1,CHECKLIST[m.chkCat][1].length); } // n is the GO TO NEXT CHECKLIST? row
+function chkOpen(i){ const m=S.mfd,last=CHECKLIST.length-1; if(i===last&&!m.chkEmerg)m.chkPrev=[m.chkCat,0]; m.chkEmerg=i===last; m.chkCat=i; m.chkItem=0; }
 // A menu, like a Direct-To window or a chart, leaves the page's cursor as it was
 function openPageMenu(){ if(S.mfd.mapSetup)mapSetupClose();
  if(S.mfd.menu){S.mfd.menu=null;return;}
@@ -931,7 +936,8 @@ function entPress(){ const p=S.mfd.page; S.fmsUnit="MFD"; if(fmsWinKey("MFD","EN
   if(t)S.mfd.info=t.id; } // ENT = info window, not DTO [guide]
  else if(p==="SETUP"){ const e=S.mfd.editing; if(e)setupSet(SETUP_FIELDS.find(f=>f.key===e.key),e.value); S.mfd.editing=false; }
  else if(p==="CHKLIST"){ const items=CHECKLIST[S.mfd.chkCat][1];
-  if(S.mfd.chkItem>=items.length)chkAdvance(); // GO TO NEXT CHECKLIST? [p.577]
+  if(S.mfd.chkItem<0){const e=S.mfd.editing;S.mfd.editing=false;if(e)chkOpen(CHECKLIST.findIndex(c=>c[0]===e.value));else S.mfd.chkItem=0;}
+  else if(S.mfd.chkItem>=items.length)chkAdvance(); // GO TO NEXT CHECKLIST? [p.577]
   else if(!S.mfd.chkDone[S.mfd.chkCat+":"+S.mfd.chkItem]){
    chkToggle(S.mfd.chkCat,S.mfd.chkItem);chkAdvance();} }
  else if(p==="UTILITY"){const m=mfdSoftInit(),u=S.mfd.util;
@@ -991,10 +997,7 @@ function fmsTurn(d,outer){ const p=S.mfd.page;
   else if(p.startsWith("NRST"))nrstPageTurn(d);
   else if(p.startsWith("WPT")){
    const rows=wptRows(p);S.wptCursor=clamp(S.wptCursor+d,0,Math.max(rows.length-1,0)); }
-  else if(p==="CHKLIST"){ const items=CHECKLIST[S.mfd.chkCat][1];
-   S.mfd.chkItem+=d; // ii==length is the GO TO NEXT CHECKLIST? row
-   if(S.mfd.chkItem>items.length){S.mfd.chkCat=Math.min(S.mfd.chkCat+1,CHECKLIST.length-1);S.mfd.chkItem=0;}
-   if(S.mfd.chkItem<0){S.mfd.chkCat=Math.max(S.mfd.chkCat-1,0);S.mfd.chkItem=CHECKLIST[S.mfd.chkCat][1].length;} }
+  else if(p==="CHKLIST")chkTurn(d);
   else if(p==="TRIP")mfdSoftInit().tripCursor=clamp(mfdSoftInit().tripCursor+d,0,7);
   else if(p==="UTILITY")mfdSoftInit().utilCursor=clamp(mfdSoftInit().utilCursor+d,0,4);
   else if(p==="SYSTEM"){const m=mfdSoftInit();
@@ -1029,6 +1032,7 @@ function fmsTurn(d,outer){ const p=S.mfd.page;
   const adj=[null,["gs",1],["ff",0.1],["fob",1],["cas",1],["alt",100],["baro",0.01],null][m.tripCursor];
   if(adj)v[adj[0]]=Math.max(0,+(v[adj[0]]+d*adj[1]).toFixed(2));}
  else if(p==="UTILITY")utilPick(d);
+ else if(p==="CHKLIST")chkTurn(d,true);
  else if(p==="XM")S.mfd.xm.ch=clamp(S.mfd.xm.ch+d,1,200);
  else if(p==="NAVMAP"||p==="WX")ptrMove(0,d*14);
 }

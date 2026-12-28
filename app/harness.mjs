@@ -2735,3 +2735,10 @@ const fmsPick=(label,pfd)=>{api.rightKey("MENU",pfd);const m=pfd?S.pfdMenu:S.mfd
  at(4);fmsSmall("MFD");ent();A(m.util.depCrit==="IN-AIR","departure time from IN-AIR");
  for(let k=0;k<5;k++){m.utilCursor=k;const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000);}
  S.timer=T0;m.util=u0;m.utilCursor=0;fmsClean();console.log("ALL PASS (Utility page)");}
+{ // Checklist: either knob scrolls, the CHECKLIST field picks another one [guide p. 576]
+ const m=S.mfd,L=api.CHECKLIST,n=L[0][1].length,ent=()=>api.rightKey("ENT",false);Object.assign(m,{chkCat:0,chkItem:0,chkDone:{},chkEmerg:false});fmsClean("CHKLIST");
+ fmsPush("MFD");fmsSmall("MFD");A(m.chkItem===1,"the small knob scrolls the items");fmsBig("MFD");A(m.chkItem===2,"so does the large one");fmsSmall("MFD",n-1);A(m.chkCat===1&&m.chkItem===0,"on into the next checklist");
+ fmsBig("MFD",-1);A(m.chkItem===-1&&api.mfdSoftState("CHECK")==="dim","above the first item: the CHECKLIST field");fmsSmall("MFD",2);A(m.chkCat===1&&m.editing.value===L[3][0],"the small knob picks a checklist");
+ {const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000);}ent();A(m.chkCat===3&&m.chkItem===0&&!m.editing,"ENT opens it");fmsBig("MFD",-1);fmsSmall("MFD");fmsPush("MFD");A(m.chkCat===3&&!m.editing&&m.cursorOn,"a push leaves it closed");
+ fmsSmall("MFD",9);ent();A(m.chkCat===L.length-1&&m.chkEmerg&&api.mfdSoftLabels()[9]==="RETURN","the last one is the emergency checklist");
+ Object.assign(m,{chkCat:0,chkItem:0,chkEmerg:false});fmsClean();console.log("ALL PASS (checklist knob)");}

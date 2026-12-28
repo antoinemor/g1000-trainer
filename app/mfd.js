@@ -252,7 +252,7 @@ function mfdSoftState(lb){ const p=S.mfd.page,m=mfdSoftInit();
  if((lb==="APR"||lb==="LD APR")&&p==="NRSTAPT"){const r=wptRows(p),t=r[S.wptCursor%Math.max(r.length,1)];return t&&procList(t.id,"APR").length?"":"dim";}
  if(["BELOW","NORMAL","ABOVE","UNREST"].includes(lb))return (m.trafficAlt||"UNREST")===lb?"sel":"";
  if(lb==="CHECK"||lb==="UNCHECK")
-  return S.mfd.chkItem<CHECKLIST[S.mfd.chkCat][1].length?"":"dim"; // GO TO NEXT row
+  return CHECKLIST[S.mfd.chkCat][1][S.mfd.chkItem]?"":"dim"; // the CHECKLIST field, GO TO NEXT row
  if(p==="TRIP"&&["AUTO","MANUAL"].includes(lb))return m.tripMode===lb?"sel":"";
  if(p==="TRIP"&&["FPL","WPTS"].includes(lb))return m.tripSel===lb?"sel":"";
  if(p==="GPS"&&["GPS1","GPS2"].includes(lb))return m.gpsRx===+lb[3]?"sel":"";
@@ -2066,12 +2066,13 @@ function drawChecklist(c){ // [guide p.576-578] GROUP/CHECKLIST fields,
  const cat=CHECKLIST[S.mfd.chkCat],items=cat[1];
  gbox(c,72,35,730,600,"CHECKLIST - "+S.aircraft);
  lab(c,"GROUP",100,72);val(c,S.mfd.chkEmerg?"EMERGENCY PROCEDURES":cat[0],782,72,"r");
- lab(c,"CHECKLIST",100,102);val(c,cat[0],782,102,"r");
+ if(S.mfd.cursorOn&&S.mfd.chkItem<0)rect(c,96,82,690,26,S.mfd.editing?"rgba(255,255,0,0.25)":"rgba(0,255,255,0.18)");
+ lab(c,"CHECKLIST",100,102);val(c,S.mfd.editing?S.mfd.editing.value:cat[0],782,102,"r");
  LN(c,90,116,784,116,C.w,1);
  const rows=[];CHECKLIST.forEach(([name,its],ci)=>{rows.push({cat:name,ci});
   its.forEach((it,ii)=>rows.push({it,ci,ii}));
   rows.push({next:true,ci,ii:its.length});});
- const cur=rows.findIndex(r=>r.ci===S.mfd.chkCat&&r.ii===S.mfd.chkItem);
+ const cur=rows.findIndex(r=>r.ci===S.mfd.chkCat&&r.ii===Math.max(S.mfd.chkItem,0));
  const vis=16,off=Math.max(0,Math.min(cur-vis+3,rows.length-vis));
  c.save();c.beginPath();c.rect(74,122,726,470);c.clip();
  let y=146;
