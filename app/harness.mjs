@@ -2759,7 +2759,7 @@ console.log("ALL PASS (NRST/TMR)");
  soft("NEW");key("ENT");A(u("USR000")&&u("USR000").temp,"the default name is taken as it is, and the new one is temporary");S.mfd.usrTemp=false;
  // a name that isn't there: asks
  push();push();small(1);type("BRIDGE");key("ENT");A(ask()==="Are you sure you want to create the new User Waypoint BRIDGE?","asks before making one [guide p. 182]");A(!u("BRIDGE"),"not yet");yes();A(sel()==="BRIDGE"&&W().f==="type","made");
- soft("NEW");type("SAX");key("ENT");A(/exists/.test(ask()||""),"a name in use is refused");key("ENT");key("CLR");A(!S.wpe,"CLR leaves it");
+ soft("NEW");type("SAX");key("ENT");A(/exists/.test(ask()||""),"a name in use is refused");key("ENT");key("CLR");A(!S.wpe&&!S.mfd.cursorOn,"CLR leaves it, the cursor off");push();
  // the list
  big(1,40);A(/^u/.test(W().f),"the large knob goes into the list "+W().f);W().f="u"+U().findIndex(w=>w.id==="TEST1");key("ENT");A(sel()==="TEST1","ENT selects it");
  soft("RENAME");type("HOME");key("ENT");A(ask()==="Do you want to rename the user waypoint TEST1 to HOME?",""+ask());S.fpl=["KCDW","TEST1","KTEB"];yes();A(u("HOME")&&!u("TEST1")&&S.fpl.join()==="KCDW,HOME,KTEB"&&sel()==="HOME","renamed, in the flight plan too");
@@ -2769,4 +2769,18 @@ console.log("ALL PASS (NRST/TMR)");
  S.gs=100;key("MENU");A(S.mfd.menu.disabled.includes("Delete All User Waypoints"),"not all of them in flight");S.mfd.menu=null;S.gs=0;pick("Delete All User Waypoints");yes();A(!U().length,"all deleted "+U().length);
  l=see();A(shows(l,"USER WAYPOINT LIST","0"),"an empty page");for(const w of [{id:"USR01",name:"User waypoint (synthetic)",lat:40.92,lon:-74.20,kind:"USER",freq:null},{id:"USR02",name:"User waypoint 2 (synthetic)",lat:40.80,lon:-74.10,kind:"USER",freq:null}])api.WPTS.push(w);
  console.log("ALL PASS (WPT user waypoints)");
+ // From a map: ENT on what the pointer is on, or on an empty place [Fig 5-11, p. 146, 180-183]
+ const onto=w=>{api.setMfdPage("NAVMAP");S.mfd.orient="N-UP";S.mfd.cursorOn=false;api.ptrToggle();for(let i=0;i<4;i++){const q=api.ptrSpot().at;const k=686/Math.max(api.RANGE_STEPS[S.mfd.rangeIdx],.1);api.ptrMove((w.lon-q.lon)*54.6*k,-(w.lat-q.lat)*60*k);}};
+ S.mfd.rangeIdx=17;const vor=api.wpt("SAX");onto(vor);A((api.ptrSpot().on||{}).id==="SAX","the pointer is on SAX");const at0=api.ptrSpot().at;key("ENT");
+ A(S.mfd.page==="WPTVOR"&&sel()==="SAX"&&!S.mfd.cursorOn&&api.mfdSoftLabels()[10]==="GO BACK","ENT opens its page, with GO BACK "+S.mfd.page+" "+api.mfdSoftLabels());
+ soft("GO BACK");A(S.mfd.page==="NAVMAP"&&S.mfd.cursorOn&&near(api.ptrSpot().at,at0,.5),"GO BACK: the map as it was");key("ENT");key("CLR");A(S.mfd.page==="NAVMAP"&&S.mfd.cursorOn,"CLR too");key("ENT");key("ENT");A(S.mfd.page==="NAVMAP"&&S.mfd.cursorOn,"and ENT");
+ onto(api.wpt("KCDW"));key("ENT");A(S.mfd.page==="WPTAPT"&&sel()==="KCDW","an airport");big(1);small(1);small(1);A(S.mfd.page!=="WPTAPT"&&api.mfdSoftLabels()[10]!=="GO BACK","another page of the group forgets the map "+S.mfd.page);
+ const empty={lat:40.30,lon:-73.70};onto(empty);A(!api.ptrSpot().on,"an empty place");const n1=U().length;key("ENT");A(S.mfd.page==="WPTUSR"&&S.wpe&&S.wpe.use==="WPTNEW"&&U().length===n1,"a new user waypoint's name is asked for");
+ key("CLR");A(S.mfd.page==="NAVMAP"&&U().length===n1,"CLR: back to the map, none made");key("ENT");type("OCEAN");key("ENT");A(u("OCEAN")&&near(u("OCEAN"),empty,1)&&W().f==="r0","made there, the cursor on the first reference "+W().f);
+ push();soft("GO BACK");A(S.mfd.page==="NAVMAP","back to the map");open("WPTUSR");A(api.mfdSoftLabels()[10]==="","no GO BACK when not from a map");api.WPTS.splice(api.WPTS.indexOf(u("OCEAN")),1);
+ // the chart's CHRT key shows that airport
+ api.setMfdPage("NAVMAP");S.mfd.cursorOn=false;soft("SHW CHRT");S.mfd.chartApt="KTEB";soft("CHRT");A(S.mfd.page==="WPTAPT"&&sel()==="KTEB"&&!S.mfd.chart,"CHRT: the chart's airport "+sel());soft("GO BACK");A(S.mfd.page==="NAVMAP","GO BACK");
+ // the weather map: ENT on an airport opens its weather
+ api.setMfdPage("WX");S.mfd.orient="N-UP";api.ptrToggle();for(let i=0;i<4;i++){const q=api.ptrSpot().at,w=api.wpt("KTEB"),k=686/Math.max(api.RANGE_STEPS[S.mfd.rangeIdx],.1);api.ptrMove((w.lon-q.lon)*54.6*k,-(w.lat-q.lat)*60*k);}key("ENT");A(S.mfd.page==="WPTAPT"&&sel()==="KTEB"&&W().v==="WX","ENT on the weather map: its weather "+[S.mfd.page,sel(),W().v]);soft("GO BACK");A(S.mfd.page==="WX","and back");S.mfd.cursorOn=false;
+ console.log("ALL PASS (WPT from a map)");
  S.mfd.orient="N-UP";S.mfd.page="NAVMAP";S.mfd.cursorOn=false;}

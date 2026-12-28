@@ -134,7 +134,8 @@ function mfdSoftInit(){ const m=S.mfd; // lazy state (state.js untouched)
  m.sysWindow??="LRU"; m.sysDb??="MFD1 DB"; m.sysCursor??=0; m.annTestAt??=-9;
  m.chartOptAt??=0; return m; }
 function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
- const L=o=>{const a=Array(12).fill("");for(const k in o)a[k-1]=o[k];return a;};
+ const L=o=>{if(o[12]==="CHKLIST"&&!o[11]&&WPT_KIND[p]&&wptSt().back)o[11]="GO BACK"; // [guide Fig 5-11]
+  const a=Array(12).fill("");for(const k in o)a[k-1]=o[k];return a;};
  if(m.eis&&acft().eisFull&&(m.eis==="ENGINE"||m.eis==="LEAN"))
   // DA40 EIS-ENGINE page [Cockpit Reference p.6]: ENGINE returns to
   // default operation, LEAN centre, fuel totalizer keys at right.

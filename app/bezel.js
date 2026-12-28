@@ -470,7 +470,7 @@ function fmsWin(unit){ return S.fmsAsk&&S.fmsAsk.unit===unit?"ASK":S.num&&S.num.
 function fmsWinKey(unit,key){ const w=fmsWin(unit),yes=key==="ENT"; if(!w)return false;
  if(w==="ASK")fmsAnswer(yes);
  else if(w==="NUM"){ if(yes)numEnt(); else S.num=null; }
- else if(w==="WPE"){ if(yes)wpeEnt(); else S.wpe=null; }
+ else if(w==="WPE"){ if(yes)wpeEnt(); else{const made=S.wpe.use==="WPTNEW";S.wpe=null;if(made&&!wptBack())S.mfd.cursorOn=false;} } // no new waypoint
  else if(w==="AWY"){ if(yes)awyEnt(); else if(S.awy.field)S.awy.field--; else S.awy=null; }
  else if(w==="FPLWIN"){ if(yes)fplWinEnt(); else S.fplWin=null; }
  else if(!yes)S.holdEdit=null;
@@ -890,6 +890,7 @@ function entPress(){ const p=S.mfd.page; S.fmsUnit="MFD"; if(fmsWinKey("MFD","EN
   else{const ids=chartAptIds(); // NOT AVAILABLE chooser
    if(ids[m.chartIdx])chartOpen(ids[m.chartIdx]);}
   return;}
+ if(wptFromMap())return;
  if(p==="WX"&&!mfdSoftInit().wxInfo){ // pan + ENT -> Weather Info [guide 6.1]
   const ids=Object.keys(WX.metars).map(id=>wpt(id)).filter(Boolean)
    .sort((a,b)=>distNm({lat:S.lat,lon:S.lon},a)-distNm({lat:S.lat,lon:S.lon},b));
@@ -1086,7 +1087,7 @@ function onSoftkey(unit,i){
   else if(lb==="SHW CHRT")chartOpen(chartContextApt());
   else if(lb==="GO BACK"){
    if(m.chart){m.chart=false;S.mfdSoft=0;}
-   else setMfdPage(m.prevPage&&m.prevPage!==page?m.prevPage:"NAVMAP"); }
+   else if(!wptBack())setMfdPage(m.prevPage&&m.prevPage!==page?m.prevPage:"NAVMAP"); }
   // --- MAP layer submenu ---
   else if(S.mfdSoft===1&&(lb==="STRMSCP"||lb==="XM LTNG"))lightningKey(m.layers,lb);
   else if(S.mfdSoft===1&&(lb==="AIRWAYS"||lb.startsWith("AIRWY"))){
@@ -1131,7 +1132,7 @@ function onSoftkey(unit,i){
   // --- chart levels ---
   else if(lb==="CHRT OPT"){S.mfdSoft=21;m.chartOptAt=S.time;}
   else if(m.chart&&lb==="CHRT"){m.chart=false;S.mfdSoft=0;
-   setMfdPage("WPTAPT");} // CHRT alternates chart <-> WPT map [guide p.532]
+   if(page!=="WPTAPT"){setMfdPage("WPTAPT");wptGo(m.chartApt);wptSt().back={page,set:{}};}} // CHRT alternates chart <-> WPT map [guide p.532]
   else if(m.chart&&["INFO-1","INFO-2","DP","STAR","APR","WX"].includes(lb)){
    m.chartTab=lb;m.chartIdx=0;m.chartZoom=1;m.chartPanX=0;m.chartPanY=0;
    const l=chartList(); // INFO-2 = second info plate, INFO-1 = diagram [p.533]

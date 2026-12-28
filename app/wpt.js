@@ -16,7 +16,7 @@ function wptGo(id){ const i=wptRows(S.mfd.page).findIndex(w=>w.id===id); if(i>=0
 const wptDest=()=>[aprLoaded()&&wpt(aprLoaded().apt),...[...S.fpl].reverse().map(wpt)].find(w=>w&&w.kind==="APT");
 function wptHome(){ const d=activeDest(); return d&&d.kind==="APT"?d:wptDest()||nearest("APT")[0]; }
 // The page opens on the waypoint last looked at there, else on the one flown to, else on the nearest [I]
-function wptOpen(p){ const w=wptSt(),r=wptRows(p),d=activeDest(),of=id=>r.findIndex(x=>x.id===id); w.f="id";
+function wptOpen(p){ const w=wptSt(); w.back=null; const r=wptRows(p),d=activeDest(),of=id=>r.findIndex(x=>x.id===id); w.f="id";
  let i=of(w.id[p]); if(p==="WPTAPT"){const h=(wptHome()||{}).id;Object.assign(w,{v:"INFO-1",info:"INFO-1",rw:0,top:0,at:0});if(h!==w.home)i=of(w.home=h);} // the one chosen stays until the airplane goes elsewhere [I]
  if(i<0&&d)i=of(d.id); if(i<0)i=of((nearest(WPT_KIND[p])[0]||{}).id); S.wptCursor=Math.max(i,0); }
 function wptLeave(){ const s=wptSel(); wptSt().pick=null; wptSt().id[S.mfd.page]=s&&s.id; if(S.wpe&&/^WPT/.test(S.wpe.use))S.wpe=null; }
@@ -40,7 +40,7 @@ function wptTurn(d,outer){ const w=wptSt(),F=wptFields(),f=wptF(),s=Math.sign(d)
 function wptGot(w,e){ if(e.use!=="WPT"||!w&&S.mfd.page==="WPTUSR")return usrGot(w,e); if(!w)return false; S.wpe=null; wptGo(w.id); recall(w.id); wptSt().f="id"; return true; }
 // A frequency goes to standby, of the radio with the tuning box [guide p. 108-109]
 function wptTune(f){ f=+f; if(!f)return; const nav=f<118; (nav?S.nav:S.com)[(nav?S.tuneNav||"NAV1":S.tuneCom||"COM1").endsWith("2")?1:0].s=f; }
-function wptEnt(){ const pk=wptSt().pick; if(pk){wptSt().pick=null;return pk.set(pk.items[pk.at][0]);} if(!S.mfd.cursorOn)return; const s=wptSel(),f=wptF(),w=wptSt(); if(!s)return; if(S.mfd.page==="WPTUSR")return usrEnt(s,f);
+function wptEnt(){ const pk=wptSt().pick; if(pk){wptSt().pick=null;return pk.set(pk.items[pk.at][0]);} if(!S.mfd.cursorOn)return wptBack(); const s=wptSel(),f=wptF(),w=wptSt(); if(!s)return; if(S.mfd.page==="WPTUSR")return usrEnt(s,f);
  if(f[0]==="f"&&f!=="fac"){ wptTune(S.mfd.page==="WPTAPT"?wptFreqs(s)[+f.slice(1)][1]:s.freq); const F=wptFields(); w.f=F[Math.min(F.indexOf(f)+1,F.length-1)]; } // and the cursor goes to the next one [guide p. 108]
  else if(f==="s")wptScroll(1); else if(f==="p")wptProc(P=>{if(P.stage<4)procEnt();P.shut=true;}); } // the next field, last the sequence [guide p. 237-243]
 function wptPush(){ const m=S.mfd; m.menu=null; S.num=S.wpe=wptSt().pick=null; m.cursorOn=!m.cursorOn; wptSt().f="id"; } // an unfinished entry is dropped [guide p. 169]
@@ -55,7 +55,7 @@ function wptProc(fn,a=wptSel()){ const w=wptSt(),P=S.proc,kind=WPT_PROC[w.v],was
  const keys=Object.keys(w.p).filter(k=>k!=="apt"),mine=w.p; for(const k of keys){was[k]=P[k];P[k]=mine[k];} S.procAirport=a.id; S.fmsUnit="MFD";
  try{return fn(P);}finally{ for(const k of keys){mine[k]=P[k];P[k]=was[k];} S.procAirport=apt;S.procCursor=cur;
   if(S.num&&S.num!==num){const set=S.num.set;S.num.set=v=>wptProc(()=>set(v));} } } // the minimums, entered digit by digit
-function wptClr(){ const w=wptSt(),p=w.p; if(w.pick){w.pick=null;return true;} if(S.mfd.page==="WPTUSR"&&S.mfd.cursorOn&&/^(id|u\d+)$/.test(wptF())&&wptSel()){usrDo("DELETE");return true;} if(!S.mfd.cursorOn||wptF()!=="p"||p.shut)return false; p.shut=true; return true; } // closes the open list; on a user waypoint it is DELETE [guide p. 185]
+function wptClr(){ const w=wptSt(),p=w.p; if(w.pick){w.pick=null;return true;} if(S.mfd.page==="WPTUSR"&&S.mfd.cursorOn&&/^(id|u\d+)$/.test(wptF())&&wptSel()){usrDo("DELETE");return true;} if(!S.mfd.cursorOn)return wptBack(); if(wptF()!=="p"||p.shut)return false; p.shut=true; return true; } // closes the open list; on a user waypoint it is DELETE [guide p. 185]
 function wptPTurn(P,d,outer){ const w=wptSt();
  if(procChoices()){procTurn(d);w.at=0;return true;} // either knob in an open list
  if(outer){ if(P.stage===4&&d>0)return true; procNextField(d); if(P.stage)return true; P.stage=1; return false; } // above the procedure: the airport
@@ -170,6 +170,13 @@ function wptMenuDo(it){ const i=WPT_MENU.indexOf(it); if(i<0)return false; S.mfd
 const wptMenuDim=()=>{const a=wptSel(),no=k=>!a||!procList(a.id,k).length;return WPT_MENU.filter((_,i)=>[!wptDest(),no("DEP"),no("ARR"),no("APR"),false,true,false,true][i]);};
 const wptMine=()=>!!WPT_KIND[S.mfd.page];
 
+// ENT with the map pointer out: the page of what it is on, on the weather map an airport's weather, or a new user
+// waypoint there. GO BACK, CLR or ENT returns to the map as it was [guide Fig 5-11, p. 146, 180-183, 6-80]
+function wptFromMap(){ const m=S.mfd; if(!ptrOn()||m.menu||S.dtoWin)return false; const{at,on}=ptrSpot(),wx=m.page==="WX",back={page:m.page,set:{ptr:[...m.ptr],panX:m.panX,panY:m.panY,cursorOn:m.cursorOn,fplPtr:m.fplPtr}};
+ const p=on?Object.keys(WPT_KIND).find(k=>WPT_KIND[k]===on.kind):"WPTUSR"; if(!p)return false; setMfdPage(p); wptSt().back=back;
+ if(on){wptGo(on.id);if(wx&&p==="WPTAPT")wptSt().v="WX";} else usrName("WPTNEW",usrFree(),at); return true; }
+function wptBack(){ const b=wptSt().back; if(!b)return false; setMfdPage(b.page); Object.assign(S.mfd,b.set); return true; }
+
 // --- User waypoints [guide p. 180-185]. `name` is the comment, as on the other pages that list them;
 // `ut` how it is defined, `refs` by what: a radial and a distance from one waypoint, or radials
 // of two. One made elsewhere has none, and is shown from the nearest VOR [I].
@@ -216,7 +223,7 @@ function usrGot(m,e){ const id=e.text; S.fmsUnit="MFD";
  if(!id)return false; if(e.use==="WPTREN"&&id===wptSel().id){S.wpe=null;return true;}
  if(wpt(id)){fmsNote(id+" already exists.");return true;} // words [U]
  S.wpe=null; const made=(at,f)=>{usrAdd(id,at);S.mfd.cursorOn=true;wptSt().f=f;};
- if(e.use==="WPTNEW")made(e.at,"type");
+ if(e.use==="WPTNEW")made(e.at,wptSt().back?"r0":"type"); // [guide p. 181, 183]
  else if(e.use==="WPTREN"){const w=wptSel();fmsConfirm("Do you want to rename the user waypoint "+w.id+" to "+id+"?",()=>usrRename(w,id),"YES",["NO",()=>{}]);} // [guide p. 183]
  else if(usrRows().length>=USR_MAX)usrName("WPTNEW");
  else fmsConfirm("Are you sure you want to create the new User Waypoint "+id+"?",()=>made({lat:S.lat,lon:S.lon},"type"),"YES",["NO",()=>{}]); // [guide p. 182]
@@ -243,7 +250,7 @@ function usrEnt(w,f){ if(f==="temp"){usrOwn().temp=!w.temp;usrKeep();} else if(/
 function drawWptUsr(c){ const sel=wptShown(),w=sel&&usrDef(sel),st=wptSt(),X=WXT,dash="_____",making=wptEntry("WPTNEW"); wptMap(c,sel);
  gbox(c,WX0,24,270,71,"USER WAYPOINT");wptIdent(c,sel,48,718); // [guide Fig 5-45]
  wptVal(c,"TEMPORARY",732,48,{on:wptAt("temp")});rect(c,838,42,12,12,null,C.cyn);if(making?S.mfd.usrTemp:w&&w.temp){LN(c,840,48,843,52,C.cyn,2);LN(c,843,52,849,43,C.cyn,2);}
- txt(c,"WAYPOINT TYPE",X,79,12.6,C.w);wptVal(c,w?w.ut:dash,734,78,{on:wptAt("type")});
+ txt(c,"WAYPOINT TYPE",X,79,14,C.w);wptVal(c,w?w.ut:dash,739,78,{on:wptAt("type")});
  gbox(c,WX0,118,270,41,"COMMENT");if(!numDraw(c,"name",X,142))wptVal(c,w?(making?usrAuto(w):w.name.toUpperCase().slice(0,25)):dash,X,142,{on:wptAt("cmt")});
  const ll=w&&w.ut==="LAT/LON"; gbox(c,WX0,183,270,101,ll?"INFORMATION":"REFERENCE WAYPOINTS");
  if(ll){txt(c,wptNone(9),X,208,17,C.cyn);if(!numDraw(c,"ulat",X,237))wptVal(c,wptLL(w.lat,"N","S",1),X,237,{on:wptAt("lat")});if(!numDraw(c,"ulon",X,262))wptVal(c,wptLL(w.lon,"E","W"),X,262,{on:wptAt("lon")});}
@@ -253,6 +260,6 @@ function drawWptUsr(c){ const sel=wptShown(),w=sel&&usrDef(sel),st=wptSt(),X=WXT
    if((!w||w.ut==="RAD/DIS")&&!numDraw(c,"udis",840,y,"r"))wptVal(c,q.id?U.dis(q.dis):"___._NM",840,y,{r:1,on:wptAt("d0")});}); }
  const pk=st.pick; if(!st.hide){ const l=usrRows(),f=wptF(),at=/^u\d/.test(f)?+f.slice(1):0,n=12,top=st.ut=clamp(st.ut||0,Math.max(at-n+1,0),at); gbox(c,WX0,308,270,316,"USER WAYPOINT LIST");
   l.slice(top,top+n).forEach((u,i)=>{const y=331+21*i;wptVal(c,u.id,X,y,{on:wptAt("u"+(top+i))});drawMapSymbol(c,u,691,y,.85);txt(c,u.name.toUpperCase().slice(0,15),703,y,17,C.w);});winScroll(c,331,573,top,n,l.length,858);
-  txt(c,"USED WPTS",X,602,12.6,C.w);txt(c,String(l.length),759,601,17,C.cyn,"r");txt(c,"/",781,602,14,C.w,"c");txt(c,String(USR_MAX),840,602,17,C.w,"r"); }
- if(pk&&pk.field==="type")pickList(c,732,88,pk,3,640);
+  txt(c,"USED WPTS",X,602,14,C.w);txt(c,String(l.length),759,601,17,C.cyn,"r");txt(c,"/",781,602,14,C.w,"c");txt(c,String(USR_MAX),840,602,17,C.w,"r"); }
+ if(pk&&pk.field==="type")pickList(c,737,88,pk,3,640);
  if(pk&&pk.field==="setup"){raised(c,560,180,300,150);txt(c,"WAYPOINT SETUP",710,204,17,C.w,"c");txt(c,"DEFAULT TYPE",582,240,14,C.w);wptVal(c,pk.items[pk.at][0],838,239,{r:1,on:true});txt(c,'Press "ENT" to accept',710,298,14,C.w,"c");} } // no picture in the guide [U]
