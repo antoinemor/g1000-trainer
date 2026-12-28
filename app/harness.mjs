@@ -595,7 +595,7 @@ S.mfd.wpt.f="id";api.entPress();A(!S.mfd.info&&!S.directTo,"WPT ENT: no window, 
 // WPT Airport INFO/DP/STAR/APR/WX [guide pp.167-168,237-244,514]
 {S.mfd.page="WPTAPT";S.mfd.chart=false;S.mfd.eis=null;S.mfdSoft=0;
  S.wptCursor=api.wptRows("WPTAPT").findIndex(w=>w.id==="KCDW");
- const m=S.mfd;m.wptView="INFO";Object.assign(m.wpt,{v:"INFO-1",info:"INFO-1"});
+ const m=S.mfd;Object.assign(m.wpt,{v:"INFO-1",info:"INFO-1"});
  A(api.fmtLatLon(api.wpt("KCDW")).startsWith("N40°"),"WPT lat/long format "+api.fmtLatLon(api.wpt("KCDW")));
  const cdwF=api.aptFreqRows(api.wpt("KCDW"));
  A(cdwF.some(f=>f[0]==="Ground"&&f[1]==="121.9")&&cdwF.some(f=>f[0]==="CLNC DEL"&&f[1]==="121.1"),"KCDW GND/CLNC frequencies present "+JSON.stringify(cdwF));
@@ -604,16 +604,16 @@ S.mfd.wpt.f="id";api.entPress();A(!S.mfd.info&&!S.directTo,"WPT ENT: no window, 
  A(api.mfdSoftLabels()[5]==="DP","WPT DP softkey present");
  // KCDW has no departure data in the dataset: DP is subdued [U]
  A(api.procList("KCDW","DEP").length===0,"KCDW departure data absent [U]");
- api.onSoftkey("MFD",5);A(m.wptView==="INFO","dim DP softkey does nothing at KCDW");
- api.onSoftkey("MFD",7);A(m.wptView==="APR","APR softkey -> Approach Information");
+ api.onSoftkey("MFD",5);A(m.wpt.v==="INFO-1","dim DP softkey does nothing at KCDW");
+ api.onSoftkey("MFD",7);A(m.wpt.v==="APR","APR softkey -> Approach Information");
  const apr=()=>m.wpt.p;
  S.mfd.cursorOn=true;m.wpt.f="p";api.fmsTurn(1,false);api.fmsTurn(1,false);
  A(apr().idx===1,"small FMS knob changes approach");
  api.entPress();A(apr().stage===2,"ENT advances to Transition box");
  api.fmsTurn(1,false);api.fmsTurn(1,false);A(apr().trans===1,"transition selectable");
- api.onSoftkey("MFD",6);A(m.wptView==="STAR","STAR softkey -> Arrival Information");
- api.onSoftkey("MFD",8);A(m.wptView==="WX","WX softkey -> Weather Information");
- api.onSoftkey("MFD",4);A(m.wptView==="INFO"&&m.wpt.v==="INFO-1","INFO returns to Airport Information");
+ api.onSoftkey("MFD",6);A(m.wpt.v==="STAR","STAR softkey -> Arrival Information");
+ api.onSoftkey("MFD",8);A(m.wpt.v==="WX","WX softkey -> Weather Information");
+ api.onSoftkey("MFD",4);A(m.wpt.v==="INFO-1","INFO returns to Airport Information");
  const cb=rafCb;rafCb=null;if(cb)cb(5000);A(true,"WPT INFO/DP/STAR/APR/WX render");}
 {S.mfd.page="WPTINT";S.wptCursor=0;const fix=api.wptRows("WPTINT")[0];
  const nv=api.nearestOfKind(fix,"VOR");
@@ -2721,4 +2721,14 @@ console.log("ALL PASS (NRST/TMR)");
  soft("INFO-1");A(W().v==="INFO-1","INFO goes back to the airport");
  {const r=api.wptRows("WPTAPT").find(w=>!api.procList(w.id,"APR").length);open("WPTAPT",r.id);A(api.mfdSoftState("APR")==="dim","none here: APR is dim");}
  console.log("ALL PASS (WPT procedures)");
+ // Weather Information [Fig 6-80, p. 343-344]
+ const wx0=[{...api.WX.metars},{...api.WX.tafs}];api.WX.metars.KABE=api.parseMetar("METAR KABE 201851Z 28012G18KT 1 1/2SM -RA FZFG BKN035 OVC060 07/M02 A2984 RMK AO2","KABE");api.WX.tafs.KABE="TAF KABE 201730Z 2018/2118 28012KT P6SM BKN040 FM210000 30008KT P6SM SCT050 TEMPO 2102/2104 2SM -SN";
+ open("WPTAPT","KABE");soft("WX");l=see();
+ A(shows(l,"WPT - WEATHER INFORMATION","AIRPORT","METAR","TAF","WIND DIRECTION: 280","WIND SPEED: 12","WIND GUST: 18","VISIBILITY: 1 1/2SM","WEATHER:","LIGHT","RAIN","FREEZING"),"the METAR in words "+l.slice(l.indexOf("METAR"),l.indexOf("EGT")).join("~"));
+ A(l.some(x=>/^TIME: 1851Z +AGE: \d\d:\d\d$/.test(x))&&l.includes("FM210000 30008KT P6SM"),"its time and age, and the TAF as sent, a change on its own line");
+ A(!l.some(x=>/WEATHER FREQUENCY|No METAR/.test(x)),"nothing the unit doesn't show");A(shows(l,"1.5"),"1.5NM");
+ push();big(1,2);A(W().f==="s","the cursor in the text");key("ENT");small(1);A(W().at===2,"ENT and the knob scroll it: "+W().at);small(1,40);l=see();A(l.some(x=>/RMK/.test(x)),"to the METAR as it was sent");
+ big(-1,60);A(W().f==="id","and back up out of it");
+ open("WPTAPT",api.wptRows("WPTAPT").find(w=>!api.WX.metars[w.id]&&!api.WX.tafs[w.id]).id);soft("WX");A(see().filter(x=>x==="NONE").length===2,"none: said so");[api.WX.metars,api.WX.tafs]=wx0;
+ console.log("ALL PASS (WPT weather)");
  S.mfd.orient="N-UP";S.mfd.page="NAVMAP";S.mfd.cursorOn=false;}

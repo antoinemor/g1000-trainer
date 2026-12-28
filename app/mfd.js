@@ -128,7 +128,6 @@ function mfdSoftInit(){ const m=S.mfd; // lazy state (state.js untouched)
  m.chartPanX??=0; m.chartPanY??=0; m.wxInfo??=null;
  if(!m.wxInit){m.wxInit=true;m.wxProd.NEXRAD=true;m.wxProd.METAR=true;} // guide Fig 6-2 default demo state
  m.trafficTis??=true; m.trafficMute??=false; m.chkEmerg??=false;
- m.wptView??="INFO";
  m.nrstField??="APT"; m.nrstApr??=0;
  m.tripMode??="AUTO"; m.tripSel??="FPL"; m.tripManual??=null; m.tripCursor??=0;
  m.utilCursor??=0; m.gpsRx??=1; m.gpsView??="RAIM"; m.sbasOn??=true; m.raimState??="COMPUTE RAIM?";
@@ -1522,37 +1521,6 @@ function wrapLines(text,max){const out=[];let line="";
  if(line)out.push(line);return out;}
 function selArrow(c,x,y){c.fillStyle=C.w;c.beginPath(); // white arrow
  c.moveTo(x,y-13);c.lineTo(x+11,y-6);c.lineTo(x,y+1);c.closePath();c.fill();}
-function drawWptOld(c,sel){
- const m=mfdSoftInit(),view=m.wptView||"INFO";
- procMapPreview(c,0,0,588,686,[sel.id]);
- const X=597,W=270;
- if(view==="WX"){ // Weather Information [p.514]: wx freq + METAR/TAF
-  gbox(c,X,24,W,104,"AIRPORT");
-  val(c,sel.id+"  "+sel.name.slice(0,20),X+7,56);
-  lab(c,aptUsage(sel),X+7,86);lab(c,fmtLatLon(sel),X+7,112);
-  gbox(c,X,144,W,74,"WEATHER FREQUENCY");
-  lab(c,"Frequency ----",X+7,178);
-  lab(c,WX.metars[sel.id]?"METAR station "+sel.id:"No METAR station",
-   X+7,204);
-  gbox(c,X,234,W,210,"METAR");
-  const mm=WX.metars[sel.id];
-  if(mm){txt(c,mm.cat,X+W-7,266,17,WX_CAT_COL[mm.cat]||C.w,"r");
-   lab(c,"Wind "+(mm.wdir==null?"VRB":String(mm.wdir).padStart(3,"0"))+
-    "°/"+mm.wspd+" KT"+(mm.wgust?" G"+mm.wgust:""),X+7,266);
-   lab(c,"Visibility "+mm.vis+" SM",X+7,294);
-   lab(c,"Temp/dewpoint "+(mm.temp??"--")+"°C / "+(mm.dewp??"--")+"°C",
-    X+7,322);
-   lab(c,"Altimeter "+(mm.altim?mm.altim.toFixed(2)+" IN":"----"),X+7,350);
-   wrapLines(mm.raw,30).slice(0,2).forEach((l,i)=>
-    txt(c,l,X+7,384+i*22,12,"#C0C0C0"));}
-  else lab(c,"NO METAR AVAILABLE",X+7,268);
-  gbox(c,X,460,W,202,"TAF");
-  const taf=WX.tafs[sel.id];
-  if(taf)wrapLines(taf,30).slice(0,6).forEach((l,i)=>
-   txt(c,l,X+7,496+i*24,12,C.w));
-  else lab(c,"NO TAF AVAILABLE",X+7,494);
-  return;}
-}
 // WPT Intersection/NDB/VOR/User Information Pages [guide pp.174-180,
 // Figs 5-39/41/43/45]. Region, VOR class/magnetic variation, city and
 // user-waypoint comment/reference definition are not in the dataset

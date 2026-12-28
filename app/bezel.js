@@ -1121,7 +1121,7 @@ function onSoftkey(unit,i){
   else if(page==="PROC"&&["DP","STAR","APR"].includes(lb))procKind({DP:"DEP",STAR:"ARR",APR:"APR"}[lb]); // [guide Fig 5-95]
   // --- WPT/NRST ---
   else if(page==="WPTAPT"&&!m.chart&&["INFO-1","INFO-2","DP","STAR","APR","WX"].includes(lb)){
-   wptView(lb);m.wptView=/INFO/.test(lb)?"INFO":lb;m.chartTab=wptSt().v; }
+   wptView(lb);m.chartTab=wptSt().v; }
   else if(lb==="APT"||lb==="RNWY"||lb==="FREQ"||(lb==="APR"&&!m.chart)){
    m.wptTab=lb;m.nrstField=lb;m.cursorOn=true; } // cursor into box [p.172]
   else if(lb==="LD APR"){const r=wptRows(page),t=r[clamp(S.wptCursor,0,Math.max(r.length-1,0))];

@@ -107,16 +107,35 @@ function wptDirLines(a){ const L=[]; for(const[l,t]of a?wptDirText(a):[]){ if(L.
 function drawWptDir(c,s,o){ wptAptBox(c,s,8,27,425,104); wptMap(c,s,{y:142,w:433,h:544,...o});
  const L=wptDirLines(s),top=wptSt().at; gbox(c,445,27,422,628,"AIRPORT DIRECTORY"); // [guide p. 168-169]
  L.slice(top,top+31).forEach((l,i)=>{if(l){txt(c,l[0],454,51+19.2*i,14,C.w);txt(c,l[1],454+txtW(c,l[0],14),51+19.2*i,14,C.cyn);}}); winScroll(c,47,635,top,31,L.length,856); }
-// Down or up a line of the text; false at its top, where the cursor goes back up
-function wptScroll(d){ const w=wptSt(),n=Math.max(wptDirLines(wptSel()).length-31,0); if(d<0&&!w.at)return false; w.at=clamp(w.at+d,0,n); return true; }
+// Down or up a line of the text; false at its top, where the cursor goes back up. On the weather page the METAR first, then the TAF [guide p. 344]
+function wptScroll(d){ const w=wptSt(),a=wptSel(),wx=w.v==="WX",[n,m]=wx?wptWxLines(a).map(l=>Math.max(l.length-10,0)):[Math.max(wptDirLines(a).length-31,0),0],at=w.at; if(d<0&&!at)return false; w.at=clamp(at+d,0,n+m); return true; }
+// METAR: in words, then as it was sent; TAF: only as sent [guide p. 343, Fig 6-80]. The words after the clouds are [I]
+const WX_WORDS={MI:"SHALLOW",PR:"PARTIAL",BC:"PATCHES",DR:"LOW DRIFTING",BL:"BLOWING",SH:"SHOWERS",TS:"THUNDERSTORM",FZ:"FREEZING",DZ:"DRIZZLE",RA:"RAIN",SN:"SNOW",SG:"SNOW GRAINS",IC:"ICE CRYSTALS",PL:"ICE PELLETS",GR:"HAIL",GS:"SMALL HAIL",UP:"UNKNOWN PRECIPITATION",BR:"MIST",FG:"FOG",FU:"SMOKE",VA:"VOLCANIC ASH",DU:"DUST",SA:"SAND",HZ:"HAZE",PY:"SPRAY",PO:"DUST WHIRLS",SQ:"SQUALLS",FC:"FUNNEL CLOUD",SS:"SANDSTORM",DS:"DUSTSTORM",VC:"IN VICINITY"};
+const WX_COVER={FEW:"FEW",SCT:"SCATTERED",BKN:"BROKEN",OVC:"OVERCAST",VV:"VERTICAL VISIBILITY",SKC:"CLEAR",CLR:"CLEAR",NSC:"CLEAR"};
+function wptWxLines(a){ const m=a&&WX.metars[a.id],taf=a&&WX.tafs[a.id],L=[],T=[]; if(m){ const age=Math.floor(wxAgeMin("METAR")),two=n=>String(n).padStart(2,"0"),vis=(/ ((?:\d+ )?[MP]?\d+(?:\/\d+)?)SM\b/.exec(m.raw)||[])[1],codes=m.wx.filter(x=>/^[+-]?([A-Z]{2})+$/.test(x)&&x.replace(/^[+-]/,"").match(/../g).every(t=>WX_WORDS[t]));
+  L.push("TIME: "+(m.time?m.time.slice(2):"____Z")+"     AGE: "+two(Math.floor(age/60))+":"+two(age%60));
+  if(m.wspd!=null){L.push("WIND DIRECTION: "+(m.wspd?m.wdir==null?"VARIABLE":ang3(m.wdir).replace("°",""):"CALM"),"WIND SPEED: "+m.wspd+"KT");if(m.wgust)L.push("WIND GUST: "+m.wgust+"KT");}
+  if(vis)L.push("VISIBILITY: "+vis+"SM");
+  if(codes.length)L.push("WEATHER:",...codes.flatMap(x=>[...(x[0]==="-"?["  LIGHT"]:x[0]==="+"?["  HEAVY"]:[]),...x.replace(/^[+-]/,"").match(/../g).map(t=>"  "+WX_WORDS[t])]));
+  if(m.clouds.length)L.push("CLOUDS:",...m.clouds.map(q=>"  "+(q.base<99999?q.base+"FT ":"")+WX_COVER[q.cover]));
+  if(m.temp!=null)L.push("TEMPERATURE: "+m.temp+"°C","DEWPOINT: "+m.dewp+"°C"); if(m.altim)L.push("ALTIMETER: "+m.altim.toFixed(2)+"IN");
+  L.push("",...wrapLines(m.raw,24)); }
+ if(taf)taf.replace(/\s+(?=(FM\d{4}|TEMPO|BECMG|PROB\d))/g,"\n").split("\n").forEach((g,i)=>T.push(...i?[""]:[],...wrapLines(g,24)));
+ return [m?L:["NONE"],taf?T:["NONE"]]; }
+function drawWptWx(c,s){ const w=wptSt(),[M,T]=wptWxLines(s),n=Math.max(M.length-10,0),on=wptAt("s");
+ wptAptBox(c,s,WX0,24,270,104);
+ [["METAR",M,152,Math.min(w.at,n)],["TAF",T,400,Math.max(w.at-n,0)]].forEach(([t,l,y,top],i)=>{ gbox(c,WX0,y,270,224,t); if(!s)return;
+  const sent=i?0:l.indexOf(""); // in the words, units are small
+  l.slice(top,top+10).forEach((x,k)=>{const lit=on&&!k&&!i===w.at<=n,yy=y+26+19*k,s=x.trimStart(),col=lit?C.blk:C.cyn,parts=top+k<sent?s.split(/(?<=\d)(FT|KT|IN)(?= |$)/):[s];let px=WXT+(x.startsWith("  ")?16:0);
+   if(lit)rect(c,px-2,yy-10,parts.reduce((t,p,j)=>t+txtW(c,p,j%2?14:17),4),20,C.cyn);parts.forEach((p,j)=>{const z=j%2?14:17;txt(c,p,px,yy+(j%2?1.5:0),z,col);px+=txtW(c,p,z);});}); winScroll(c,y+22,y+206,top,10,l.length,861); }); }
 let c0=null; // the canvas the runways are drawn on
 function wptAptBox(c,s,x,y,w,h){ gbox(c,x,y,w,h,"AIRPORT"); if(s)txt(c,s.rstr?"PRIVATE":"PUBLIC",x+164,y+24,17,C.cyn); wptIdent(c,s,y+24,x+132,x+7); wptFac(c,s,y+54,x+7); txt(c,wptNone(20),x+7,y+84,17,C.cyn); }
 function drawWptApt(c){ const w=wptSt(),s=wptShown(); c0=c;
  if(WPT_PROC[w.v]&&s)return wptProc(()=>drawPROC(c,{s,on:wptAt("p")}),s);
- if(!wptOwn())return drawWptOld(c,s);
  const metar=s&&WX.metars[s.id],ru=wptRunways(s),flag=metar?{over:(cx,cy,sc)=>{if(ru.over)ru.over(cx,cy,sc);const[x,y]=proj(s,cx,cy,sc,rotForOrient());drawWptFlag(c,x,y,metar.cat);}}:{};
  if(w.v==="INFO-2")return drawWptDir(c,s,{...ru,...flag});
  wptMap(c,s,{...ru,...flag});
+ if(w.v==="WX")return drawWptWx(c,s,metar);
  wptAptBox(c,s,WX0,24,270,216); txt(c,wptNone(9),WXT,138,17,C.cyn); wptVal(c,(s&&s.elev!=null?s.elev:"____")+"FT",837,138,{r:1}); wptPos(c,s,168);
  if(s&&s.svc)txt(c,wptNone(5),816,168,17,C.cyn,"c"); // fuel is sold, the data doesn't say which
  txt(c,"UTC"+wptNone(2),WXT,220,17,C.cyn);
@@ -147,5 +166,4 @@ const WPT_MENU=["View Destination Airport","Show Departure Page","Show Arrival P
 function wptMenuDo(it){ const i=WPT_MENU.indexOf(it); if(i<0)return false; S.mfd.cursorOn=false;
  if(!i)wptGo((wptDest()||{}).id); else if(i<5){const v=["DP","STAR","APR","WX"][i-1];if(wptSt().v!==v)onSoftkey("MFD",mfdSoftLabels().indexOf(v));} else if(i===6)chartOpen(chartContextApt()); return true; }
 const wptMenuDim=()=>{const a=wptSel(),no=k=>!a||!procList(a.id,k).length;return WPT_MENU.filter((_,i)=>[!wptDest(),no("DEP"),no("ARR"),no("APR"),false,true,false,true][i]);};
-const wptOwn=()=>wptSt().v!=="WX"; // WX is still drawn by app/mfd.js
-const wptMine=()=>!!WPT_KIND[S.mfd.page]&&(S.mfd.page!=="WPTAPT"||wptOwn());
+const wptMine=()=>!!WPT_KIND[S.mfd.page];
