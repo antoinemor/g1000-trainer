@@ -1006,6 +1006,9 @@ Object.defineProperties(S, {
   tas: { get: () => S.sim.tas }, altBug: { get: () => S.sim.altSel },
   fpl: { get: () => S.nav.active },
   mfd: { get: () => ({ legAlt: S.nav.legAlt || {} }) },
+  // wx.js legWind reads S.magvar; without this it returned NaN
+  // head/crosswind from Perspective (unification audit Dec 28).
+  magvar: { get: () => PERSP_MAGVAR },
 });
 function perspNearest(kind, limit) {
   const o = { lat: S.sim.lat, lon: S.sim.lon };
