@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.0 — 2026-12-27
+
+Perspective+ parity Phase 1 + graphics A-D: FPL/data ports,
+map symbology, AUX/checklist/chart, font atlas, EIS kit,
+symbol textures, geometry audit.
+
 ## 0.8.1 — 2026-12-27
 
 MUTCD interstate shields; US/state route glyphs by road class.
