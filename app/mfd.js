@@ -128,7 +128,7 @@ function mfdSoftInit(){ const m=S.mfd; // lazy state (state.js untouched)
  m.chartPanX??=0; m.chartPanY??=0; m.wxInfo??=null;
  if(!m.wxInit){m.wxInit=true;m.wxProd.NEXRAD=true;m.wxProd.METAR=true;} // guide Fig 6-2 default demo state
  m.trafficTis??=true; m.trafficMute??=false; m.chkEmerg??=false;
- m.wptView??="INFO"; m.wptInfo??=0; m.wptField??=0;
+ m.wptView??="INFO"; m.wptField??=0;
  m.wptProc??={DP:0,STAR:0,APR:0}; m.wptTrans??={DP:0,STAR:0,APR:0};
  m.nrstField??="APT"; m.nrstApr??=0;
  m.tripMode??="AUTO"; m.tripSel??="FPL"; m.tripManual??=null; m.tripCursor??=0;
@@ -198,8 +198,8 @@ function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
  if(p==="FPLCAT"&&S.mfd.catEdit)return S.wpe?L({1:"ENGINE",3:"MAP",5:"LD AIRWY",12:"CHKLIST"}):L({1:"ENGINE",3:"MAP",6:"LD DP",7:"LD STAR",8:"LD APR",10:"ACTIVE",12:"CHKLIST"}); // [guide Fig 5-61]
  if(p==="FPLCAT")return L({1:"ENGINE",3:"MAP",4:"NEW",5:"ACTIVE",6:"INVERT",7:"EDIT",
   8:"COPY",9:"DELETE",10:"IMPORT",11:"EXPORT",12:"CHKLIST"}); // [guide Fig 5-58, 5-77]
- if(p==="WPTAPT")return L({1:"ENGINE",3:"MAP",4:"CHRT",5:"INFO",6:"DP",7:"STAR",8:"APR",
-  9:"WX",10:"NOTAM",12:"CHKLIST"}); // oracle WPT APT; INFO cycles INFO/INFO-1/INFO-2
+ if(p==="WPTAPT")return L({1:"ENGINE",3:"MAP",4:"CHRT",5:wptSt().info,6:"DP",7:"STAR",8:"APR",
+  9:"WX",10:"NOTAM",12:"CHKLIST"}); // [guide Fig 5-33, 5-34]
  if(p==="NRSTAPT")return L({1:"ENGINE",3:"MAP",5:"APT",6:"RNWY",7:"FREQ",
   8:"APR",10:"LD APR",11:"SHW CHRT",12:"CHKLIST"}); // oracle NRST APT
  if(p==="WPTUSR")return L({1:"ENGINE",3:"MAP",5:"NEW",8:"DELETE",9:"RENAME",11:"GO BACK",12:"CHKLIST"}); // tree25
@@ -244,8 +244,8 @@ function mfdSoftState(lb){ const p=S.mfd.page,m=mfdSoftInit();
  if(lb==="LD AIRWY"){if(p!=="FPLCAT")return airwayEntry()?"":"dim";const r=catRowAt();return r&&r.idx>0&&airwaysAt(catPlan().legs[r.idx-1]).length?"":"dim";}
  if(p==="FPLCAT"&&["ACTIVE","INVERT","EDIT","COPY","DELETE","EXPORT"].includes(lb))return catPlan()?"":"dim";
  if(lb==="NOTAM")return "dim";
- if(p==="WPTAPT"&&!m.chart&&["INFO","DP","STAR","APR","WX"].includes(lb)){
-  if(lb===m.wptView)return "sel";
+ if(p==="WPTAPT"&&!m.chart&&["INFO-1","INFO-2","DP","STAR","APR","WX"].includes(lb)){
+  if(lb===wptSt().v)return "sel";
   if(["DP","STAR","APR"].includes(lb)){const r=wptRows(p),t=r[clamp(S.wptCursor,0,Math.max(r.length-1,0))];
    return t&&procList(t.id,{DP:"DEP",STAR:"ARR",APR:"APR"}[lb]).length?"":"dim";}
   return "";}
@@ -1530,48 +1530,11 @@ function selArrow(c,x,y){c.fillStyle=C.w;c.beginPath(); // white arrow
 function fieldHi(c,field,x,y,w){const m=mfdSoftInit();
  if(S.mfd.cursorOn&&m.wptField===field)
   rect(c,x+4,y-20,w-8,26,"rgba(0,255,255,0.18)");}
-function drawWptApt(c,sel){
+function drawWptOld(c,sel){
  const m=mfdSoftInit(),view=m.wptView||"INFO";
  const proc=["DP","STAR","APR"].includes(view)?wptProcSel(sel.id,view):null;
  procMapPreview(c,0,0,588,686,proc&&proc.legs.length>1?proc.legs:[sel.id]);
  const X=597,W=270;
- if(view==="INFO"&&m.wptInfo===2){ // INFO-2 Airport Directory [p.168]
-  gbox(c,X,24,W,638,"AIRPORT DIRECTORY");
-  const rows=[[sel.id+"  "+sel.name.slice(0,18),null],
-   ["Usage",aptUsage(sel)],["City / region","----"],
-   ["Position",fmtLatLon(sel)],["Elevation",(sel.elev??"----")+" FT"],
-   ["Fuel available",sel.svc?"Yes":"----"],["Time zone","----"],
-   ["Tower hours","----"],["Pattern altitude","----"],
-   ["Services","----"],["Phones","----"],["Notes","----"]];
-  rows.forEach(([k,v],i)=>{const y=62+i*44;
-   if(v==null)val(c,k,X+7,y);else{lab(c,k,X+7,y);val(c,v,X+W-14,y+24,"r");}});
-  lab(c,"Directory data not in dataset",X+7,640);return;}
- if(view==="INFO"){
-  gbox(c,X,24,W,210,m.wptInfo===1?"AIRPORT - INFO-1":"AIRPORT");
-  val(c,sel.id+"  "+sel.name.slice(0,20),X+7,56);
-  lab(c,aptUsage(sel),X+7,86);
-  lab(c,fmtLatLon(sel),X+7,116);
-  lab(c,"Elevation "+(sel.elev??"----")+" FT",X+7,146);
-  lab(c,"Fuel available: "+(sel.svc?"Yes":"----"),X+7,176);
-  lab(c,"Bearing "+ang3(dispAngle(brgTo({lat:S.lat,lon:S.lon},sel)))+"  "+
-   U.dis(distNm({lat:S.lat,lon:S.lon},sel)),X+7,206);
-  if(WX.metars[sel.id])drawMetarFlag(c,X+7,214,WX.metars[sel.id].cat); // flag only, no METAR text [guide]
-  const rw=(sel.rwy||"").match(/^(\S+)\s+(\d+)FT/);
-  gbox(c,X,250,W,m.wptInfo===1?220:170,"RUNWAYS");
-  if(rw){val(c,"Runway "+rw[1],X+7,284);
-   lab(c,"Length "+rw[2]+" FT",X+7,314);
-   lab(c,"Surface "+(sel.soft?"Soft":"Hard"),X+7,344);
-   lab(c,"Width ----  Lighting ----",X+7,374);
-   if(m.wptInfo===1){lab(c,"Longest runway shown;",X+7,414);
-    lab(c,"other runways ----",X+7,444);}}
-  else lab(c,"NO RUNWAY DATA",X+7,284);
-  const fy=m.wptInfo===1?486:436;
-  gbox(c,X,fy,W,662-fy,"FREQUENCIES");
-  const fr=aptFreqRows(sel);
-  if(fr.length)fr.forEach(([k,v],i)=>{const y=fy+30+i*Math.min(30,(662-fy-36)/Math.max(1,fr.length));
-   lab(c,k.slice(0,18),X+7,y);val(c,v,X+W-7,y,"r");});
-  else lab(c,"NO FREQUENCY DATA",X+7,fy+34);
-  return;}
  if(view==="WX"){ // Weather Information [p.514]: wx freq + METAR/TAF
   gbox(c,X,24,W,104,"AIRPORT");
   val(c,sel.id+"  "+sel.name.slice(0,20),X+7,56);
@@ -1704,7 +1667,6 @@ function drawWPTNRST(c,page){
  c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");
  const rows=wptRows(page),selIdx=clamp(S.wptCursor,0,Math.max(rows.length-1,0));
  const sel=rows[selIdx],m=mfdSoftInit(),X=597,W=270;
- if(page==="WPTAPT"&&sel){drawWptApt(c,sel);c.restore();return;}
  if(WPT_KIND[page]){drawWpt(c);c.restore();return;}
  if(page.startsWith("WPT")&&sel){drawWptInfo(c,page,sel);c.restore();return;}
  if(page==="NRSTAPT"){ // five boxes [guide p.171 Fig 5-37; stream boxes]
@@ -2260,7 +2222,7 @@ function drawOverlays(c){
   if(off>0)txt(c,"▲",268,66,12,C.w,"r");
   if(off+vis<items.length)poly(c,[[258,47+bh-14],[268,47+bh-14],[263,47+bh-7]],C.w);
   txt(c,"Press the FMS CRSR knob to",148,47+bh+36,14,C.w,"c");
-  txt(c,S.dtoWin?"return to base page":"return to the previous page.",148,47+bh+59,14,C.w,"c");
+  txt(c,S.dtoWin||S.mfd.page.startsWith("WPT")?"return to base page":"return to the previous page.",148,47+bh+59,14,C.w,"c");
   c.restore();}
  if(S.holdEdit&&S.holdEdit.unit!=="PFD")drawHoldAt(c);
  if(S.fplWin&&S.fplWin.unit!=="PFD")drawFplWin(c);
@@ -2295,6 +2257,7 @@ function drawMFD(c){
  if(page==="PROC")title=S.proc.view==="window"?
   (MFD_TITLES[S.mfd.prevPage]||"MAP - NAVIGATION MAP"):
   "PROC - "+{APR:"APPROACH",ARR:"ARRIVAL",DEP:"DEPARTURE"}[S.proc.kind]+" LOADING";
+ if(page==="WPTAPT"&&wptSt().v==="INFO-2")title="WPT - AIRPORT DIRECTORY"; // [guide Fig 5-34]
  if(page==="FPL"&&S.awy&&S.awy.unit==="MFD")title="FPL - SELECT AIRWAY";
  if(page==="FPLCAT"&&S.mfd.catEdit)title="FPL - STORED FLIGHT PLAN";
  drawTopBar(c,"MFD",title);
@@ -2303,7 +2266,7 @@ function drawMFD(c){
  // removed]. Strip above softkeys, right-aligned.
  const eff=eisFullActive()?null:FMS_GROUPS.some(([,p])=>p.includes(page))?page:S.mfd.prevPage;
  const g=FMS_GROUPS.find(([,pages])=>pages.includes(eff));
- if(g&&!["FPL","FPLCAT","PROC"].includes(page)&&!(S.dtoWin&&S.dtoWin.unit!=="PFD")&&!(S.wpe&&S.wpe.unit==="MFD")&&!(S.holdEdit&&S.holdEdit.unit!=="PFD")&&!S.fplWin){const gw=FMS_GROUPS.reduce((a,[n])=>a+txtW(c,n,14)+12,0);
+ if(g&&!["FPL","FPLCAT","PROC"].includes(page)&&!(S.dtoWin&&S.dtoWin.unit!=="PFD")&&!(S.wpe&&S.wpe.unit==="MFD"&&S.wpe.use!=="WPT")&&!(S.holdEdit&&S.holdEdit.unit!=="PFD")&&!S.fplWin){const gw=FMS_GROUPS.reduce((a,[n])=>a+txtW(c,n,14)+12,0);
   const sw=g[1].length*16,w=gw+sw+16,x=1024-4-w,y=741-24;
   rect(c,x,y,w,24,C.blk);
   let px=x+8;

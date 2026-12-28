@@ -301,7 +301,7 @@ function buildUnit(unit,isPFD){
    else if(S.pfdPanel==="TMR"){ // large/outer highlights, small/inner enters [guide]
     refsTurn(d,outer); }
    else turnRange(true,d); } else fmsTurn(d,outer); },
-  ()=>{ if(!isPFD&&WPT_KIND[S.mfd.page]&&!S.dtoWin&&!S.mfd.mapSetup&&!S.mfd.chart)wptPush();
+  ()=>{ if(!isPFD&&wptMine()&&!S.dtoWin&&!S.mfd.mapSetup&&!S.mfd.chart)wptPush();
    else if(S.num&&S.num.unit===(isPFD?"PFD":"MFD"))S.num=null;
    else if((isPFD?S.pfd.procWindow:S.mfd.page==="PROC")&&procChoices())S.proc.shut=true; // leaves the list [guide p. 242]
    else if(isPFD){ if(S.pfdPanel==="TMR")S.refs.cursor=true;
@@ -728,6 +728,7 @@ function openPageMenu(){ if(S.mfd.mapSetup){mapSetupClose();S.mfd.cursorOn=false
   disabled=!catPlan()?items.filter(i=>!/Create|Chart|Import/.test(i)):S.gs>30?["Delete All"]:[];} // not in flight [guide p. 213]
  else if(p==="NRSTAPT"){items=["Select Airport Window","Select Runway Window","Select Frequency Window","Select Approach Window","Load Approach","Direct-To","Show Chart"]; // [guide p. 244]
   if(!nrstAprs().length)disabled=["Select Approach Window","Load Approach"];}
+ else if(p==="WPTAPT"){items=WPT_MENU;disabled=wptMenuDim();}
  else if(WPT_KIND[p])items=["No Options"]; // the guide shows no menu for these [U]
  else if(p.startsWith("WPT")||p.startsWith("NRST"))items=["Direct-To","Show Chart","Load Approach"];
  else if(p==="PROC"&&S.proc.view==="load"&&S.proc.kind==="APR"&&S.proc.into==null&&procSel())items=["Load & Activate Approach"]; // [guide p. 245]
@@ -785,6 +786,7 @@ function menuChoose(){ const m=S.mfd.menu; if(!m)return; const it=m.items[m.idx]
  else if(it==="Declutter")S.declutterLevel=(S.declutterLevel+1)%4;
  else if(it==="Measure Bearing/Distance"){S.mfd.cursorOn=true;}
  else if(it.startsWith("Clear Stormscope")){mfdSoftInit().strmCleared=true;}
+ else if(S.mfd.page==="WPTAPT"&&wptMenuDo(it)){}
  else if(it==="Show Chart")chartOpen(chartContextApt());
  else if(dtoMenuDo(it)){}
  else if(S.mfd.page==="FPL"&&fplDo(it,"MFD")){}
@@ -903,7 +905,7 @@ function entPress(){ const p=S.mfd.page; S.fmsUnit="MFD"; if(fmsWinKey("MFD","EN
  else if(p==="NRSTAPT"){ const rows=wptRows(p);
   if(rows.length)S.wptCursor=(clamp(S.wptCursor,0,rows.length-1)+1)%rows.length; }
   // ENT moves to the next nearest airport [guide p.172]
- else if(WPT_KIND[p])wptEnt();
+ else if(wptMine())wptEnt();
  else if(p.startsWith("WPT")||p.startsWith("NRST")){ const rows=wptRows(p); const t=rows[clamp(S.wptCursor,0,Math.max(rows.length-1,0))];
   if(t)S.mfd.info=t.id; } // ENT = info window, not DTO [guide]
  else if(p==="SETUP"){ S.mfd.editing=!S.mfd.editing; } // ENT toggles field edit; inner adjusts
@@ -954,7 +956,7 @@ function fmsTurn(d,outer){ const p=S.mfd.page;
   const m=S.mfd.menu,dis=m.disabled||[];let i=m.idx;
   do{i=clamp(i+d,0,m.items.length-1);}while(dis.includes(m.items[i])&&i>0&&i<m.items.length-1);
   if(!dis.includes(m.items[i]))m.idx=i; return;}
- if(WPT_KIND[p]){wptTurn(d,outer);return;}
+ if(wptMine()){wptTurn(d,outer);return;}
  if(outer){ // large knob: move cursor / highlight field
   if(p==="NAVMAP"||p==="WX")ptrMove(d*14,0);
   else if(p==="FPL")fplTurn(d,true);
@@ -1134,10 +1136,8 @@ function onSoftkey(unit,i){
   else if(page==="FPLCAT"&&/^LD (DP|STAR|APR)$/.test(lb))catProc({DP:"DEP",STAR:"ARR",APR:"APR"}[lb.slice(3)]);
   else if(page==="PROC"&&["DP","STAR","APR"].includes(lb))procKind({DP:"DEP",STAR:"ARR",APR:"APR"}[lb]); // [guide Fig 5-95]
   // --- WPT/NRST ---
-  else if(page==="WPTAPT"&&["INFO","DP","STAR","APR","WX"].includes(lb)){
-   if(lb==="INFO"&&m.wptView==="INFO")m.wptInfo=(m.wptInfo+1)%3; // INFO/INFO-1/INFO-2 [p.167-168]
-   else{m.wptView=lb;if(lb==="INFO")m.wptInfo=0;}
-   m.wptField=1;m.chartTab=lb; }
+  else if(page==="WPTAPT"&&!m.chart&&["INFO-1","INFO-2","DP","STAR","APR","WX"].includes(lb)){
+   wptView(lb);m.wptView=/INFO/.test(lb)?"INFO":lb;m.wptField=1;m.chartTab=wptSt().v; }
   else if(lb==="APT"||lb==="RNWY"||lb==="FREQ"||(lb==="APR"&&!m.chart)){
    m.wptTab=lb;m.nrstField=lb;m.cursorOn=true; } // cursor into box [p.172]
   else if(lb==="LD APR"){const r=wptRows(page),t=r[clamp(S.wptCursor,0,Math.max(r.length-1,0))];
@@ -1168,8 +1168,7 @@ function onSoftkey(unit,i){
   else if(lb==="ALT MODE")S.mfdSoft=16;
   else if(["BELOW","NORMAL","ABOVE","UNREST"].includes(lb)){m.trafficAlt=lb;S.mfdSoft=0;}
   else if(lb==="EXIT"&&page==="CHKLIST")setMfdPage("NAVMAP"); // oracle EXIT->MAP
-  else if(page==="WPTAPT"&&["CHRT","INFO-1","DP","STAR","APR","WX"].includes(lb)){
-   m.chartTab=lb;m.wptTab=lb; if(lb==="CHRT")chartOpen(chartContextApt());}
+  else if(page==="WPTAPT"&&lb==="CHRT")chartOpen(chartContextApt());
   // --- STRMSCP page ---
   else if(lb==="MODE")S.mfdSoft=11;
   else if(lb==="VIEW"&&page==="STRMSCP")S.mfdSoft=12;

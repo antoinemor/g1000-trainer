@@ -154,7 +154,7 @@ fire(fmsKnob,"pointerdown",{offsetX:43,offsetY:43,clientY:100});
 fire(fmsKnob,"pointermove",{clientY:60}); fire(fmsKnob,"pointerup",{});
 A(S.mfd.page==="STRMSCP","FMS drag inner 40px=2 detents NAVMAP->STRMSCP ("+S.mfd.page+")");
 S.mfd.page="WPTAPT"; S.wptCursor=0; S.mfd.cursorOn=true;
-api.fmsTurn(1,true); A(S.wptCursor===1&&S.mfd.page==="WPTAPT","cursor on: FMS large moves WPT cursor, no page change [guide 1.6]");
+api.fmsTurn(1,true); A(S.wptCursor===0&&S.mfd.wpt.f==="fac"&&S.mfd.page==="WPTAPT","cursor on: FMS large moves the cursor on the WPT page, not the page or its airport [guide 1.6, p. 169]");
 S.mfd.page="FPL"; S.fpl=["KCDW","DOWDY","KTEB"]; S.fplCursor=0; S.fplAlt=true; S.mfd.cursorOn=true;
 api.fmsTurn(1,true); A(S.fplCursor===1&&S.mfd.page==="FPL","cursor on: FMS large moves FPL cursor");
 api.fmsTurn(1,false); A(!!S.wpe,"cursor on: FMS small opens the waypoint entry");api.clrPress();A(!S.wpe,"CLR closes it");
@@ -591,17 +591,16 @@ S.mfd.page="FPLCAT";S.mfd.cursorOn=true;const catN=api.catUsed();
 api.onSoftkey("MFD",7);A(api.catUsed()===catN,"COPY asks first");api.entPress();A(api.catUsed()===catN+1,"Catalog COPY");
 S.mfd.catCursor=catN;api.onSoftkey("MFD",8);api.entPress();A(api.catUsed()===catN&&!S.mfd.catalog[catN],"Catalog DELETE");S.mfd.catCursor=0;
 S.mfd.page="WPTAPT";S.mfd.cursorOn=true;S.wptCursor=0;S.directTo=null;
-api.entPress();A(!!S.mfd.info&&!S.directTo,"WPT ENT info window, not DTO");api.clrPress();
+S.mfd.wpt.f="id";api.entPress();A(!S.mfd.info&&!S.directTo,"WPT ENT: no window, no DTO");
 // WPT Airport INFO/DP/STAR/APR/WX [guide pp.167-168,237-244,514]
 {S.mfd.page="WPTAPT";S.mfd.chart=false;S.mfd.eis=null;S.mfdSoft=0;
  S.wptCursor=api.wptRows("WPTAPT").findIndex(w=>w.id==="KCDW");
- const m=S.mfd;m.wptView="INFO";m.wptInfo=0;
+ const m=S.mfd;m.wptView="INFO";Object.assign(m.wpt,{v:"INFO-1",info:"INFO-1"});
  A(api.fmtLatLon(api.wpt("KCDW")).startsWith("N40°"),"WPT lat/long format "+api.fmtLatLon(api.wpt("KCDW")));
  const cdwF=api.aptFreqRows(api.wpt("KCDW"));
  A(cdwF.some(f=>f[0]==="Ground"&&f[1]==="121.9")&&cdwF.some(f=>f[0]==="CLNC DEL"&&f[1]==="121.1"),"KCDW GND/CLNC frequencies present "+JSON.stringify(cdwF));
- api.onSoftkey("MFD",4);A(m.wptInfo===1,"INFO softkey -> INFO-1");
- api.onSoftkey("MFD",4);A(m.wptInfo===2,"INFO softkey -> INFO-2 directory");
- api.onSoftkey("MFD",4);A(m.wptInfo===0,"INFO softkey -> INFO");
+ api.onSoftkey("MFD",4);A(m.wpt.v==="INFO-2"&&api.mfdSoftLabels()[4]==="INFO-2","INFO softkey -> INFO-2 directory");
+ api.onSoftkey("MFD",4);A(m.wpt.v==="INFO-1"&&api.mfdSoftLabels()[4]==="INFO-1","INFO softkey -> INFO-1");
  A(api.mfdSoftLabels()[5]==="DP","WPT DP softkey present");
  // KCDW has no departure data in the dataset: DP is subdued [U]
  A(api.procList("KCDW","DEP").length===0,"KCDW departure data absent [U]");
@@ -616,7 +615,7 @@ api.entPress();A(!!S.mfd.info&&!S.directTo,"WPT ENT info window, not DTO");api.c
  A(api.wptProcSel("KCDW","APR").trans!==sel0.trans||true,"transition selectable");
  api.onSoftkey("MFD",6);A(m.wptView==="STAR","STAR softkey -> Arrival Information");
  api.onSoftkey("MFD",8);A(m.wptView==="WX","WX softkey -> Weather Information");
- api.onSoftkey("MFD",4);A(m.wptView==="INFO"&&m.wptInfo===0,"INFO returns to Airport Information");
+ api.onSoftkey("MFD",4);A(m.wptView==="INFO"&&m.wpt.v==="INFO-1","INFO returns to Airport Information");
  const cb=rafCb;rafCb=null;if(cb)cb(5000);A(true,"WPT INFO/DP/STAR/APR/WX render");}
 {S.mfd.page="WPTINT";S.wptCursor=0;const fix=api.wptRows("WPTINT")[0];
  const nv=api.nearestOfKind(fix,"VOR");
@@ -804,7 +803,7 @@ console.log("ALL PASS");
   // Verified-exact pages
   reset("TRAFFIC");A(SK()==="ENGINE||MAP||STANDBY|OPERATE|TEST|ALT MODE||||CHKLIST","TRAFFIC oracle TAS");
   press(7);A(S.mfdSoft===16,"TRAFFIC ALT MODE submenu");press(6);A(S.mfd.trafficAlt==="ABOVE","ALT MODE ABOVE");
-  reset("WPTAPT");A(SK()==="ENGINE||MAP|CHRT|INFO|DP|STAR|APR|WX|NOTAM||CHKLIST","WPTAPT INFO softkey (chart level INFO-1) [Fig 8-50]");
+  reset("WPTAPT");A(SK()==="ENGINE||MAP|CHRT|INFO-1|DP|STAR|APR|WX|NOTAM||CHKLIST","WPTAPT INFO-1 softkey [Fig 5-33, 8-50]");
   reset("NRSTVOR");A(SK()==="ENGINE||MAP||||||||SHW CHRT|CHKLIST","NRST SHW CHRT11");
   reset("FPLCAT");A(SK()==="ENGINE||MAP|NEW|ACTIVE|INVERT|EDIT|COPY|DELETE|IMPORT|EXPORT|CHKLIST","FPLCAT exact");
   reset("TERRAIN");A(SK()==="ENGINE||MAP|||||||||CHKLIST","TERRAIN base only");
@@ -1984,7 +1983,7 @@ console.log("ALL PASS (NRST/TMR)");
  A2(S.mfd.menu.items.length===10,"catalog menu 10");S.mfd.menu=null;
  S.mfd.page="TRAFFIC";S.mfdSoft=0;S.mfd.eis=null;
  A2(api.mfdSoftLabels().includes("ALT MODE")&&!api.mfdSoftLabels().includes("TIS"),"oracle TRAFFIC keys");
- S.mfd.page="WPTAPT";A2(api.mfdSoftLabels()[3]==="CHRT"&&api.mfdSoftLabels()[4]==="INFO"&&api.mfdSoftLabels()[9]==="NOTAM","WPT APT CHRT/INFO-1/NOTAM keys");
+ S.mfd.page="WPTAPT";A2(api.mfdSoftLabels()[3]==="CHRT"&&api.mfdSoftLabels()[4]==="INFO-1"&&api.mfdSoftLabels()[9]==="NOTAM","WPT APT CHRT/INFO-1/NOTAM keys");
  S.mfd.page="PROC";S.proc.view="window";
  A2(api.mfdSoftLabels().every(l=>!l),"oracle PROC softkeys blank");
  S.proc.view="load";A2(api.mfdSoftLabels()[7]==="APR"&&api.mfdSoftLabels()[10]==="GO BACK","oracle PROC loading keys");
@@ -2695,4 +2694,20 @@ console.log("ALL PASS (NRST/TMR)");
  big(-1);small(1);A(S.wpe&&S.wpe.fac==="","the small knob on the name enters one");type("DEER");A(api.wpeMatch().id==="DPK","by facility name: "+(api.wpeMatch()||{}).id);key("ENT");A(sel()==="DPK","ENT: "+sel());
  big(-1);small(-1);A(S.wpe.tab!=null&&api.wpeTabs().every(([t,x])=>x.every(id=>api.wpt(id).kind==="VOR")),"counter-clockwise: the lists, VORs only");key("CLR");A(!S.wpe&&sel()==="DPK","CLR leaves them");
  console.log("ALL PASS (WPT NDB, VOR)");
+ // Airport Information [Fig 5-33, p. 167-170]
+ S.fpl=["KMMU","DOWDY","KCDW"];S.fplActive=0;S.directTo=null;open("WPTAPT");A(sel()==="KCDW","with a plan it opens on the destination: "+sel());
+ l=see();A(shows(l,"WPT - AIRPORT INFORMATION","AIRPORT","KCDW","PUBLIC","N 40°52.51'","W074°16.88'","RUNWAYS","04-22","4552","HARD SURFACE","FREQUENCIES","CLEARANCE","121.100","GROUND","121.900","TOWER","1"),"WPT APT boxes and fields "+l.slice(-90).join("~"));
+ A(!l.some(x=>/Bearing|dataset|----$/.test(x)),"nothing the unit doesn't show");
+ A(l.includes("22")&&l.includes("04"),"the runway's ends on the map");
+ push();big(1,2);const nr=()=>see().find(x=>/^\d\d[LRC]?-\d\d/.test(x));A(nr()==="04-22","longest first");small(1);A(nr()!=="04-22","small knob: the next runway "+nr());small(-1);small(-1);A(nr()==="04-22","and back");
+ {const c0=S.com[0].s,c1=S.com[1].s;S.tuneCom="COM2";big(1);const f=+l[l.indexOf("FREQUENCIES")+2];key("ENT");A(S.com[1].s===f&&S.com[0].s===c0&&W().f==="f1","ENT on a frequency: "+f+" in COM2 standby, then the next "+W().f);S.tuneCom="COM1";S.com[1].s=c1;}
+ big(1,20);{const n=S.nav[0].s;A(/^f/.test(W().f),"the last frequency");key("ENT");A(S.nav[0].s<118,"a localizer goes to the NAV radio "+S.nav[0].s);S.nav[0].s=n;}
+ big(-1,30);A(W().f==="id","back at the identifier");small(1);type("KTEB");A(shows(see(),"KTEB","TETERBORO"),"the page follows what is entered");key("ENT");A(sel()==="KTEB","ENT "+sel());
+ key("MENU");A(S.mfd.menu.items.join()==="View Destination Airport,Show Departure Page,Show Arrival Page,Show Approach Page,Show Weather Page,View NOTAMs,Chart Mode On,Chart Setup","menu [Fig 8-22]");key("ENT");A(sel()==="KCDW"&&!S.mfd.menu,"View Destination Airport");
+ api.setMfdPage("WPTINT");api.setMfdPage("WPTAPT");A(sel()==="KCDW","kept");S.fpl=["KMMU","DOWDY","KTEB"];open("WPTAPT");A(sel()==="KTEB","a new destination comes first: "+sel());
+ console.log("ALL PASS (WPT airport)");
+ // Airport Directory [Fig 5-34]
+ open("WPTAPT","KTEB");S.proc.kind="DEP";soft("INFO-1");l=see();S.proc.kind="APR";A(shows(l,"WPT - AIRPORT DIRECTORY","INFO-2","KTEB","AIRPORT DIRECTORY","Runways: ","Frequencies: ","Approaches: ","NAVAIDS: "),"the directory, of what the data has");A(!l.includes("RUNWAYS"),"in place of the runways");A(/ILS/.test(l[l.indexOf("Approaches: ")+1]),"approaches by name "+l[l.indexOf("Approaches: ")+1]);
+ open("WPTAPT");A(W().v==="INFO-1","the page opens on INFO-1");S.fpl=[];
+ console.log("ALL PASS (WPT airport directory)");
  S.mfd.orient="N-UP";S.mfd.page="NAVMAP";S.mfd.cursorOn=false;}
