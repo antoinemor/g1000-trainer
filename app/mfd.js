@@ -205,6 +205,7 @@ function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
  if(p==="WPTUSR")return L({1:"ENGINE",3:"MAP",5:"NEW",8:"DELETE",9:"RENAME",11:"GO BACK",12:"CHKLIST"}); // tree25
  if(p.startsWith("WPT")||p.startsWith("NRST"))
   return L({1:"ENGINE",3:"MAP",11:"SHW CHRT",12:"CHKLIST"});
+ if(p==="TERRAIN"&&svt.state!=="none")return L({1:"ENGINE",3:"MAP",10:"INHIBIT",12:"CHKLIST"}); // [guide p. 387]; which key [U]
  if(p==="XM")return L({1:"ENGINE",3:"RADIO",4:"INFO",5:"LOCK",6:"CHNL",7:"CATGRY",8:"VOL",
   10:"PRESETS",12:"CHKLIST"}); // tree7: RADIO3 replaces MAP3
  if(p==="TRIP") // AUTO/MANUAL + FPL/WPTS [guide p.252]; positions inferred
@@ -224,6 +225,7 @@ function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
   return L({}); } // oracle: PROC window softkeys blank
  return L({1:"ENGINE",3:"MAP",12:"CHKLIST"}); }
 function mfdSoftState(lb){ const p=S.mfd.page,m=mfdSoftInit();
+ if(lb==="INHIBIT")return S.terInh?"sel":"";
  if(S.mfdSoft===1&&["TRAFFIC","TOPO","TERRAIN","STRMSCP","NEXRAD","XM LTNG","RADAR"].includes(lb))
   return m.layers[lb]?"sel":"";
  if(S.mfdSoft===1&&(lb==="AIRWAYS"||lb.startsWith("AIRWY")))return m.airwy?"sel":"";
@@ -930,6 +932,8 @@ function drawNavMap(c){
  for(const[sx,sy]of[[-1,-1],[1,-1],[-1,1],[1,1]])
   LN(c,qx+sx*qw/2,qy+sy*11,qx+sx*(qw/2-3),qy+sy*8,"#404040",1);
  txt(c,qs,qx,qy,14,C.w,"c");
+ drawImpact(c,cx,cy,scale,rot);
+ if(mapCfg().fov&&svt.state==="ready")drawFov(c,px0,py0,S.hdg+S.magvar-rot);
  drawOwnshipMap(c,px0,py0,S.hdg+S.magvar-rot);
  // Heading box 81x28 field x845 (abs y56), same frame + corner lines,
  // arrow 24x24 quad at (846,58) redrawn, text centred x898 pix17
@@ -2056,7 +2060,7 @@ function drawAux(c,page){
   drawNavMap(c);c.save();c.translate(151,56);
   const label={STRMSCP:"STORMSCOPE "+S.mfd.strmMode+" (SYNTHETIC)",
    TERRAIN:"TERRAIN (SYNTHETIC)"}[page];
-  rect(c,10,10,340,30,C.blk,C.w);txt(c,label,18,25,14,C.cyn);c.restore();}
+  rect(c,10,10,340,30,C.blk,C.w);txt(c,label,18,25,14,C.cyn);if(page==="TERRAIN")drawTerAnn(c,776,612);c.restore();}
 }
 function drawChecklist(c){ // [guide p.576-578] GROUP/CHECKLIST fields,
  // green checkmark in box + green line when checked, white box on the
@@ -2303,6 +2307,7 @@ function drawMFD(c){
   g[1].forEach((pg,i)=>{const sx=px+i*16;
    if(pg===page)rect(c,sx,y+6,11,11,C.cyn);
    else rect(c,sx,y+6,11,11,null,"#808080");});}
+ drawTerPop(c);
  drawSoftkeys(c,mfdSoftLabels(),"MFD");
  dimScreen(c,S.backlight["MFD DSPL"]);
 }

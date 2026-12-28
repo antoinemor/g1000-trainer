@@ -112,7 +112,7 @@ const S={
  nrstTab:"APT", // APT VOR NDB FIX FREQ
  declutterLevel:1, // default DCLTR-1: wide-range map readable (Guy video). declutter: 0=No,1,2,3 [guide Table 5-3], DCLTR softkey cycles
  afcs:{fd:true,ap:false,yd:false,rollCoupled:"ROL",rollLost:"",rollLostAt:0,pitchLost:"",pitchLostAt:0,rollAuto:"",rollAutoAt:0,pitchAuto:"",pitchAutoAt:0,rollArmed:"",pitchCoupled:"PIT",pitchArmed:"ALTS",pitchArmedV:"",pitchArmed2:"",vsRef:0,altRef:3000,apDiscUntil:0,cws:false}, // GFC700 kept per Guy; no WINGS mode exists
- pfdSoft:0,mfdSoft:0,pfd:{windMode:1,inset:true,fdFormat:"SNGL",hsiFormat:"360",altUnit:"IN",insetRangeIdx:14,insetLayers:{TRAFFIC:false,TOPO:true,TERRAIN:false,STRMSCP:false,NEXRAD:false,"XM LTNG":false},nrstWindow:false,fplWindow:false,procWindow:false,fplCursorOn:true,insetPan:false,insetPanX:0,insetPanY:0,svt:{terr:false,hrzn:true,signs:true}},
+ pfdSoft:0,mfdSoft:0,pfd:{windMode:1,inset:true,fdFormat:"SNGL",hsiFormat:"360",altUnit:"IN",insetRangeIdx:14,insetLayers:{TRAFFIC:false,TOPO:true,TERRAIN:false,STRMSCP:false,NEXRAD:false,"XM LTNG":false},nrstWindow:false,fplWindow:false,procWindow:false,fplCursorOn:true,insetPan:false,insetPanX:0,insetPanY:0,svt:{terr:false,path:false,hrzn:true,signs:true}},
  mfd:{page:"NAVMAP",prevPage:"NAVMAP",range:20,rangeIdx:16,orient:"N-UP",panX:0,panY:0,ptr:[0,0],fplPtr:false,cursorOn:false,menu:null,info:null,chart:false,
   layers:{TRAFFIC:false,TOPO:true,TERRAIN:false,AIRWAYS:false,STRMSCP:false,NEXRAD:false,"XM LTNG":false,RADAR:false},
   autoZoom:false,eis:null,mapSetup:false,fplView:"NARROW",fplCols:"LEG-LEG",atkOfst:0,atkEdit:false,
@@ -780,7 +780,7 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
   afcsCapture();altitudeAlert();stepMinimums();
   {const burn=S.engine.ff*h/3600; S.engine.fuelUsed+=burn; S.engine.galRem=Math.max(0,(S.engine.galRem??60)-burn); const side=S.engine.fuelL>=S.engine.fuelR?"fuelL":"fuelR"; S.engine[side]=Math.max(0,S.engine[side]-burn);} // fuel burn synthetic
   if(S.xpdr.reply>0)S.xpdr.reply-=h;
-  stepTraffic(h);checkTraffic(h);
+  stepTraffic(h);checkTraffic(h);svtStep();
   vnvStep(); checkAlerts(ddis); // VNV capture/reversion lives in afcsCapture [guide 7.3]
  }
 }
@@ -1439,7 +1439,7 @@ const MAP_AUTOZOOM_MODES=["OFF","MFD ONLY","PFD ONLY","ALL ON"];
 function mapCfgDefaults(){ const item=([,k,rng])=>[k,{text:rng?"MED":"NONE",rng}];
  return{group:"MAP",cursor:0,
   autoZoom:"OFF",maxLookFwd:0,minLookFwd:0,timeOut:0, // 0 = guide semantics (2000nm / 1.5nm / never); factory defaults [U]
-  landData:true,topoData:true,topoRng:2000,
+  landData:true,topoData:true,topoRng:2000,fov:false,
   aviation:Object.fromEntries(MAP_AVIATION_ITEMS.map(item)),
   land:Object.fromEntries(MAP_LAND_ITEMS.map(item)),
   override:{MFD:null,PFD:null},prevGs:0}; }
@@ -1484,6 +1484,7 @@ function mapSetupFields(){ const c=mapCfg(),F=[];
    cycle:d=>{ const steps=MAP_RNG_STEPS.filter(r=>r<=2000);
      let i=steps.indexOf(c.topoRng); if(i<0)i=steps.length-1;
      c.topoRng=steps[clamp(i+d,0,steps.length-1)]; }});
+  if(svt.state!=="none")onOff("FIELD OF VIEW",()=>c.fov,v=>c.fov=v); // only with SVT [guide p. 499-500]
  } else {
   const items=c.group==="AVIATION"?MAP_AVIATION_ITEMS:MAP_LAND_ITEMS;
   const bag=c.group==="AVIATION"?c.aviation:c.land;
@@ -1815,6 +1816,7 @@ function checkAlerts(ddis){_alertT+=1/40;if(_alertT<1)return;_alertT=0;
   const tag=a.cls+" "+a.id; if(seen.has(tag))continue; seen.add(tag);
   msgs.push("AIRSPACE "+tag+(a.inside?" INSIDE":" "+a.dist.toFixed(1)+"NM"));}
  if(S.ptkFail&&S.time-S.ptkFail.at<60)msgs.push(S.ptkFail.msg);
+ if(S.pfd.svt.terr&&svt.state==="ready"&&!svtIn(S))msgs.push("SVT - SVT DISABLED: Out of available terrain region."); // [guide app. A]
  if(S.setup.arvAlert==="ON"&&ddis<(parseFloat(S.setup.arvDist)||1)&&!S.arrivalAnnounced){
   S.arrivalAnnounced=true;msgs.push("ARRIVAL "+(activeDest()?.id||""));}
  if(ddis>2)S.arrivalAnnounced=false;

@@ -21,7 +21,7 @@ const stripVariant=s=>{const drop=VARIANT==="public"?"full":"public";return s.re
 const OVERLAY=(process.argv.find(a=>a.startsWith("--overlay="))||"").split("=")[1];
 const readApp=f=> (VARIANT==="full"&&OVERLAY&&(f.startsWith("font-")||f.startsWith("textures-")))
   ? fs.readFileSync(OVERLAY+"/"+f,"utf8") : fs.readFileSync(new URL(f,import.meta.url),"utf8");
-eval([`font-${VARIANT}.js`,`textures-${VARIANT}.js`,"aircraft.js","state.js","data-faa.js","data-map.js","data-obstacles.js","wx.js","charts-data.js","pfd.js","eis.js","mfd.js","bezel.js","main.js","mobile.js"].map(f=>stripVariant(readApp(f))).join("\n"));
+eval([`font-${VARIANT}.js`,`textures-${VARIANT}.js`,"aircraft.js","state.js","data-faa.js","data-map.js","data-obstacles.js","wx.js","charts-data.js","pfd.js","eis.js","mfd.js","svt.js","bezel.js","main.js","mobile.js"].map(f=>stripVariant(readApp(f))).join("\n"));
 const G=global.window.__G1000||global.__G1000; // main.js sets window.__G1000 on global window object (same here)
 const api=global.__G1000||G; if(!api) throw new Error("no __G1000");
 const A=(cond,msg)=>{ if(!cond) throw new Error("ASSERT "+msg); console.log("ok -",msg); };
@@ -697,19 +697,22 @@ api.onSoftkey("MFD",10);A(!S.mfd.eis,"EIS BACK");
  // (right edge 141, size 17); worst value is 6 chars (e.g. 2455.9).
  // SVT-lite [Cockpit Ref p.51]: DA40 only, SYN VIS softkeys, projection.
  A(da.svt&&!api.AIRCRAFT["172S"].svt&&!api.AIRCRAFT["182T"].svt,"SVT DA40 only");
- api.setAircraft("DA40");S.pfdSoft=2;A(api.pfdSoftLabels()[7]==="SYN VIS","DA40 PFD page SYN VIS softkey");
- api.onSoftkey("PFD",7);A(S.pfdSoft===9&&api.pfdSoftLabels()[0]==="SYN TERR"&&api.pfdSoftLabels()[2]==="HRZN HDG"&&api.pfdSoftLabels()[3]==="APTSIGNS","SYN VIS page softkeys");
- api.onSoftkey("PFD",0);A(S.pfd.svt.terr&&api.svtOn(),"SYN TERR on");
- const keepH=S.hdg,keepP=S.pitch,keepR=S.roll;S.hdg=360;S.pitch=0;S.roll=0;
+ api.setAircraft("DA40");S.pfdSoft=2;A(api.pfdSoftLabels()[0]==="SYN VIS","DA40 PFD page SYN VIS softkey");
+ api.onSoftkey("PFD",0);A(S.pfdSoft===9&&api.pfdSoftLabels()[1]==="SYN TERR"&&api.pfdSoftLabels()[2]==="HRZN HDG"&&api.pfdSoftLabels()[3]==="APTSIGNS","SYN VIS page softkeys");
+ api.onSoftkey("PFD",0);A(!S.pfd.svt.path,"no PATHWAY without terrain data");
+ api.onSoftkey("PFD",1);A(S.pfd.svt.terr&&api.svtOn(),"SYN TERR on");
+ const keepH=S.hdg,keepP=S.pitch,keepR=S.roll;S.hdg=360-S.magvar; // true north
+ S.pitch=0;S.roll=0;
  const ahead=api.svtProject([0,5,-0.4]),right=api.svtProject([5,5,-0.4]),behind=api.svtProject([0,-5,-0.4]);
  A(ahead&&Math.abs(ahead[0]-460)<1&&ahead[1]>228,"SVT ground ahead below centre x="+ahead);
  A(right&&right[0]>460,"SVT right point right of centre");
  A(behind===null,"SVT behind camera null");
+ S.hdg=226;{const p=api.destPt(S,226,5),k=Math.cos(S.lat*Math.PI/180),at=api.svtProject([(p.lon-S.lon)*60*k,(p.lat-S.lat)*60,-0.4]);A(at&&Math.abs(at[0]-460)<2,"SVT-lite: a place on the magnetic heading is dead ahead x="+at);}
  S.hdg=keepH;S.pitch=keepP;S.roll=keepR;
- api.onSoftkey("PFD",0);A(!api.svtOn(),"SYN TERR off");
+ api.onSoftkey("PFD",1);A(!api.svtOn(),"SYN TERR off");
  api.onSoftkey("PFD",10);A(S.pfdSoft===2,"SYN VIS BACK to PFD page");
  api.setAircraft(keep);S.pfdSoft=2;
- A(api.pfdSoftLabels()[7]==="","no SYN VIS on Cessna");S.pfdSoft=0;
+ A(api.pfdSoftLabels()[0]==="","no SYN VIS on Cessna");S.pfdSoft=0;
  A(!g.hoursRow&&!da.eis.SYSTEM.some(([n])=>n==="hoursRow"),"DA40 no TTL TIME strip row (full page only)");
  const worst={engHrs:"8888.8",ff:"88.8",fuelUsed:"88.8",galRem:"88.8",volts:"88.8",
   amps:"+88.8",endur:"8:88",rangeNm:"888",oilP:"888",oilT:"888",egts:"8888",
@@ -2662,3 +2665,41 @@ console.log("ALL PASS (NRST/TMR)");
   "ENT inserts waypoint in front of highlighted");
  S.mfd.page="NAVMAP";S.dtoWin=null;S.directTo=null;S.dtoCourse=null;
  console.log("ALL PASS (DTO fields/course/ident)");}
+
+// Synthetic vision [Nav III guide sec. 8.1, p. 385-388, 488-500], over made-up ground: flat at 500 ft, a ridge of 3,000 ft
+{ const W=400,H=400,N=W*H,b=new Uint8Array(N+(N>>3)),at=[]; // 5 ft units; the ridge rises over ten rows, a difference being a signed byte
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++)at[y*W+x]=y>=290&&y<=310?100+Math.min(y-290,310-y)*50:100;
+ for(let y=0;y<H;y++)for(let x=0;x<W;x++){const k=y*W+x;b[k]=at[k]-(x&&y?at[k-1]+at[k-W]-at[k-W-1]:x?at[k-1]:y?at[k-W]:0);}
+ const{deflateSync}=await import("zlib"),C0={lat:41,lon:-74.5};
+ await api.svtLoad({north:41.5,west:-75,step:.0025,cols:W,rows:H,unit:5,data:Buffer.from(deflateSync(b)).toString("base64"),runways:{}});
+ A(api.svt.state==="ready"&&Math.round(api.svtGround(C0))===500,"terrain unpacks: 500 ft where flat");
+ A(Math.round(api.svtGround({lat:41.5-300.5*.0025,lon:-74.5}))===3000,"and 3,000 ft on the ridge");
+ Object.assign(S,{lat:41,lon:-74.5,alt:2000,altTrue:2000,hdg:12,trk:12,magvar:-12,pitch:0,roll:0,vs:0,gs:100});
+ const cam=api.svtCam(),[x,y]=api.svtXY(api.svtAt(cam,{lat:41.1,lon:-74.5},2000));
+ A(Math.abs(x-460)<1&&y>228&&y<231,"a point ahead at our altitude is by the airplane symbol, a little low as the earth curves");
+ const e=api.svtXY(api.svtAt(cam,{lat:41.1,lon:-74.5+.1*Math.tan(20*Math.PI/180)/Math.cos(41.05*Math.PI/180)},2000));
+ A(Math.abs(e[0]-460-817*Math.tan(20*Math.PI/180))<2,"20 degrees to the right is 297 px");
+ A(!api.svtOn()&&api.svtWhy()==="DISPLAY","no WebGL here: the PFD keeps its blue over brown");
+ // Softkeys
+ S.pfdSoft=2;api.onSoftkey("PFD",0);A(S.pfdSoft===9,"PFD, SYN VIS");
+ S.pfd.svt.terr=false;api.onSoftkey("PFD",1);A(S.pfd.svt.terr,"SYN TERR on");api.onSoftkey("PFD",0);A(S.pfd.svt.path,"PATHWAY on");
+ api.onSoftkey("PFD",10);A(S.pfdSoft===2,"BACK to the PFD level");
+ // Clearance needed, Fig 6-135
+ A(api.fltaNeed(.4,false)===0&&api.fltaNeed(2,false)===175&&api.fltaNeed(25,false)===700&&api.fltaNeed(17.3,true)===500,"clearance by distance from a runway");
+ // Alerts: south toward the ridge at 2,000 ft
+ S.terInh=false;const south=41.5-290*.0025; Object.assign(S,{hdg:192,trk:192,lat:south+.012,lon:-74.5});
+ let a=api.fltaCheck();A(a&&a.level==="CAUTION"&&a.kind==="TERRAIN","ridge inside a minute: caution");
+ S.lat=south-.002;a=api.fltaCheck();A(a&&a.level==="WARNING","inside half a minute: warning");
+ S.mfd.page="NAVMAP";S.terAlert=null;S.time+=1;api.svtStep();A(S.mfd.terPop,"pop-up on the MFD");
+ api.terPopKey("ENT");A(!S.mfd.terPop&&S.mfd.page==="TERRAIN","ENT opens the terrain page");
+ S.terInh=true;A(api.fltaCheck()===null,"INHIBIT");S.terInh=false;S.lat=41;A(api.fltaCheck()===null,"nothing ahead, no alert");
+ // Pathways
+ const box=()=>api.svtBoxes(),fpl=[...S.fpl];Object.assign(S.proc,{active:false,missedActive:false,susp:false});S.proc.loaded.APR=null;
+ S.fpl=["SAX","KCDW"];S.fplActive=0;S.directTo=null;S.obs=false;S.ptk=null;S.hold=null;S.vnv.active=false;S.cdiSource="GPS";
+ const p=api.planPt(0),q=api.planPt(1),m={lat:(p.lat+q.lat)/2,lon:(p.lon+q.lon)/2};Object.assign(S,m,{alt:3000,altTrue:3000,altBug:3000});
+ let l=box();A(l.length===4&&l.every(o=>o.col==="#FF00FF"&&o.alt===3000&&o.w===700&&o.h===200),"on course: four magenta boxes, 700 by 200 ft, at the selected altitude");
+ S.altBug=5000;l=box();A(l.length>4&&l.every(o=>o.alt===5000),"a climb is boxes at the level above, and more of them");
+ S.altBug=2000;l=box();A(l.every(o=>o.alt===2000),"a descent nobody programmed isn't shown");
+ S.obs=false;S.fail.gps1=S.fail.gps2=true;A(box().length===0,"no navigation, no pathway");delete S.fail.gps1;delete S.fail.gps2;
+ S.fpl=fpl;S.pfd.svt.terr=false;S.pfd.svt.path=false;S.pfdSoft=0;S.mfd.page="NAVMAP";
+ console.log("ALL PASS (synthetic vision)");}

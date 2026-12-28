@@ -151,6 +151,8 @@ export interface G1000Options {
   font?: "noto" | "inconsolata";
   /** The g1000-trainer/charts module, if charts are wanted. */
   charts?: unknown;
+  /** The g1000-trainer/terrain module, if synthetic vision is wanted. */
+  terrain?: unknown;
   flightPlan?: FlightPlanLeg[];
   flightPlanOptions?: { activeLeg?: number; directTo?: string };
   state?: G1000StatePatch;
@@ -220,6 +222,8 @@ export interface G1000Instance {
   step(dt: number): void;
   /** Pass the g1000-trainer/charts module. Returns chart airport ids. */
   registerCharts(chartsModule: unknown): string[];
+  /** Pass the g1000-trainer/terrain module, for synthetic vision (SYN VIS). */
+  registerTerrain(terrainModule: unknown): Promise<boolean>;
   /**
    * Opt-in live weather fetch. Hosted free tiers are
    * non-commercial/educational — see NOTICE. Default is SAMPLE data.

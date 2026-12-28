@@ -599,6 +599,7 @@ function refsTurn(d,outer){ const R=S.refs,T=S.timer,[k,on]=R.field.split(".");
  else if(k!=="start")R[k]=clamp(R[k]+d,0,250); }
 function refsEnt(){ if(S.refs.field==="start")timerEnt(); else refsTurn(1,true); }
 function rightKey(lab,isPFD){ const unit=isPFD?"PFD":"MFD"; S.fmsUnit=unit; if(S.num&&S.num.unit===unit&&lab!=="ENT"&&lab!=="CLR")S.num=null;
+ if(!isPFD&&terPopKey(lab))return;
  if((lab==="ENT"||lab==="CLR")&&fmsWinKey(unit,lab))return;
  if(isPFD){ // cross-unit keys act on own unit [guide]
   if(lab==="MENU"){ // PFD Page Menu window [guide Fig 1-20/2-5], not softkey page
@@ -729,6 +730,7 @@ function openPageMenu(){ if(S.mfd.mapSetup){mapSetupClose();S.mfd.cursorOn=false
   if(!nrstAprs().length)disabled=["Select Approach Window","Load Approach"];}
  else if(p.startsWith("WPT")||p.startsWith("NRST"))items=["Direct-To","Show Chart","Load Approach"];
  else if(p==="PROC"&&S.proc.view==="load"&&S.proc.kind==="APR"&&S.proc.into==null&&procSel())items=["Load & Activate Approach"]; // [guide p. 245]
+ else if(p==="TERRAIN"&&svt.state!=="none")items=[S.terInh?"Enable Terrain-SVS":"Inhibit Terrain-SVS"]; // [guide p. 387]
  else if(p==="SETUP")items=["Restore Defaults","Save Profile","Load Profile","Next Profile"];
  else if(p==="TRIP")items=["Auto Mode","Manual Mode","Flight Plan Mode","Waypoints Mode",
   "Set WPT to Present Position"]; // [guide p.252]
@@ -791,6 +793,7 @@ function menuChoose(){ const m=S.mfd.menu; if(!m)return; const it=m.items[m.idx]
  else if(S.mfd.page==="FPLCAT"&&/port F/.test(it))catDo(it[0]==="I"?"IMPORT":"EXPORT");
  else if(S.mfd.page==="FPLCAT")catDo({A:"ACTIVE",I:"INVERT",E:"EDIT",C:it[1]==="r"?"NEW":"COPY",D:it==="Delete All"?"ALL":"DELETE"}[it[0]]);
  else if(it==="Load & Activate Approach"){S.mfd.menu=null;Object.assign(S.proc,{stage:4,shut:true});S.procCursor=1;rightKey("ENT");}
+ else if(it.endsWith("Terrain-SVS")){S.terInh=!S.terInh;S.terAlert=null;}
  else if(it==="Direct-To")openDtoWindow();
  else if(it==="Load Approach"){const r=wptRows(S.mfd.page),t=r[S.wptCursor%Math.max(r.length,1)];loadAprAt(t&&t.id);}
  else if(it==="Restore Defaults"){S.setup={...SETUP_DEFAULTS};S.pfd.fdFormat="SNGL";}
@@ -1029,6 +1032,8 @@ function onSoftkey(unit,i){
    else pfdShow("DME");}
   else if(lb==="INSET"){S.pfd.inset=true;S.pfdSoft=1;}
   else if(lb==="PFD")S.pfdSoft=2;
+  else if(lb==="SYN VIS")S.pfdSoft=9;
+  else if(SVT_KEYS[lb]){if(softState("PFD",lb)==="dim")return;S.pfd.svt[SVT_KEYS[lb]]=!S.pfd.svt[SVT_KEYS[lb]];svtKeep();}
   else if(lb==="XPDR")S.pfdSoft=3;
   else if(lb==="BACK"){if(S.pfdSoft===4)S.xpdr.entry=null;
    S.pfdSoft=S.pfdSoft===4?3:[5,6,7,8,9].includes(S.pfdSoft)?2:0; if(S.pfdSoft===0)S.pfdPanel=null;}
@@ -1065,10 +1070,6 @@ function onSoftkey(unit,i){
    S.pfd.altUnit=S.pfd.meters?"METERS":(S.pfd.baroUnit||"IN");}
   else if(lb==="IN"||lb==="HPA"){S.pfd.baroUnit=lb;if(!S.pfd.meters)S.pfd.altUnit=lb;}
   else if(lb==="HSI FRMT")S.pfdSoft=8;
-  else if(lb==="SYN VIS")S.pfdSoft=9;
-  else if(lb==="SYN TERR")S.pfd.svt.terr=!S.pfd.svt.terr;
-  else if(lb==="HRZN HDG")S.pfd.svt.hrzn=!S.pfd.svt.hrzn;
-  else if(lb==="APTSIGNS")S.pfd.svt.signs=!S.pfd.svt.signs;
   else if(lb==="360 HSI")S.pfd.hsiFormat="360";
   else if(lb==="ARC HSI")S.pfd.hsiFormat="ARC";
   else if(lb==="BRG1"||lb==="BRG2"){const j=lb==="BRG1"?0:1, // NAV -> GPS -> ADF -> OFF [guide]
@@ -1100,6 +1101,7 @@ function onSoftkey(unit,i){
   else if(S.mfdSoft===1&&(lb==="STRMSCP"||lb==="XM LTNG"))lightningKey(m.layers,lb);
   else if(S.mfdSoft===1&&(lb==="AIRWAYS"||lb.startsWith("AIRWY"))){
    m.airwy=(m.airwy+1)%4; m.layers.AIRWAYS=m.airwy>0; }
+  else if(lb==="INHIBIT"){S.terInh=!S.terInh;S.terAlert=null;}
   else if(S.mfdSoft===1&&["TRAFFIC","TOPO","TERRAIN","STRMSCP","NEXRAD","XM LTNG","RADAR"].includes(lb)){
    m.layers[lb]=!m.layers[lb];
    if(lb==="TOPO")mapCfg().topoData=m.layers.TOPO; } // same setting as Map Setup TOPO DATA [guide]

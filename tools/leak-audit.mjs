@@ -34,7 +34,7 @@ for (const f of walk(process.argv[2] || ".")) {
       if (re.test(line)) { console.error("leak", re, f, line.slice(0, 120)); fail = 1; }
   }
   // Pasted-asset heuristic: very long base64 blob outside known data.
-  if (!/(charts-data\.js|dist\/charts\.js|\.b64)$/.test(f) && /[A-Za-z0-9+/=]{2000,}/.test(s)) {
+  if (!/(charts-data\.js|data-terrain\.js|dist\/(charts|terrain)\.js|\.b64)$/.test(f) && /[A-Za-z0-9+/=]{2000,}/.test(s)) {
     console.error("long base64 blob", f); fail = 1;
   }
 }

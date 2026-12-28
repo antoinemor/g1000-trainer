@@ -170,6 +170,12 @@ export function createG1000(options = {}) {
       CHARTS = d.CHARTS; CHART_IMGS = d.CHART_IMGS; CHART_META = d.CHART_META;
       return Object.keys(CHARTS);
     },
+    // Synthetic vision's terrain; resolves once it can be shown
+    registerTerrain(data) {
+      const d = data && data.default ? data.default : data;
+      if (!d || !d.TERRAIN) throw new TypeError("registerTerrain: pass the g1000-trainer/terrain module");
+      return svtLoad(d.TERRAIN).then(() => svt.state === "ready");
+    },
     // Opt-in live weather. Hosted free tiers (RainViewer, Open-Meteo)
     // are non-commercial/educational — see NOTICE before enabling in a
     // commercial product. Default state is labelled SAMPLE data.
@@ -203,6 +209,7 @@ export function createG1000(options = {}) {
 
   if (options.aircraft) api.setAircraft(options.aircraft);
   if (options.charts) api.registerCharts(options.charts);
+  if (options.terrain) api.registerTerrain(options.terrain);
   gpsCrs();
   if (options.flightPlan) setFlightPlan(options.flightPlan, options.flightPlanOptions);
   if (options.state) setState(options.state);

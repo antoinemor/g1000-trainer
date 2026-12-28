@@ -28,6 +28,7 @@ Entry points:
 | `g1000-trainer` | Displays + bundled FAA/nav/map data (KCDW region) | ~258 KB |
 | `g1000-trainer/core` | Displays only; you supply waypoints/flight plan | ~122 KB |
 | `g1000-trainer/charts` | Opt-in FAA chart plates (KCDW/KTEB/KHPN) | ~1.96 MB |
+| `g1000-trainer/terrain` | Opt-in terrain for synthetic vision (KCDW region) | ~1.0 MB |
 | `g1000-trainer/global` | Classic-script build (`window.G1000Trainer`) | ~258 KB |
 
 Bundled data covers roughly −80…−68.6° lon, 37.7…44.4° lat (FAA
@@ -190,6 +191,8 @@ its `width`/`height` before mounting, to a whole multiple of
   unavailable.
 - `registerCharts(chartsModule)` — enable chart plates (below).
   Returns the chart airport ids.
+- `registerTerrain(terrainModule)` — enable synthetic vision (below).
+  Returns `Promise<boolean>`.
 - `fetchWeather()` — opt-in live weather, returns
   `Promise<boolean>` (see Licensing). Until called, weather is
   labelled SAMPLE data.
@@ -216,6 +219,19 @@ down the main bundle:
 ```js
 import * as charts from "g1000-trainer/charts";
 g.registerCharts(charts);        // or pass { charts } to createG1000
+```
+
+### Synthetic vision (opt-in)
+
+SYN VIS (PFD softkey) needs terrain, a separate entry point as well, and
+WebGL 2. Without them the DA40 has SVT-lite (a flat ground plane with 1
+arc-minute gridlines, flight path marker, horizon heading, the
+destination's runway and airport signs; no Pathways), and the other
+airplanes have no SYN VIS:
+
+```js
+import * as terrain from "g1000-trainer/terrain";
+await g.registerTerrain(terrain);  // or pass { terrain } to createG1000
 ```
 
 ### Troubleshooting
@@ -287,7 +303,3 @@ Bugs, missing API surface (e.g. a direct CDI override), and data
 requests: [GitHub issues](https://github.com/gdickinson/g1000-trainer/issues).
 If you embed this in something public, a link back is appreciated
 but not required (MIT).
-
-DA40 Synthetic Vision is SVT-lite: flat ground plane with 1 arc-minute
-gridlines, flight path marker, horizon heading, runway highlighting and
-airport signs (PFD > SYN VIS). No terrain database/DEM, no Pathways.

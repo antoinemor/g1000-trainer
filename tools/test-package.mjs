@@ -479,6 +479,9 @@ const apts = a.registerCharts(charts);
 A(apts.includes("KCDW"), "charts register (" + apts.join(",") + ")");
 a.render();
 A(true, "render with charts registered");
+A(await a.registerTerrain(await import("../dist/terrain.js")) === true, "terrain registers");
+a.state.pfd.svt.terr = true; a.render(); a.state.pfd.svt.terr = false;
+A(true, "SYN TERR without WebGL: the plain attitude");
 // No signal: no deviation bar or TO/FROM; NO DATA in the bearing windows [guide p57-62].
 {
   const drawn = [];
