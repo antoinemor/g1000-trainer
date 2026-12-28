@@ -319,8 +319,10 @@ function drawEIS(c){
   // Sensor invalid: red X across the gauge; GEA = all [App A]
   const vname={chts:"cht",egts:"egt"}[g.value]||g.value;
   const vals=g.values||(vname?[vname]:[]);
-  const bad=g.kind!=="title"&&(failOn("gea")||vals.some(v=>failOn(v)));
-  if(bad){const y=at[0],h=g.kind==="arc"?120:g.kind==="columns"?at[1]-at[0]:
+  const bad=!["title","line"].includes(g.kind)&&(failOn("gea")||vals.some(v=>failOn(v)));
+  const cross=bad&&eisCross(g,at[0],vals.map((v,i)=>i).filter(i=>failOn("gea")||failOn(vals[i])));
+  if(cross)redX(c,...cross);
+  else if(bad){const y=at[0],h=g.kind==="arc"?120:g.kind==="columns"?at[1]-at[0]:
     g.kind==="tank"?64:g.kind==="bar"?52:28;
    // Fuel QTY fails per wing: X covers only that tank's half (L above
    // the line, R below); both/GEA = full X. Other pointer remains.

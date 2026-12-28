@@ -706,6 +706,46 @@ api.onSoftkey("MFD",7);A(S.engine.galRem===64,"64 GAL tab set");
 api.onSoftkey("MFD",10);A(S.mfdSoft===2&&S.mfd.eis==="SYSTEM","GAL BACK -> SYSTEM level");
 S.engine.fuelUsed=5;api.onSoftkey("MFD",6);A(S.engine.fuelUsed===0&&S.engine.galRem===0,"RST FUEL zeroes used/rem");
 api.onSoftkey("MFD",10);A(!S.mfd.eis,"EIS BACK");
+{ // Gauges for two engines and for a Perspective strip, for a host's own airplane (setAircraft)
+ const K=api.EIS_KINDS,pen=()=>{const rects=[],polys=[],lines=[];let p=[];
+  const c=new Proxy({beginPath(){p=[];},moveTo(x,y){p.push([x,y]);},lineTo(x,y){p.push([x,y]);},
+   fill(){if(p.length)polys.push([c.fillStyle,...p]);},stroke(){if(p.length)lines.push([c.strokeStyle,...p]);},fillRect(x,y,w,h){rects.push([c.fillStyle,x,y,w,h]);}},
+   {get:(t,k)=>k in t?t[k]:()=>{},set:(t,k,v)=>{t[k]=v;return true;}}); return{c,rects,polys,lines};};
+ const draw=(g,r,...at)=>{const p=pen();K[g.kind](p.c,g,r,...at);return p;},W="#FFFFFF",Y="#FFFF00",RED="#FF0000",GRN="#008000";
+ // DA42 NG [190-00962-04 Fig 3-4, 3-5]
+ const load={kind:"slide",label:"LOAD %",values:["load1","load2"],every:20,scale:[0,100],bands:[[0,92,"green"],[92,100,"yellow"]]};
+ const tips=(a,b)=>draw(load,{load1:a,load2:b},91).polys.map(([,[x,y]])=>[x,Math.round(y)].join(" ")).join();
+ A(tips(0,100)==="21 91,129 10","slide: one pointer on each side, up its own scale: "+tips(0,100));
+ A(draw(load,{load1:null,load2:50},91).polys.length===1,"slide: an engine without a reading has no pointer");
+ const oil={kind:"pair",label:"OIL TEMP",values:["oilT1","oilT2"],scale:[0,100],bands:[[0,50,"yellow"],[50,100,"green"]]};
+ {const{polys}=draw(oil,{oilT1:0,oilT2:100},300); A(polys.length===2&&polys[0][1].join()==="10,300"&&polys[0][2][1]<300&&polys[1][1].join()==="137,300"&&polys[1][2][1]>300,"pair: L above the line, R under it");
+  A(polys[0][0]===Y&&polys[1][0]===W,"pair: a pointer takes the color of a caution, not the green"); }
+ // SR20 with Perspective [190-00820-11 Fig 3-3]
+ const pwr={kind:"arc",label:"% Pwr",value:"load1",dial:{cx:75,rad:63,start:180,sweep:141,beside:[91,139],name:[14,-2],num:-4},scale:[0,100],bands:[[0,100,"green"]]};
+ {const f=v=>{const{polys,lines}=draw(pwr,{load1:v},74),[,[x,y]]=polys[0];return[Math.round(Math.atan2(74-y,x-75)*180/Math.PI),lines.some(l=>l.length===3&&Math.hypot(l[1][0]-75,l[1][1]-74)<12)];};
+  A(f(0)[0]===180&&f(100)[0]===39&&!f(50)[1],"arc: as far round as its sweep, and no needle through the number beside it");}
+ A(draw({...api.AIRCRAFT["182T"].gauges.rpm},{rpm:0},180).lines.some(l=>l.length===3&&Math.hypot(l[1][0]-75,l[1][1]-180)<12),"arc: the others keep their needle");
+ const tanks={kind:"upright",label:"Gal",values:["fuelL","fuelR"],every:5,endLabel:"F",scale:[0,28],bands:[[0,8,"yellow"],[8,28,"green"]]},flow={kind:"upright",label:"FFlow GPH",value:"ff",digits:1,scale:[0,20],bands:[[0,20,"green"]]};
+ {const{polys,rects}=draw(tanks,{fuelL:28,fuelR:4},250); A(polys.map(([k,[x,y]])=>[k,x,y].join(" ")).join()===W+" 24 165,"+Y+" 55 238","upright: L and R beside their tanks, a low one yellow: "+polys.map(([k,[x,y]])=>[k,x,y].join(" ")));
+  A(rects.filter(([k,,,w])=>k===GRN&&w===7).length===2,"upright: two tanks");}
+ A(draw(flow,{ff:10},247).polys[0][1].join()==="118,204"||draw(flow,{ff:10},247).polys[0][1].join()==="118,205","upright: one reading, its pointer halfway");
+ A(draw(flow,{ff:null},247).polys.length===0,"upright: nothing measured, no pointer");
+ const cht={kind:"cylinders",label:"CHT °F",value:"chts",every:100,scale:[100,500],bands:[[100,420,"green"],[420,460,"yellow"],[460,500,"red"]]};
+ {const{rects}=draw(cht,{chts:[300,440,480,null,100,300]},544),cols=rects.filter(([,,y,w,h])=>w===9&&y+h===544).map(([k,,,,h])=>k+h);
+  A(cols.join()===[GRN+30,Y+51,RED+57,GRN+0,GRN+30].join(),"cylinders: each in the color of its reading, up to it: "+cols);
+  A(rects.filter(([k,,,w])=>k==="#00FFFF"&&w===12).length===1&&rects.find(([k])=>k==="#00FFFF")[1]===46,"cylinders: the hottest is marked, and its number shown");}
+ const oilF={kind:"bar",aside:true,label:"Oil °F",value:"oilT",scale:[0,100],bands:[[0,90,"green"],[90,100,"red"]]};
+ A(draw(oilF,{oilT:50},371).polys[0].length===4&&draw(api.AIRCRAFT["172S"].gauges.oilT,{oilT:200},371).polys[0].length===6,"bar: aside has a triangle, the others keep their pointer");
+ A(draw(oilF,{oilT:95},371).polys[0][0]===RED,"bar aside: red with a warning");
+ A(draw({kind:"line"},{},148).lines.length===1,"a line across the strip");
+ // On a strip: what fails is crossed out, and only that
+ const keep=S.aircraft,mine={...api.AIRCRAFT["182T"]}; mine.gauges={...mine.gauges,tanks,flow,cht2:cht,load,oil}; mine.eis={ENGINE:[["load",91],["oil",180],["tanks",320],["flow",316],["cht2",460]]};
+ api.AIRCRAFT.TEST=mine; api.setAircraft("TEST"); S.mfd.eis=null; const X=()=>{const p=pen();api.drawEIS(p.c);return p.lines.filter(l=>l[0]===RED&&l.length===3&&Math.abs(l[1][0]-l[2][0])>9&&Math.abs(l[1][1]-l[2][1])>9);};
+ S.engine.chts=[300,300,300,300,300,300]; A(X().length===0,"nothing crossed out while all is well");
+ api.setFail("fuelL",true); {const l=X(); A(l.length===2&&l.every(q=>Math.max(q[1][0],q[2][0])<44),"a failed left tank is crossed out, the right one not");} api.setFail("fuelL",false);
+ api.setFail("ff",true); {const l=X(); A(l.length===2&&l.every(q=>Math.min(q[1][0],q[2][0])>90),"nor the tanks with a failed fuel flow");} api.setFail("ff",false);
+ delete S.engine.chts; api.setAircraft(keep); delete api.AIRCRAFT.TEST;
+ console.log("ALL PASS (gauges for two engines and Perspective)"); }
 // DA40 strip scales/order + full-page EIS-ENGINE [Cockpit Ref p.5-9]
 {const da=api.AIRCRAFT["DA40"],g=da.gauges;
  A(g.man.scale[1]===31&&g.rpm.scale[1]===3000&&g.ff.scale[1]===25&&g.fuel.scale[1]===25,"DA40 strip scales MAN31 RPM3000 FF25 FUEL25");
