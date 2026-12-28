@@ -2117,22 +2117,7 @@ function drawOverlays(c){
   txt(c,"Press the FMS CRSR knob to",148,624,14,C.w,"c");
   txt(c,"return to base page",148,644,14,C.w,"c");
   c.restore();}
- if(S.mfd.menu){ // Page Menu: right panel, guide Fig 1-20/5-4 (upper
-  // right, OPTIONS box, footer); panel canvas x728 w296 [E navmap s6]
-  c.save();c.translate(151+577,56);
-  const items=S.mfd.menu.items,vis=Math.min(items.length,14),bh=14+30*vis,h=47+bh+84;
-  rect(c,0,0,296,h,"#404040",C.w);txt(c,"PAGE MENU",148,28,17,C.w,"c");
-  gbox(c,19,47,257,bh,"OPTIONS"); // renderer x747 w257 rows30 [repo audit]
-  let off=0; if(S.mfd.menu.idx>=vis)off=Math.min(S.mfd.menu.idx-vis+1,items.length-vis);
-  items.slice(off,off+vis).forEach((it0,ri)=>{const i=off+ri,y=77+ri*30,sel=i===S.mfd.menu.idx;
-   const dis=S.mfd.menu.disabled&&S.mfd.menu.disabled.includes(it0);
-   if(sel)rect(c,23,y-20,249,26,C.cyn);
-   txt(c,menuText(it0).slice(0,30),26,y-8,14,sel?C.blk:dis?"#808080":C.w);});
-  if(off>0)txt(c,"▲",268,66,12,C.w,"r");
-  if(off+vis<items.length)poly(c,[[258,47+bh-14],[268,47+bh-14],[263,47+bh-7]],C.w);
-  txt(c,"Press the FMS CRSR knob to",148,47+bh+36,14,C.w,"c");
-  txt(c,S.dtoWin||S.mfd.page.startsWith("WPT")?"return to base page":"return to the previous page.",148,47+bh+59,14,C.w,"c");
-  c.restore();}
+ if(S.mfd.menu)drawPageMenu(c,728,56,S.mfd.menu.items.map(menuText),S.mfd.menu.idx,(S.mfd.menu.disabled||[]).map(menuText),true); // [guide Fig 4-10, 4-24]
  if(S.holdEdit&&S.holdEdit.unit!=="PFD")drawHoldAt(c);
  if(S.fplWin&&S.fplWin.unit!=="PFD")drawFplWin(c);
  if(S.dtoWin&&S.dtoWin.unit!=="PFD"&&!S.mfd.menu&&fmsWin("MFD")!=="WPE")drawDtoWindow(c);

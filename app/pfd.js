@@ -1022,8 +1022,9 @@ function drawAlerts(c){const y=pfdWin(c,"ALERTS",193),x=WIN.x,msgs=S.alerts.leng
   if(yy+38<y+190)rect(c,x+6,yy+38,284,1,"#808080");});
  winScroll(c,y+27,y+183,first,n,msgs.length);}
 const PFD_WINDOWS={ALERTS:drawAlerts,TMR:drawReferences,NRST:drawNearest,FPL:drawFlightPlan,PROC:drawProcedures,DTO:drawDirectTo,DME:drawDmeTuning};
-function drawPageMenu(c,x,y,all,at,off=[]){const n=Math.min(all.length,14),first=clamp(at-n+2,0,all.length-n),items=all.slice(first,first+n),on=at-first,h=9+31*n; // scrolls past 14
- raised(c,x,y,296,h+63);txt(c,"PAGE MENU",x+148,y+19.5,14,C.w,"c");
+function drawPageMenu(c,x,y,all,at,off=[],foot){const n=Math.min(all.length,14),first=clamp(at-n+2,0,all.length-n),items=all.slice(first,first+n),on=at-first,h=9+31*n; // scrolls past 14
+ raised(c,x,y,296,h+(foot?130:63)); if(foot){txt(c,"Press the FMS CRSR knob to",x+148,y+h+79,14,C.w,"c");txt(c,"return to base page",x+148,y+h+104,14,C.w,"c");}
+ txt(c,"PAGE MENU",x+148,y+19.5,14,C.w,"c");
  rect(c,x+19,y+43,257,h,C.blk,C.w);rect(c,x+36,y+35,74,17,C.blk,C.w);rect(c,x+36,y+34,74,3,"#404040");
  txt(c,"OPTIONS",x+73,y+43.5,14,C.w,"c");
  items.forEach((s,i)=>winVal(c,s,x-WIN.x+26,y+70+31*i,{on:i===on,w:240,col:off.includes(s)?"#606060":C.cyn}));
