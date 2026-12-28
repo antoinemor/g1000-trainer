@@ -41,10 +41,11 @@ function directTo(c,x,y,col){
 function drawNavStatus(c,d,dis,brg){
  LN(c,542.5,0,542.5,27,C.w,1);
  const L=aprLoaded(),i=S.fplActive,km=S.setup.disSpd==="KM/KPH";
- const role=k=>!L||k<L.start?"":k===L.mapIdx?"map":S.fpl[k]===L.faf&&k<L.mapIdx?"faf":k===L.start?"iaf":"";
  const hold=S.hold&&S.hold.active,vtf=S.proc.vtf&&L,from=!S.directTo&&!vtf&&!hold&&i+1<S.fpl.length?i:-1;
- if(d){const to=S.fpl.indexOf(d.id,from<0?0:from+1),parts=[];
-  const name=(id,k)=>{parts.push([id,20]);if(role(k))parts.push([role(k),14]);};
+ const turn=turnPrompt();
+ if(turn){const tw=txtW(c,turn,17);rect(c,403-Math.min(136,tw/2+6),3,Math.min(272,tw+12),22,C.w);txt(c,turn,403,14.5,17,C.blk,"c");} // [guide Fig 5-122]
+ else if(d){const to=S.fpl.indexOf(d.id,from<0?0:from+1),parts=[];
+  const name=(id,k)=>{parts.push([id,20]);if(legRole(k))parts.push([legRole(k),14]);};
   if(from>=0)name(S.fpl[from],from);
   parts.push([hold?"HOLD":vtf?"vtf":from>=0?"ARROW":"DTO",0]);name(d.id,to);
   const wide=([t,p])=>p?txtW(c,t,p):t==="vtf"?txtW(c,t,17):t==="HOLD"?34:t==="DTO"?23:25;
@@ -497,8 +498,8 @@ function drawArcHSI(c){
   else{[...hd].forEach((ch,i)=>{c.save();c.translate(436.5+i*21.5,551);arcGlyph(c,ch,25,45,26);c.restore();});
   c.save();c.translate(496,546);arcGlyph(c,"°",14,40,28);c.restore();}}
  // Source, phase; OBS or SUSP under the phase
- txt(c,cdiLabel(),428.5,629,17,col,"c");if(S.phase)txt(c,S.phase,507,629,17,C.mag,"c");
- if(S.proc.susp||S.obs)txt(c,S.proc.susp?"SUSP":"OBS",494,650,17,C.mag,"c");
+ txt(c,cdiLabel(),428.5,629,17,col,"c");if(S.phase)txt(c,cdiSelected()?S.setup.cdiSel:S.phase,507,629,17,C.mag,"c");
+ if(obsLabel())txt(c,obsLabel(),494,650,17,C.mag,"c");
  // Deviation box: an arrowhead for GPS and VOR, a diamond for LOC
  rect(c,353,660,216,25,"#202828",C.w);LN(c,460.5,661,460.5,684,C.w,1);
  for(const x of[-87,-43.5,43.5,87]){c.beginPath();c.arc(460.5+x,673,3,0,7);c.strokeStyle=C.w;c.lineWidth=1.5;c.stroke();}
@@ -568,10 +569,10 @@ function drawHSI(c){
  c.restore();
  // In-rose labels
  const labBox=(x,y,tx,col2,size)=>{const w=txtW(c,tx,size||17)+10;rect(c,x-w/2,y-10,w,20,"#404040");txt(c,tx,x,y,size||17,col2,"c");};
- labBox(423,cy-37,cdiLabel(),col); if(S.phase)labBox(497,cy-37,S.phase,C.mag);
+ labBox(423,cy-37,cdiLabel(),col); if(S.phase)labBox(497,cy-37,cdiSelected()?S.setup.cdiSel:S.phase,C.mag);
  if(cdiLabel()==="GPS"&&!navSignal("GPS"))labBox(460,cy+62,"LOI",C.yel); // loss of integrity [App A] // phase GPS-only
  // Lower right of the aircraft, under the phase [guide p57, p67-68].
- const mode=S.proc.susp?"SUSP":S.obs?"OBS":"";if(mode)labBox(497,cy+37,mode,C.mag);
+ const mode=obsLabel();if(mode)labBox(497,cy+37,mode,C.mag);
  // Only once the CDI is past full scale, two dots [guide Fig 2-19].
  if(cdiLabel()==="GPS"&&Math.abs(cdiDev())>1){
   // Single opaque knockout box under XTK label+value, drawn after the
@@ -695,7 +696,7 @@ const PFD_SOFT=[ // oracle-verified Dec 20 2026
 ["","","","","","METERS","","IN","HPA","","BACK","ADVISORY"],
 ["","","","","","360 HSI","ARC HSI","","","","BACK","ADVISORY"]];
 function pfdSoftLabels(){ let labs=[...(PFD_SOFT[S.pfdSoft]||PFD_SOFT[0])];
- if(S.pfdSoft===0&&(S.proc.susp||(S.hold&&S.hold.active)))labs=labs.map(l=>l==="OBS"?"SUSP":l);
+ if(S.pfdSoft===0&&(obsLabel()==="SUSP"||(S.hold&&S.hold.active)))labs=labs.map(l=>l==="OBS"?"SUSP":l);
  if(S.alerts&&S.alerts.length)labs[11]="ALERTS"; // ADVISORY->ALERTS [oracle]
  if(S.pfdSoft===1&&S.pfd.insetLayers.TRAFFIC)labs[3]="TRFC-"+S.pfd.insetLayers.TRAFFIC; // [guide Fig 1-16]
  if(S.pfdSoft===1)labs[1]=S.declutterLevel===0?"DCLTR":"DCLTR-"+S.declutterLevel;
@@ -819,11 +820,13 @@ function drawFlightPlan(c){const y=pfdWin(c,"FLIGHT PLAN"),L=aprLoaded(),rows=fp
  txt(c,"DTK",WIN.x+204,y+56.5,14,C.w,"r");txt(c,"DIS",WIN.x+284,y+56.5,14,C.w,"r");
  const cur=rows.findIndex(r=>r.idx===S.fplCursor),first=clamp(cur-n+2,0,Math.max(rows.length-n,0));
  rows.slice(first,first+n).forEach((r,i)=>{const yy=at(i);
+  if(r.type==="hold"){winVal(c,"HOLD",37,yy,{});winVal(c,ang3(dispAngle(r.course)),205,yy,{align:"r"});return winVal(c,r.mode==="DIST"?U.dis(r.len):holdTime(r.len),284,yy,{align:"r"});}
   if(r.type!=="wpt")return winVal(c,r.label.slice(0,27),17,yy,{col:C.w}); // section titles white
   const st=r.idx>0?legStats(r.idx-1):null;
   winVal(c,r.id,r.region==="enroute"?27:37,yy,{on:S.pfd.fplCursorOn&&r.idx===S.fplCursor,w:r.region==="enroute"?120:110});
+  if(legRole(r.idx))txt(c,legRole(r.idx),WIN.x+44+txtW(c,r.id,17),yy-5,14,C.w);
   winVal(c,st?ang3(dispAngle(st.dtk)):"___°",205,yy,{align:"r"});winVal(c,st?U.dis(st.dis):"____NM",284,yy,{align:"r"});});
- // Active leg: an arrow from the last waypoint to the next; direct-to has no start
+ // Active leg: an arrow from the last waypoint to the next; direct-to and vectors to final have no start
  const row=id=>rows.findIndex(r=>r.idx===id)-first,to=S.directTo?S.fpl.indexOf(S.directTo):S.fplActive+1,x=WIN.x+5;
  if(to>0||S.directTo&&to===0){const a=S.directTo?row(to):row(S.fplActive),b=row(to);
   c.save();c.beginPath();c.rect(WIN.x+3,y+62,24,146);c.clip();

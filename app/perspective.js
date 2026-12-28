@@ -584,6 +584,9 @@ function perspProcLoad(transName) {
   const trans = transName ||
     (pr.trans && pr.trans[pw.transIdx]) || null;
   let legs = pr.legs.slice();
+  // An approach ends at its runway in the data: the airport here
+  if (pw.kind === "APR") legs = legs.filter(id =>
+    !/^RW\d/.test(id) && id !== pw.apt).concat(pw.apt);
   if (trans && trans !== "VECTORS" && pr.transLegs &&
       pr.transLegs[trans]) {
     const tl = pr.transLegs[trans];

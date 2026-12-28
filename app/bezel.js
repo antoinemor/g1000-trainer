@@ -599,7 +599,7 @@ function openDtoWindow(isPFD,presetId){ // DTO window on the unit whose D-> key
  const sel=presetId?wpt(presetId):pageSel||(S.dtoTyped?dtoMatches(S.dtoTyped)[0]:null)||activeDest();
  const id=sel?sel.id:"KTEB",fi=S.fpl.indexOf(id);
  const constraint=S.vnv.set&&S.vnv.wpt===id?{alt:S.vnv.alt,offset:S.vnv.offset}
-  :fi>=0&&S.mfd.legAlt[fi]!=null?{alt:S.mfd.legAlt[fi],offset:0}:null;
+  :fi>=0&&legAltAt(fi)!=null?{alt:legAltAt(fi),offset:0}:null;
  S.dtoWin={stage:"edit",field:0,id,ident:id,char:0,editing:false,editField:"IDENT",buffer:"",mode:"DTO",
   unit:isPFD?"PFD":"MFD",facility:"",city:"",vnvAlt:constraint?constraint.alt:null,
   vnvRef:"MSL",offset:constraint?constraint.offset:0,course:360,courseManual:false,
@@ -705,7 +705,7 @@ function menuChoose(){ const m=S.mfd.menu; if(!m)return; const it=m.items[m.idx]
  else if(it==="Remove Departure"){S.proc.loaded.DEP=null;}
  else if(it==="Remove Arrival"){S.proc.loaded.ARR=null;}
  else if(it==="Remove Approach")procRemoveApproach();
- else if(it==="Select VNV Profile Window"){S.vnv.edit=true;if(!S.vnv.wpt)S.vnv.wpt=activeDest()?.id;}
+ else if(it==="Select VNV Profile Window"){S.vnv.edit=true;}
  else if(it==="Enable VNV")vnvEnable();
  else if(it==="Cancel VNV")vnvCancel();
  else if(it==="VNV Direct-To")vnvDirectTo(); // vertical only, confirm window [guide 5.7]
@@ -797,7 +797,7 @@ function clrPress(hold,isPFD){
  if(S.mfd.eis){S.mfd.eis=null;S.mfdSoft=0;return;}
  if(S.mfdSoft){S.mfdSoft=0;return;} // submenu -> page top level
  if(p==="FPL"&&S.holdRemoveConfirm){S.holdRemoveConfirm=false;return;} // CLR cancels removal
- if(p==="FPL"&&S.mfd.cursorOn&&S.fpl[S.fplCursor]==="HOLD"&&S.hold){S.holdRemoveConfirm=true;return;}
+ if(p==="FPL"&&S.mfd.cursorOn&&S.hold&&S.hold.idx===S.fplCursor){S.holdRemoveConfirm=true;return;}
  if(p==="FPL"&&S.fplEdit){S.fplEdit="";return;}
  if(p==="PROC"&&S.proc.view==="load"){S.proc.view="window";return;}
  if(S.mfd.cursorOn){S.mfd.cursorOn=false;return;} // tap backs out one level
@@ -829,8 +829,7 @@ function entPress(){ const p=S.mfd.page;
   if(ids.length)mfdSoftInit().wxInfo=ids[0].id; return;}
  if(S.mfdSoft===10){const m=mfdSoftInit(); // DIR CH: ENT activates channel [guide]
   if(m.xmDir)m.xm.ch=clamp(parseInt(m.xmDir,10),1,200); S.mfdSoft=5; return;}
- if(S.holdRemoveConfirm){S.holdRemoveConfirm=false;removeHold();
-  const i=S.fpl.indexOf("HOLD");if(i>=0)S.fpl.splice(i,1);return;} // ENT confirms [guide]
+ if(S.holdRemoveConfirm){S.holdRemoveConfirm=false;removeHold();return;} // ENT confirms [guide]
  if(S.holdEdit){const h=S.holdEdit;
   if(h.field<6)h.field++;
   else{ if(h.fix==="HOLD")holdAtPresentPosition(h); else loadHold(h.fix,h);
@@ -1087,7 +1086,7 @@ function onSoftkey(unit,i){
   else if(lb==="CDI"){ cdiCycle(); // GPS->VOR1->VOR2 (LOC1/LOC2 annunciate on ILS freq)
    if(S.cdiSource!=="GPS")S.tuneNav=S.tune="NAV"+(navIdx(S.cdiSource)+1); } // tuning box follows [guide p63]
   else if(lb==="SUSP"){ suspPress(); } // resume sequencing into missed [guide]
-  else if(lb==="OBS"){ if(cdiLabel()==="GPS"&&activeDest())S.obs=!S.obs; } // GPS + active leg only [guide]
+  else if(lb==="OBS")obsPress();
     else if(lb==="IDENT"&&S.xpdr.mode==="STBY"){} // inoperative in standby [guide p. 125]
     else if(lb==="IDENT"){S.xpdr.ident=18;S.xpdr.reply=2;S.xpdr.entry=null;S.pfdSoft=0;} // IDENT -> top [E next_page 0]
     else if(["STBY","ON","ALT","GND"].includes(lb))S.xpdr.mode=lb;
@@ -1159,7 +1158,7 @@ function onSoftkey(unit,i){
   else if(lb==="WIDE"||lb==="NARROW")m.fplView=lb;
   else if(lb==="LEG-LEG"||lb==="CUM")m.fplCols=lb;
   else if(lb==="VNV PROF"){ if(S.vnv.edit)vnvCycleField(1);
-   else {S.vnv.edit=true;m.cursorOn=true;if(!S.vnv.wpt)S.vnv.wpt=activeDest()?.id;} }
+   else {S.vnv.edit=true;m.cursorOn=true;} }
   else if(lb==="ENBL VNV")vnvEnable();
   else if(lb==="CNCL VNV")vnvCancel();
   else if(lb==="VNV \u2192")vnvDirectTo();
