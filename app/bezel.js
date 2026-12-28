@@ -729,6 +729,7 @@ function openPageMenu(){ if(S.mfd.mapSetup){mapSetupClose();S.mfd.cursorOn=false
  else if(p==="NRSTAPT"){items=["Select Airport Window","Select Runway Window","Select Frequency Window","Select Approach Window","Load Approach","Direct-To","Show Chart"]; // [guide p. 244]
   if(!nrstAprs().length)disabled=["Select Approach Window","Load Approach"];}
  else if(p==="WPTAPT"){items=WPT_MENU;disabled=wptMenuDim();}
+ else if(p==="WPTUSR"){items=USR_MENU;disabled=usrMenuDim();}
  else if(WPT_KIND[p])items=["No Options"]; // the guide shows no menu for these [U]
  else if(p.startsWith("WPT")||p.startsWith("NRST"))items=["Direct-To","Show Chart","Load Approach"];
  else if(p==="PROC"&&S.proc.view==="load"&&S.proc.kind==="APR"&&S.proc.into==null&&procSel())items=["Load & Activate Approach"]; // [guide p. 245]
@@ -786,7 +787,7 @@ function menuChoose(){ const m=S.mfd.menu; if(!m)return; const it=m.items[m.idx]
  else if(it==="Declutter")S.declutterLevel=(S.declutterLevel+1)%4;
  else if(it==="Measure Bearing/Distance"){S.mfd.cursorOn=true;}
  else if(it.startsWith("Clear Stormscope")){mfdSoftInit().strmCleared=true;}
- else if(S.mfd.page==="WPTAPT"&&wptMenuDo(it)){}
+ else if(S.mfd.page==="WPTAPT"&&wptMenuDo(it)||S.mfd.page==="WPTUSR"&&usrMenuDo(it)){}
  else if(it==="Show Chart")chartOpen(chartContextApt());
  else if(dtoMenuDo(it)){}
  else if(S.mfd.page==="FPL"&&fplDo(it,"MFD")){}
@@ -1126,14 +1127,7 @@ function onSoftkey(unit,i){
    m.wptTab=lb;m.nrstField=lb;m.cursorOn=true; } // cursor into box [p.172]
   else if(lb==="LD APR"){const r=wptRows(page),t=r[clamp(S.wptCursor,0,Math.max(r.length-1,0))];
    loadAprAt(t&&t.id,m.nrstApr);}
-  else if(lb==="NEW"&&page==="WPTUSR"){ let n=1; while(wpt("USR"+n))n++;
-   WPTS.push({id:"USR"+n,name:"USER WAYPOINT "+n,kind:"USER",lat:S.lat,lon:S.lon}); }
-  else if(lb==="DELETE"&&page==="WPTUSR"){const rows=wptRows(page);
-   const t=rows[S.wptCursor%Math.max(rows.length,1)];
-   if(t&&t.kind==="USER"){const j=WPTS.indexOf(t);if(j>=0)WPTS.splice(j,1);} }
-  else if(lb==="RENAME"&&page==="WPTUSR"){const rows=wptRows(page);
-   const t=rows[S.wptCursor%Math.max(rows.length,1)];
-   if(t&&!t.name.endsWith("(RENAMED)"))t.name+=" (RENAMED)"; } // synthetic rename mark
+  else if(page==="WPTUSR"&&["NEW","DELETE","RENAME","HIDE LST","SHW LST"].includes(lb))usrDo(/LST/.test(lb)?"HIDE":lb);
   // --- chart levels ---
   else if(lb==="CHRT OPT"){S.mfdSoft=21;m.chartOptAt=S.time;}
   else if(m.chart&&lb==="CHRT"){m.chart=false;S.mfdSoft=0;

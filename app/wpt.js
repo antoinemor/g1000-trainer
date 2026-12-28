@@ -3,14 +3,14 @@
 // in the middle, what is known of it on the right, and the cursor that goes
 // through that. What the repo's data lacks (city, region) is dashed, as the
 // unit dashes what it doesn't know [guide Fig 5-31]; nothing is made up.
-const WPT_KIND={WPTAPT:"APT",WPTINT:"FIX",WPTNDB:"NDB",WPTVOR:"VOR"};
-const WPT_RANGE={WPTAPT:8,WX:9,WPTINT:15,WPTNDB:15,WPTVOR:17}; // 1, 1.5, 15 and 30 NM [guide Fig 5-33 to 5-43, 6-80]
+const WPT_KIND={WPTAPT:"APT",WPTINT:"FIX",WPTNDB:"NDB",WPTVOR:"VOR",WPTUSR:"USER"};
+const WPT_RANGE={WPTAPT:8,WX:9,WPTINT:15,WPTNDB:15,WPTVOR:17,WPTUSR:15}; // 1, 1.5, 15 and 30 NM [guide Fig 5-33 to 5-45, 6-80]
 const WX0=597,WXT=604,wptNone=n=>"_".repeat(n); // the boxes' left edge, and their text's
 const WPT_PROC={DP:"DEP",STAR:"ARR",APR:"APR"}; // three of the Airport page's views
 const wptSt=()=>S.mfd.wpt??={f:"id",k:{},id:{},v:"INFO-1",info:"INFO-1",rw:0,top:0,at:0}; // the field the cursor is on, each page's range and waypoint, the airport's view, runway, first frequency and first line
 function wptSel(p=S.mfd.page){ const r=wptRows(p); return r[clamp(S.wptCursor,0,Math.max(r.length-1,0))]||null; }
-const wptEntry=()=>S.wpe&&S.wpe.use==="WPT"?S.wpe:null;
-const wptShown=()=>wptEntry()?wpeMatch():wptSel(); // while one is entered, the first that begins that way [guide p. 166]
+const wptEntry=(use="WPT")=>S.wpe&&S.wpe.use===use?S.wpe:null;
+const wptShown=()=>wptEntry("WPTNEW")?{id:S.wpe.text,name:"",kind:"USER",...S.wpe.at}:wptEntry()?wpeMatch():wptSel(); // while one is entered, the first that begins that way [guide p. 166]
 function wptGo(id){ const i=wptRows(S.mfd.page).findIndex(w=>w.id===id); if(i>=0)S.wptCursor=i; Object.assign(wptSt(),{rw:0,top:0,at:0}); return i>=0; }
 // The active waypoint if it is an airport, else the destination, else, without a plan, where the airplane is [guide p. 167]
 const wptDest=()=>[aprLoaded()&&wpt(aprLoaded().apt),...[...S.fpl].reverse().map(wpt)].find(w=>w&&w.kind==="APT");
@@ -19,29 +19,31 @@ function wptHome(){ const d=activeDest(); return d&&d.kind==="APT"?d:wptDest()||
 function wptOpen(p){ const w=wptSt(),r=wptRows(p),d=activeDest(),of=id=>r.findIndex(x=>x.id===id); w.f="id";
  let i=of(w.id[p]); if(p==="WPTAPT"){const h=(wptHome()||{}).id;Object.assign(w,{v:"INFO-1",info:"INFO-1",rw:0,top:0,at:0});if(h!==w.home)i=of(w.home=h);} // the one chosen stays until the airplane goes elsewhere [I]
  if(i<0&&d)i=of(d.id); if(i<0)i=of((nearest(WPT_KIND[p])[0]||{}).id); S.wptCursor=Math.max(i,0); }
-function wptLeave(){ const s=wptSel(); wptSt().id[S.mfd.page]=s&&s.id; if(wptEntry())S.wpe=null; }
+function wptLeave(){ const s=wptSel(); wptSt().pick=null; wptSt().id[S.mfd.page]=s&&s.id; if(S.wpe&&/^WPT/.test(S.wpe.use))S.wpe=null; }
 // The fields the large knob goes through, top to bottom; "p" is all of a procedure's, "s" a text to scroll
-function wptFields(){ const p=S.mfd.page,w=wptSt(),n=(k,l)=>l.map((_,i)=>k+i); if(p==="WPTINT")return["id"]; if(p!=="WPTAPT")return["id","fac",...p==="WPTVOR"?["f0"]:[]];
+function wptFields(){ const p=S.mfd.page,w=wptSt(),n=(k,l)=>l.map((_,i)=>k+i); if(p==="WPTINT")return["id"]; if(p==="WPTUSR")return usrFields(); if(p!=="WPTAPT")return["id","fac",...p==="WPTVOR"?["f0"]:[]];
  const a=wptSel(); return["id","fac",...!a?[]:w.v==="INFO-1"?["rwy",...n("f",wptFreqs(a))]:WPT_PROC[w.v]?procList(a.id,WPT_PROC[w.v]).length?["p"]:[]:["s"]]; }
 const wptF=()=>{const F=wptFields(),f=wptSt().f;return F.includes(f)?f:F[0];};
 const wptAt=f=>S.mfd.cursorOn&&!S.wpe&&!S.num&&wptF()===f;
-function wptEdit(d,fac){ const s=wptSel(); wpeOpen("MFD",d,"WPT"); S.wpe.only=S.mfd.page==="WPTINT"; // no facility name to enter
+function wptEdit(d,fac){ const s=wptSel(); wpeOpen("MFD",d,"WPT"); S.wpe.only=["WPTINT","WPTUSR"].includes(S.mfd.page); // no facility name to enter
  if(fac)Object.assign(S.wpe,{tab:null,fac:"",fpos:0,was:s&&s.id}); }
-function wptKey(){ const f=wptF(); if(WPT_KIND[S.mfd.page]&&S.mfd.cursorOn&&!S.mfd.menu&&(f==="id"||f==="fac"))wptEdit(1,f==="fac"); } // typed on the keyboard
+function wptKey(){ const f=wptF(); if(!WPT_KIND[S.mfd.page]||!S.mfd.cursorOn||S.mfd.menu||S.fmsAsk||S.num)return; if(f==="id"||f==="fac")wptEdit(1,f==="fac"); else if(/^r\d$/.test(f))usrEdit(f,1); } // typed on the keyboard
 function wptTurn(d,outer){ const w=wptSt(),F=wptFields(),f=wptF(),s=Math.sign(d);
+ if(w.pick){w.pick.at=clamp(w.pick.at+s,0,w.pick.items.length-1);return;}
  if(f==="p"&&wptProc(P=>wptPTurn(P,s,outer)))return;
  if(f==="s"&&wptScroll(s))return; // the text: either knob
  if(outer){ w.f=F[clamp(F.indexOf(f)+s,0,F.length-1)]; if(w.f==="p"&&f!=="p")wptProc(P=>{P.stage=1;P.shut=true;}); }
  else if(f==="id"||f==="fac")wptEdit(d,f==="fac");
- else if(f==="rwy")w.rw=clamp(w.rw+s,0,Math.max(wptRwys(wptSel()).length-1,0)); }
+ else if(f==="rwy")w.rw=clamp(w.rw+s,0,Math.max(wptRwys(wptSel()).length-1,0));
+ else if(S.mfd.page==="WPTUSR")usrEdit(f,d); }
 // ENT on the identifier entered; it stays under the cursor [guide p. 169]
-function wptGot(w){ if(!w)return false; S.wpe=null; wptGo(w.id); recall(w.id); wptSt().f="id"; return true; }
+function wptGot(w,e){ if(e.use!=="WPT"||!w&&S.mfd.page==="WPTUSR")return usrGot(w,e); if(!w)return false; S.wpe=null; wptGo(w.id); recall(w.id); wptSt().f="id"; return true; }
 // A frequency goes to standby, of the radio with the tuning box [guide p. 108-109]
 function wptTune(f){ f=+f; if(!f)return; const nav=f<118; (nav?S.nav:S.com)[(nav?S.tuneNav||"NAV1":S.tuneCom||"COM1").endsWith("2")?1:0].s=f; }
-function wptEnt(){ if(!S.mfd.cursorOn)return; const s=wptSel(),f=wptF(),w=wptSt(); if(!s)return;
+function wptEnt(){ const pk=wptSt().pick; if(pk){wptSt().pick=null;return pk.set(pk.items[pk.at][0]);} if(!S.mfd.cursorOn)return; const s=wptSel(),f=wptF(),w=wptSt(); if(!s)return; if(S.mfd.page==="WPTUSR")return usrEnt(s,f);
  if(f[0]==="f"&&f!=="fac"){ wptTune(S.mfd.page==="WPTAPT"?wptFreqs(s)[+f.slice(1)][1]:s.freq); const F=wptFields(); w.f=F[Math.min(F.indexOf(f)+1,F.length-1)]; } // and the cursor goes to the next one [guide p. 108]
  else if(f==="s")wptScroll(1); else if(f==="p")wptProc(P=>{if(P.stage<4)procEnt();P.shut=true;}); } // the next field, last the sequence [guide p. 237-243]
-function wptPush(){ const m=S.mfd; m.menu=null; S.num=S.wpe=null; m.cursorOn=!m.cursorOn; wptSt().f="id"; } // an unfinished entry is dropped [guide p. 169]
+function wptPush(){ const m=S.mfd; m.menu=null; S.num=S.wpe=wptSt().pick=null; m.cursorOn=!m.cursorOn; wptSt().f="id"; } // an unfinished entry is dropped [guide p. 169]
 const wptZoomKey=()=>S.mfd.page==="WPTAPT"&&!/INFO/.test(wptSt().v)?wptSt().v:S.mfd.page;
 const wptK=()=>wptSt().k[wptZoomKey()]??WPT_RANGE[wptZoomKey()]; // none for a procedure: all of it is shown
 function wptZoom(d){ wptSt().k[wptZoomKey()]=clamp((wptK()??wptSt().fit??18)+d,0,RANGE_STEPS.length-1); }
@@ -53,7 +55,7 @@ function wptProc(fn,a=wptSel()){ const w=wptSt(),P=S.proc,kind=WPT_PROC[w.v],was
  const keys=Object.keys(w.p).filter(k=>k!=="apt"),mine=w.p; for(const k of keys){was[k]=P[k];P[k]=mine[k];} S.procAirport=a.id; S.fmsUnit="MFD";
  try{return fn(P);}finally{ for(const k of keys){mine[k]=P[k];P[k]=was[k];} S.procAirport=apt;S.procCursor=cur;
   if(S.num&&S.num!==num){const set=S.num.set;S.num.set=v=>wptProc(()=>set(v));} } } // the minimums, entered digit by digit
-function wptClr(){ const p=wptSt().p; if(!S.mfd.cursorOn||wptF()!=="p"||p.shut)return false; p.shut=true; return true; } // closes the open list
+function wptClr(){ const w=wptSt(),p=w.p; if(w.pick){w.pick=null;return true;} if(S.mfd.page==="WPTUSR"&&S.mfd.cursorOn&&/^(id|u\d+)$/.test(wptF())&&wptSel()){usrDo("DELETE");return true;} if(!S.mfd.cursorOn||wptF()!=="p"||p.shut)return false; p.shut=true; return true; } // closes the open list; on a user waypoint it is DELETE [guide p. 185]
 function wptPTurn(P,d,outer){ const w=wptSt();
  if(procChoices()){procTurn(d);w.at=0;return true;} // either knob in an open list
  if(outer){ if(P.stage===4&&d>0)return true; procNextField(d); if(P.stage)return true; P.stage=1; return false; } // above the procedure: the airport
@@ -64,7 +66,7 @@ function wptVal(c,s,x,y,o={}){ const m=/^(.*[\d_])(NM|KM|FT|M)$/.exec(s),a=m?m[1
  if(o.on)rect(c,x0-2,y-10,w+4,20,C.cyn); txt(c,a,x0,y,17,col); if(m)txt(c,m[2],x0+wa,y+1.5,14,col); return x0+w; }
 const wptLL=(v,p,n,sp)=>{const s=dm(v,p,n,sp?2:3);return sp?s[0]+" "+s.slice(1):s;}; // "N 38°41.05'" [guide Fig 5-39]
 function wptPos(c,s,y){ txt(c,s?wptLL(s.lat,"N","S",1):"_ __°__.__'",WXT,y,17,C.cyn);txt(c,s?wptLL(s.lon,"E","W"):"____°__.__'",WXT,y+19,17,C.cyn); }
-function wptIdent(c,s,y,sx,x=WXT){ const e=wptEntry(); if(e)wpeText(c,e,s,x,y,17); else wptVal(c,s?s.id:wptNone(6),x,y,{on:wptAt("id")}); if(s&&s.lat!=null)drawMapSymbol(c,s,sx,y,.85); }
+function wptIdent(c,s,y,sx,x=WXT){ const e=wptEntry(),n=wptEntry("WPTNEW")||wptEntry("WPTREN"); if(e||n)wpeText(c,e||n,e&&s,x,y,17); else wptVal(c,s?s.id:wptNone(6),x,y,{on:wptAt("id")}); if(s&&s.lat!=null)drawMapSymbol(c,s,sx,y,.85); }
 function wptFac(c,s,y,x=WXT){ const e=wptEntry(); if(e&&e.fac!=null)facText(c,e,s&&{...s,name:wptName(s)},x,y,25); else wptVal(c,s&&s.name?wptName(s).toUpperCase().slice(0,25):wptNone(20),x,y,{on:wptAt("fac")}); }
 // The map never turns with the navigation map [guide p. 167]; its range is top to bottom, 1NM is the whole height [guide p. 142]
 function wptMap(c,s,o={}){ const up=S.mfd.orient; S.mfd.orient="N-UP"; mapFocus=s||{};
@@ -146,7 +148,7 @@ function drawWptApt(c){ const w=wptSt(),s=wptShown(); c0=c;
  F.slice(top,top+7).forEach(([n,q],j)=>{const y=446+30*j;txt(c,n,WXT,y,17,C.cyn);wptVal(c,wptFreq(q),852,y,{r:1,on:wptAt("f"+(top+j))});}); if(s&&!F.length)txt(c,"NONE",WXT,446,17,C.cyn);
  winScroll(c,443,628,top,7,F.length,858); }
 function drawWptFlag(c,x,y,cat){ LN(c,x-34,y-2,x-10,y-2,"#808080",1); poly(c,[[x-34,y-2],[x-22,y-2],[x-28,y+17]],WX_CAT_COL[cat]||WX_CAT_COL.UNKNOWN,C.blk,1); } // [guide Fig 5-34, 6-80]
-function drawWpt(c){ if(S.mfd.page==="WPTAPT")drawWptApt(c); else drawWptNav(c); if(wptEntry()&&S.wpe.tab!=null)wpeList(c,S.wpe,S.mfd.page==="WPTAPT"&&wptSt().v==="INFO-2"?16:WXT,60); }
+function drawWpt(c){ if(S.mfd.page==="WPTAPT")drawWptApt(c); else if(S.mfd.page==="WPTUSR")drawWptUsr(c); else drawWptNav(c); if(S.wpe&&/^WPT/.test(S.wpe.use)&&S.wpe.tab!=null)wpeList(c,S.wpe,S.mfd.page==="WPTAPT"&&wptSt().v==="INFO-2"?16:WXT,wptEntry("WPTREF")?275:60); }
 function drawWptNav(c){ const p=S.mfd.page,s=wptShown(),near=k=>s&&nearestOfKind(s,k);
  wptMap(c,s);
  if(p==="WPTINT"){ // [guide Fig 5-39]
@@ -167,3 +169,90 @@ function wptMenuDo(it){ const i=WPT_MENU.indexOf(it); if(i<0)return false; S.mfd
  if(!i)wptGo((wptDest()||{}).id); else if(i<5){const v=["DP","STAR","APR","WX"][i-1];if(wptSt().v!==v)onSoftkey("MFD",mfdSoftLabels().indexOf(v));} else if(i===6)chartOpen(chartContextApt()); return true; }
 const wptMenuDim=()=>{const a=wptSel(),no=k=>!a||!procList(a.id,k).length;return WPT_MENU.filter((_,i)=>[!wptDest(),no("DEP"),no("ARR"),no("APR"),false,true,false,true][i]);};
 const wptMine=()=>!!WPT_KIND[S.mfd.page];
+
+// --- User waypoints [guide p. 180-185]. `name` is the comment, as on the other pages that list them;
+// `ut` how it is defined, `refs` by what: a radial and a distance from one waypoint, or radials
+// of two. One made elsewhere has none, and is shown from the nearest VOR [I].
+const USR_MAX=1000,USR_TYPES=["RAD/RAD","RAD/DIS","LAT/LON"];
+const usrVors=w=>WPTS.filter(v=>v.kind==="VOR"&&v.sub!=="DME").map(v=>[distNm(v,w),v.id]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+const usrFrom=(w,id)=>{const v=wpt(id);return{id,rad:v?+brgTo(v,w).toFixed(1)%360:0,dis:v?+distNm(v,w).toFixed(1):0};};
+const usrDef=w=>w.ut?w:{...w,ut:"RAD/DIS",refs:usrVors(w).slice(0,1).map(id=>usrFrom(w,id))};
+const usrOwn=()=>{const w=wptSel();if(w&&!w.ut)Object.assign(w,usrDef(w));return w;}; // about to be changed
+// "RBA211 / 152" [guide Fig 5-45]; of two radials, and of a position [I]
+function usrAuto(w){ const[a,b]=w.refs||[],n=r=>r.id+ang3(r.rad).replace("°",""),two=(v,k)=>String(Math.floor(Math.abs(v))).padStart(k,"0")+String(Math.floor(Math.abs(v)%1*60)).padStart(2,"0");
+ return w.ut==="LAT/LON"||!a?(w.lat<0?"S":"N")+two(w.lat,2)+" / "+(w.lon<0?"W":"E")+two(w.lon,3):w.ut==="RAD/RAD"&&b?n(a)+" / "+n(b):n(a)+" / "+Math.round(a.dis); }
+// Those made here are kept for the next time, but for the temporary ones [guide p. 184]
+function usrKeep(){ try{ if(typeof localStorage!=="undefined")localStorage.setItem("g1000usr",JSON.stringify(WPTS.filter(w=>w.kind==="USER"&&w.ut&&!w.temp))); }catch(e){} }
+try{ if(typeof localStorage!=="undefined")for(const w of JSON.parse(localStorage.getItem("g1000usr")||"[]"))if(w&&w.id&&w.kind==="USER"&&isFinite(w.lat)&&isFinite(w.lon)){const was=wpt(w.id);if(!was)WPTS.push(w);else if(was.kind==="USER")Object.assign(was,w);} }catch(e){}
+function usrMoved(w){ if(!w.own)w.name=usrAuto(w); usrKeep(); }
+function usrAdd(id,at){ const w={id,name:"",kind:"USER",freq:null,lat:at.lat,lon:at.lon,temp:!!S.mfd.usrTemp}; Object.assign(w,usrDef(w)); WPTS.push(w); usrMoved(w); wptGo(id); recall(id); return w; }
+const usrFree=()=>{let n=0;const id=()=>"USR"+String(n).padStart(3,"0");while(wpt(id()))n++;return id();};
+const usrRows=()=>wptRows("WPTUSR"),usrTarget=()=>{const f=wptF();return/^u\d/.test(f)&&S.mfd.cursorOn?usrRows()[+f.slice(1)]:wptSel();}; // the one highlighted in the list, else the one shown
+const usrBusy=w=>S.fpl.includes(w.id)||S.directTo===w.id||S.mfd.catalog.some(p=>p&&p.legs.includes(w.id));
+function usrFields(){ const w=wptSel(); if(!w)return["id"]; const t=usrDef(w).ut; return["id","temp","type","cmt",...t==="LAT/LON"?["lat","lon"]:t==="RAD/RAD"?["r0","a0","r1","a1"]:["r0","a0","d0"],...wptSt().hide?[]:usrRows().map((_,i)=>"u"+i)]; }
+const usrNext=()=>{const F=usrFields(),i=F.indexOf(wptSt().f),n=F[i+1];if(n&&n[0]!=="u")wptSt().f=n;}; // ENT goes on, but not into the list
+// The name is entered over a default one, the first place turned or typed clears it [I]
+function usrName(use,text,at){ if(use==="WPTNEW"&&usrRows().length>=USR_MAX)return fmsNote("The user waypoint list is full."); // words [U]
+ S.wpe=S.num=null; S.mfd.cursorOn=true; S.wpe={unit:"MFD",use,text,pos:0,tab:null,row:-1,only:true,fresh:true,at}; }
+function usrEdit(f,d){ const w=usrOwn(),i=+f[1],R=w&&w.refs&&w.refs[i],open=(key,tpl,text,set)=>numOpen("MFD",key,tpl,text,set); if(!w)return;
+ const three=v=>v.toFixed(1).padStart(5,"0"),turned=(v,k)=>{R[k]=v;return usrPlace(w);};
+ if(f==="type")wptSt().pick={field:"type",items:USR_TYPES.map(t=>[t,""]),at:USR_TYPES.indexOf(w.ut),set:t=>{usrType(w,t);usrNext();usrNext();}};
+ else if(f==="cmt")open("name","A".repeat(25),w.name.toUpperCase().padEnd(25).slice(0,25),(v,t)=>{t=t.trim();w.own=!!t&&t!==usrAuto(w);w.name=t;usrMoved(w);usrNext();});
+ else if(f[0]==="r"){S.fmsUnit="MFD";wpeOpen("MFD",d,"WPTREF");Object.assign(S.wpe,{only:true,i});}
+ else if(f[0]==="a")open("urad"+i,"000.0.",three(R.rad)+"°",v=>v<=360?turned(v%360,"rad"):fmsNote("Invalid radial."));
+ else if(f[0]==="d")open("udis","000.0..",three(Math.min(R.dis,999.9))+"NM",v=>turned(v,"dis"));
+ else if(f==="lat"||f==="lon"){ const la=f==="lat"; open("u"+f,la?"H.00.60.00.":"H000.60.00.",la?wptLL(w.lat,"N","S",1):wptLL(w.lon,"E","W"),(_,t)=>{const[g,m]=t.slice(1).split("°").map(x=>parseFloat(x)),v=(g+m/60)*(/^[SW]/.test(t)?-1:1);if(Math.abs(v)>(la?90:180))return fmsNote("Invalid position.");w[f]=v;usrMoved(w);usrNext();}); } }
+// Another type keeps the place, and describes it that way
+function usrType(w,t){ if(t===w.ut)return; const ids=[...(w.refs||[]).map(x=>x.id),...usrVors(w)].filter((id,i,l)=>l.indexOf(id)===i); w.ut=t; w.refs=t==="LAT/LON"?[]:ids.slice(0,t==="RAD/RAD"?2:1).map(id=>usrFrom(w,id)); usrMoved(w); }
+// Where its references put it. Two radials that don't cross are refused [U]
+function usrPlace(w){ const[a,b]=w.refs,A=wpt(a.id),B=b&&wpt(b.id); let at=null;
+ if(w.ut==="RAD/DIS")at=destPt(A,a.rad,a.dis);
+ else{ const dir=(p,q)=>{const e=destPt(p,q.rad,1);return[(e.lon-p.lon)*k,e.lat-p.lat];},k=Math.cos((A.lat+B.lat)/2*Math.PI/180),u=dir(A,a),v=dir(B,b),x=(B.lon-A.lon)*k,y=B.lat-A.lat,det=u[1]*v[0]-u[0]*v[1],s1=(y*v[0]-x*v[1])/det,s2=(y*u[0]-x*u[1])/det;
+  if(Math.abs(det)>1e-6&&s1>0&&s2>0&&s1<2000)at=destPt(A,a.rad,s1); }
+ if(!at||!isFinite(at.lat)){a.rad=usrFrom(w,a.id).rad;if(b)b.rad=usrFrom(w,b.id).rad;return fmsNote("The radials do not cross.");}
+ w.lat=at.lat;w.lon=at.lon;usrMoved(w);usrNext(); }
+function usrGot(m,e){ const id=e.text; S.fmsUnit="MFD";
+ if(e.use==="WPTREF"){ const w=wptSel(); if(!m||m===w||m.lat==null)return false; S.wpe=null; w.refs[e.i]=usrFrom(w,m.id); usrMoved(w); usrNext(); return true; } // its radial and distance to here, to be changed next [I]
+ if(!id)return false; if(e.use==="WPTREN"&&id===wptSel().id){S.wpe=null;return true;}
+ if(wpt(id)){fmsNote(id+" already exists.");return true;} // words [U]
+ S.wpe=null; const made=(at,f)=>{usrAdd(id,at);S.mfd.cursorOn=true;wptSt().f=f;};
+ if(e.use==="WPTNEW")made(e.at,"type");
+ else if(e.use==="WPTREN"){const w=wptSel();fmsConfirm("Do you want to rename the user waypoint "+w.id+" to "+id+"?",()=>usrRename(w,id),"YES",["NO",()=>{}]);} // [guide p. 183]
+ else if(usrRows().length>=USR_MAX)usrName("WPTNEW");
+ else fmsConfirm("Are you sure you want to create the new User Waypoint "+id+"?",()=>made({lat:S.lat,lon:S.lon},"type"),"YES",["NO",()=>{}]); // [guide p. 182]
+ return true; }
+function usrRename(w,to){ const from=w.id,sw=id=>id===from?to:id; w.id=to; S.fpl=S.fpl.map(sw); S.recent=S.recent.map(sw); if(S.directTo===from)S.directTo=to; // wherever it is used
+ for(const h of [...S.holds,S.hold])if(h&&h.fix===from)h.fix=to; for(const p of S.mfd.catalog)if(p)p.legs=p.legs.map(sw); catKeep();
+ for(const x of WPTS)for(const q of x.refs||[])if(q.id===from){q.id=to;if(!x.own)x.name=usrAuto(x);} usrKeep(); wptGo(to); }
+function usrDrop(l){ const sel=wptSel(); for(const w of l){const i=WPTS.indexOf(w);if(i>=0)WPTS.splice(i,1);} usrKeep(); S.wptCursor=Math.max(sel?usrRows().indexOf(sel):0,0); wptSt().f="id"; }
+// The keys and the page menu [guide Fig 5-45, 5-47]; a question the guide doesn't word is [U]
+const USR_MENU=["Waypoint Setup","Delete All User Waypoints","Use Present Position","Auto Comment","Create New User Waypoint","Delete User Waypoint","Rename User Waypoint"];
+const usrMenuDim=()=>USR_MENU.filter((_,i)=>i===1?S.gs>30||!usrRows().length:[2,3,5,6].includes(i)&&!usrTarget()); // not all of them in flight [guide p. 185]
+function usrDo(k){ const w=usrTarget(),st=wptSt(),yes=(q,act)=>fmsConfirm(q,act,"YES",["NO",()=>{}]),own={lat:S.lat,lon:S.lon}; S.fmsUnit="MFD"; S.num=S.wpe=st.pick=null;
+ if(k==="NEW")return usrName("WPTNEW",usrFree(),own);
+ if(k==="HIDE"){st.hide=!st.hide;return;}
+ if(k==="SETUP"){S.mfd.cursorOn=true;st.pick={field:"setup",items:[["NORMAL",""],["TEMPORARY",""]],at:S.mfd.usrTemp?1:0,set:t=>{S.mfd.usrTemp=t==="TEMPORARY";}};return;}
+ if(!w)return; if(k!=="ALL")wptGo(w.id);
+ if(k==="DELETE")usrBusy(w)?fmsNote(w.id+" is used in a flight plan."):yes("Do you want to delete the user waypoint "+w.id+"?",()=>usrDrop([w]));
+ else if(k==="RENAME"){st.f="id";usrName("WPTREN",w.id);}
+ else if(k==="ALL")yes("Do you want to delete all user waypoints?",()=>usrDrop(usrRows().filter(w=>!usrBusy(w)))); // but for those in a flight plan [I]
+ else if(k==="HERE")yes("Do you want to move "+w.id+" to the present position?",()=>{const u=usrOwn();Object.assign(u,own);u.refs=(u.refs||[]).map(q=>usrFrom(u,q.id));usrMoved(u);});
+ else if(k==="AUTO"){const u=usrOwn();u.own=false;usrMoved(u);} }
+function usrMenuDo(it){ const i=USR_MENU.indexOf(it); if(i<0)return false; usrDo(["SETUP","ALL","HERE","AUTO","NEW","DELETE","RENAME"][i]); return true; }
+function usrEnt(w,f){ if(f==="temp"){usrOwn().temp=!w.temp;usrKeep();} else if(/^u\d/.test(f)){const u=usrRows()[+f.slice(1)];if(u){wptGo(u.id);recall(u.id);}} }
+function drawWptUsr(c){ const sel=wptShown(),w=sel&&usrDef(sel),st=wptSt(),X=WXT,dash="_____",making=wptEntry("WPTNEW"); wptMap(c,sel);
+ gbox(c,WX0,24,270,71,"USER WAYPOINT");wptIdent(c,sel,48,718); // [guide Fig 5-45]
+ wptVal(c,"TEMPORARY",732,48,{on:wptAt("temp")});rect(c,838,42,12,12,null,C.cyn);if(making?S.mfd.usrTemp:w&&w.temp){LN(c,840,48,843,52,C.cyn,2);LN(c,843,52,849,43,C.cyn,2);}
+ txt(c,"WAYPOINT TYPE",X,79,12.6,C.w);wptVal(c,w?w.ut:dash,734,78,{on:wptAt("type")});
+ gbox(c,WX0,118,270,41,"COMMENT");if(!numDraw(c,"name",X,142))wptVal(c,w?(making?usrAuto(w):w.name.toUpperCase().slice(0,25)):dash,X,142,{on:wptAt("cmt")});
+ const ll=w&&w.ut==="LAT/LON"; gbox(c,WX0,183,270,101,ll?"INFORMATION":"REFERENCE WAYPOINTS");
+ if(ll){txt(c,wptNone(9),X,208,17,C.cyn);if(!numDraw(c,"ulat",X,237))wptVal(c,wptLL(w.lat,"N","S",1),X,237,{on:wptAt("lat")});if(!numDraw(c,"ulon",X,262))wptVal(c,wptLL(w.lon,"E","W"),X,262,{on:wptAt("lon")});}
+ else{ txt(c,"RAD",731,208,14,C.w,"c");if(!w||w.ut==="RAD/DIS")txt(c,"DIS",812,208,14,C.w,"c");
+  (w?w.refs:[{}]).forEach((q,i)=>{const y=237+25*i,e=wptEntry("WPTREF");txt(c,String(i+1),X,y+1,14,C.w);if(e&&e.i===i)wpeText(c,e,wpeMatch(),623,y,17);else wptVal(c,q.id||dash,623,y,{on:wptAt("r"+i)});
+   if(!numDraw(c,"urad"+i,759,y,"r"))wptVal(c,q.id?q.rad.toFixed(1).padStart(5,"0")+"°":"___._°",759,y,{r:1,on:wptAt("a"+i)});
+   if((!w||w.ut==="RAD/DIS")&&!numDraw(c,"udis",840,y,"r"))wptVal(c,q.id?U.dis(q.dis):"___._NM",840,y,{r:1,on:wptAt("d0")});}); }
+ const pk=st.pick; if(!st.hide){ const l=usrRows(),f=wptF(),at=/^u\d/.test(f)?+f.slice(1):0,n=12,top=st.ut=clamp(st.ut||0,Math.max(at-n+1,0),at); gbox(c,WX0,308,270,316,"USER WAYPOINT LIST");
+  l.slice(top,top+n).forEach((u,i)=>{const y=331+21*i;wptVal(c,u.id,X,y,{on:wptAt("u"+(top+i))});drawMapSymbol(c,u,691,y,.85);txt(c,u.name.toUpperCase().slice(0,15),703,y,17,C.w);});winScroll(c,331,573,top,n,l.length,858);
+  txt(c,"USED WPTS",X,602,12.6,C.w);txt(c,String(l.length),759,601,17,C.cyn,"r");txt(c,"/",781,602,14,C.w,"c");txt(c,String(USR_MAX),840,602,17,C.w,"r"); }
+ if(pk&&pk.field==="type")pickList(c,732,88,pk,3,640);
+ if(pk&&pk.field==="setup"){raised(c,560,180,300,150);txt(c,"WAYPOINT SETUP",710,204,17,C.w,"c");txt(c,"DEFAULT TYPE",582,240,14,C.w);wptVal(c,pk.items[pk.at][0],838,239,{r:1,on:true});txt(c,'Press "ENT" to accept',710,298,14,C.w,"c");} } // no picture in the guide [U]

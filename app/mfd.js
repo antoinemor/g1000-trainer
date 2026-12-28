@@ -200,7 +200,7 @@ function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
   9:"WX",10:"NOTAM",12:"CHKLIST"}); // [guide Fig 5-33, 5-34]
  if(p==="NRSTAPT")return L({1:"ENGINE",3:"MAP",5:"APT",6:"RNWY",7:"FREQ",
   8:"APR",10:"LD APR",11:"SHW CHRT",12:"CHKLIST"}); // oracle NRST APT
- if(p==="WPTUSR")return L({1:"ENGINE",3:"MAP",5:"NEW",8:"DELETE",9:"RENAME",11:"GO BACK",12:"CHKLIST"}); // tree25
+ if(p==="WPTUSR")return L({1:"ENGINE",3:"MAP",5:"NEW",8:"DELETE",9:"RENAME",10:wptSt().hide?"SHW LST":"HIDE LST",12:"CHKLIST"}); // [guide Fig 5-45]; the label once hidden [U]
  if(p.startsWith("WPT"))return L({1:"ENGINE",3:"MAP",12:"CHKLIST"}); // [guide Fig 5-39 to 5-43]
  if(p.startsWith("NRST"))
   return L({1:"ENGINE",3:"MAP",11:"SHW CHRT",12:"CHKLIST"});
@@ -242,6 +242,7 @@ function mfdSoftState(lb){ const p=S.mfd.page,m=mfdSoftInit();
  if(lb==="LD AIRWY"){if(p!=="FPLCAT")return airwayEntry()?"":"dim";const r=catRowAt();return r&&r.idx>0&&airwaysAt(catPlan().legs[r.idx-1]).length?"":"dim";}
  if(p==="FPLCAT"&&["ACTIVE","INVERT","EDIT","COPY","DELETE","EXPORT"].includes(lb))return catPlan()?"":"dim";
  if(lb==="NOTAM")return "dim";
+ if(p==="WPTUSR"&&(lb==="DELETE"||lb==="RENAME"))return usrTarget()?"":"dim";
  if(p==="WPTAPT"&&!m.chart&&["INFO-1","INFO-2","DP","STAR","APR","WX"].includes(lb)){
   if(lb===wptSt().v)return "sel";
   if(["DP","STAR","APR"].includes(lb)){const r=wptRows(p),t=r[clamp(S.wptCursor,0,Math.max(r.length-1,0))];
@@ -280,7 +281,7 @@ function mfdSoftState(lb){ const p=S.mfd.page,m=mfdSoftInit();
  return ""; }
 const MFD_TITLES={NAVMAP:"MAP - NAVIGATION MAP",TRAFFIC:"MAP - TRAFFIC MAP",STRMSCP:"MAP - STORMSCOPE",
  WX:"MAP - WEATHER DATA LINK",TERRAIN:"MAP - TERRAIN",WPTAPT:"WPT - AIRPORT INFORMATION",WPTINT:"WPT - INTERSECTION INFORMATION",
- WPTNDB:"WPT - NDB INFORMATION",WPTVOR:"WPT - VOR INFORMATION",WPTUSR:"WPT - USER WAYPOINT INFORMATION",
+ WPTNDB:"WPT - NDB INFORMATION",WPTVOR:"WPT - VOR INFORMATION",WPTUSR:"WPT - USER WPT INFORMATION",
  TRIP:"AUX - TRIP PLANNING",UTILITY:"AUX - UTILITY",GPS:"AUX - GPS STATUS",XM:"AUX - XM INFORMATION",
  SETUP:"AUX - SYSTEM SETUP",SYSTEM:"AUX - SYSTEM STATUS",NRSTAPT:"NRST - NEAREST AIRPORTS",
  NRSTINT:"NRST - NEAREST INT",NRSTNDB:"NRST - NEAREST NDB",NRSTVOR:"NRST - NEAREST VOR",
@@ -1495,12 +1496,7 @@ function drawPROC(c,look){
  }
  c.restore();
 }
-// --- WPT Airport Information Page [guide 190-00498-08 sec.5.3, p.167
-// Fig 5-33; DP/STAR/APR viewing pp.237-244; WX p.514 Fig 8-32].
-// Dataset fields only: id/name/lat/lon/freq/towered/elev/longest runway/
-// fuel-service/restricted/soft-surface flags. City, region, time zone,
-// runway width/lighting, extra runways and directory data
-// are not in the dataset and are dashed, never invented [U].
+// --- What the NRST pages say of a waypoint; the WPT pages are in app/wpt.js ---
 function fmtLatLon(w){const la=Math.abs(w.lat),lo=Math.abs(w.lon);
  const dm=(v,d)=>String(Math.floor(v)).padStart(d,"0")+"°"+
   ((v%1)*60).toFixed(2).padStart(5,"0")+"'";
@@ -1521,66 +1517,11 @@ function wrapLines(text,max){const out=[];let line="";
  if(line)out.push(line);return out;}
 function selArrow(c,x,y){c.fillStyle=C.w;c.beginPath(); // white arrow
  c.moveTo(x,y-13);c.lineTo(x+11,y-6);c.lineTo(x,y+1);c.closePath();c.fill();}
-// WPT Intersection/NDB/VOR/User Information Pages [guide pp.174-180,
-// Figs 5-39/41/43/45]. Region, VOR class/magnetic variation, city and
-// user-waypoint comment/reference definition are not in the dataset
-// and are dashed or derived from position only [U].
 function nearestOfKind(from,kind){let best=null;
  for(const w of WPTS){if(w.kind!==kind||w.id===from.id)continue;
   const d=distNm(from,w);if(!best||d<best.dist)best={...w,dist:d,
    brg:brgTo(from,w)};}
  return best;}
-function drawWptInfo(c,page,sel){
- procMapPreview(c,0,0,588,686,[sel.id]);
- const X=597,W=270;
- const kindName={WPTINT:"INTERSECTION",WPTNDB:"NDB",WPTVOR:"VOR",
-  WPTUSR:"USER WAYPOINT"}[page];
- gbox(c,X,24,W,104,kindName);
- val(c,sel.id,X+7,56);
- lab(c,sel.name.slice(0,26),X+7,86);
- lab(c,"Bearing "+ang3(dispAngle(brgTo({lat:S.lat,lon:S.lon},sel)))+"  "+
-  U.dis(distNm({lat:S.lat,lon:S.lon},sel)),X+7,112);
- gbox(c,X,144,W,150,"INFORMATION");
- lab(c,"Type "+(page==="WPTINT"?"Intersection":
-   page==="WPTUSR"?"User waypoint":sel.kind),X+7,178);
- lab(c,"Region ----",X+7,208);
- lab(c,fmtLatLon(sel),X+7,238);
- if(page==="WPTVOR")lab(c,"Class ----  Mag var ----",X+7,268);
- if(page==="WPTUSR")lab(c,"Comment ----",X+7,268);
- if(page==="WPTINT"){ // NEAREST VOR [Fig 5-39]: nearest, not defining
-  const v=nearestOfKind(sel,"VOR");
-  gbox(c,X,310,W,170,"NEAREST VOR");
-  if(v){val(c,v.id+"  "+v.name.slice(0,18),X+7,344);
-   lab(c,"Frequency "+v.freq,X+7,374);
-   lab(c,"Radial "+ang3(dispAngle(brgTo(v,sel)))+"  "+U.dis(v.dist),X+7,404);
-   lab(c,"Bearing to VOR "+ang3(dispAngle(v.brg)),X+7,434);}
-  else lab(c,"NO VOR DATA",X+7,344);
-  return;}
- if(page==="WPTUSR"){ // reference + list + count [Fig 5-45]
-  const r=nearestOfKind(sel,"APT");
-  gbox(c,X,310,W,140,"REFERENCE WAYPOINT");
-  if(r){val(c,r.id,X+7,344);
-   lab(c,"Radial "+ang3(dispAngle(brgTo(r,sel)))+"  "+U.dis(r.dist),X+7,374);
-   lab(c,"Nearest airport (derived)",X+7,404);}
-  const users=wptRows("WPTUSR");
-  gbox(c,X,466,W,196,"USER WAYPOINTS");
-  users.slice(0,4).forEach((w,i)=>{const y=500+i*28;
-   if(w.id===sel.id)selArrow(c,X+7,y);
-   val(c,w.id,X+28,y);lab(c,w.name.slice(0,16),X+110,y);});
-  lab(c,users.length+" OF 1000 USED",X+7,640);
-  return;}
- // NDB / VOR: FREQUENCY + NEAREST AIRPORT [Figs 5-41/43]
- gbox(c,X,310,W,88,"FREQUENCY");
- val(c,sel.freq!=null?String(sel.freq):"----",X+7,344);
- lab(c,page==="WPTNDB"?"kHz":"MHz",X+150,344);
- const a=nearestOfKind(sel,"APT");
- gbox(c,X,414,W,170,"NEAREST AIRPORT");
- if(a){val(c,a.id+"  "+a.name.slice(0,18),X+7,448);
-  lab(c,"Bearing "+ang3(dispAngle(a.brg))+"  "+U.dis(a.dist),X+7,478);
-  lab(c,aptUsage(a),X+7,508);
-  if(a.freq)lab(c,(a.towered?"Tower ":"CTAF ")+a.freq,X+7,538);}
- else lab(c,"NO AIRPORT DATA",X+7,448);
-}
 // WPT/NRST template 2: map 588 + panel x597 w270, ML box titles [E geometry]
 function listWindow(rows,idx,vis){const start=clamp(idx-vis+1,0,
   Math.max(rows.length-vis,0));return rows.slice(start,start+vis)
@@ -1600,7 +1541,6 @@ function drawWPTNRST(c,page){
  const rows=wptRows(page),selIdx=clamp(S.wptCursor,0,Math.max(rows.length-1,0));
  const sel=rows[selIdx],m=mfdSoftInit(),X=597,W=270;
  if(WPT_KIND[page]){drawWpt(c);c.restore();return;}
- if(page.startsWith("WPT")&&sel){drawWptInfo(c,page,sel);c.restore();return;}
  if(page==="NRSTAPT"){ // five boxes [guide p.171 Fig 5-37; stream boxes]
   procMapPreview(c,0,0,588,686,sel?[sel.id]:null);drawNrstDashed(c,sel);
   gbox(c,X,24,W,164,"NEAREST AIRPORTS");
@@ -2159,7 +2099,7 @@ function drawOverlays(c){
  if(S.holdEdit&&S.holdEdit.unit!=="PFD")drawHoldAt(c);
  if(S.fplWin&&S.fplWin.unit!=="PFD")drawFplWin(c);
  if(S.dtoWin&&S.dtoWin.unit!=="PFD"&&!S.mfd.menu&&fmsWin("MFD")!=="WPE")drawDtoWindow(c);
- if(S.wpe&&S.wpe.unit==="MFD"&&S.wpe.use!=="WPT")drawWptEntry(c); // on a WPT page it is entered in the page's own box
+ if(S.wpe&&S.wpe.unit==="MFD"&&!/^WPT/.test(S.wpe.use))drawWptEntry(c); // on a WPT page it is entered in the page's own box
  if(S.fmsAsk&&S.fmsAsk.unit!=="PFD")drawFmsAsk(c,630,330,330);
 }
 function drawMfdContent(c,page){
@@ -2198,7 +2138,7 @@ function drawMFD(c){
  // removed]. Strip above softkeys, right-aligned.
  const eff=eisFullActive()?null:FMS_GROUPS.some(([,p])=>p.includes(page))?page:S.mfd.prevPage;
  const g=FMS_GROUPS.find(([,pages])=>pages.includes(eff));
- if(g&&!["FPL","FPLCAT","PROC"].includes(page)&&!(S.dtoWin&&S.dtoWin.unit!=="PFD")&&!(S.wpe&&S.wpe.unit==="MFD"&&S.wpe.use!=="WPT")&&!(S.holdEdit&&S.holdEdit.unit!=="PFD")&&!S.fplWin){const gw=FMS_GROUPS.reduce((a,[n])=>a+txtW(c,n,14)+12,0);
+ if(g&&!["FPL","FPLCAT","PROC"].includes(page)&&!(S.dtoWin&&S.dtoWin.unit!=="PFD")&&!(S.wpe&&S.wpe.unit==="MFD"&&!/^WPT/.test(S.wpe.use))&&!(S.holdEdit&&S.holdEdit.unit!=="PFD")&&!S.fplWin){const gw=FMS_GROUPS.reduce((a,[n])=>a+txtW(c,n,14)+12,0);
   const sw=g[1].length*16,w=gw+sw+16,x=1024-4-w,y=741-24;
   rect(c,x,y,w,24,C.blk);
   let px=x+8;

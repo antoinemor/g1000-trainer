@@ -844,6 +844,7 @@ function numTurn(d,outer){ const n=S.num,at=numPlaces(),t=n.tpl[n.pos],s=Math.si
  if(outer){n.pos=at[clamp(at.indexOf(n.pos)+s,0,at.length-1)];return;}
  if(t==="~"){n.ch[n.pos]=n.ch[n.pos]==="MSL"?"AGL":"MSL";return;}
  if(t==="A"){const k=NAME_CHARS.indexOf(n.ch[n.pos]);n.ch[n.pos]=NAME_CHARS[(k+s+NAME_CHARS.length)%NAME_CHARS.length];return;}
+ if(t==="H"){n.ch[n.pos]={N:"S",S:"N",E:"W",W:"E"}[n.ch[n.pos]];return;} // a hemisphere
  if(t==="+"){n.ch[n.pos]=n.ch[n.pos]==="-"?"+":"-";return;}
  const v=n.ch.filter(c=>/\d/.test(c)).join("");
  if(t==="*"){Object.assign(n,{tpl:"00000..",ch:[...(s>0?"0":"9")+v.slice(1)+"00FT"]});return;}
@@ -851,7 +852,7 @@ function numTurn(d,outer){ const n=S.num,at=numPlaces(),t=n.tpl[n.pos],s=Math.si
  if(n.alt&&n.pos===0&&(k<0||k>9)){Object.assign(n,{tpl:"*.000",ch:[..."FL"+v.slice(0,3)]});return;} // past 0 or 9: flight levels [guide p. 234]
  if(t==="6"){n.ch[n.pos]=String((k+6)%6);return;}
  n.ch[n.pos]=String((k+10)%10); }
-function numType(ch){ const n=S.num,at=numPlaces(); if(n.tpl[n.pos]==="A"){if(NAME_CHARS.includes(ch)){n.ch[n.pos]=ch;n.pos=Math.min(n.pos+1,n.tpl.length-1);}return;} if(!/^\d$/.test(ch)||n.tpl[n.pos]!=="0"&&!(n.tpl[n.pos]==="6"&&ch<"6"))return; n.ch[n.pos]=ch; n.pos=at[Math.min(at.indexOf(n.pos)+1,at.length-1)]; }
+function numType(ch){ const n=S.num,at=numPlaces(); if(n.tpl[n.pos]==="H"&&/^\d$/.test(ch))n.pos=at[1]; if(n.tpl[n.pos]==="A"){if(NAME_CHARS.includes(ch)){n.ch[n.pos]=ch;n.pos=Math.min(n.pos+1,n.tpl.length-1);}return;} if(!/^\d$/.test(ch)||n.tpl[n.pos]!=="0"&&!(n.tpl[n.pos]==="6"&&ch<"6"))return; n.ch[n.pos]=ch; n.pos=at[Math.min(at.indexOf(n.pos)+1,at.length-1)]; }
 function numEnt(){ const n=S.num,s=n.ch.join(""),v=parseFloat(s.replace(/[^\d.]/g,""))*(s.includes("-")?-1:1)*(s.startsWith("FL")?100:1); S.num=null; n.set(v,s); }
 const altText=v=>String(clamp(Math.round(v||0),0,99999)).padStart(5,"0")+"FT",signed=(v,n)=>(v<0?"-":"+")+String(Math.abs(Math.round(v||0))).padStart(n,"0");
 function fmsAnswer(yes){ const q=S.fmsAsk; S.fmsAsk=null; if(yes&&q&&!q.note){if(!q.no)q.act(); else if(q.other)q.other[1]();} }
@@ -1289,13 +1290,14 @@ function wpeTurn(d,outer){ const e=S.wpe,step=(s,at,set)=>{const i=set.indexOf(s
  if(e.fac!=null){ const w=wpeMatch(),full=w?w.name.toUpperCase():""; // the facility's name; the data has no city [guide p. 190]
   if(!outer)e.fac=step(e.fac,e.fpos,WPE_CHARS+" "); else if(d<0&&!e.fpos)e.fac=null; else{if(d>0&&e.fpos>=e.fac.length&&w)e.fac=full.slice(0,e.fpos+1);e.fpos=clamp(e.fpos+Math.sign(d),0,Math.min(e.fac.length,21));} return; }
  if(e.tab!=null){ const tabs=wpeTabs(); if(outer)e.row=clamp(e.row+d,-1,tabs[e.tab][1].length-1); else{e.tab=clamp(e.tab+d,0,tabs.length-1);e.row=-1;} return; }
- if(outer){ if(d>0&&!e.only&&e.pos>=Math.min(e.text.length,5)&&(e.pos===5||!wpeMatch()||wpeMatch().id.length<=e.pos)){const w=wpeMatch();Object.assign(e,{fac:"",fpos:0,was:w&&w.id});return;} // past the identifier
+ if(outer){ e.fresh=false; if(d>0&&!e.only&&e.pos>=Math.min(e.text.length,5)&&(e.pos===5||!wpeMatch()||wpeMatch().id.length<=e.pos)){const w=wpeMatch();Object.assign(e,{fac:"",fpos:0,was:w&&w.id});return;} // past the identifier
   if(d>0&&e.pos>=e.text.length){const w=wpeMatch();if(w)e.text=w.id.slice(0,e.pos+1);} e.pos=clamp(e.pos+Math.sign(d),0,Math.min(e.text.length,5)); return; }
+ if(e.fresh)Object.assign(e,{fresh:false,text:"",pos:0});
  const i=WPE_CHARS.indexOf(e.text[e.pos]),n=WPE_CHARS.length,k=i<0?(d>0?0:n-1):(i+d+n)%n; e.text=e.text.slice(0,e.pos)+WPE_CHARS[k]; }
-function wpeType(ch){ const e=S.wpe; if(e.fac!=null){if(e.fac.length<22){e.fac=e.fac.slice(0,e.fpos)+ch;e.fpos=Math.min(e.fac.length,21);}return;} if(e.tab!=null)Object.assign(e,{tab:null,text:"",pos:0}); if(e.text.length<6){e.text+=ch;e.pos=Math.min(e.text.length,5);} }
-function wpeBack(){ const e=S.wpe; if(e.fac!=null){if(e.fac){e.fac=e.fac.slice(0,-1);e.fpos=e.fac.length;}else e.fac=null;return;} e.text=e.text.slice(0,-1); e.pos=e.text.length; if(!e.text)S.wpe=null; }
+function wpeType(ch){ const e=S.wpe; if(e.fresh)Object.assign(e,{fresh:false,text:"",pos:0}); if(e.fac!=null){if(e.fac.length<22){e.fac=e.fac.slice(0,e.fpos)+ch;e.fpos=Math.min(e.fac.length,21);}return;} if(e.tab!=null)Object.assign(e,{tab:null,text:"",pos:0}); if(e.text.length<6){e.text+=ch;e.pos=Math.min(e.text.length,5);} }
+function wpeBack(){ const e=S.wpe; if(e.fac!=null){if(e.fac){e.fac=e.fac.slice(0,-1);e.fpos=e.fac.length;}else e.fac=null;return;} e.fresh=false; e.text=e.text.slice(0,-1); e.pos=e.text.length; if(!e.text)S.wpe=null; }
 // The waypoint entered so far: its own, else the nearest that begins that way
-function wpeMatch(){ const e=S.wpe; if(!e)return null; if(e.tab!=null)return wpt((wpeTabs()[e.tab]||[0,[]])[1][e.row])||null;
+function wpeMatch(){ const e=S.wpe; if(!e||/^WPT(NEW|REN)$/.test(e.use))return null; if(e.tab!=null)return wpt((wpeTabs()[e.tab]||[0,[]])[1][e.row])||null;
  const own={lat:S.lat,lon:S.lon},kind=e.use==="WPT"?WPT_KIND[S.mfd.page]:e.use==="PROC"&&!e.fac?"APT":null;
  if(e.fac)return facMatch(e.fac,e.use==="PROC",kind); if(e.fac===""&&e.was)return wpt(e.was);
  if(kind&&e.text){return WPTS.filter(w=>w.kind===kind&&w.id.startsWith(e.text)).sort((a,b)=>(b.id===e.text)-(a.id===e.text)||distNm(own,a)-distNm(own,b))[0]||null;}
@@ -1304,7 +1306,7 @@ function wpeMatch(){ const e=S.wpe; if(!e)return null; if(e.tab!=null)return wpt
 function facMatch(s,apt,kind){ const own={lat:S.lat,lon:S.lon},up=w=>w.name.toUpperCase(); let best=null;
  for(const w of WPTS){if(!w.name||kind&&w.kind!==kind||!["APT","VOR","NDB","USER"].includes(w.kind)||apt&&!PROCDB[w.id]||!up(w).startsWith(s))continue;if(!best||up(w)<up(best)||up(w)===up(best)&&distNm(own,w)<distNm(own,best))best=w;} return best; }
 function wpeEnt(){ if(S.wpe.tab!=null&&S.wpe.row<0){wpeTurn(1,true);return true;} // from the list's name into the list [I]
- const w=wpeMatch(),u=S.wpe.use; if(u==="WPT")return wptGot(w); if(!w||u==="PROC"&&!PROCDB[w.id])return false; S.wpe=null;
+ const w=wpeMatch(),u=S.wpe.use; if(/^WPT/.test(u))return wptGot(w,S.wpe); if(!w||u==="PROC"&&!PROCDB[w.id])return false; S.wpe=null;
  if(u==="CPF"){Object.assign(S.fplWin,{id:w.id,to:closestPoint(w.id)});recall(w.id);return true;}
  if(u==="PROC"){Object.assign(S.proc,{idx:0,trans:0,rwy:0,shut:false});S.procAirport=w.id;recall(w.id);if(procList(w.id,S.proc.kind).length)S.proc.stage=1;return true;}
  if(u==="DTO"){const same=S.dtoWin.id===w.id;Object.assign(S.dtoWin,{id:w.id,stage:"activate",hold:false,...same?{}:{idx:null,crs:null}});return true;}

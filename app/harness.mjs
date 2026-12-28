@@ -806,7 +806,7 @@ console.log("ALL PASS");
   reset("FPLCAT");A(SK()==="ENGINE||MAP|NEW|ACTIVE|INVERT|EDIT|COPY|DELETE|IMPORT|EXPORT|CHKLIST","FPLCAT exact");
   reset("TERRAIN");A(SK()==="ENGINE||MAP|||||||||CHKLIST","TERRAIN base only");
   reset("GPS");A(SK()==="ENGINE||MAP||GPS1|GPS2|RAIM|SBAS||||CHKLIST","GPS receiver/RAIM/SBAS keys [p.25]");
-  reset("WPTUSR");A(api.mfdSoftLabels()[4]==="NEW"&&api.mfdSoftLabels()[10]==="GO BACK","WPTUSR NEW5 GO BACK11");
+  reset("WPTUSR");A(SK()==="ENGINE||MAP||NEW|||DELETE|RENAME|HIDE LST||CHKLIST","WPTUSR softkeys [Fig 5-45]");
   // Chart levels via SHW CHRT
   reset("NAVMAP");press(10);
   A(S.mfd.chart===true&&api.mfdSoftLabels()[2]==="CHRT OPT"&&api.mfdSoftLabels()[7]==="APR"&&api.mfdSoftLabels()[10]==="GO BACK","chart selection level");
@@ -2731,4 +2731,42 @@ console.log("ALL PASS (NRST/TMR)");
  big(-1,60);A(W().f==="id","and back up out of it");
  open("WPTAPT",api.wptRows("WPTAPT").find(w=>!api.WX.metars[w.id]&&!api.WX.tafs[w.id]).id);soft("WX");A(see().filter(x=>x==="NONE").length===2,"none: said so");[api.WX.metars,api.WX.tafs]=wx0;
  console.log("ALL PASS (WPT weather)");
+ // User Waypoint Information [Fig 5-45, p. 180-185]
+ const U=()=>api.wptRows("WPTUSR"),u=id=>U().find(w=>w.id===id),yes=()=>key("ENT"),ask=()=>S.fmsAsk&&S.fmsAsk.text,near=(a,b,d=.1)=>api.distNm(a,b)<d,own={lat:40.88,lon:-74.28};
+ Object.assign(S,own,{gs:0});S.directTo=null;S.fpl=[];open("WPTUSR");const n0=U().length;l=see();
+ A(shows(l,"WPT - USER WPT INFORMATION","USER WAYPOINT","TEMPORARY","WAYPOINT TYPE","RAD/DIS","COMMENT","REFERENCE WAYPOINTS","RAD","DIS","USER WAYPOINT LIST","USED WPTS",String(n0),"1000","15"),"WPT USR boxes and fields");
+ soft("NEW");A(S.wpe&&S.wpe.text==="USR000"&&U().length===n0,"NEW asks for a name first");type("TEST1");A(S.wpe.text==="TEST1","typed over the default");key("ENT");
+ A(sel()==="TEST1"&&near(u("TEST1"),S,.05)&&S.mfd.cursorOn&&W().f==="type","ENT: made where the airplane is, the cursor on its type "+[sel(),u("TEST1")&&api.distNm(u("TEST1"),S),W().f]);
+ {const w=u("TEST1"),q=w.refs[0];A(w.ut==="RAD/DIS"&&w.refs.length===1&&w.name===q.id+String(Math.round(q.rad)||360).padStart(3,"0")+" / "+Math.round(q.dis),"its comment is made from the reference: "+w.name);}
+ small(1);A(W().pick&&W().pick.items.map(x=>x[0]).join()==="RAD/RAD,RAD/DIS,LAT/LON","the small knob lists the types");key("ENT");A(W().f==="r0","ENT goes to the first reference "+W().f);
+ small(1);type("SAX");key("ENT");A(u("TEST1").refs[0].id==="SAX"&&W().f==="a0","the reference, then its radial");
+ const put=s=>{for(const ch of s)keydown(ch);key("ENT");};small(1);put("1800");A(u("TEST1").refs[0].rad===180&&W().f==="d0","radial 180.0 "+u("TEST1").refs[0].rad);small(1);put("0100");
+ A(near(u("TEST1"),api.destPt(api.wpt("SAX"),180,10),.05)&&u("TEST1").name==="SAX180 / 10","moved to SAX 180.0 radial, 10.0 NM: "+u("TEST1").name);l=see();A(shows(l,"SAX","180.0°","10.0"),"and shown");
+ big(-1,20);big(1,2);small(1);small(-1);key("ENT");A(u("TEST1").ut==="RAD/RAD"&&u("TEST1").refs.length===2,"by two radials");
+ small(1);type("SAX");key("ENT");small(1);put("1200");small(1);type("SBJ");key("ENT");small(1);put("0600");
+ {const w=u("TEST1"),d=(id,r)=>Math.abs(api.brgTo(api.wpt(id),w)-r);A(d("SAX",120)<.3&&d("SBJ",60)<.3&&w.name==="SAX120 / SBJ060","where they cross "+[api.brgTo(api.wpt("SAX"),w),api.brgTo(api.wpt("SBJ"),w),w.name]);
+  const at={lat:w.lat,lon:w.lon};small(1);put("2400");A(/cross/.test(ask()||"")&&near(w,at,.01),"radials that don't cross are refused: "+ask());key("ENT");}
+ big(-1,20);big(1,2);small(1,3);key("ENT");A(u("TEST1").ut==="LAT/LON"&&W().f==="lat"&&shows(see(),"INFORMATION"),"by latitude and longitude");
+ small(1);put("405250");key("ENT");A(W().f==="lon","then the longitude "+W().f);S.num=null;small(1);small(1);A(S.num.ch[0]==="E","the hemisphere turns");small(1);put("0741500");
+ A(near(u("TEST1"),{lat:40.875,lon:-74.25},.05),"there "+[u("TEST1").lat,u("TEST1").lon]);A(/^N4052 \/ W07415$/.test(u("TEST1").name),"comment "+u("TEST1").name);
+ big(-1,20);big(1,3);small(1);A(S.num&&S.num.key==="name","the comment is entered letter by letter");S.num.ch=[..."HOUSE".padEnd(25)];key("ENT");A(u("TEST1").name==="HOUSE"&&shows(see(),"HOUSE"),"a comment of one's own");
+ big(-1,20);big(1);key("ENT");A(u("TEST1").temp===true,"ENT on TEMPORARY checks it");key("ENT");A(u("TEST1").temp===false,"and unchecks it");
+ key("MENU");A(S.mfd.menu.items.join()==="Waypoint Setup,Delete All User Waypoints,Use Present Position,Auto Comment,Create New User Waypoint,Delete User Waypoint,Rename User Waypoint","menu [Fig 5-47]");
+ const pick=it=>{key("MENU");S.mfd.menu.idx=S.mfd.menu.items.indexOf(it);key("ENT");};key("MENU");
+ S.mfd.menu=null;pick("Auto Comment");A(u("TEST1").name==="N4052 / W07415","Auto Comment "+u("TEST1").name);
+ S.lat=41;pick("Use Present Position");A(!!ask(),"asks");yes();A(Math.abs(u("TEST1").lat-41)<1e-6,"Use Present Position");
+ pick("Waypoint Setup");small(1);key("ENT");A(S.mfd.usrTemp===true,"the default can be TEMPORARY");
+ soft("NEW");key("ENT");A(u("USR000")&&u("USR000").temp,"the default name is taken as it is, and the new one is temporary");S.mfd.usrTemp=false;
+ // a name that isn't there: asks
+ push();push();small(1);type("BRIDGE");key("ENT");A(ask()==="Are you sure you want to create the new User Waypoint BRIDGE?","asks before making one [guide p. 182]");A(!u("BRIDGE"),"not yet");yes();A(sel()==="BRIDGE"&&W().f==="type","made");
+ soft("NEW");type("SAX");key("ENT");A(/exists/.test(ask()||""),"a name in use is refused");key("ENT");key("CLR");A(!S.wpe,"CLR leaves it");
+ // the list
+ big(1,40);A(/^u/.test(W().f),"the large knob goes into the list "+W().f);W().f="u"+U().findIndex(w=>w.id==="TEST1");key("ENT");A(sel()==="TEST1","ENT selects it");
+ soft("RENAME");type("HOME");key("ENT");A(ask()==="Do you want to rename the user waypoint TEST1 to HOME?",""+ask());S.fpl=["KCDW","TEST1","KTEB"];yes();A(u("HOME")&&!u("TEST1")&&S.fpl.join()==="KCDW,HOME,KTEB"&&sel()==="HOME","renamed, in the flight plan too");
+ soft("DELETE");A(/flight plan/.test(ask())&&S.fmsAsk.note,"one in a flight plan stays");key("ENT");S.fpl=[];soft("DELETE");A(ask()&&!S.fmsAsk.note&&!S.fmsAsk.no,"DELETE asks, YES highlighted");yes();A(!u("HOME"),"deleted");
+ if(!S.mfd.cursorOn)push();W().f="u"+U().findIndex(w=>w.id==="BRIDGE");key("CLR");A(/BRIDGE/.test(ask()),"CLR deletes the one highlighted [guide p. 185]");yes();A(!u("BRIDGE"),"gone");
+ soft("HIDE LST");A(!see().includes("USER WAYPOINT LIST")&&api.mfdSoftLabels()[9]==="SHW LST","HIDE LST");soft("SHW LST");
+ S.gs=100;key("MENU");A(S.mfd.menu.disabled.includes("Delete All User Waypoints"),"not all of them in flight");S.mfd.menu=null;S.gs=0;pick("Delete All User Waypoints");yes();A(!U().length,"all deleted "+U().length);
+ l=see();A(shows(l,"USER WAYPOINT LIST","0"),"an empty page");for(const w of [{id:"USR01",name:"User waypoint (synthetic)",lat:40.92,lon:-74.20,kind:"USER",freq:null},{id:"USR02",name:"User waypoint 2 (synthetic)",lat:40.80,lon:-74.10,kind:"USER",freq:null}])api.WPTS.push(w);
+ console.log("ALL PASS (WPT user waypoints)");
  S.mfd.orient="N-UP";S.mfd.page="NAVMAP";S.mfd.cursorOn=false;}
