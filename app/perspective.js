@@ -4612,8 +4612,10 @@ function drawRealMap(c, cx, cy, scale, clip, opts) {
       labs.push({ w, x: px, y: py, size: w.kind === "FIX" ? 11 : 13 });
   });
   // XM METAR flags above the airport symbols [legacy Fig 6-25/27].
-  if (wx && opts.wx !== false && (S.mapOpts.METAR || opts.metar)) {
+  if (wx && opts.wx !== false && (S.mapOpts.METAR || opts.metar) &&
+      !wxExpired("METAR")) { // expired products are removed [legacy guide p. 291]
     for (const id in (wx.metars || {})) {
+      if (!wxMetar(id)) continue; // nor a station whose own report has expired
       const w = perspWpt(id); if (!w) continue;
       const [px, py] = P(w.lat, w.lon);
       if (px < x0 + 8 || px > x1 - 16 || py < y0 + 16 || py > y1 - 8) continue;
@@ -4672,7 +4674,8 @@ function wxProdLines(prod) {
   const wx = perspData().wx, live = wx && wx.live[key];
   if (!wx || wxNA(key)) return [["Source", "N/A"], ["Age", "--"]];
   return [["Source", live ? "LIVE " + live.src : "SAMPLE"],
-    ["Age", key + "-" + String(Math.floor(wxAgeMin(key))).padStart(2, "0")]];
+    ["Age", wxExpired(key) ? "--" // dashes once expired [legacy guide p. 291]
+      : key + "-" + String(Math.floor(wxAgeMin(key))).padStart(2, "0")]];
 }
 function dataAttribution() {
   const d = perspData();

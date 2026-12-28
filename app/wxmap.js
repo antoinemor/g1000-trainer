@@ -23,8 +23,8 @@ function wxSet(k,on,val){ const m=mfdSoftInit(),s=WX_SEL[k]; if(s){if(val&&val!=
 const wxKeyProd=lb=>{const p=WX_PRODS.find(p=>p[1]===lb);return p&&!WX_SEL[p[0]]?p[0]:null;};
 // The products selected for a map, whether there is anything to show or not
 function wxProducts(page=S.mfd.page){ const m=mfdSoftInit(),L=m.layers,c=mapCfg(),nm=RANGE_STEPS[m.rangeIdx]||20; if(page==="WX")return WX_PRODS.map(p=>p[0]).filter(k=>wxOn(k)&&nm<=(m.wxRng[k]??2000));
- if(page!=="NAVMAP"&&page!=="FPL")return[]; const out=[],see=S.declutterLevel<3; // NEXRAD and lightning go at DCLTR-3 [guide Table 5-3]
- if(see&&L.NEXRAD&&nm<=c.nexradRng)out.push("NEXRAD",...L["CELL MOV"]?["CELL MOV"]:[]); if(see&&L["XM LTNG"]&&nm<=c.xmRng)out.push("LTNG"); if(L.METAR)out.push("METAR"); return out; }
+ if(page!=="NAVMAP"&&page!=="FPL")return[]; const out=[],see=S.declutterLevel<3; // NEXRAD, lightning and graphical METARs go at DCLTR-3 [guide Table 5-3]
+ if(see&&L.NEXRAD&&nm<=c.nexradRng)out.push("NEXRAD",...L["CELL MOV"]?["CELL MOV"]:[]); if(see&&L["XM LTNG"]&&nm<=c.xmRng)out.push("LTNG"); if(see&&L.METAR)out.push("METAR"); return out; }
 function wxInsetProducts(){ const L=S.pfd.insetLayers; if(L.TRAFFIC===2||S.declutterLevel>=3)return[]; return[...L.NEXRAD?["NEXRAD"]:[],...L["XM LTNG"]?["LTNG"]:[],...L.METAR?["METAR"]:[]]; }
 const wxLive=prods=>prods.filter(k=>!wxExpired(k)),wxActiveProducts=()=>wxLive(wxProducts());
 const wxLegendOn=()=>mfdSoftInit().wxLegend&&(S.mfd.page==="WX"||S.mfd.page==="NAVMAP");
@@ -107,7 +107,7 @@ function drawWxOverlay(c,cx,cy,scale,rot,clip,prods,picked){ const on=wxLive(pro
  if(has("CELL MOV"))for(const s of WX.cells){const q=P(s.lat,s.lon);if(IN(q))wxCellSym(c,...q,s.dir-rot,s.kt,15,scale);}
  if(has("COUNTY"))for(const s of WX.county){const q=P(s.lat,s.lon);if(IN(q))WX_COUNTY[s.kind](c,...q);}
  if(has("PIREP"))for(const s of WX.pireps){const q=P(s.lat,s.lon);if(IN(q))wxSquare(c,...q,s.urgent?"#FFE000":"#0060FF");}
- if(has("METAR"))for(const w of WPTS){const id=w.id;if(w.kind!=="APT"||!WX.metars[id]||!mapItemVisible(mapSymbolItem(w),nm)&&!S.fpl.includes(id))continue;const q=P(w.lat,w.lon);if(IN(q,0))drawWptFlag(c,...q,WX.metars[id].cat);}
+ if(has("METAR"))for(const w of WPTS){const id=w.id,m=wxMetar(id);if(w.kind!=="APT"||!m||!mapItemVisible(mapSymbolItem(w),nm)&&!S.fpl.includes(id))continue;const q=P(w.lat,w.lon);if(IN(q,0))drawWptFlag(c,...q,m.cat);}
  if(picked&&picked.lat!=null){const q=P(picked.lat,picked.lon);inkLine(c,C.w,2,()=>c.arc(...q,11,0,7));} }
 function smallHalo(c,s,x,y){ const n=s.slice(0,-2),w=txtW(c,n,14),u=txtW(c,"FT",12),l=x-(w+u)/2;halo(c,n,l,y,14,"l");halo(c,"FT",l+w,y+1,12,"l"); }
 
@@ -191,4 +191,4 @@ function wxRestore(all){ const F=mapSetupFields(); for(const f of all?F.slice(1)
 /* --- Page parts --- */
 // "TFR N/A" at the upper left wherever TFRs can be shown [guide p. 320, Fig 5-56]: no source has them for a web page
 function drawTfrBox(c,x,y){ mapBox(c,x+1,y+1,72,23);txt(c,"TFR N/A",x+37,y+13,14,C.w,"c"); }
-if(typeof globalThis!=="undefined")globalThis.wxTest={WX_DBZ_COL,WX_TOP_COL,wxLegendOn,wxInsetProducts,wxPicture,drawWxCoverage,drawWxInfo,wxNoData,wxProducts,wxSet,wxOn,wxPick,wxAgeText,wxAgeRows,wxLegendTall,wxInfoLines,wxCells,wxCellAt,wxRadarFill,wxTopFill,wxCloudKft,wxCovered,wxGrid,wxGridFor,wxDbzOf,wxTopOf,wxRadarCell,wxHazard,wxSky,wxFiner,wxFrzContours,WX_RADAR,WX_LEGENDS,WX_PRODS,WX_ICONS,drawWxOverlay,drawWxAges,drawWxLegend,wxNA,wxExpired,wxCityDay};
+if(typeof globalThis!=="undefined")globalThis.wxTest={WX_DBZ_COL,WX_TOP_COL,wxLegendOn,wxInsetProducts,wxPicture,drawWxCoverage,drawWxInfo,wxNoData,wxProducts,wxSet,wxOn,wxPick,wxAgeText,wxAgeRows,wxLegendTall,wxInfoLines,wxCells,wxCellAt,wxRadarFill,wxTopFill,wxCloudKft,wxCovered,wxGrid,wxGridFor,wxDbzOf,wxTopOf,wxRadarCell,wxHazard,wxSky,wxFiner,wxFrzContours,WX_RADAR,WX_LEGENDS,WX_PRODS,WX_ICONS,drawWxOverlay,drawWxAges,drawWxLegend,wxNA,wxExpired,wxCityDay,wxMetar};

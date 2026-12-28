@@ -3853,6 +3853,85 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  A(R[W.wptFit(hlc(5000,.002),588,686).k]===1&&Math.abs(W.wptFit(hlc(5000,.002),588,686).at.lat-39.3807)<1e-4,"Hill City's 5000 ft in 1 NM, the runway in the middle and not the symbol [Fig 5-33]");A(R[W.wptFit(hlc(5000,0),433,544).k]===1,"the directory's too [Fig 5-34]");A(R[W.wptFit(hlc(6000,0),588,686).k]===1.5,"one that would touch the edges: 1.5 NM");A(!W.wptFit({id:"Y",kind:"APT",lat:40,lon:-75},588,686),"none without runway ends");
  let t=1e12;const draw=()=>{const cb=rafCb;rafCb=null;if(cb)cb(t+=2000);};S.mfd.cursorOn=false;api.setMfdPage("WPTAPT");W.wptGo("KJFK");m.wpt.k={};draw();const k=m.wpt.fit;A(R[k]>1.5,"Kennedy opens at "+R[k]+" NM");api.turnRange(false,1);draw();A(m.wpt.fit===k+1,"RANGE goes on from there");W.wptGo("KCDW");draw();A(R[m.wpt.fit]<=1.5,"another airport: its own runways again, "+R[m.wpt.fit]);
  m.wpt.k={};m.wpt.id={};api.setMfdPage("NAVMAP");console.log("ALL PASS (airport maps)");}
+{ // Traffic + weather over time, at max-rate chunking (0.25 s calls, as the
+  // 8x instructor rate makes them): product ages yellow past half their
+  // expiry and are removed at it [guide p. 291, Table 6-1], graphical
+  // METARs declutter with NEXRAD/lightning [Table 5-3], a TA brings the
+  // inset up and clears after its latch [p. 413]. Mock clock + sample
+  // data only: no live fetch in tests.
+ const W=globalThis.wxTest,m=S.mfd,WX=api.WX;
+ const keep={page:m.page,rangeIdx:m.rangeIdx,decl:S.declutterLevel,
+  layers:{...m.layers},inset:{...S.pfd.insetLayers},insetOn:S.pfd.inset,
+  lat:S.lat,lon:S.lon,alt:S.alt,altTrue:S.altTrue,gs:S.gs,tas:S.tas,ias:S.ias,
+  hdg:S.hdg,trk:S.trk,roll:S.roll,pitch:S.pitch,vs:S.vs,paused:S.paused,
+  windSpd:S.windSpd,traffic:S.traffic,trafficTa:S.trafficTa,
+  mode:m.trafficMode,altMode:m.trafficAlt,live:WX.live,source:WX.source};
+ WX.live={};WX.source="SAMPLE"; // the sample ages: NEXRAD 7, LTNG 4, METAR 24
+ m.page="NAVMAP";m.rangeIdx=16; // 20 NM
+ Object.assign(m.layers,{NEXRAD:true,"XM LTNG":true,METAR:true,"CELL MOV":false});
+ Object.assign(S.pfd.insetLayers,{NEXRAD:true,"XM LTNG":true,METAR:true});
+ S.declutterLevel=2;
+ A(W.wxProducts("NAVMAP").join()==="NEXRAD,LTNG,METAR"&&W.wxInsetProducts().join()==="NEXRAD,LTNG,METAR",
+  "DCLTR-2 keeps NEXRAD, lightning and METAR flags [Table 5-3]");
+ S.declutterLevel=3;
+ A(!W.wxProducts("NAVMAP").length&&!W.wxProducts("FPL").length&&!W.wxInsetProducts().length,
+  "DCLTR-3 removes NEXRAD, lightning and graphical METARs, ages with them [Table 5-3]");
+ S.declutterLevel=1;
+ const realNow=Date.now;let off=0;Date.now=()=>realNow()+off;
+ try{
+  const white=W.wxAgeText("METAR")[1];
+  off=16*60e3; // NEXRAD 23m, LTNG 20m (past half of 30), METAR 40m (not half of 90)
+  A(W.wxAgeText("NEXRAD")[1]!==white&&W.wxAgeText("LTNG")[1]!==white&&W.wxAgeText("METAR")[1]===white,
+   "product ages yellow past half their expiry, white before [p. 291]");
+  off=23*60e3; // NEXRAD reaches 30m
+  A(W.wxAgeText("NEXRAD")[0]==="--m"&&W.wxExpired("NEXRAD")&&
+    api.wxActiveProducts().join()==="LTNG,METAR",
+   "NEXRAD dashes and is removed at its 30m expiry [Table 6-1]");
+  off=27*60e3; // LTNG reaches 31m, METAR 51m and yellow
+  A(W.wxExpired("LTNG")&&!W.wxExpired("METAR")&&W.wxAgeText("METAR")[1]!==white&&
+    api.wxActiveProducts().join()==="METAR",
+   "lightning expires at 30m while the METAR flags age on [Table 6-1]");
+  off=67*60e3; // METAR reaches 91m
+  A(W.wxAgeText("METAR")[0]==="--m"&&W.wxExpired("METAR")&&!W.wxMetar("KCDW")&&
+    !api.wxActiveProducts().length,
+   "METAR flags and text are removed at the 90m expiry [p. 291]");
+ }finally{Date.now=realNow;}
+ // A station whose own report has expired goes, however fresh the product
+ WX.live={METAR:{src:"TEST",at:Date.now()-5*60e3,fetchedAt:Date.now()}};WX.source="LIVE";
+ const metWas=WX.metars.KCDW;
+ WX.metars.KCDW={...metWas,at:Date.now()-91*60e3};
+ A(!W.wxMetar("KCDW"),"a 91m-old station report is not shown as a current flag");
+ WX.metars.KCDW={...metWas,at:Date.now()-89*60e3};
+ A(!!W.wxMetar("KCDW"),"an 89m-old station report still is");
+ WX.metars.KCDW=metWas;WX.live=keep.live;WX.source=keep.source;
+ // Traffic alerting over time
+ const step8=sec=>{let rem=sec;while(rem>1e-9){const ch=Math.min(rem,0.25);api.stepSim(ch);rem-=ch;}};
+ Object.assign(S,{lat:40.88,lon:-74.28,alt:3000,altTrue:3000,gs:130,tas:130,ias:125,
+  hdg:360,trk:360,roll:0,pitch:2,vs:0,paused:false,windSpd:0});
+ m.trafficMode="OPERATE";m.trafficAlt="UNREST";
+ S.pfd.inset=false;S.pfd.insetLayers.TRAFFIC=false;S.trafficTa=0;
+ S.traffic=[{id:"TAFIX",lat:S.lat+1.2/60,lon:S.lon,alt:3000,gs:120,trk:180,vs:0}];
+ step8(2);
+ A(S.trafficTa===1&&S.pfd.inset&&S.pfd.insetLayers.TRAFFIC&&S.time-S.trafficTaAt<2,
+  "a new TA: annunciation and the inset comes up with traffic [p. 413]");
+ S.traffic[0].lat=S.lat+10/60;S.traffic[0].trk=360;step8(5);
+ A(S.trafficTa===1,"the TA is held at least 8 s");
+ step8(6);
+ A(S.trafficTa===0,"and clears once no TAs are detected [p. 413]");
+ S.traffic=[{lat:S.lat+0.05,lon:S.lon,alt:450,gs:0,trk:360,vs:-600}];step8(10);
+ A(S.traffic[0].alt>1000,"a descending sample airplane comes back instead of flying underground, alt "+Math.round(S.traffic[0].alt));
+ S.traffic=null;const t0=S.time;step8(300); // five sim-minutes, max-rate chunking
+ A(Math.abs(S.time-t0-300)<0.1&&[S.lat,S.lon,S.altTrue,S.gs].every(Number.isFinite)&&
+   S.traffic.length===4&&S.traffic.every(t=>Number.isFinite(t.alt)&&t.alt>=400&&Math.abs(t.alt-S.altTrue)<=4600),
+  "long run: finite, sample traffic bounded "+JSON.stringify(S.traffic.map(t=>Math.round(t.alt))));
+ Object.assign(S,{lat:keep.lat,lon:keep.lon,alt:keep.alt,altTrue:keep.altTrue,gs:keep.gs,
+  tas:keep.tas,ias:keep.ias,hdg:keep.hdg,trk:keep.trk,roll:keep.roll,pitch:keep.pitch,
+  vs:keep.vs,paused:keep.paused,windSpd:keep.windSpd,traffic:keep.traffic,
+  trafficTa:keep.trafficTa,declutterLevel:keep.decl});
+ m.page=keep.page;m.rangeIdx=keep.rangeIdx;m.layers=keep.layers;
+ m.trafficMode=keep.mode;m.trafficAlt=keep.altMode;
+ S.pfd.insetLayers=keep.inset;S.pfd.inset=keep.insetOn;
+ console.log("ALL PASS (traffic + weather ageing)");}
 { // Instructor sim rate: wall-clock scaling only, fixed 40 Hz substeps.
  A(JSON.stringify(api.SIM_RATES)==="[1,2,4,8]"&&api.simRate===1,"sim rates 1/2/4/8, default 1x");
  A(api.setSimRate(3)===false&&api.simRate===1,"sim rate rejects non-listed rate");
