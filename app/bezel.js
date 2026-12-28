@@ -19,7 +19,7 @@ const FMS_GROUPS=[["MAP",["NAVMAP","TRAFFIC","STRMSCP","WX","TERRAIN"]],
  ["FPL",["FPL","FPLCAT"]],["LST",["CHKLIST"]], // [guide Fig 1-22, 1-25, 1-26]
  ["NRST",["NRSTAPT","NRSTINT","NRSTNDB","NRSTVOR","NRSTUSR","NRSTFREQ","NRSTAIRSPACE"]]];
 function fmsPageGroup(page){ const g=FMS_GROUPS.find(([,pages])=>pages.includes(page)); return g?g[0]:null; }
-function setMfdPage(page){ if(page!=="PROC")S.proc.into=S.proc.chan=null; fmsDrop("MFD",true); if(S.dtoWin&&S.dtoWin.unit!=="PFD")S.dtoWin=null; S.mfd.catEdit=S.mfd.mapSetup=false; // per-page WPT/NRST cursor: switching pages
+function setMfdPage(page){ if(page!=="PROC")S.proc.into=S.proc.chan=null; fmsDrop("MFD",true); if(S.dtoWin&&S.dtoWin.unit!=="PFD")S.dtoWin=null; S.mfd.catEdit=S.mfd.mapSetup=false; S.mfd.wxInfo=null; // per-page WPT/NRST cursor: switching pages
  // must not carry a list index into a different list
  const m0=mfdSoftInit();m0.wptCursors??={};
  if(S.mfd.page.startsWith("WPT")||S.mfd.page.startsWith("NRST"))
@@ -311,6 +311,7 @@ function buildUnit(unit,isPFD){
     else if(pfdWindow()==="DME")S.pfd.dmeWin.pick=null;
     else if(S.pfd.fplWindow)S.pfd.fplCursorOn=!S.pfd.fplCursorOn; } // push toggles flashing cursor [guide]
    else if(S.mfd.editing)S.mfd.editing=false; // the old value stays
+   else if(wxWin()&&!S.mfd.menu&&!S.mfd.mapSetup)wxShut();
    else if(S.mfd.mapSetup)mapSetupClose(); // FMS push returns to base page [guide]
    else if(S.mfd.menu)S.mfd.menu=null; // removes the menu [guide p. 29]
    else if(S.mfd.chart)S.mfd.chartCur=!S.mfd.chartCur; // the chart has a cursor of its own
@@ -738,6 +739,9 @@ function tripSetMode(mode){const m=mfdSoftInit();m.tripMode=mode;
 function chkAdvance(){const m=S.mfd,items=CHECKLIST[m.chkCat][1];
  if(m.chkItem<items.length)m.chkItem++; // onto GO TO NEXT CHECKLIST? row
  else if(m.chkCat<CHECKLIST.length-1){m.chkCat++;m.chkItem=0;m.chkEmerg=false;}}
+// The weather text or the legends on the Weather Data Link page: a push, CLR, and for the legends ENT, remove them [guide p. 297, 308]
+const wxWin=()=>S.mfd.page==="WX"&&(S.mfd.wxInfo||mfdSoftInit().wxProd.LEGEND);
+function wxShut(){ if(S.mfd.wxInfo)S.mfd.wxInfo=null; else S.mfd.wxProd.LEGEND=false; }
 // The large knob goes through the channels, the small one through the categories, or the volume once VOL is pressed [guide p. 570-572].
 // With no cursor and no softkey pressed the knobs still turn the pages: Garmin has the radio on a page of its own [I]
 const XM_CATS=["ALL","MUSIC","NEWS","SPORTS","TALK","PRESETS"];
@@ -897,8 +901,8 @@ function clrPress(hold,isPFD){
  S.fmsUnit="MFD"; if(hold){fmsDrop("MFD");setMfdPage("NAVMAP");return;} // hold -> NAV MAP
  const p=S.mfd.page; if(fmsWinKey("MFD","CLR"))return;
  if(S.mfd.editing){S.mfd.editing=false;return;} // cancels without changing it [guide p. 36]
- if(mfdSoftInit().wxInfo){mfdSoftInit().wxInfo=null;return;}
  if(S.mfd.menu){S.mfd.menu=null;return;}
+ if(wxWin()&&!S.mfd.mapSetup){wxShut();return;}
  if(p==="CHKLIST"&&S.mfd.chkDone[S.mfd.chkCat+":"+S.mfd.chkItem]){
   chkToggle(S.mfd.chkCat,S.mfd.chkItem);return;} // CLR removes check [p.576]
  if(S.dtoWin&&S.dtoWin.unit!=="PFD"){dtoClr();return;}
@@ -934,6 +938,7 @@ function entPress(){ const p=S.mfd.page; S.fmsUnit="MFD"; if(fmsWinKey("MFD","EN
   else{const ids=chartAptIds(); // NOT AVAILABLE chooser
    if(ids[m.chartIdx])chartOpen(ids[m.chartIdx]);}
   return;}
+ if(p==="WX"&&!S.mfd.menu&&!S.mfd.wxInfo&&wxWin()){wxShut();return;}
  if(p==="WX"&&!mfdSoftInit().wxInfo){ // pan + ENT -> Weather Info [guide 6.1]
   const ids=Object.keys(WX.metars).map(id=>wpt(id)).filter(Boolean)
    .sort((a,b)=>distNm({lat:S.lat,lon:S.lon},a)-distNm({lat:S.lat,lon:S.lon},b));
@@ -991,6 +996,7 @@ function fmsTurn(d,outer){ const p=S.mfd.page;
  if(S.mfd.mapSetup){mapSetupTurn(d,outer);return;} // large=field, small=value [guide]
  if(S.dtoWin&&S.dtoWin.unit!=="PFD"&&!S.mfd.menu){dtoTurn(d,outer);return;}
  if(p==="XM"&&!S.mfd.menu&&xmTurn(d,outer))return;
+ if(wxWin()&&!S.mfd.menu)return; // the knob is the window's: all of it shows, nothing to scroll
  const cursorActive=S.mfd.cursorOn||S.mfd.menu;
  if(!cursorActive){ const m=S.mfd,up=pageTabs(),until=Date.now()+1000*S.setup.pageNavTimeout; m.tabsUntil=until;
   if(!up&&S.setup.pageNav!=="ON")return; // the first click only shows the page group tabs [guide p. 30, 38]

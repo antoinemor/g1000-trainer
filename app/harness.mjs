@@ -2768,3 +2768,8 @@ const fmsPick=(label,pfd)=>{api.rightKey("MENU",pfd);const m=pfd?S.pfdMenu:S.mfd
  fmsPush("MFD");A(m.cursorOn&&!box(),"the cursor puts it away");fmsClean("GPS");fmsSmall("MFD",2);A(m.page==="SETUP","System Setup comes after GPS Status [guide Fig 1-25]");
  api.rightKey("FPL",false);A(!box(),"so does a page key");S.setup.pageNav="ON";fmsClean("NAVMAP");t+=9000;fmsSmall("MFD");A(m.page==="TRAFFIC"&&box(),"with ON the first click moves too [guide p. 38]");
  Date.now=now;S.setup.pageNavTimeout=T;fmsClean();console.log("ALL PASS (page selection window)");}
+{ // Weather Data Link: a push removes the METAR text and the legends, and the knob doesn't turn the page under them [guide p. 297, 308]
+ const m=S.mfd,ent=()=>api.rightKey("ENT",false),leg=()=>api.onSoftkey("MFD",api.mfdSoftLabels().indexOf("LEGEND")),draw=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000);};fmsClean("WX");
+ ent();A(!!m.wxInfo,"METAR text");fmsSmall("MFD",2);fmsBig("MFD");A(m.page==="WX"&&!!m.wxInfo,"the knob stays on the page");fmsPush("MFD");A(!m.wxInfo&&!m.cursorOn,"a push removes it, and nothing else");
+ m.wxProd.METAR=true;for(const [by,f] of [["push",()=>fmsPush("MFD")],["CLR",()=>api.rightKey("CLR",false)],["ENT",ent]]){leg();draw();A(m.wxProd.LEGEND&&m.page==="WX","legends");f();A(!m.wxProd.LEGEND&&!m.cursorOn&&!m.wxInfo&&m.page==="WX",by+" removes the legends");}
+ ent();api.setMfdPage("NAVMAP");A(!m.wxInfo,"the text goes with the page");m.wxProd.METAR=false;fmsClean();console.log("ALL PASS (weather windows)");}
