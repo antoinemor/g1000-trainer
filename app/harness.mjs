@@ -2773,3 +2773,9 @@ const fmsPick=(label,pfd)=>{api.rightKey("MENU",pfd);const m=pfd?S.pfdMenu:S.mfd
  ent();A(!!m.wxInfo,"METAR text");fmsSmall("MFD",2);fmsBig("MFD");A(m.page==="WX"&&!!m.wxInfo,"the knob stays on the page");fmsPush("MFD");A(!m.wxInfo&&!m.cursorOn,"a push removes it, and nothing else");
  m.wxProd.METAR=true;for(const [by,f] of [["push",()=>fmsPush("MFD")],["CLR",()=>api.rightKey("CLR",false)],["ENT",ent]]){leg();draw();A(m.wxProd.LEGEND&&m.page==="WX","legends");f();A(!m.wxProd.LEGEND&&!m.cursorOn&&!m.wxInfo&&m.page==="WX",by+" removes the legends");}
  ent();api.setMfdPage("NAVMAP");A(!m.wxInfo,"the text goes with the page");m.wxProd.METAR=false;fmsClean();console.log("ALL PASS (weather windows)");}
+{ // Page menus: either knob scrolls, a push only removes them, also over a chart or a window [guide p. 29]
+ const m=S.mfd,menu=u=>{api.rightKey("MENU",u==="PFD");return u==="PFD"?S.pfdMenu:m.menu;};
+ fmsClean("GPS");let w=menu("MFD");fmsSmall("MFD");A(w.idx===1,"the small knob scrolls too");fmsBig("MFD",-1);A(w.idx===0,"and the large one");fmsPush("MFD");A(!m.menu&&!m.cursorOn&&m.page==="GPS","a push removes it");
+ fmsClean();api.chartOpen("KTEB");const at=[m.chartApt,m.chartIdx,m.chartPdf].join();w=menu("MFD");fmsBig("MFD");fmsSmall("MFD");A([m.chartApt,m.chartIdx,m.chartPdf].join()===at&&w.idx===Math.min(2,w.items.length-1),"over a chart the knob is the menu's");fmsPush("MFD");A(!m.menu&&m.chart,"a push leaves the chart");m.chart=false;
+ fmsClean();api.rightKey("FPL",true);const on=S.pfd.fplCursorOn;menu("PFD");fmsSmall("PFD");fmsPush("PFD");A(!S.pfdMenu&&S.pfd.fplWindow&&S.pfd.fplCursorOn===on,"PFD: a push removes the menu and leaves the window's cursor");api.rightKey("FPL",true);
+ api.rightKey("D\u2192",true);menu("PFD");fmsPush("PFD");A(!S.pfdMenu&&!!S.dtoWin,"over the Direct-To Window: only the menu");S.dtoWin=null;fmsClean();console.log("ALL PASS (page menus)");}

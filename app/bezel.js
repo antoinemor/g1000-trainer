@@ -304,6 +304,7 @@ function buildUnit(unit,isPFD){
    else turnRange(true,d); } else fmsTurn(d,outer); },
   ()=>{ const w=fmsWin(unitName(isPFD));
    if(w)S[FMS_WINS[w]]=null; // cancels what is being entered, and nothing else [guide p. 122, 219; I for the others]
+   else if(isPFD?S.pfdMenu:S.mfd.menu){if(isPFD)S.pfdMenu=null;else S.mfd.menu=null;} // removes the menu [guide p. 29]
    else if(S.dtoWin&&S.dtoWin.unit===unitName(isPFD))S.dtoWin=null; // [I]
    else if(!isPFD&&S.mfd.page==="PROC"&&S.proc.chan)Object.assign(S.proc,{chan:null,stage:0}); // as CLR does [I]
    else if((isPFD?S.pfd.procWindow:S.mfd.page==="PROC")&&procChoices())S.proc.shut=true; // leaves the list [guide p. 242]
@@ -311,9 +312,8 @@ function buildUnit(unit,isPFD){
     else if(pfdWindow()==="DME")S.pfd.dmeWin.pick=null;
     else if(S.pfd.fplWindow)S.pfd.fplCursorOn=!S.pfd.fplCursorOn; } // push toggles flashing cursor [guide]
    else if(S.mfd.editing)S.mfd.editing=false; // the old value stays
-   else if(wxWin()&&!S.mfd.menu&&!S.mfd.mapSetup)wxShut();
+   else if(wxWin()&&!S.mfd.mapSetup)wxShut();
    else if(S.mfd.mapSetup)mapSetupClose(); // FMS push returns to base page [guide]
-   else if(S.mfd.menu)S.mfd.menu=null; // removes the menu [guide p. 29]
    else if(S.mfd.chart)S.mfd.chartCur=!S.mfd.chartCur; // the chart has a cursor of its own
    else if(S.mfd.catEdit&&S.mfd.cursorOn&&S.mfd.page==="FPLCAT")S.mfd.catEdit=S.mfd.cursorOn=false; // leaves the Stored Flight Plan Page [guide p. 212]
    else{S.mfd.cursorOn=!S.mfd.cursorOn;S.mfd.tabsUntil=0;S.vnv.edit=false;if(S.mfd.cursorOn&&NRST_BOXES[S.mfd.page])nrstBox(NRST_BOXES[S.mfd.page][0]);if(S.mfd.cursorOn&&S.mfd.page==="FPL"){S.fplCursor=clamp(S.fplActive+1,0,S.fpl.length);S.fplHead=null;S.fplAlt=false;}} },58);
@@ -933,7 +933,7 @@ function chartContextApt(){ const p=S.mfd.page;
  return null;} // generic: chartDefaultApt() destination/FPL airport
 function entPress(){ const p=S.mfd.page; S.fmsUnit="MFD"; if(fmsWinKey("MFD","ENT"))return;
  if(S.mfd.mapSetup){mapSetupEnt();return;} // ENT accepts field, highlights next [guide]
- if(S.mfd.chart){const m=mfdSoftInit(),l=chartList();
+ if(S.mfd.chart&&!S.mfd.menu){const m=mfdSoftInit(),l=chartList();
   if(l[m.chartIdx]){m.chartPdf=l[m.chartIdx].pdf;m.chartZoom=1;m.chartPanX=0;m.chartPanY=0;}
   else{const ids=chartAptIds(); // NOT AVAILABLE chooser
    if(ids[m.chartIdx])chartOpen(ids[m.chartIdx]);}
@@ -985,7 +985,7 @@ function wptRows(p){ const kind={WPTAPT:"APT",WPTINT:"FIX",WPTNDB:"NDB",WPTVOR:"
   nearest(kind).filter(w=>w.dist<=200).slice(0,25); // [guide pp.175-179]
  return WPTS.filter(w=>w.kind===kind); }
 function fmsTurn(d,outer){ const p=S.mfd.page;
- if(S.mfd.chart){ // ChartView: outer cycles embedded airports,
+ if(S.mfd.chart&&!S.mfd.menu){ // ChartView: outer cycles embedded airports,
   // inner scrolls plate list / NOT AVAILABLE chooser
   if(outer)chartCycleApt(d);
   else{const m=mfdSoftInit(),l=chartList();
@@ -1008,7 +1008,7 @@ function fmsTurn(d,outer){ const p=S.mfd.page;
   if(g){const i=g[1].indexOf(p);setMfdPage(g[1][(i+d+g[1].length)%g[1].length]);}
   m.tabsUntil=until;return; }
  // Cursor/menu/window active [guide 1.6]: large knob highlights, small edits.
- if(S.mfd.menu){ if(!outer)return; // scrolling skips greyed-out options
+ if(S.mfd.menu){ // either knob [guide p. 29]; scrolling skips greyed-out options
   const m=S.mfd.menu,dis=m.disabled||[];let i=m.idx;
   do{i=clamp(i+d,0,m.items.length-1);}while(dis.includes(m.items[i])&&i>0&&i<m.items.length-1);
   if(!dis.includes(m.items[i]))m.idx=i; return;}
