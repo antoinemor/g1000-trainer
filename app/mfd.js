@@ -439,6 +439,28 @@ function traceRing(c,r,cx,cy,scale,rot,panX,panY,close){
   if(started&&Math.abs(x-lx)<1.2&&Math.abs(y-ly)<1.2&&i<r.length-2)continue;
   started?c.lineTo(x,y):c.moveTo(x,y);started=true;lx=x;ly=y;}
  if(close)c.closePath(); }
+// Road shields by route class [guide App F basemap symbols; MUTCD M1-1]:
+// Interstate = red crown / blue body / white border+number shield;
+// US (Federal) = white oval, black number; State/other = white circle,
+// black number. Class from Natural Earth level in data (rd.c).
+function drawRoadShield(c,x,y,n,cls){
+ const w=Math.max(19,txtW(c,n,10)+(cls==="I"?9:6)),h=cls==="I"?20:cls==="S"?Math.min(w,20):16,hw=w/2,hh=h/2;
+ if(cls==="I"){
+  const path=()=>{c.beginPath();
+   c.moveTo(x-hw,y-hh+2);c.quadraticCurveTo(x-hw,y-hh,x-hw+3,y-hh);
+   c.quadraticCurveTo(x,y-hh+3,x+hw-3,y-hh);
+   c.quadraticCurveTo(x+hw,y-hh,x+hw,y-hh+2);
+   c.quadraticCurveTo(x+hw,y+hh-3,x,y+hh);
+   c.quadraticCurveTo(x-hw,y+hh-3,x-hw,y-hh+2);c.closePath();};
+  path();c.fillStyle="#003DA5";c.fill();
+  c.save();path();c.clip();rect(c,x-hw,y-hh,w,6,"#BF0A30");c.restore();
+  path();c.strokeStyle=C.w;c.lineWidth=1.2;c.stroke();
+  txt(c,n,x,y+3,10,C.w,"c",true);
+ }else{ // U oval / S circle (wider ellipse for 3-digit/text names)
+  c.beginPath();c.ellipse(x,y,hw,hh-1,0,0,7);
+  c.fillStyle=C.w;c.fill();c.strokeStyle=C.blk;c.lineWidth=1;c.stroke();
+  txt(c,n,x,y,10,C.blk,"c",true); }
+ return[w,h]; }
 function drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,opts){
  mapLabelObstacles=[];
  opts=opts||{};
@@ -498,16 +520,14 @@ function drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,opts){
     c.stroke(); } }
   if(opts.labels!==false&&rangeNm<=50&&land.freeway.text!=="NONE"){ // highway shields [App F]
    const seen=new Set();
-   for(const rd of G.roads){ if(!rd.n||seen.has(rd.n)||!vis(rd.p))continue;
+   for(const rd of G.roads){ const key=(rd.c||"S")+rd.n;
+    if(!rd.n||seen.has(key)||!vis(rd.p))continue;
     const mid=rd.p.length>>2<<1;
     const[x,y]=projLL(rd.p[mid],rd.p[mid+1],cx,cy,scale,rot,panX,panY);
     if(x<mx+20||x>mx+mw-20||y<my+14||y>my+mh-14)continue;
-    seen.add(rd.n);
-    const w=Math.max(19,txtW(c,rd.n,10)+8);
-    rect(c,x-w/2,y-8,w,16,"#C0C0C0",C.blk);
-    rect(c,x-w/2,y-8,w,5,"#0000BF");
-    txt(c,rd.n,x,y+3,10,C.blk,"c");
-    mapLabelObstacles.push([x-w/2,y-8,x+w/2,y+8]); } }
+    seen.add(key);
+    const[w,h]=drawRoadShield(c,x,y,rd.n,rd.c||"S");
+    mapLabelObstacles.push([x-w/2,y-h/2,x+w/2,y+h/2]); } }
   // state/province border dashed white [Appendix F], STATE/PROV range
   if(mapItemVisible(land.stateProv,rangeNm)){
    c.strokeStyle="rgba(255,255,255,0.55)";c.lineWidth=1;c.setLineDash([6,5]);c.beginPath();

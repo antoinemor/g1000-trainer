@@ -281,6 +281,7 @@ S.setup.clsD="ON";S.setup.clsB="ON";S.lat=40.895;S.lon=-74.30;S.alt=2500;
  A(MD&&MD.geo.land.length>10&&MD.geo.rivers.some(r=>r.n==="Hudson"),"NE geography: land + Hudson river");
  A(MD.geo.rivers.some(r=>r.n==="Delaware"),"Delaware river present");
  A(MD.geo.roads.length>100&&MD.geo.cities.some(c=>c.n==="New York"),"NE roads + cities");
+ A(MD.geo.roads.some(r=>r.c==="I"&&r.n==="80")&&MD.geo.roads.some(r=>r.c==="U")&&MD.geo.roads.some(r=>r.c==="S"),"road route classes I/U/S");
  const cdw=MD.airspace.find(a=>a.id==="KCDW"&&a.cls==="D");
  A(cdw&&cdw.areas[0].f===0&&cdw.areas[0].c===2700,"KCDW Class D real 0-2700");
  const nyb=MD.airspace.find(a=>a.id==="KJFK"&&a.cls==="B");
