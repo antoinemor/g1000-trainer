@@ -620,9 +620,13 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
     "slice25 HDG ref + VS with ALTS armed");
   S.cdi = "GPS"; P.perspPressGMC("APR"); P.perspPressGMC("VNV");
   ann = P.afcsAnnunciations();
-  A(ann.lat.text === "GPS" && ann.vert.text === "VPTH" &&
+  A(ann.lat.text === "HDG" && ann.lat.state === "active" &&
+    ann.vert.text === "VPTH" && ann.armed.includes("GPS") &&
     ann.armed.includes("GP") && ann.armed.includes("ALTV"),
-    "slice25 APR GPS+GP armed, VNV VPTH+ALTV");
+    "APR arms GPS+GP white, HDG stays coupled, VNV VPTH+ALTV");
+  P.perspPressGMC("APR");
+  A(!S.afcs.armed && S.afcs.lat === "HDG",
+    "second APR press disarms, coupled HDG undisturbed");
   A(PERSP.afcsLimits.vs[0] === -3000 && PERSP.afcsLimits.vs[1] === 1500 &&
     PERSP.afcsLimits.flc[0] === 80 && PERSP.afcsLimits.flc[1] === 185 &&
     PERSP.afcsLimits.flashMs === 10000, "slice25 manual AFCS limits/flash");
@@ -993,5 +997,76 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
     "slice30 audit-B risks fixed (XPDR/AFCS/SR22-banner/WX/WPT/GMC)");
   const html30 = fs.readFileSync(new URL("../app/perspective.html", import.meta.url), "utf8");
   A(html30.includes("Slice 30"), "slice30 page note");
+}
+
+// Phase1 batch B: CIFP altitude restrictions -> FPL ALT/VNV,
+// full freqs[] lists, three-digit angles, APR arming.
+{
+  const jsB = fs.readFileSync(new URL("../app/perspective.js", import.meta.url), "utf8");
+  // Angles: north 360, padded, single ang3 helper for readouts.
+  A(P.ang3(0) === "360\u00b0" && P.ang3(5) === "005\u00b0" &&
+    P.ang3(45) === "045\u00b0" && P.ang3(359.6) === "360\u00b0" &&
+    P.ang3(-10) === "350\u00b0", "batchB ang3 three-digit, north 360");
+  A((jsB.match(/padStart\(3/g) || []).length === 1 &&
+    !jsB.includes('"HDG 357'), "batchB all angle readouts via ang3");
+  A(P.altTarget(["B", 5000, 3000]) === 3000 &&
+    P.altTarget(["-", 4000]) === 4000 && P.altTarget(["+", 2400]) === 2400,
+    "batchB altTarget between=lower bound (legacy #77)");
+  // Approach restrictions from CIFP: KCDW LOC RWY 22 via APART.
+  P.perspGoDataArea();
+  S.nav.active = ["KCDW", "KTEB"]; S.nav.activeLeg = 1;
+  S.nav.legAlt = {}; S.nav.legAltDesc = {};
+  S.nav.vnv = { wpt: null, alt: null, offset: 0, fpa: 3.0, active: false };
+  const pwB = P.perspProcOpen("APR", "KCDW");
+  pwB.idx = P.perspProcs("KCDW", "APR")
+    .findIndex(pr => pr.name === "LOC RWY 22");
+  A(pwB.idx >= 0 && P.perspProcLoad("APART"), "batchB LOC RWY 22 loaded via APART");
+  A(S.nav.legAlt.DOWDY === 2400 && S.nav.legAlt.FAAIR === 2000 &&
+    S.nav.legAlt.KOLLI === 1000 && S.nav.legAlt.SBJ === 2200,
+    "batchB CIFP restrictions in FPL ALT " + JSON.stringify(S.nav.legAlt));
+  A(S.nav.legAltDesc.DOWDY === "+" && S.nav.legAlt.KCDW == null,
+    "batchB restriction descriptors, none invented at MAP");
+  const legsB = P.fplLegStats(S.nav.active);
+  A(legsB.find(l => l.id === "DOWDY").alt === 2400 &&
+    legsB.find(l => l.id === "DOWDY").altDesc === "+",
+    "batchB FPL rows carry ALT + descriptor");
+  const conB = P.perspVnvConstraint();
+  A(conB && conB.alt === 2400 && P.vnvCalc() &&
+    P.vnvCalc().wpt === conB.id && P.vnvCalc().constraint === true,
+    "batchB VNV constraint designated from published restriction");
+  A(P.perspProcRemove("APR") && S.nav.legAlt.DOWDY == null,
+    "batchB removing approach clears its restrictions");
+  // Full frequency lists.
+  const frB = P.perspFreqRows(P.perspWpt("KCDW"));
+  A(frB.some(([a, b]) => a === "CLNC DEL" && b === "121.1") &&
+    frB.some(([a, b]) => a === "Ground" && b === "121.9") &&
+    frB.some(([a, b]) => a === "Tower" && b === "119.8") &&
+    frB.some(([a]) => a === "ATIS"),
+    "batchB freqs[] full list ATIS/CLNC/GND/TWR " + JSON.stringify(frB));
+  A(jsB.includes("perspFreqRows(apt)") && jsB.includes("perspFreqRows(w)") &&
+    jsB.includes("perspFreqRows(sel)") && !jsB.includes("CTAF/TWR ?"),
+    "batchB WPT/NRST/Nearest render freqs[], no CTAF/TWR ? guess");
+  P.perspGoDataArea();
+  A(P.nrstRows("FREQ").every(w => w.freq) &&
+    P.nrstRows("FREQ").some(w => (w.freqs || []).length > 2),
+    "batchB NRST FREQ rows carry freqs[]");
+  // APR capture from armed when established on the leg.
+  S.nav.active = ["KCDW", "KTEB"]; S.nav.activeLeg = 0;
+  S.afcs = { ap: true, fd: true, lat: "HDG", vert: "ALT", armed: null };
+  S.cdi = "GPS"; S.sim.dto = null; S.sim.navXtk = 2.5;
+  P.perspPressGMC("APR");
+  let annB = P.afcsAnnunciations();
+  A(S.afcs.lat === "HDG" && S.afcs.armed === "GPS" &&
+    annB.armed.includes("GP") && annB.vert.text === "ALT",
+    "batchB APR armed white beside coupled HDG/ALT");
+  S.sim.running = true; S.sim.navXtk = 0.1;
+  P.perspSimStep(0.1);
+  annB = P.afcsAnnunciations();
+  A(S.afcs.lat === "APR" && !S.afcs.armed && annB.lat.text === "GPS" &&
+    annB.lat.state === "active" && annB.armed.includes("GP"),
+    "batchB APR captures on leg, GPS active green + GP armed");
+  S.afcs = { ap: false, fd: false, lat: null, vert: null, armed: null };
+  S.nav.active = []; S.nav.legAlt = {}; S.nav.legAltDesc = {};
+  S.nav.proc = { APR: null, ARR: null, DEP: null };
 }
 console.log("ALL PASS (perspective)");
