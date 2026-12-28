@@ -3385,3 +3385,59 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
   "8x AP HDG capture stable: err "+hdgErr.toFixed(1)+" maxRoll "+maxRoll.toFixed(1));
  api.afcsPress("AP"); api.setSimRate(1);
  console.log("ALL PASS (sim rate)");}
+{ // Cross-country at max sim rate: KTEB WENTZ1 DP, enroute SBJ, KBLM
+ // WAALK2 STAR, flown from 25 NM before WAALK at 8x. STAR altitudes
+ // are reference-only until designated with ENT [guide 5.7]; VNV then
+ // descends 9000 -> 8000/7000/5000 and the armed VPTH cancels at the
+ // last VNV waypoint [guide 7.3]. Fuel: GAL REM/GAL USED are the
+ // totalizer, independent of the quantity gauges [guide 3.3].
+ api.setAircraft("182T"); api.clearPlan();
+ S.fpl=["KTEB","SBJ","KBLM"]; S.fplActive=0; S.mfd.legAlt={};
+ api.procApply("DEP","KTEB",api.procList("KTEB","DEP")[0],null,false,"RW24");
+ api.procApply("ARR","KBLM",api.procList("KBLM","ARR").find(p=>p.cifp==="WAALK2"),null,false);
+ A(S.fpl.join()==="KTEB,DAVIM,WENTZ,RUUDY,SBJ,WAALK,CSINO,HOGGS,PANZE,FALON,KBLM",
+  "XC plan DP+STAR: "+S.fpl.join());
+ A(api.pubAlt(2).v===1500&&api.vnvAlt(2)===null,"WENTZ DP altitude 1500 FT reference-only");
+ const star=["WAALK","CSINO","PANZE","FALON"],alts=[8000,7000,5000,5000];
+ A(star.every((id,k)=>api.pubAlt(S.fpl.indexOf(id)).v===alts[k]&&api.vnvAlt(S.fpl.indexOf(id))===null
+   &&api.vnvShown(S.fpl.indexOf(id)).small&&!api.vnvShown(S.fpl.indexOf(id)).used),
+  "STAR altitudes small white, not designated, no approach loaded");
+ S.mfd.page="FPL"; S.mfd.cursorOn=true; S.fplHead=null; S.fplAlt=true;
+ for(const id of star){ S.fplCursor=S.fpl.indexOf(id); api.entPress(); }
+ A(star.every((id,k)=>api.vnvAlt(S.fpl.indexOf(id))===alts[k]),
+  "ENT designates each STAR altitude without an approach loaded: "+JSON.stringify(S.mfd.legAlt));
+ const crs=api.brgTo(api.wpt("SBJ"),api.wpt("WAALK")),at=api.destPt(api.wpt("WAALK"),crs+180,25);
+ Object.assign(S,at,{alt:9000,altTrue:9000,gs:138,tas:138,ias:124,vs:0,pitch:0,roll:0,
+  hdg:crs,trk:crs,throttle:0.79,windSpd:0,paused:false,cdiSource:"GPS",obs:false,seqSuspended:false});
+ S.fplActive=S.fpl.indexOf("SBJ"); S.demoMode="MANUAL"; S.mfd.cursorOn=false;
+ Object.assign(S.engine,{fuelL:32,fuelR:32,galRem:64,fuelUsed:0,ff:13.6});
+ Object.assign(S.vnv,{active:true,set:false,plan:false,fpa:2.5,seen:[],done:null,on:null,ack:false,now:null,at:null});
+ api.setAltBug(9000); S.demoAlt=9000;
+ Object.assign(S.afcs,{ap:false,fd:false,rollCoupled:"ROL",rollArmed:"",pitchCoupled:"PIT",pitchArmed:"",pitchArmedV:"",pitchArmed2:""});
+ api.afcsPress("AP"); api.afcsPress("NAV"); api.afcsPress("ALT"); api.afcsPress("VNV");
+ A(S.afcs.pitchArmed==="VPTH","VPTH armed for WAALK 8000 FT");
+ api.setSimRate(8);
+ const t0=S.time,levels=[]; let frames=0,ffInt=0,prevT=S.time,prevPitch=S.afcs.pitchCoupled,sawVpth=false;
+ while(frames<20000){ api.stepSimRate(1/60); frames++;
+  ffInt+=S.engine.ff*(S.time-prevT)/3600; prevT=S.time;
+  if(S.afcs.pitchCoupled==="VPTH")sawVpth=true;
+  if(prevPitch==="ALTV"&&S.afcs.pitchCoupled==="ALT")levels.push(S.afcs.altRef);
+  prevPitch=S.afcs.pitchCoupled;
+  const vc=api.vnvCalc();
+  if(vc&&S.afcs.pitchArmed==="VPTH"&&!S.vnv.ack&&vc.timeToTod<=5/60){
+   api.afcsPress("VNV"); api.setAltBug(vc.alt); }
+  if(api.legTo()===S.fpl.indexOf("KBLM")&&api.distNm(S,api.wpt("KBLM"))<8)break; }
+ const e=S.engine;
+ A(Math.abs((S.time-t0)-frames*8/60)<1,"8x XC: "+frames+" frames = "+Math.round(S.time-t0)+" sim s");
+ A(sawVpth&&levels.join()==="8000,7000,5000","VNV level-offs at the STAR altitudes: "+levels.join());
+ A(Math.abs(S.alt-5000)<75&&S.afcs.pitchCoupled==="ALT"&&S.afcs.pitchArmed!=="VPTH",
+  "past FALON level 5000 FT, armed VPTH canceled: alt "+Math.round(S.alt)+" "+S.afcs.pitchCoupled+"/"+S.afcs.pitchArmed);
+ A(e.fuelUsed>5&&Math.abs(e.galRem+e.fuelUsed-64)<0.01&&Math.abs(e.fuelL+e.fuelR+e.fuelUsed-64)<0.01
+   &&Math.abs(e.fuelUsed-ffInt)<0.05,
+  "fuel totalizer: GAL REM "+e.galRem.toFixed(2)+" + GAL USED "+e.fuelUsed.toFixed(2)
+  +" = 64 tabs, qty "+(e.fuelL+e.fuelR).toFixed(2)+", integral FF "+ffInt.toFixed(2));
+ A(api.eisReadings().galRem===e.galRem&&api.dataBarValue("FOB")===Math.round(e.galRem)+"GL"
+   &&Math.abs(api.tripCalc().inp.fob-e.galRem)<0.01&&api.tripCalc().remFuel<e.galRem,
+  "EIS/data-bar/trip fuel all read GAL REM "+e.galRem.toFixed(1));
+ if(S.afcs.ap)api.afcsPress("AP"); api.setSimRate(1);
+ console.log("ALL PASS (cross-country DP/STAR VNV fuel at 8x)");}
