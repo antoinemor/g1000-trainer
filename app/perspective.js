@@ -2488,7 +2488,7 @@ const RY = 902 / 768; // raster px per guest px, vertical
 const X = f => 1.25 * (f * PERSP.guest.w);
 const Y = f => RY * (f * PERSP.guest.h);
 const gX = gx => 1.25 * gx, gY = gy => RY * gy;
-const CYAN = "#00f0f1", MAG = "#c605c9", GRN = "#00ff00", YEL = "#ffe600";
+const CYAN = "#00f0f1", MAG = "#c605c9", GRN = "#00e065", YEL = "#ffe600";
 function ptxt(c, s, x, y, size, color, align, advCap, opts) {
   const f = PERSP.geom.font; // condensed OFL stack, PFD
   return gtxt(c, s, x, y, size, color, align, 1.25, true, f.stack, f.weight, advCap, opts);
@@ -2502,6 +2502,35 @@ function pline(c, pts, color, w, dash) {
   c.beginPath(); pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y));
   c.stroke(); c.setLineDash([]);
 }
+// ---- Phase B design tokens + component kit (guide 190-02183-03
+// figures: measured proportions/colours, original drawing) ----
+const PT = { panelTop:"#26262f", panelBot:"#0a0a10", panelEdge:"#9a9aa2",
+  titleTab:"#34343f", track:"#18181e", trackEdge:"#7a7a84",
+  green:"#00e065", greenDim:"#00b34d", red:"#d81f26", yellow:"#e8d832",
+  label:"#fff", value:"#fff", radius:7,
+  txt:{ title:15, label:15, small:13, tick:15, value:26, valueSm:19 } };
+function rrect(c,x,y,w,h,r){ r=Math.min(r,w/2,h/2); c.beginPath();
+  c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r);
+  c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); }
+function panelFill(c,x,y,w,h,r){ const g=c.createLinearGradient(0,y,0,y+h);
+  g.addColorStop(0,PT.panelTop); g.addColorStop(1,PT.panelBot);
+  rrect(c,x,y,w,h,r===undefined?PT.radius:r); c.fillStyle=g; c.fill();
+  c.strokeStyle=PT.panelEdge; c.lineWidth=1.5; c.stroke(); }
+// Vertical bar with inset track + gradient fill. frac 0..1 from bottom.
+function barV(c,x,y,w,h,frac,col){ rrect(c,x,y,w,h,2); c.fillStyle=PT.track; c.fill();
+  c.strokeStyle=PT.trackEdge; c.lineWidth=1; c.stroke();
+  if(frac!==null&&frac>0){ const fh=h*Math.min(1,frac);
+    const g=c.createLinearGradient(0,y+h-fh,0,y+h);
+    g.addColorStop(0,col||PT.green); g.addColorStop(1,PT.greenDim);
+    c.save(); rrect(c,x+1,y+h-fh,w-2,fh,2); c.clip();
+    c.fillStyle=col?col:g; c.fillRect(x+1,y+h-fh,w-2,fh); c.restore(); } }
+// Horizontal band bar (green/red zones) with inset track.
+function barBand(c,x,y,w,h,greenFrac){ rrect(c,x,y,w,h,2); c.fillStyle=PT.track; c.fill();
+  c.strokeStyle=PT.trackEdge; c.lineWidth=1; c.stroke();
+  c.save(); rrect(c,x+1,y+1,w-2,h-2,2); c.clip();
+  c.fillStyle=PT.green; c.fillRect(x+1,y+1,(w-2)*greenFrac,h-2);
+  c.fillStyle=PT.red; c.fillRect(x+1+(w-2)*greenFrac,y+1,(w-2)*(1-greenFrac),h-2);
+  c.restore(); }
 function ownship(c, x, y, s) {
   c.fillStyle = "#fff"; c.strokeStyle = "#225"; c.lineWidth = 1.5;
   c.beginPath();
@@ -3294,7 +3323,7 @@ function drawEIS(c, x, y, w, h) {
   [["L", fuelFracs(e, af)[0]], ["R", fuelFracs(e, af)[1]]].forEach(([lab, f], i) => {
     const bx = x + 22 + i * 52;
     prect(c, bx, by, 26, bh, "#151515", "#666");
-    if (e.used !== null) prect(c, bx, by + bh * (1 - f), 26, bh * f, "#00ff00");
+    if (e.used !== null) prect(c, bx, by + bh * (1 - f), 26, bh * f, PT.green);
     ptxt(c, lab, bx + 13, by + bh + 20, 24, "#fff", "center");
   });
   const fScale = af.fuelScaleMax === 40 ? [40, 30, 20, 10, 0] : [25, 20, 15, 10, 5, 0];
@@ -3316,9 +3345,7 @@ function drawEIS(c, x, y, w, h) {
   row("GAL Used", e.used===null?q(null):e.used.toFixed(1), by + bh + 92, 24);
   const oilBar = (lab, val, frac, yy) => {
     row(lab, q(val), yy, 24);
-    prect(c, x + 8, yy + 22, w - 16, 12, "#151515", "#555");
-    prect(c, x + 8, yy + 22, (w - 16) * 0.72, 12, "#00ff00");
-    prect(c, x + 8 + (w - 16) * 0.72, yy + 22, (w - 16) * 0.28, 12, "#c00");
+    barBand(c, x + 8, yy + 22, w - 16, 12, 0.72);
     if (val !== null) { c.fillStyle = "#fff"; c.beginPath();
     const tx = x + 8 + (w - 16) * frac;
     c.moveTo(tx, yy + 36); c.lineTo(tx - 9, yy + 20); c.lineTo(tx + 9, yy + 20);
@@ -3336,7 +3363,7 @@ function drawEIS(c, x, y, w, h) {
     for (let i = 0; i < af.cyl; i++) {
       const bx = x + 10 + i * bw;
       prect(c, bx, top, bw - 8, bhh, "#101010");
-      if (val !== null) prect(c, bx, top + bhh * 0.32, bw - 8, bhh * 0.68, "#00ff00");
+      if (val !== null) prect(c, bx, top + bhh * 0.32, bw - 8, bhh * 0.68, PT.green);
       ptxt(c, String(i + 1), bx + (bw - 8) / 2, top + bhh + 15, 19, i === 0 ? CYAN : "#ddd", "center");
       if (S.assist && lab === "EGT") { c.fillStyle = CYAN; c.fillRect(bx, top + bhh * 0.28, bw - 8, 4); }
     }
@@ -3361,11 +3388,11 @@ function mtxt(c, s, x, y, size, color, align, advCap, opts) {
 // x84+168i cy128 r72. drawMFD scales raster->native so all MFD
 // drawing below is in native px. Original clean-room drawing.
 function nPanel(c, x0, y0, x1, y1, title) {
-  prect(c, x0, y0, x1 - x0, y1 - y0, "#000");
-  c.strokeStyle = "#555"; c.lineWidth = 1; c.strokeRect(x0, y0, x1 - x0, y1 - y0);
-  if (title) { prect(c, x0 + 8, y0 - 9,
-      advWidth(title, 15 * CAP_RATIO / PERSP.guest.s, false) * PERSP.guest.s + 14, 18, "#000");
-    mtxt(c, title, x0 + 14, y0, 15, "#ddd"); }
+  panelFill(c, x0, y0, x1 - x0, y1 - y0);
+  if (title) { const tw = advWidth(title, PT.txt.title * CAP_RATIO / PERSP.guest.s, false) * PERSP.guest.s + 16;
+    rrect(c, x0 + 8, y0 - 9, tw, 18, 4); c.fillStyle = PT.titleTab; c.fill();
+    c.strokeStyle = PT.panelEdge; c.lineWidth = 1; c.stroke();
+    mtxt(c, title, x0 + 16, y0, PT.txt.title, PT.label); }
 }
 function topBarMFD(c, title) {
   prect(c, 0, 0, 840, 43, "#000");
@@ -3421,7 +3448,7 @@ function softRowNative(c, labels, active) {
 // EIS strip x0-122 y43-569 native (MFD pages except Engine page)
 function drawEISStrip(c) {
   const af = PERSP.airframes[perspAirframe], e = simEngine();
-  prect(c, 0, 43, 122, 526, "#000", "#444");
+  panelFill(c, 0, 43, 122, 526, 0);
   const q = v => v === null || v === undefined ? (perspAirframe === "SR22" ? "?" : "—") : v;
   const ga0 = 150 * Math.PI / 180, gsw = 225 * Math.PI / 180;
   const pwrF = e.pwr === null ? 0 : e.pwr / 100;
@@ -3438,8 +3465,7 @@ function drawEISStrip(c) {
   row("RPM", q(e.rpm), 124); row('Man "Hg', q(e.man), 148);
   // Fuel L/R + FFlow bars y166-232 (native anchors, slice 16)
   [["L", fuelFracs(e, af)[0], 14], ["R", fuelFracs(e, af)[1], 52]].forEach(([lab, f, bx]) => {
-    prect(c, bx + 3, 166, 11, 66, "#151515", "#666");
-    if (e.used !== null) prect(c, bx + 3, 166 + 66 * (1 - f), 11, 66 * f, "#00ff00");
+    barV(c, bx + 3, 166, 11, 66, e.used !== null ? f : null);
     mtxt(c, lab, bx + 8, 246, 16, "#fff", "center");
   });
   (af.fuelScaleMax === 40 ? [40, 30, 20, 10, 0] : [25, 20, 15, 10, 5, 0])
@@ -3462,9 +3488,7 @@ function drawEISStrip(c) {
   row("GAL Used", e.used === null ? q(null) : e.used.toFixed(1), 284, 19);
   const oilBar = (lab, val, frac, y) => {
     row(lab, q(val), y, 19);
-    prect(c, 5, y + 14, 112, 8, "#151515", "#555");
-    prect(c, 5, y + 14, 112 * 0.72, 8, "#00ff00");
-    prect(c, 5 + 112 * 0.72, y + 14, 112 * 0.28, 8, "#c00");
+    barBand(c, 5, y + 14, 112, 8, 0.72);
     if (val !== null) { c.fillStyle = "#fff"; c.beginPath(); const tx = 5 + 112 * frac;
     c.moveTo(tx, y + 25); c.lineTo(tx - 6, y + 13); c.lineTo(tx + 6, y + 13);
     c.closePath(); c.fill(); }
@@ -3477,8 +3501,7 @@ function drawEISStrip(c) {
   const barPanel = (lab, val, top) => {
     const bw = 104 / af.cyl;
     for (let i = 0; i < af.cyl; i++) { const bx = 8 + i * bw;
-      prect(c, bx + 3, top, Math.max(6, bw - 10), 38, "#101010");
-      if (val !== null) prect(c, bx + 3, top + 6, Math.max(6, bw - 10), 32, "#00ff00");
+      barV(c, bx + 3, top, Math.max(6, bw - 10), 38, val !== null ? 32 / 38 : null);
       mtxt(c, String(i + 1), bx + bw / 2, top + 46, 13, i === 0 ? CYAN : "#ddd", "center");
       if (S.assist && lab.startsWith("EGT")) { c.fillStyle = CYAN; c.fillRect(bx, top + 5, bw - 6, 3); } }
     mtxt(c, lab + " °F", 5, top + 62, 15, "#ddd");
@@ -3504,7 +3527,9 @@ function nGauge(c, cx, cy, r, label, value, min, max, ticks, fmt) {
   const a0 = G.sweep[0] * Math.PI / 180, sweep = (G.sweep[1] - G.sweep[0]) * Math.PI / 180;
   const ang = v => a0 + sweep * Math.min(1, Math.max(0, (v - min) / (max - min)));
   const ry = r * (PERSP.guest.sy / PERSP.guest.sx); // guest circle, display ellipse
-  c.fillStyle = "#000"; c.strokeStyle = "#555"; c.lineWidth = 2;
+  const fg = c.createRadialGradient(cx, cy - ry * 0.3, r * 0.1, cx, cy, r);
+  fg.addColorStop(0, "#2a2a34"); fg.addColorStop(1, "#000");
+  c.fillStyle = fg; c.strokeStyle = PT.panelEdge; c.lineWidth = 2;
   c.beginPath(); c.ellipse(cx, cy, r, ry, 0, 0, 7); c.fill(); c.stroke();
   // Colour band arc: 49-segment polyline at 0.93r (measured band
   // radial extent), green to 92% of sweep then red.
@@ -3518,11 +3543,11 @@ function nGauge(c, cx, cy, r, label, value, min, max, ticks, fmt) {
     }
     c.stroke();
   };
-  band(0, 0.92, GRN); band(0.92, 1, "#c00");
+  band(0, 0.92, PT.green); band(0.92, 1, PT.red);
   for (let i = 0; i <= 30; i++) { const a = a0 + sweep * i / 30;
     pline(c, [[cx + r * 0.88 * Math.cos(a), cy + ry * 0.88 * Math.sin(a)],
               [cx + r * Math.cos(a), cy + ry * Math.sin(a)]],
-          i > 27 ? "#c00" : GRN, G.tickW * s); }
+          i > 27 ? PT.red : PT.green, G.tickW * s); }
   const labelR = (G.labelR[0] * rg + G.labelR[1]) * s;
   ticks.forEach(v => { const a = ang(v);
     pline(c, [[cx + r * (1 + G.tickLenFrac) * Math.cos(a), cy + ry * (1 + G.tickLenFrac) * Math.sin(a)],
@@ -3532,15 +3557,18 @@ function nGauge(c, cx, cy, r, label, value, min, max, ticks, fmt) {
   if (value !== null && value !== undefined) {
     const a = ang(value), ca = Math.cos(a), sa = Math.sin(a);
     const len = G.needle[0] * 2 * r, wid = G.needle[1] * 2 * r * 0.38;
+    const px = -sa, py = ca * (ry / r);
     c.fillStyle = "#fff"; c.beginPath();
     c.moveTo(cx + len * ca, cy + len * (ry / r) * sa);
-    c.lineTo(cx - wid * 0.5 * sa - r * 0.16 * ca, cy + wid * 0.5 * ca - r * 0.16 * sa);
-    c.lineTo(cx + wid * 0.5 * sa - r * 0.16 * ca, cy - wid * 0.5 * ca - r * 0.16 * sa);
+    c.lineTo(cx + px * wid * 0.32 - r * 0.05 * ca, cy + py * wid * 0.32 - r * 0.05 * (ry / r) * sa);
+    c.lineTo(cx - r * 0.20 * ca, cy - r * 0.20 * (ry / r) * sa);
+    c.lineTo(cx - px * wid * 0.32 - r * 0.05 * ca, cy - py * wid * 0.32 - r * 0.05 * (ry / r) * sa);
     c.closePath(); c.fill(); }
-  c.fillStyle = "#222"; c.beginPath(); c.arc(cx, cy, 8, 0, 7); c.fill();
-  mtxt(c, label, cx, cy + r * 0.38, r > 60 ? 15 : 12, "#ddd", "center");
+  c.fillStyle = "#2c2c34"; c.strokeStyle = "#888"; c.lineWidth = 1.5;
+  c.beginPath(); c.ellipse(cx, cy, 10, 10 * ry / r, 0, 0, 7); c.fill(); c.stroke();
+  mtxt(c, label, cx, cy + r * 0.38, r > 60 ? PT.txt.label : PT.txt.small, PT.label, "center");
   const vs = value === null || value === undefined ? (perspAirframe === "SR22" ? "?" : "—") : fmt(value);
-  if (vs !== "") mtxt(c, vs, cx, cy + r * 0.66, r > 60 ? 26 : 19, "#fff", "center");
+  if (vs !== "") mtxt(c, vs, cx, cy + r * 0.66, r > 60 ? PT.txt.value : PT.txt.valueSm, PT.value, "center");
 }
 function drawEnginePage(c) {
   const af = PERSP.airframes[perspAirframe], e = simEngine();
@@ -3567,8 +3595,7 @@ function drawEnginePage(c) {
     axis.forEach(v => mtxt(c, String(v), x0 + 6, 368 - (v - lo) / (hi - lo) * 112, 14, "#bbb", "right"));
     for (let i = 0; i < af.cyl; i++) {
       const bx = x0 + 34 + i * 40, frac = val === null ? 0 : (val - lo) / (hi - lo);
-      if (val !== null) prect(c, bx + 3, 368 - 112 * frac, 18, 112 * frac, "#00ff00");
-      else prect(c, bx + 3, 368 - 112, 18, 112, "#101010", "#333");
+      barV(c, bx + 3, 368 - 112, 18, 112, val !== null ? frac : null);
       mtxt(c, String(q(val)), bx + 12, 368 - 112 * frac - 30 - (i % 2) * 18, 15,
            val === null && perspAirframe === "SR22" ? "#fa8" : "#fff", "center");
       pline(c, [[bx + 12, 368 - 112 * frac - 18 - (i % 2) * 18], [bx + 12, 368 - 112 * frac]], "#888", 1, [3, 3]);
@@ -3585,9 +3612,8 @@ function drawEnginePage(c) {
    ["M1",e.m1===null?q(null):e.m1.toFixed(1)],["M2",e.m2===null?q(null):e.m2.toFixed(1)]]
     .forEach(([lab, val], i) => { const bx = 592 + i * 40;
       mtxt(c, lab, bx + 11, 256, 14, "#ddd", "center");
-      prect(c, bx + 3, 266, 16, 42, "#101010", "#555");
+      barV(c, bx + 3, 266, 16, 42, (val !== "?" && val !== "—") ? 0.82 : null, i < 3 ? null : PT.yellow);
       if (val !== "?" && val !== "—") {
-        prect(c, bx + 3, 266 + 42 * 0.18, 16, 42 * 0.82, i < 3 ? "#00ff00" : "#d8d832");
         c.fillStyle = "#fff"; c.beginPath();
         c.moveTo(bx + 19, 274); c.lineTo(bx + 27, 269); c.lineTo(bx + 27, 279); c.closePath(); c.fill();
       }
@@ -3595,8 +3621,7 @@ function drawEnginePage(c) {
   // Fuel x578-828 y342-462
   nPanel(c, 578, 342, 828, 462, "Fuel Qty        Fuel Calculation");
   [["L", fuelFracs(e, af)[0]], ["R", fuelFracs(e, af)[1]]].forEach(([lab, f], i) => { const bx = 592 + i * 38;
-    prect(c, bx, 362, 18, 62, "#101010", "#555");
-    if (e.used !== null) prect(c, bx, 362 + 62 * (1 - f), 18, 62 * f, "#00ff00");
+    barV(c, bx, 362, 18, 62, e.used !== null ? f : null);
     mtxt(c, lab, bx + 9, 436, 15, "#fff", "center"); });
   (af.fuelScaleMax === 40 ? [40, 30, 20, 10, 0] : [25, 20, 15, 10, 5, 0])
     .forEach(v => mtxt(c, String(v), 621, 362 + 62 * (1 - v / (af.fuelScaleMax * 1.12)), 10, "#bbb", "center"));
@@ -3620,8 +3645,7 @@ function drawEnginePage(c) {
   [["L", 34], ["R", 92]].forEach(([lab, bx]) => {
     prect(c, bx, 418, 20, 20, "#000", "#aaa");
     mtxt(c, lab, bx + 10, 428, 15, "#fff", "center");
-    prect(c, bx + 2, 448, 16, 54, "#101010", "#555");
-    if (e.tks !== null) prect(c, bx + 2, 448 + 54 * 0.35, 16, 54 * 0.65, "#00ff00");
+    barV(c, bx + 2, 448, 16, 54, e.tks !== null ? 0.65 : null);
     mtxt(c, String(q(e.tks)), bx + 10, 528, 17, e.tks === null && perspAirframe === "SR22" ? "#fa8" : "#fff", "center"); });
   mtxt(c, "GAL", 70, 528, 12, "#bbb", "center");
   [4, 3, 2, 1, 0].forEach(v => mtxt(c, String(v), 72, 448 + 54 * (1 - v / 4.5), 11, "#bbb", "center"));
@@ -5757,7 +5781,7 @@ function drawEISSub(c) {
     mtxt(c, "Mode: " + S.antiIce, 160, 100, 20, CYAN);
     [["L", 220], ["R", 340]].forEach(([lab, bx]) => {
       prect(c, bx, 140, 44, 200, "#101010", "#555");
-      if (e.tks !== null) prect(c, bx, 140 + 200 * 0.35, 44, 200 * 0.65, "#00ff00");
+      if (e.tks !== null) prect(c, bx, 140 + 200 * 0.35, 44, 200 * 0.65, PT.green);
       mtxt(c, lab, bx + 22, 366, 18, "#fff", "center");
       mtxt(c, String(e.tks === null ? "?" : e.tks), bx + 22, 392, 18, "#fff", "center");
     });
