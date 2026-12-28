@@ -1304,7 +1304,7 @@ console.log("ALL PASS (weather)");
  A(S.mfd.chart===true&&S.mfd.chartApt==="KCDW"&&!!S.mfd.chartPdf,"SHW CHRT opens KCDW chart "+S.mfd.chartPdf);
  S.mfd.chartTab="APR";const l=api.chartList();
  A(l.length===4&&l.every(c=>c.tab==="APR"),"chart APR tab list");
- S.mfd.cursorOn=true;S.mfd.chartIdx=0;api.fmsTurn(1,false);
+ const pick=n=>{Object.assign(S.mfd,{chartCur:true,chartBox:"APR",chartPick:false});api.fmsTurn(1,false);S.mfd.chartIdx=0;api.fmsTurn(n,false);};pick(1);
  A(S.mfd.chartIdx===1,"FMS scrolls chart list");api.entPress();
  A(S.mfd.chartPdf===l[1].pdf,"ENT selects chart "+S.mfd.chartPdf);
  api.chartOpen("KMMU");
@@ -1317,19 +1317,15 @@ console.log("ALL PASS (weather)");
  api.chartOpen();
  A(S.mfd.chartApt==="KTEB"&&!!S.mfd.chartPdf,
    "generic SHW CHRT -> FPL destination KTEB plate "+S.mfd.chartPdf);
- A(S.mfd.chartCur===true,"chart selection cursor on at open");
+ A(S.mfd.chartCur===false,"the cursor is off until the FMS push [guide p. 510]");
  // ident normalization + stale empty tab recovery
  S.mfd.chartTab="WX";api.chartOpen("cdw");
  A(S.mfd.chartApt==="KCDW"&&S.mfd.chartTab==="APR"&&!!S.mfd.chartPdf,
    "CDW normalized KCDW, WX tab -> APR "+S.mfd.chartPdf);
  // select LOC RWY 22 via FMS + ENT
  const locIdx=api.chartList().findIndex(c=>c.name==="LOC RWY 22");
- S.mfd.chartIdx=0;api.fmsTurn(locIdx,false);api.entPress();
+ pick(locIdx);api.entPress();
  A(S.mfd.chartPdf==="05275L22.PDF","ENT selects KCDW LOC RWY 22 plate");
- // FMS outer cycles embedded airports
- api.fmsTurn(1,true);
- A(S.mfd.chartApt==="KTEB"&&!!S.mfd.chartPdf,"FMS outer cycles airport KTEB");
- api.fmsTurn(-1,true);A(S.mfd.chartApt==="KCDW","FMS outer back to KCDW");
  // explicit unavailable airport -> chooser ENT recovers
  api.chartOpen("KMMU");S.mfd.chartIdx=0;api.entPress();
  A(S.mfd.chartApt==="KCDW"&&!!S.mfd.chartPdf,
@@ -2779,3 +2775,10 @@ const fmsPick=(label,pfd)=>{api.rightKey("MENU",pfd);const m=pfd?S.pfdMenu:S.mfd
  fmsClean();api.chartOpen("KTEB");const at=[m.chartApt,m.chartIdx,m.chartPdf].join();w=menu("MFD");fmsBig("MFD");fmsSmall("MFD");A([m.chartApt,m.chartIdx,m.chartPdf].join()===at&&w.idx===Math.min(2,w.items.length-1),"over a chart the knob is the menu's");fmsPush("MFD");A(!m.menu&&m.chart,"a push leaves the chart");m.chart=false;
  fmsClean();api.rightKey("FPL",true);const on=S.pfd.fplCursorOn;menu("PFD");fmsSmall("PFD");fmsPush("PFD");A(!S.pfdMenu&&S.pfd.fplWindow&&S.pfd.fplCursorOn===on,"PFD: a push removes the menu and leaves the window's cursor");api.rightKey("FPL",true);
  api.rightKey("D\u2192",true);menu("PFD");fmsPush("PFD");A(!S.pfdMenu&&!!S.dtoWin,"over the Direct-To Window: only the menu");S.dtoWin=null;fmsClean();console.log("ALL PASS (page menus)");}
+{ // Charts: Airport Identifier Box and Approach Box [guide p. 510, 531]
+ const m=S.mfd,ent=()=>api.rightKey("ENT",false),draw=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000);};fmsClean();m.chartTab="APR";api.chartOpen("KCDW");const first=m.chartPdf;
+ fmsPush("MFD");A(m.chartCur&&m.chartBox==="APT"&&!m.chartPick,"the push turns the cursor on");draw();fmsSmall("MFD");A(S.wpe&&S.wpe.use==="CHART","small knob: an identifier");draw();fmsPush("MFD");A(!S.wpe&&m.chartApt==="KCDW"&&m.chartCur,"a push cancels it");
+ fmsSmall("MFD");S.wpe.text="";S.wpe.pos=0;for(const ch of "KTEB")api.wpeType(ch);ent();A(m.chartApt==="KTEB"&&m.chartCur&&!!m.chartPdf,"ENT: the other airport's chart");fmsSmall("MFD");for(const ch of "DOWDY")api.wpeType(ch);S.wpe.text="DOWDY";ent();A(!!S.wpe&&m.chartApt==="KTEB","an intersection has none");S.wpe=null;
+ api.chartOpen("KCDW");fmsPush("MFD");fmsBig("MFD");A(m.chartBox==="APR"&&!m.chartPick,"large knob: the Approach Box");fmsSmall("MFD");A(m.chartPick&&m.chartIdx===0&&m.chartPdf===first,"small knob: the list");fmsBig("MFD",2);fmsSmall("MFD",-1);A(m.chartIdx===1&&m.chartApt==="KCDW","either knob scrolls it");draw();
+ fmsPush("MFD");A(!m.chartPick&&m.chartCur&&m.chartPdf===first,"a push closes the list");ent();A(m.chartPdf===first,"then ENT changes nothing");fmsSmall("MFD");fmsSmall("MFD");ent();A(m.chartPdf===api.chartList()[1].pdf&&!m.chartPick,"ENT shows the chart");
+ fmsPush("MFD");S.setup.pageNav="ON";fmsBig("MFD");A(m.page==="WPTAPT"&&!m.chart,"without the cursor the knob turns the pages");m.chart=false;fmsClean();console.log("ALL PASS (chart boxes)");}

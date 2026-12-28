@@ -314,7 +314,7 @@ function buildUnit(unit,isPFD){
    else if(S.mfd.editing)S.mfd.editing=false; // the old value stays
    else if(wxWin()&&!S.mfd.mapSetup)wxShut();
    else if(S.mfd.mapSetup)mapSetupClose(); // FMS push returns to base page [guide]
-   else if(S.mfd.chart)S.mfd.chartCur=!S.mfd.chartCur; // the chart has a cursor of its own
+   else if(S.mfd.chart){if(S.mfd.chartPick)S.mfd.chartPick=false;else S.mfd.chartCur=!S.mfd.chartCur;S.mfd.tabsUntil=0;}
    else if(S.mfd.catEdit&&S.mfd.cursorOn&&S.mfd.page==="FPLCAT")S.mfd.catEdit=S.mfd.cursorOn=false; // leaves the Stored Flight Plan Page [guide p. 212]
    else{S.mfd.cursorOn=!S.mfd.cursorOn;S.mfd.tabsUntil=0;S.vnv.edit=false;if(S.mfd.cursorOn&&NRST_BOXES[S.mfd.page])nrstBox(NRST_BOXES[S.mfd.page][0]);if(S.mfd.cursorOn&&S.mfd.page==="FPL"){S.fplCursor=clamp(S.fplActive+1,0,S.fpl.length);S.fplHead=null;S.fplAlt=false;}} },58);
  // softkeys: face 48x33 y825-858, pitch 85.45 centres 161.1+85.45k,
@@ -739,6 +739,13 @@ function tripSetMode(mode){const m=mfdSoftInit();m.tripMode=mode;
 function chkAdvance(){const m=S.mfd,items=CHECKLIST[m.chkCat][1];
  if(m.chkItem<items.length)m.chkItem++; // onto GO TO NEXT CHECKLIST? row
  else if(m.chkCat<CHECKLIST.length-1){m.chkCat++;m.chkItem=0;m.chkEmerg=false;}}
+// A chart: with the cursor on, the large knob goes from the Airport Identifier Box to the Approach Box, the small one enters
+// an identifier in the first and opens the list in the second, which either knob then scrolls [guide p. 510, 531]
+const chartTop=()=>S.mfd.chart&&!S.mfd.menu&&!S.mfd.mapSetup&&!(S.dtoWin&&S.dtoWin.unit!=="PFD");
+function chartTurn(d,outer){ const m=mfdSoftInit(),n=chartList().length,go=k=>{m.chartIdx=clamp(m.chartIdx+d,0,Math.max(k-1,0));};
+ if(m.chartPick)go(n); else if(!n&&(!m.chartCur||m.chartBox==="APR"&&!outer))go(chartAptIds().length); // CHART NOT AVAILABLE: the airports that have one
+ else if(!m.chartCur)return false; else if(outer)m.chartBox=d>0?"APR":"APT"; else if(m.chartBox==="APT")wpeOpen("MFD",d,"CHART");
+ else{m.chartPick=true;m.chartIdx=Math.max(chartList().findIndex(c=>c.pdf===m.chartPdf),0);} return true; }
 // The weather text or the legends on the Weather Data Link page: a push, CLR, and for the legends ENT, remove them [guide p. 297, 308]
 const wxWin=()=>S.mfd.page==="WX"&&(S.mfd.wxInfo||mfdSoftInit().wxProd.LEGEND);
 function wxShut(){ if(S.mfd.wxInfo)S.mfd.wxInfo=null; else S.mfd.wxProd.LEGEND=false; }
@@ -911,7 +918,7 @@ function clrPress(hold,isPFD){
  if(S.mfdSoft===16){S.mfdSoft=0;return;}
  if(S.mfdSoft===10){S.mfdSoft=5;return;}
  if(S.mfdSoft===14||S.mfdSoft===15){S.mfdSoft=13;return;}
- if(S.mfd.chart){S.mfd.chart=false;S.mfdSoft=0;return;}
+ if(S.mfd.chart){if(S.mfd.chartPick)S.mfd.chartPick=false;else{S.mfd.chart=false;S.mfdSoft=0;}return;}
  if(S.mfd.info){S.mfd.info=null;return;}
  if(S.mfd.mapSetup){mapSetupClose();return;} // CLR returns to base page [guide]
  if(S.mfd.eis){S.mfd.eis=null;S.mfdSoft=0;return;}
@@ -933,8 +940,8 @@ function chartContextApt(){ const p=S.mfd.page;
  return null;} // generic: chartDefaultApt() destination/FPL airport
 function entPress(){ const p=S.mfd.page; S.fmsUnit="MFD"; if(fmsWinKey("MFD","ENT"))return;
  if(S.mfd.mapSetup){mapSetupEnt();return;} // ENT accepts field, highlights next [guide]
- if(S.mfd.chart&&!S.mfd.menu){const m=mfdSoftInit(),l=chartList();
-  if(l[m.chartIdx]){m.chartPdf=l[m.chartIdx].pdf;m.chartZoom=1;m.chartPanX=0;m.chartPanY=0;}
+ if(chartTop()){const m=mfdSoftInit(),l=chartList();
+  if(l.length){if(!m.chartPick||!l[m.chartIdx])return;m.chartPick=false;m.chartPdf=l[m.chartIdx].pdf;m.chartZoom=1;m.chartPanX=0;m.chartPanY=0;}
   else{const ids=chartAptIds(); // NOT AVAILABLE chooser
    if(ids[m.chartIdx])chartOpen(ids[m.chartIdx]);}
   return;}
@@ -985,19 +992,13 @@ function wptRows(p){ const kind={WPTAPT:"APT",WPTINT:"FIX",WPTNDB:"NDB",WPTVOR:"
   nearest(kind).filter(w=>w.dist<=200).slice(0,25); // [guide pp.175-179]
  return WPTS.filter(w=>w.kind===kind); }
 function fmsTurn(d,outer){ const p=S.mfd.page;
- if(S.mfd.chart&&!S.mfd.menu){ // ChartView: outer cycles embedded airports,
-  // inner scrolls plate list / NOT AVAILABLE chooser
-  if(outer)chartCycleApt(d);
-  else{const m=mfdSoftInit(),l=chartList();
-   const n=l.length||chartAptIds().length;
-   m.chartIdx=clamp(m.chartIdx+d,0,Math.max(n-1,0));}
-  return;}
  if(fmsWinTurn("MFD",d,outer))return;
+ if(chartTop()&&chartTurn(d,outer))return;
  if(S.mfd.mapSetup){mapSetupTurn(d,outer);return;} // large=field, small=value [guide]
  if(S.dtoWin&&S.dtoWin.unit!=="PFD"&&!S.mfd.menu){dtoTurn(d,outer);return;}
  if(p==="XM"&&!S.mfd.menu&&xmTurn(d,outer))return;
  if(wxWin()&&!S.mfd.menu)return; // the knob is the window's: all of it shows, nothing to scroll
- const cursorActive=S.mfd.cursorOn||S.mfd.menu;
+ const cursorActive=mfdCur()||S.mfd.menu;
  if(!cursorActive){ const m=S.mfd,up=pageTabs(),until=Date.now()+1000*S.setup.pageNavTimeout; m.tabsUntil=until;
   if(!up&&S.setup.pageNav!=="ON")return; // the first click only shows the page group tabs [guide p. 30, 38]
   if(outer){ const gi=FMS_GROUPS.findIndex(([,pages])=>pages.includes(p));

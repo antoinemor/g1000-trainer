@@ -1301,7 +1301,8 @@ function wpeMatch(){ const e=S.wpe; if(!e)return null; if(e.tab!=null)return wpt
 function facMatch(s,apt){ const own={lat:S.lat,lon:S.lon},up=w=>w.name.toUpperCase(); let best=null;
  for(const w of WPTS){if(!w.name||!["APT","VOR","NDB","USER"].includes(w.kind)||apt&&!PROCDB[w.id]||!up(w).startsWith(s))continue;if(!best||up(w)<up(best)||up(w)===up(best)&&distNm(own,w)<distNm(own,best))best=w;} return best; }
 function wpeEnt(){ if(S.wpe.tab!=null&&S.wpe.row<0){wpeTurn(1,true);return true;} // from the list's name into the list [I]
- const w=wpeMatch(),u=S.wpe.use; if(!w||u==="PROC"&&!PROCDB[w.id])return false; S.wpe=null;
+ const w=wpeMatch(),u=S.wpe.use; if(!w||u==="PROC"&&!PROCDB[w.id]||u==="CHART"&&w.kind!=="APT")return false; S.wpe=null;
+ if(u==="CHART"){recall(w.id);chartOpen(w.id);S.mfd.chartCur=true;return true;}
  if(u==="RAIM"){recall(w.id);return raimSet("wpt",w.id);}
  if(u==="CPF"){Object.assign(S.fplWin,{id:w.id,to:closestPoint(w.id)});recall(w.id);return true;}
  if(u==="PROC"){Object.assign(S.proc,{idx:0,trans:0,rwy:0,shut:false});S.procAirport=w.id;recall(w.id);if(procList(w.id,S.proc.kind).length)S.proc.stage=1;return true;}

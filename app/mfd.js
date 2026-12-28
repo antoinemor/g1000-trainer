@@ -2131,7 +2131,7 @@ function chartOpen(apt){const m=mfdSoftInit();fmsDrop("MFD");
  // Generic SHW CHRT (no arg): destination/FPL airport with plates.
  m.chartApt=apt?chartNormApt(apt):chartDefaultApt();
  m.chart=true;S.mfdSoft=20;m.chartIdx=0;m.chartZoom=1;m.chartPanX=0;m.chartPanY=0;
- m.chartCur=true; // selection list visible, FMS inner scrolls
+ m.chartCur=m.chartPick=false;m.chartBox="APT"; // the push turns the cursor on [guide p. 510, 531]
  if(!chartList().length&&chartHas(m.chartApt)){
   // stale tab with no plates here (WX/NOTAM/DP at KCDW): land on APR
   for(const t of["APR","INFO-1","STAR","DP","CHRT"]){m.chartTab=t;
@@ -2139,9 +2139,6 @@ function chartOpen(apt){const m=mfdSoftInit();fmsDrop("MFD");
  const list=chartList();
  const info=list[0];
  m.chartPdf=info?info.pdf:null; return m.chartApt;}
-function chartCycleApt(d){const m=mfdSoftInit(),ids=chartAptIds();
- if(!ids.length)return; const i=ids.indexOf(m.chartApt);
- chartOpen(ids[(i+d+ids.length)%ids.length]);}
 function drawChart(c){const m=mfdSoftInit();
  c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");
  const list=chartList();
@@ -2150,9 +2147,10 @@ function drawChart(c){const m=mfdSoftInit();
  // no cycle strip on the real page (database cycle is on AUX
  // System Status DATABASE window)
  rect(c,0,0,873,52,"#202020");
- rect(c,8,6,120,40,C.blk,C.w);
+ const box=(b,x,w)=>{rect(c,x,6,w,40,C.blk,C.w);if(m.chartCur&&m.chartBox===b)rect(c,x+3,9,w-6,34,"rgba(0,255,255,0.25)");};
+ box("APT",8,120);
  txt(c,m.chartApt||"----",68,32,20,C.cyn,"c");
- rect(c,140,6,520,40,C.blk,C.w);
+ box("APR",140,520);
  txt(c,sel?sel.name:(m.chartTab==="WX"?"WEATHER":m.chartTab==="NOTAM"?"NOTAM":""),152,32,17,C.w);
  if(!sel){ // CHART NOT AVAILABLE banner [guide Fig 8-22] + chooser
   rect(c,186,240,500,54,C.blk,C.yel);
@@ -2189,8 +2187,8 @@ function drawChart(c){const m=mfdSoftInit();
  txt(c,"NOT TO SCALE",16,662,14,C.yel);
  drawOwnshipMap(c,168,662,0);
  LN(c,156,650,180,674,"#FF2020",3);
- // selection list when cursor on (FMS scroll + ENT) [guide Fig 8-24]
- if(m.chartCur&&list.length){
+ // the charts to choose from, once the small knob turns on the Approach Box [guide Fig 8-25]
+ if(m.chartPick&&list.length){
   const lw=330,lh=Math.min(560,44+list.length*30);
   rect(c,873-lw-8,48,lw,lh,"rgba(32,32,32,0.95)",C.w);
   txt(c,m.chartApt+" "+m.chartTab,873-lw+6,68,14,C.cyn);
@@ -2275,7 +2273,8 @@ function drawMfdContent(c,page){
  else drawAux(c,page);
 }
 // The page selection window, up for a few seconds once the FMS knob turns: the pages of the group over the page group tabs [guide Fig 1-22, p. 38]
-const pageTabs=()=>S.mfd.tabsUntil>Date.now()&&!S.mfd.cursorOn&&!S.mfd.menu&&!S.mfd.chart&&!fmsWin("MFD")&&!(S.dtoWin&&S.dtoWin.unit!=="PFD");
+const mfdCur=()=>S.mfd.chart?S.mfd.chartCur:S.mfd.cursorOn; // a chart has a cursor of its own
+const pageTabs=()=>S.mfd.tabsUntil>Date.now()&&!mfdCur()&&!S.mfd.menu&&!fmsWin("MFD")&&!(S.dtoWin&&S.dtoWin.unit!=="PFD");
 function drawPageTabs(c,page){ const g=FMS_GROUPS.find(([,l])=>l.includes(page)),l=g?g[1]:[],tab=n=>n==="LST"?"\u2713LST":n,w=FMS_GROUPS.reduce((a,[n])=>a+txtW(c,tab(n),17)+12,16),h=30+l.length*24,x=1020-w,y=741-h,ty=741-28;
  rect(c,x,y,w,h,"#202020","#808080"); l.forEach((p,i)=>txt(c,MFD_TITLES[p].split(" - ")[1],x+12,y+16+i*24,17,p===page?C.cyn:"#808080"));
  let px=x+14; const at=[x]; for(const[n]of FMS_GROUPS){const on=g&&n===g[0],tw=txtW(c,tab(n),17);txt(c,tab(n),px,ty+15,17,on?C.cyn:"#808080");
