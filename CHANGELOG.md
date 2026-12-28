@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.0 — 2026-12-28
+
+Engine quadrant levers + POH model + cowl flaps, instructor panel, club checklists.
+
 ## 0.11.0 — 2026-12-28
 
 Approach/AP matrix, sim rate, exercises (XC/holds/lean/fuzz/wx/failures/Perspective+), twin+Perspective EIS kinds, unification plan.
