@@ -3019,7 +3019,7 @@ function drawPerspSvt(c, cx, hy0) {
         c.closePath(); c.fillStyle = "rgba(200,200,200,0.85)"; c.fill();
         c.strokeStyle = "#fff"; c.lineWidth = 2; c.stroke();
         const mid = perspSvtProject(ctr, cx, hy0, B);
-        if (mid) ptxt(c, dest.id + " " + mm[1], mid[0], mid[1] - 16,
+        if (mid && mid[0] > 40 && mid[0] < X(1) - 40 && mid[1] > Y(g.topBarH) + 24 && mid[1] < Y(g.infoY)) ptxt(c, dest.id + " " + mm[1], mid[0], mid[1] - 16,
                       20, "#fff", "center");
       }
     }
