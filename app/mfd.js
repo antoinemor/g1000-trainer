@@ -129,7 +129,7 @@ function mfdSoftInit(){ const m=S.mfd; // lazy state (state.js untouched)
  m.trafficTis??=true; m.trafficMute??=false; m.chkEmerg??=false;
  m.nrstField??="APT"; m.nrstApr??=0;
  m.tripMode??="AUTO"; m.tripSel??="FPL"; m.tripManual??=null; m.tripCursor??=0;
- m.utilCursor??=0; m.gpsRx??=1; m.gpsView??="RAIM"; m.sbasOn??=true; m.raimState??="COMPUTE RAIM?"; m.raim??={}; m.raimCur??=0; m.sbas??=[0,false,false]; m.sbasCur??=0;
+ m.utilCursor??=0; m.gpsRx??=1; m.gpsView??="RAIM"; m.raimState??="COMPUTE RAIM?"; m.raim??={}; m.raimCur??=0; m.sbasCur??=0;
  m.sysWindow??="LRU"; m.sysDb??="MFD1 DB"; m.sysCursor??=0; m.annTestAt??=-9;
  m.chartOptAt??=0; return m; }
 function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
@@ -161,6 +161,7 @@ function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
    6:"STRMSCP",7:"NEXRAD",8:"XM LTNG",11:"BACK",12:"CHKLIST"});
  if(p==="FPL"&&S.mfdSoft===4) // VIEW [tree14]
   return L({5:"WIDE",6:"NARROW",8:"LEG-LEG",9:"CUM",11:"BACK",12:"CHKLIST"});
+ if(p==="XM"&&S.mfdSoft>=5&&S.mfdSoft<=10&&S.time-(m.xmSoftAt??S.time)>45)S.mfdSoft=0; // [guide p. 570-572]
  if(p==="XM"&&S.mfdSoft===5)return L({5:"CH -",6:"CH +",7:"DIR CH",11:"BACK",12:"CHKLIST"});
  if(p==="XM"&&S.mfdSoft===10) // DIR CH digit entry [guide]; BACK->CHNL [tree8]
   return L({1:"1",2:"2",3:"3",4:"4",5:"5",6:"6",7:"7",8:"8",9:"9",10:"0",11:"BACK",12:"CHKLIST"});
@@ -205,16 +206,7 @@ function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
  if(p==="NRSTVOR")return L({1:"ENGINE",3:"MAP",5:"VOR",6:"FREQ",11:"SHW CHRT",12:"CHKLIST"}); // [guide Fig 4-25]
  if(p.startsWith("NRST"))
   return L({1:"ENGINE",3:"MAP",11:"SHW CHRT",12:"CHKLIST"});
- if(p==="XM")return L({1:"ENGINE",3:"RADIO",4:"INFO",5:"LOCK",6:"CHNL",7:"CATGRY",8:"VOL",
-  10:"PRESETS",12:"CHKLIST"}); // tree7: RADIO3 replaces MAP3
- if(p==="TRIP") // AUTO/MANUAL + FPL/WPTS [guide p.252]; positions inferred
-  return L({1:"ENGINE",3:"MAP",5:"AUTO",6:"MANUAL",7:"FPL",8:"WPTS",12:"CHKLIST"});
- if(p==="GPS") // GPS1/GPS2 receiver + RAIM/SBAS [guide p.25-28]; pos. inferred
-  return L({1:"ENGINE",3:"MAP",5:"GPS1",6:"GPS2",7:"RAIM",8:"SBAS",12:"CHKLIST"});
- if(p==="SETUP") // DFLTS restores defaults [guide p.34ff]; position inferred
-  return L({1:"ENGINE",3:"MAP",11:"DFLTS",12:"CHKLIST"});
- if(p==="SYSTEM") // LRU/ARFRM windows, display DB, ANN TEST [guide p.40]
-  return L({1:"ENGINE",3:"MAP",5:"LRU",6:"ARFRM",7:m.sysDb,8:"ANN TEST",12:"CHKLIST"});
+ if(auxSoft(p))return L(auxSoft(p));
  if(p==="CHKLIST"){ // SYSTEM/CHECK/EXIT/EMERGCY [guide Fig 8-103];
   // CHECK<->UNCHECK dynamic; RETURN from emergency [p.578]
   const o={1:"SYSTEM",6:S.mfd.chkDone[S.mfd.chkCat+":"+S.mfd.chkItem]?"UNCHECK":"CHECK",
@@ -280,13 +272,14 @@ function mfdSoftStateOf(lb){ const p=S.mfd.page,m=mfdSoftInit();
  if(p==="WX"&&S.mfdSoft===15&&lb!=="PREV"&&lb!=="NEXT"&&lb!=="LEGEND"&&lb!=="BACK"&&lb!=="CHKLIST")
   return m.wxWind===lb?"sel":"";
  if(lb==="RADIO"||lb==="INFO"||lb==="LOCK")return m.xm.mode===lb?"sel":"";
+ if(p==="XM"&&/^(MUTE|VOL [-+])$/.test(lb)&&xmHeld())return "dim";
  if(lb==="MUTE"&&p==="XM")return m.xmMute?"sel":"";
  if(/^PS\d+$/.test(lb))return m.xmPresetSel===+lb.slice(2)?"sel":"";
  return ""; }
 const MFD_TITLES={NAVMAP:"MAP - NAVIGATION MAP",TRAFFIC:"MAP - TRAFFIC MAP",STRMSCP:"MAP - STORMSCOPE",
  WX:"MAP - WEATHER DATA LINK",TERRAIN:"MAP - TERRAIN",WPTAPT:"WPT - AIRPORT INFORMATION",WPTINT:"WPT - INTERSECTION INFORMATION",
  WPTNDB:"WPT - NDB INFORMATION",WPTVOR:"WPT - VOR INFORMATION",WPTUSR:"WPT - USER WPT INFORMATION",
- TRIP:"AUX - TRIP PLANNING",UTILITY:"AUX - UTILITY",GPS:"AUX - GPS STATUS",XM:"AUX - XM INFORMATION",
+ TRIP:"AUX - TRIP PLANNING",UTILITY:"AUX - UTILITY",GPS:"AUX - GPS STATUS",XM:"AUX - XM RADIO",
  SETUP:"AUX - SYSTEM SETUP",SYSTEM:"AUX - SYSTEM STATUS",NRSTAPT:"NRST - NEAREST AIRPORTS",
  NRSTINT:"NRST - NEAREST INT",NRSTNDB:"NRST - NEAREST NDB",NRSTVOR:"NRST - NEAREST VOR",
  NRSTUSR:"NRST - NEAREST USR",NRSTFREQ:"NRST - NEAREST FREQ",NRSTAIRSPACE:"NRST - NEAREST AIRSPACE",
@@ -1700,54 +1693,6 @@ function drawWPTNRST(c,page){
   else lab(c,"----",X+7,574);}
  c.restore();
 }
-function drawSETUP(c){
- c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");
- gbox(c,26,24,820,104,"PILOT PROFILE");
- lab(c,"ACTIVE",34,54);lab(c,"USED",34,84);lab(c,"AVAILABLE",34,114);
- val(c,S.profile.active,428,54,"r");
- txt(c,String(S.profile.used),641,46,17,C.cyn,"c");txt(c,String(10-S.profile.used),641,76,17,C.cyn,"c");
- LN(c,436,36,436,116,C.w,1);LN(c,26,152,846,152,C.w,1);
- const boxes=[["DATE / TIME",26,176,256],["DISPLAY UNITS",26,334,256],
-  ["PAGE NAVIGATION",26,602,256],
-  ["AIRSPACE ALERTS",308,176,256],["MFD DATA BAR FIELDS",590,176,256],
-  ["GPS CDI",590,324,256],["FLIGHT DIRECTOR",590,412,256],
-  ["COM CONFIG",590,470,256],["NEAREST APT",590,528,256],
-  ["BARO TRANSITION ALERT",590,616,256]]; // [guide p.34-39]
- const row=(f,x,y,w,label)=>{const gi=SETUP_FIELDS.indexOf(f);
-  if(S.mfd.cursorOn&&gi===S.setupCursor)rect(c,x+4,y-20,w-8,26,S.mfd.editing?"rgba(255,255,0,0.25)":"rgba(0,255,255,0.18)");
-  if(label)lab(c,label,x+8,y);const ck=clockStrings();
-  if(!numDraw(c,f.key,x+w-8,y-8,"r"))val(c,f.key==="date"?ck.date:f.key==="time"?ck.time:S.mfd.editing&&S.mfd.editing.key===f.key?S.mfd.editing.value:S.setup[f.key],x+w-8,y,"r");};
- for(const[bn,x,y,w]of boxes){
-  const rows=SETUP_FIELDS.filter(f=>f.box===bn);
-  gbox(c,x,y,w,bn==="GPS CDI"?74:14+rows.length*30,bn);
-  rows.forEach((f,i)=>row(f,x,y+30+30*i,w,f.label));}
- const arvRows=SETUP_FIELDS.filter(f=>f.box==="ARRIVAL / AUDIO"&&f.key!=="voice");
- gbox(c,308,500,256,14+arvRows.length*30,"ARRIVAL ALERT");
- arvRows.forEach((f,i)=>row(f,308,530+30*i,256,f.key==="arvAlert"?null:f.label));
- const voi=SETUP_FIELDS.find(f=>f.key==="voice");
- gbox(c,308,588,256,44,"AUDIO ALERT");if(voi)row(voi,308,618,256,"VOICE");
- lab(c,"SYSTEM CDI",598,384);val(c,cdiFullScale().toFixed(2)+"NM",838,384,"r"); // readout [guide p.38]
- // The choices for a data bar field, while it is being changed [guide p. 38]
- const ed=S.mfd.editing&&SETUP_FIELDS[S.setupCursor],bar=ed?SETUP_FIELDS.filter(f=>f.opts===DATABAR_OPTS).indexOf(ed):-1;
- if(bar>=0)pickList(c,764,216+30*bar,{items:ed.opts.map(o=>[o]),at:ed.opts.indexOf(S.mfd.editing.value??S.setup[ed.key])},8,640);
- c.restore();
-}
-// AUX pages [Pilot's Guide 190-00498-08: Trip p.249-252, Utility
-// p.41-43, GPS Status p.25-28, System Status p.40]. Synthetic sensor
-// values; dashed where the guide needs a database we do not have [U].
-function auxPage(c,boxes){c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");
- boxes.forEach(([title,x,y,w,rows])=>{gbox(c,x,y,w,14+rows.length*30,title);
-  rows.forEach((r,i)=>{lab(c,r[0],x+8,y+30+i*30);val(c,String(r[1]),x+w-8,y+30+i*30,"r");});});
- c.restore();}
-const fmtHM=h=>{if(!isFinite(h)||h<0)return"---";const m=Math.round(h*60);
- return Math.floor(m/60)+":"+String(m%60).padStart(2,"0");};
-const fmtETE=fmtHM; // ETE is H:MM at any duration [guide p.250]
-function tripInputs(){const m=mfdSoftInit();
- const auto={dep:clockStrings().time,gs:S.gs,ff:S.engine.ff,
-  fob:S.engine.galRem??(S.engine.fuelL+S.engine.fuelR),cas:S.ias,alt:S.alt,
-  baro:S.baro,tat:S.oat};
- return m.tripMode==="MANUAL"&&m.tripManual?{...auto,...m.tripManual}:auto;}
-
 // Sunrise/sunset: NOAA solar algorithm (public-domain formulas),
 // zenith 90.833 deg. Returns local HH:MM at lat/lon for date.
 function sunTimes(lat,lon,date,tzOffH){const start=Date.UTC(date.getUTCFullYear(),0,0);
@@ -1763,181 +1708,12 @@ function sunTimes(lat,lon,date,tzOffH){const start=Date.UTC(date.getUTCFullYear(
  const fmt=min=>{min=((min+tzOffH*60)%1440+1440)%1440;
   return String(Math.floor(min/60)).padStart(2,"0")+":"+String(Math.round(min%60)).padStart(2,"0");};
  return{sunrise:fmt(720-4*(lon+ha)-eq),sunset:fmt(720-4*(lon-ha)-eq)};}
-function tripCalc(){const m=mfdSoftInit(),inp=tripInputs(),pos={lat:S.lat,lon:S.lon};
- let pts,legs,from,to;
- if(m.tripSel==="WPTS"){to=activeDest()||wpt(S.fpl[S.fpl.length-1]);
-  pts=to?[pos,to]:[pos];legs=1;from="P.POS";}
- else{const rest=S.fpl.slice(S.fplActive+1).map(wpt).filter(Boolean);
-  pts=[pos,...rest];legs=Math.max(rest.length,1);from="P.POS";
-  to=rest[rest.length-1]||null;}
- let dis=0;for(let i=1;i<pts.length;i++)dis+=distNm(pts[i-1],pts[i]);
- const dtk=legs===1&&to?ang3(dispAngle(brgTo(pos,to))):"---"; // dashed unless single leg [p.250]
- const ete=inp.gs>5?dis/inp.gs:NaN,eta=new Date(Date.now()+(isFinite(ete)?ete:0)*3600e3+
-  (parseInt(S.setup.timeOff)||0)*3600e3);
- const endur=inp.ff>0.1?inp.fob/inp.ff:NaN,fuelReq=isFinite(ete)?ete*inp.ff:NaN;
- const isa=15-1.98*inp.alt/1000;
- return{inp,dis,dtk,ete,to,from,legs,
-  eta:isFinite(ete)?String(eta.getUTCHours()).padStart(2,"0")+":"+
-   String(eta.getUTCMinutes()).padStart(2,"0"):"---",
-  eff:inp.ff>0.1?inp.gs/inp.ff:NaN,endur,fuelReq,
-  remFuel:isFinite(fuelReq)?inp.fob-fuelReq:NaN,
-  remEndur:isFinite(endur)&&isFinite(ete)?endur-ete:NaN,
-  range:isFinite(endur)?endur*inp.gs:NaN,
-  densAlt:inp.alt+120*(S.oat-isa)};}
-function drawTrip(c){const m=mfdSoftInit(),t=tripCalc(),inp=t.inp;
- c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");
- gbox(c,26,24,820,74,"TRIP PLANNING");
- lab(c,"PAGE MODE",34,54);val(c,m.tripMode==="AUTO"?"AUTOMATIC":"MANUAL",300,54,"r");
- lab(c,m.tripSel==="FPL"?"FPL 00  LEG REM":"WAYPOINTS",449,54);
- val(c,t.from+" -> "+(t.to?t.to.id:"---"),838,54,"r");
- lab(c,"PREVIEW",34,84);
- val(c,m.tripSel==="FPL"?S.fpl.join(" - "):t.from+" - "+(t.to?t.to.id:"---"),838,84,"r");
- const dash="---"; // ESA needs terrain DB [U]
- const sunAt=t.to||{lat:S.lat,lon:S.lon};
- const sun=sunTimes(sunAt.lat,sunAt.lon,new Date(),parseInt(S.setup.timeOff)||0);
- auxBoxes(c,[
-  ["TRIP STATISTICS",26,118,397,[["DESIRED TRACK",t.dtk],["DISTANCE",U.dis(t.dis)],
-   ["EST TIME ENROUTE",fmtETE(t.ete)],["EST TIME OF ARRIVAL",t.eta],
-   ["ENROUTE SAFE ALT",dash],["SUNRISE (LOCAL)",sun.sunrise],["SUNSET (LOCAL)",sun.sunset]]],
-  ["FUEL STATISTICS",26,362,397,[["EFFICIENCY",isFinite(t.eff)?t.eff.toFixed(1)+"NM/GAL":dash],
-   ["TOTAL ENDURANCE",fmtHM(t.endur)],["REMAINING FUEL",isFinite(t.remFuel)?U.fuel(t.remFuel):dash],
-   ["REMAINING ENDURANCE",fmtHM(t.remEndur)],["FUEL REQUIRED",isFinite(t.fuelReq)?U.fuel(t.fuelReq):dash],
-   ["TOTAL RANGE",isFinite(t.range)?U.dis(t.range):dash]]],
-  ["OTHER STATISTICS",26,576,397,[["DENSITY ALTITUDE",U.alt(t.densAlt)],
-   ["TRUE AIRSPEED",U.spd(S.tas)]]]]);
- // Input data (sensor in AUTO, pilot-entered in MANUAL [p.249])
- const rows=[["DEP TIME",inp.dep],["GROUND SPEED",U.spd(inp.gs)],
-  ["FUEL FLOW",inp.ff.toFixed(1)+"GPH"],["FUEL ON BOARD",U.fuel(inp.fob)],
-  ["CALIBRATED AS",U.spd(inp.cas)],["IND ALTITUDE",U.alt(inp.alt)],
-  ["BARO PRESSURE",U.press(inp.baro)],["TOTAL AIR TEMP",U.temp(inp.tat)]];
- gbox(c,449,118,397,14+rows.length*30,"TRIP INPUT DATA");
- rows.forEach((r,i)=>{const y=148+i*30;
-  if(S.mfd.cursorOn&&m.tripMode==="MANUAL"&&m.tripCursor===i)
-   rect(c,453,y-20,389,26,"rgba(0,255,255,0.18)");
-  lab(c,r[0],457,y);val(c,r[1],838,y,"r");});
- gbox(c,449,392,397,258,"SELECTED FLIGHT PLAN");
- const rest=m.tripSel==="FPL"?S.fpl.slice(S.fplActive+1):[t.to?t.to.id:"---"];
- rest.slice(0,7).forEach((id,i)=>{lab(c,(i===0?"FROM P.POS TO ":"VIA ")+id,457,422+i*30);});
- c.restore();}
-function auxBoxes(c,boxes){boxes.forEach(([title,x,y,w,rows])=>{
- gbox(c,x,y,w,14+rows.length*30,title);
- rows.forEach((r,i)=>{lab(c,r[0],x+8,y+30+i*30);val(c,String(r[1]),x+w-8,y+30+i*30,"r");});});}
 const fmtHMS=sec=>{sec=Math.max(0,Math.floor(sec));
  return String(Math.floor(sec/3600)).padStart(2,"0")+":"+
   String(Math.floor(sec/60)%60).padStart(2,"0")+":"+
   String(sec%60).padStart(2,"0");};
-function drawUtility(c){const m=mfdSoftInit(),u=S.mfd.util,t=S.mfd.trip;
- c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");
- const gen=S.timer,genState=timerPrompt();
- const dep=u.depTime?clockStrings(new Date(u.depTime)).time:"---";
- const e=m.editing||{},dir=e.key==="timer"?e.value:gen.mode;
- const timers=[["GENERIC",fmtHMS(gen.elapsed),genState],
-  ["FLIGHT",fmtHMS(u.timer),e.key==="flightCrit"?e.value:u.flightCrit],["DEPARTURE TIME",dep,e.key==="depCrit"?e.value:u.depCrit]];
- gbox(c,26,24,397,14+timers.length*30,"TIMERS");
- timers.forEach((r,i)=>{const y=54+i*30;
-  // cursor fields: 0 generic direction, 1 its time, 2 start/stop/reset, 3 flight criterion, 4 departure criterion
-  const field=(k,s,x)=>{if(S.mfd.cursorOn&&k===m.utilCursor)rect(c,x-txtW(c,s,17)-4,y-20,txtW(c,s,17)+8,26,e.key?"rgba(255,255,0,0.25)":"rgba(0,255,255,0.18)");val(c,s,x,y,"r");};
-  lab(c,r[0],34,y);if(!i)field(0,dir==="DOWN"?"DN":dir,160);if(i||!numDraw(c,"timer",300,y-8,"r"))field(i?-1:1,r[1],300);field(i+2,r[2],415);});
- auxBoxes(c,[["TRIP STATISTICS",449,24,397,[
-   ["ODOMETER",U.dis(t.odo)],["TRIP ODOMETER",U.dis(t.tripOdo)],
-   ["TRIP AVG GS",U.spd(t.tripTime>1?t.tripOdo/(t.tripTime/3600):0)],
-   ["MAX GS",U.spd(t.maxGs)]]],
-  ["FLIGHT DATA LOGGER",26,178,397,[["STATUS","NO CARD"]]]]); // [guide p.579]
- gbox(c,26,262,820,254,"SCHEDULER");
- ["NAME","TYPE","DATE","TIME","REM"].forEach((h,i)=>
-  lab(c,h,[34,340,500,650,760][i],292));
- for(let i=0;i<5;i++){const y=322+i*36;
-  LN(c,34,y+10,838,y+10,"#404040",1);lab(c,"---",34,y);
-  lab(c,"ONE-TIME",340,y);lab(c,"---",760,y);}
- c.restore();}
-const GPS_SATS=[[7,40,62,5],[11,95,38,4],[14,150,70,5],[18,205,30,3],
- [22,250,55,4],[26,300,42,5],[29,335,75,4],[138,180,34,3]]; // synthetic PRN/az/el/SNR
-function fmtLatLonVal(v,lat){const h=lat?(v>=0?"N":"S"):(v>=0?"E":"W"),a=Math.abs(v);
- const d=Math.floor(a),mn=(a-d)*60;
- return h+d+"°"+mn.toFixed(2).padStart(5,"0")+"'";}
-function drawGPS(c){const m=mfdSoftInit(),rx=m.gpsRx,failed=failOn("gps"+rx);
- const sbas=m.sbasOn&&!failed;
- c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");
- gbox(c,26,24,300,300,"SATELLITE CONSTELLATION");
- const cx=176,cy=174;
- for(const r of[128,64]){c.beginPath();c.arc(cx,cy,r,0,7);
-  c.strokeStyle=C.w;c.lineWidth=1;c.stroke();}
- txt(c,"N",cx,38,14,C.w,"c");
- GPS_SATS.forEach(([prn,az,el])=>{const r=128*(90-el)/90,
-  x=cx+r*Math.sin(az*Math.PI/180),y=cy-r*Math.cos(az*Math.PI/180);
-  c.beginPath();c.ellipse(x,y,17,11,0,0,7);
-  if(!failed){c.fillStyle=prn===138?"#00C000":C.cyn;c.fill();}
-  c.strokeStyle=C.w;c.stroke();
-  txt(c,String(prn),x,y+5,12,failed?C.w:C.blk,"c");});
- const dash="---";
- auxBoxes(c,[["SATELLITE SIGNAL INFO",346,24,240,[
-   ["EPU",failed?dash:"12FT"],["DOP",failed?dash:"0.8"],
-   ["HFOM",failed?dash:"15FT"],["VFOM",failed?dash:"22FT"],
-   ["LAT",fmtLatLonVal(S.lat,true)],["LON",fmtLatLonVal(S.lon,false)],
-   ["TIME",clockStrings().time],["ALTITUDE",U.alt(S.alt)],
-   ["GROUND SPEED",U.spd(S.gs)],["TRACK",ang3(dispAngle(S.trk))]]],
-  ["GPS STATUS",606,24,240,[["RECEIVER","GPS"+rx],
-   ["SOLUTION",failed?"ACQUIRING":sbas?"3D DIFF NAV":"3D NAV"],
-   ["SBAS",!m.sbasOn?"DISABLED":failed?"INACTIVE":"ACTIVE"]]]]);
- gbox(c,606,148,240,176,m.gpsView==="RAIM"?"RAIM PREDICTION":"SBAS SELECTION");
- if(m.gpsView==="RAIM"){const d=activeDest();
-  if(S.mfd.cursorOn)rect(c,610,158+m.raimCur*30,232,26,m.editing?"rgba(255,255,0,0.25)":"rgba(0,255,255,0.18)");
-  [["WAYPOINT",m.raim.wpt||(d?d.id:dash)],["ARRIVAL TIME",raimTime()],
-   ["ARRIVAL DATE",raimDate(m.editing?m.editing.value:m.raim.date)]].forEach((r,i)=>{
-   lab(c,r[0],614,178+i*30);if(i!==1||!numDraw(c,"raim",838,170+i*30,"r"))val(c,r[1],838,178+i*30,"r");});
-  val(c,failed?"RAIM NOT AVAILABLE":m.raimState,614,268);}
- else{[["WAAS",m.sbasOn],["EGNOS",m.sbas[1]],["MSAS",m.sbas[2]]].forEach((r,i)=>{
-   const y=178+i*30;
-   if(S.mfd.cursorOn&&i===m.sbasCur)rect(c,610,y-20,232,26,"rgba(0,255,255,0.18)");
-   lab(c,(r[1]?"[✓] ":"[ ] ")+r[0],614,y);});}
- gbox(c,26,344,820,220,"GPS SIGNAL STRENGTH");
- GPS_SATS.forEach(([prn,,,snr],i)=>{const x=70+i*96,bh=failed?0:snr*26;
-  if(bh){rect(c,x,524-bh,44,bh,prn===138?"#00C000":"#00C000",C.w);
-   txt(c,"D",x+22,514-bh,14,C.w,"c");}
-  else rect(c,x,498,44,26,null,"#808080");
-  txt(c,String(prn),x+22,548,14,C.w,"c");});
- c.restore();}
-function lruRows(){const f=n=>failOn(n);
- return[["GDU 1040 PFD",f("pfdDisplay")],["GDU 1040 MFD",f("mfdDisplay")],
-  ["GIA 63W 1",f("gia1")],["GIA 63W 2",f("gia2")],
-  ["GRS 77 AHRS",f("ahrs")],["GDC 74A ADC",f("adc")],
-  ["GMU 44 MAGNETOMETER",f("magnetometer")],["GEA 71 ENGINE/AIRFRAME",f("gea")],
-  ["GTX 33 TRANSPONDER",f("xpdr")],["GMA 1347 AUDIO PANEL",false]];}
-function drawSystem(c){const m=mfdSoftInit();
- c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");
- const rows=lruRows();
- gbox(c,26,24,500,14+rows.length*30,"LRU INFO");
- rows.forEach((r,i)=>{const y=54+i*30;
-  if(S.mfd.cursorOn&&m.sysWindow==="LRU"&&m.sysCursor===i)
-   rect(c,30,y-20,492,26,"rgba(0,255,255,0.18)");
-  txt(c,r[1]?"X":"✓",44,y-6,17,r[1]?"#FF2020":"#00C000","c"); // [guide p.40]
-  lab(c,r[0],66,y);val(c,"---",518,y,"r");}); // SW version [U]
- auxBoxes(c,[["AIRFRAME",546,24,300,[["AIRCRAFT",S.aircraft],
-   ["SYSTEM ID","---"],["ANN TEST",S.time-m.annTestAt<0.4?"TESTING":"READY"]]]]);
- const dbs=[["NAVIGATION","---"],["TERRAIN","---"],["OBSTACLE","---"],
-  ["AIRPORT DIRECTORY","---"],
-  ["CHART (FLITECHARTS)",typeof CHART_META!=="undefined"?"CYCLE "+CHART_META.cycle:"---"]];
- gbox(c,26,464,820,14+dbs.length*30,"DATABASE - "+m.sysDb);
- dbs.forEach((r,i)=>{const y=494+i*30;
-  if(S.mfd.cursorOn&&m.sysWindow==="DB"&&m.sysCursor===i)
-   rect(c,30,y-20,812,26,"rgba(0,255,255,0.18)");
-  lab(c,r[0],34,y);val(c,r[1],620,y,"r");
-  lab(c,"EXPIRES ---",660,y);}); // database dates [U]
- c.restore();}
 function drawAux(c,page){
- if(page==="TRIP")drawTrip(c);
- else if(page==="UTILITY")drawUtility(c);
- else if(page==="GPS")drawGPS(c);
- else if(page==="SYSTEM")drawSystem(c);
- else if(page==="XM"){const e=S.mfd.editing,of=k=>e&&e.key===k?e.value:S.mfd.xm[k];
-  auxPage(c,[["XM INFORMATION",26,24,397,[
-   ["CHANNEL",of("ch")],["CATEGORY",of("cat")],["VOLUME",S.mfd.xm.vol],["MODE",S.mfd.xm.mode||"RADIO"]]],
-  ["WEATHER PRODUCTS",449,24,397,
-   ["NEXRAD","METAR","TAF","SIG/AIR","PIREP","WIND","FRZ LVL","LTNG",
-    "CELL MOV","ECHO TOP","COUNTY"].map(k=>
-     [k,(WX.live[k]?"LIVE ":"SAMPLE ")+
-       (wxExpired(k)?"EXPIRED":wxAgeLabel(k).slice(k.length+1)+" MIN")])]]);
-  if(e||S.mfd.cursorOn)rect(c,181,90+(e&&e.key==="cat"?30:0),389,26,e?"rgba(255,255,0,0.25)":"rgba(0,255,255,0.18)");}
+ if(drawAuxPage(c,page)){}
  else if(page==="WX"){drawNavMap(c);} // Weather Data Link page [guide ch.6]
  else if(page==="TRAFFIC")drawTrafficMap(c,151,56,873,686,343,S.mfd.rings??1);
  else if(page==="STRMSCP"||page==="TERRAIN"){
@@ -2130,7 +1906,6 @@ function drawMfdContent(c,page){
  else if(page==="FPLCAT")drawFPLCat(c);
  else if(page==="PROC")drawPROC(c);
  else if(page.startsWith("WPT")||page.startsWith("NRST"))drawWPTNRST(c,page);
- else if(page==="SETUP")drawSETUP(c);
  else if(page==="CHKLIST")drawChecklist(c);
  else drawAux(c,page);
 }
@@ -2163,6 +1938,7 @@ function drawMFD(c){
   (MFD_TITLES[S.mfd.prevPage]||"MAP - NAVIGATION MAP"):
   "PROC - "+{APR:"APPROACH",ARR:"ARRIVAL",DEP:"DEPARTURE"}[S.proc.kind]+" LOADING";
  if(page==="WPTAPT"&&wptSt().v!=="INFO-1")title="WPT - "+{"INFO-2":"AIRPORT DIRECTORY",DP:"DEPARTURE INFORMATION",STAR:"ARRIVAL INFORMATION",APR:"APPROACH INFORMATION",WX:"WEATHER INFORMATION"}[wptSt().v]; // [guide Fig 5-34, 6-80, p. 237-243]
+ title=page==="XM"&&auxTitle()||title;
  if(page==="FPL"&&S.awy&&S.awy.unit==="MFD")title="FPL - SELECT AIRWAY";
  if(page==="FPLCAT"&&S.mfd.catEdit)title="FPL - STORED FLIGHT PLAN";
  drawTopBar(c,"MFD",title);

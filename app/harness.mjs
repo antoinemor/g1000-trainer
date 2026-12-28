@@ -21,7 +21,7 @@ const stripVariant=s=>{const drop=VARIANT==="public"?"full":"public";return s.re
 const OVERLAY=(process.argv.find(a=>a.startsWith("--overlay="))||"").split("=")[1];
 const readApp=f=> (VARIANT==="full"&&OVERLAY&&(f.startsWith("font-")||f.startsWith("textures-")))
   ? fs.readFileSync(OVERLAY+"/"+f,"utf8") : fs.readFileSync(new URL(f,import.meta.url),"utf8");
-eval([`font-${VARIANT}.js`,`textures-${VARIANT}.js`,"aircraft.js","state.js","data-faa.js","data-map.js","data-obstacles.js","wx.js","charts-data.js","pfd.js","eis.js","mfd.js","wpt.js","bezel.js","main.js","mobile.js"].map(f=>stripVariant(readApp(f))).join("\n"));
+eval([`font-${VARIANT}.js`,`textures-${VARIANT}.js`,"aircraft.js","state.js","data-faa.js","data-map.js","data-obstacles.js","wx.js","charts-data.js","pfd.js","eis.js","mfd.js","wpt.js","aux-pages.js","bezel.js","main.js","mobile.js"].map(f=>stripVariant(readApp(f))).join("\n"));
 const G=global.window.__G1000||global.__G1000; // main.js sets window.__G1000 on global window object (same here)
 const api=global.__G1000||G; if(!api) throw new Error("no __G1000");
 const A=(cond,msg)=>{ if(!cond) throw new Error("ASSERT "+msg); console.log("ok -",msg); };
@@ -161,7 +161,7 @@ api.fmsTurn(1,true); A(S.fplCursor===1&&S.mfd.page==="FPL","cursor on: FMS large
 api.fmsTurn(1,false); A(!!S.wpe,"cursor on: FMS small opens the waypoint entry");api.clrPress();A(!S.wpe,"CLR closes it");
 S.mfd.page="SETUP"; S.setupCursor=0; S.mfd.cursorOn=true; S.mfd.editing=false;
 api.fmsTurn(1,true); A(S.setupCursor===1,"cursor on: FMS large moves SETUP cursor");
-api.fmsTurn(1,true);api.fmsTurn(1,false);A(S.mfd.editing.value==="LOCAL 12H"&&S.setup.timeFmt==="UTC","cursor on: FMS small starts the change of a SETUP field");
+S.setupCursor=0;api.fmsTurn(1,false);A(S.mfd.editing.value==="LOCAL 12H"&&S.setup.timeFmt==="UTC","cursor on: FMS small starts the change of a SETUP field");
 api.clrPress();
 S.mfd.page="NAVMAP"; S.mfdSoft=0; S.mfd.cursorOn=false;
 // NAV/COM radius semantics: outer MHz, inner kHz, Shift flips
@@ -257,9 +257,7 @@ S.setup.minLen="4000FT";A(api.nearestApt().every(w=>parseInt(w.rwy.match(/(\d+)F
 S.setup.minLen="0FT";
 S.setup.db1="DIS";A(api.dataBarValue("DIS").endsWith("NM"),"data bar DIS "+api.dataBarValue("DIS"));
 S.setup.disSpd="KM/KPH";A(api.dataBarValue("DIS").endsWith("KM"),"data bar DIS KM");
-S.setup.disSpd="NM/KT";S.setup.db1="GS";
-api.profileSave("DEFAULT");S.setup.temp="°C";api.profileLoad("DEFAULT");
-A(S.setup.temp==="°F","pilot profile save/load restores temp");S.setup.temp="°C";
+S.setup.disSpd="NM/KT";S.setup.db1="GS";S.setup.temp="°C";
 const ck=api.clockStrings(new Date(Date.UTC(2026,11,20,19,6)));
 S.setup.timeFmt="UTC";A(api.clockStrings(new Date(Date.UTC(2026,11,20,19,6))).time==="19:06UTC","clock UTC");
 {const at=new Date(Date.UTC(2026,11,20,0,7,33)),box=f=>{S.setup.timeFmt=f;const k=api.clockStrings(at);return k.zone+" "+k.hms;};
@@ -762,18 +760,18 @@ console.log("ALL PASS");
   A(api.mfdSoftLabels()[9]==="RETURN","RETURN on emergency checklist [p.578]");
   press(10);A(S.mfd.page==="NAVMAP","EXIT returns prev page");
   // XM main + submenus
-  reset("XM");S.mfd.xm.ch=10;S.mfd.xm.vol=5;S.mfd.xm.cat="MUSIC";
-  A(SK()==="ENGINE||RADIO|INFO|LOCK|CHNL|CATGRY|VOL||PRESETS||CHKLIST","XM RADIO/INFO/LOCK oracle");
+  reset("XM");S.mfd.xm.ch=10;S.mfd.xm.vol=40;S.mfd.xm.cat="All Categories";S.gs=S.ias=110;
+  A(SK()==="ENGINE||RADIO|INFO||CHNL|CATGRY|VOL|MUTE|PRESETS||CHKLIST","XM Radio softkeys [guide Fig 8-95]");
   press(5);A(SK()==="||||CH -|CH +|DIR CH||||BACK|CHKLIST","XM CHNL submenu");
   press(5);A(S.mfd.xm.ch===11,"CH +");press(4);A(S.mfd.xm.ch===10,"CH -");
   press(6);A(S.mfdSoft===10&&api.mfdSoftLabels()[10]==="BACK","DIR CH digit entry");
   press(1);press(1);press(2);api.entPress();
-  A(S.mfd.xm.ch===200&&S.mfdSoft===5,"DIR CH ENT activates, clamps 223->200");
+  A(S.mfd.xm.ch===10&&S.mfdSoft===5,"DIR CH: there is no channel 223");press(6);press(1);press(2);api.entPress();A(S.mfd.xm.ch===23,"DIR CH ENT activates 23");
   press(10);A(S.mfdSoft===0,"CHNL BACK");
   press(6);A(api.mfdSoftLabels()[5]==="CAT -"&&api.mfdSoftLabels()[6]==="CAT +","XM CATGRY submenu");
-  press(6);A(S.mfd.xm.cat==="NEWS","CAT + cycles");press(10);
+  press(6);A(S.mfd.xm.cat==="Decades","CAT + cycles");press(10);
   press(7);A(api.mfdSoftLabels()[6]==="MUTE"&&api.mfdSoftLabels()[7]==="VOL -"&&api.mfdSoftLabels()[8]==="VOL +","XM VOL submenu");
-  press(8);A(S.mfd.xm.vol===6,"VOL +");press(6);A(S.mfd.xmMute===true,"XM MUTE on");press(10);
+  press(8);A(S.mfd.xm.vol===45,"VOL +");press(6);A(S.mfd.xmMute===true,"XM MUTE on");press(6);press(10);
   press(9);A(SK()==="|SET||PS1|PS2|PS3|PS4|PS5|MORE||BACK|CHKLIST","XM PRESETS PS1-5 SET2 MORE9");
   S.mfd.xm.ch=42;press(3);press(1);A(S.mfd.xmPresets[1]===42,"SET saves preset PS1");
   press(8);A(api.mfdSoftLabels()[3]==="PS6","MORE -> PS6-10");
@@ -811,7 +809,7 @@ console.log("ALL PASS");
   reset("NRSTVOR");A(SK()==="ENGINE||MAP||VOR|FREQ|||||SHW CHRT|CHKLIST","NRST VOR: VOR, FREQ [guide Fig 4-25], SHW CHRT11");
   reset("FPLCAT");A(SK()==="ENGINE||MAP|NEW|ACTIVE|INVERT|EDIT|COPY|DELETE|IMPORT|EXPORT|CHKLIST","FPLCAT exact");
   reset("TERRAIN");A(SK()==="ENGINE||MAP|||||||||CHKLIST","TERRAIN base only");
-  reset("GPS");A(SK()==="ENGINE||MAP||GPS1|GPS2|RAIM|SBAS||||CHKLIST","GPS receiver/RAIM/SBAS keys [p.25]");
+  reset("GPS");A(SK()==="ENGINE|||GPS1|GPS2||RAIM|SBAS||||CHKLIST","GPS receiver/RAIM/SBAS keys [Fig 1-20]");
   reset("WPTUSR");A(SK()==="ENGINE||MAP||NEW|||DELETE|RENAME|HIDE LST||CHKLIST","WPTUSR softkeys [Fig 5-45]");
   // Chart levels via SHW CHRT
   reset("NAVMAP");press(10);
@@ -820,14 +818,14 @@ console.log("ALL PASS");
   press(10);A(S.mfdSoft===20,"chart options BACK");
   press(10);A(S.mfd.chart===false&&S.mfdSoft===0&&S.mfd.page==="NAVMAP","GO BACK: the page before");
   // --- Batch 2 AUX pages [guide 190-00498-08] ---
-  reset("TRIP");A(SK()==="ENGINE||MAP||AUTO|MANUAL|FPL|WPTS||||CHKLIST","TRIP AUTO/MANUAL/FPL/WPTS [p.252]");
-  {S.fpl=["KCDW","DOWDY","KTEB"];S.fplActive=0;S.directTo=null;const t=api.tripCalc();A(t.dis>0&&t.dtk==="---","TRIP FPL REM multi-leg DTK dashed [p.250]");
+  reset("TRIP");A(SK()==="ENGINE||MAP||AUTO|MANUAL||FPL|WPTS|||CHKLIST","TRIP AUTO/MANUAL/FPL/WPTS [Fig 5-104]");
+  {S.fpl=["KCDW","DOWDY","KTEB"];S.fplActive=0;S.directTo=null;const t=api.tripCalc();A(t.dis>0&&t.dtk==="___°","TRIP FPL REM multi-leg DTK dashed [p.250]");
    A(Math.abs(t.eff-S.gs/S.engine.ff)<0.01,"TRIP efficiency GS/FF [p.251]");
    A(Math.abs(t.fuelReq-t.ete*S.engine.ff)<0.01,"TRIP fuel required ETE x FF");}
-  press(7);A(S.mfd.tripSel==="WPTS"&&api.tripCalc().dtk.endsWith("°"),"TRIP WPTS single-leg DTK");
+  press(8);A(S.mfd.tripSel==="WPTS"&&api.tripCalc().dtk.endsWith("°"),"TRIP WPTS single-leg DTK");
   press(5);A(S.mfd.tripMode==="MANUAL"&&S.mfd.cursorOn,"TRIP MANUAL cursor on inputs");
-  {const gs0=api.tripInputs().gs;S.mfd.tripCursor=1;api.fmsTurn(5,false);
-   A(Math.abs(api.tripInputs().gs-(gs0+5))<0.01,"TRIP manual GS edit +5");}
+  {S.mfd.tripCursor=3;api.fmsTurn(1,false);S.num.ch=[..."135KT"];api.entPress();
+   A(api.tripInputs().gs===135,"TRIP manual GS 135");}
   press(4);A(S.mfd.tripMode==="AUTO","TRIP AUTO softkey");S.mfd.tripManual=null;
   {const s=api.sunTimes(51.5,-0.12,new Date(Date.UTC(2026,11,21)),0);
    A(s.sunrise==="08:04"&&s.sunset==="15:53","NOAA sunrise/sunset London solstice "+s.sunrise+"/"+s.sunset);
@@ -843,22 +841,22 @@ console.log("ALL PASS");
    S.mfd.menu.items.includes("Reset All"),"UTILITY reset menu [p.42]");
   S.mfd.trip.tripOdo=42;S.mfd.menu.idx=2;api.entPress();
   A(S.mfd.trip.tripOdo===0,"Reset Trip ODOM/AVG GS zeroes trip odo");
-  reset("GPS");press(5);A(S.mfd.gpsRx===2,"GPS2 receiver select");
-  press(4);A(S.mfd.gpsRx===1,"GPS1 receiver select");
-  press(7);A(S.mfd.gpsView==="SBAS","SBAS view");api.entPress();
-  A(S.mfd.sbasOn===false,"SBAS WAAS uncheck [p.28]");api.entPress();
-  press(6);S.mfd.raimCur=0;for(let k=0;k<4;k++)api.entPress();A(S.mfd.raimState==="RAIM AVAILABLE","RAIM compute [p.27]");
-  reset("SYSTEM");A(SK()==="ENGINE||MAP||LRU|ARFRM|MFD1 DB|ANN TEST||||CHKLIST","SYSTEM LRU/ARFRM/DB/ANN TEST [p.40]");
-  press(6);A(S.mfd.sysDb==="MFD1 DB"&&S.mfd.sysWindow==="DB","DB softkey first press selects DATABASE window [p.40]");
-  press(6);A(S.mfd.sysDb==="PFD1 DB","DB softkey repeat press cycles MFD1->PFD1 [p.40]");
-  press(4);A(S.mfd.sysWindow==="LRU"&&S.mfd.cursorOn,"LRU window select");
+  reset("GPS");press(4);A(S.mfd.gpsRx===2,"GPS2 receiver select");
+  press(3);A(S.mfd.gpsRx===1,"GPS1 receiver select");
+  press(7);A(S.mfd.gpsView==="SBAS","SBAS view");S.mfd.sbasCur=2;api.entPress();
+  A(!api.sbasOk(),"SBAS WAAS uncheck [p.28]");api.entPress();
+  press(6);S.mfd.raimCur=0;for(let k=0;k<4;k++)api.entPress();S.time+=5;A(api.raimText()==="RAIM AVAILABLE","RAIM compute [p.27]");
+  reset("SYSTEM");A(SK()==="ENGINE|||LRU|ARFRM|MFD1 DB|||ANN TEST|||CHKLIST","SYSTEM LRU/ARFRM/DB/ANN TEST [Fig 1-30]");
+  press(5);A(S.mfd.sysDb==="MFD1 DB"&&S.mfd.sysWindow==="DB","DB softkey first press selects DATABASE window [p.40]");
+  press(5);A(S.mfd.sysDb==="PFD1 DB","DB softkey repeat press cycles MFD1->PFD1 [p.40]");
+  press(3);A(S.mfd.sysWindow==="LRU"&&S.mfd.cursorOn,"LRU window select");
   A(api.lruRows().every(r=>r[1]===false),"LRU green checks when healthy");
-  api.setFail("gia1",true);A(api.lruRows().find(r=>r[0]==="GIA 63W 1")[1]===true,"failed LRU red X");
+  api.setFail("gia1",true);A(api.lruRows().find(r=>r[0]==="GIA1")[1]===true,"failed LRU red X");
   api.setFail("gia1",false);
-  reset("SETUP");A(api.mfdSoftLabels()[10]==="DFLTS","SETUP DFLTS key");
+  reset("SETUP");A(api.mfdSoftLabels()[9]==="DFLTS","SETUP DFLTS key");
   A(api.SETUP_FIELDS.some(f=>f.key==="pageNav")&&api.SETUP_FIELDS.some(f=>f.key==="baroTrans"),
    "SETUP page navigation + baro transition boxes [p.37-38]");
-  S.setup.temp="°F";press(10);A(S.setup.temp==="°C"&&S.setup.cdiSel==="AUTO","DFLTS restores defaults");
+  S.setup.temp="°F";press(9);A(S.setup.temp==="°C"&&S.setup.cdiSel==="AUTO","DFLTS restores defaults");
   // Checklist finished / next / CLR uncheck
   reset("CHKLIST");S.mfd.chkCat=0;S.mfd.chkItem=0;S.mfd.chkDone={};S.mfd.cursorOn=true;
   api.entPress();A(S.mfd.chkDone["0:0"]&&S.mfd.chkItem===1,"ENT checks+advances [p.576]");
@@ -2761,17 +2759,17 @@ const fmsPick=(label,pfd)=>{api.rightKey("MENU",pfd);const m=pfd?S.pfdMenu:S.mfd
  fmsSmall("MFD",-1);A(S.wpe&&S.wpe.use==="RAIM","small knob on WAYPOINT opens the Waypoint Information Window");S.wpe=null;fmsSmall("MFD");for(const ch of "KTEB")api.wpeType(ch);ent();
  A(m.raim.wpt==="KTEB"&&m.raimCur===1&&m.raimState==="COMPUTE RAIM?","ENT keeps the waypoint, on to the time");
  fmsSmall("MFD");A(S.num&&S.num.key==="raim","the arrival time is entered place by place");S.num.ch=[..."14:35"];ent();A(m.raim.time.startsWith("14:35")&&m.raimCur===2,"ENT keeps it");
- fmsSmall("MFD",3);const day=m.editing.value;{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000);}A(!m.raim.date,"the date waits for ENT");ent();A(m.raim.date===day&&m.raimCur===3,"then COMPUTE RAIM?");ent();A(m.raimState==="RAIM AVAILABLE","ENT computes");
+ fmsSmall("MFD",3);const day=m.editing.value;{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000);}A(!m.raim.date,"the date waits for ENT");ent();A(m.raim.date===day&&m.raimCur===3,"then COMPUTE RAIM?");ent();S.time+=5;A(api.raimText()==="RAIM AVAILABLE","ENT computes");
  fmsPick("Set WPT to Present Position",false);A(m.raim.wpt==="P.POS"&&m.raimState==="COMPUTE RAIM?","menu: present position");
- api.onSoftkey("MFD",api.mfdSoftLabels().indexOf("SBAS"));fmsBig("MFD");ent();A(m.sbas[1]&&m.sbasOn,"large knob to EGNOS, ENT checks that box and not WAAS");ent();
+ api.onSoftkey("MFD",api.mfdSoftLabels().indexOf("SBAS"));fmsBig("MFD");ent();A(!m.sbas[1]&&api.sbasOk(),"large knob to MSAS, ENT clears that box and not WAAS");ent();
  {const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000);}Object.assign(m,{gpsView:"RAIM",raimCur:0,sbasCur:0,raim:{},raimState:"COMPUTE RAIM?"});fmsClean();console.log("ALL PASS (GPS Status knob)");}
 { // System Status: either knob scrolls the window [guide p. 40-41]
  const m=S.mfd;fmsClean("SYSTEM",true);Object.assign(m,{sysWindow:"LRU",sysCursor:0});fmsSmall("MFD",2);A(m.sysCursor===2,"the small knob scrolls the LRU list");fmsBig("MFD",-1);A(m.sysCursor===1,"so does the large one");fmsClean();console.log("ALL PASS (System Status knob)");}
 { // XM: channels on the large knob, categories on the small one, ENT activates [guide p. 570-572]
- const m=S.mfd,x=m.xm,x0={...x},ent=()=>api.rightKey("ENT",false);fmsClean("XM");Object.assign(x,{ch:10,cat:"MUSIC",vol:5});m.xmMute=false;fmsPush("MFD");
+ const m=S.mfd,x=m.xm,x0={...x},ent=()=>api.rightKey("ENT",false);fmsClean("XM");Object.assign(x,{ch:10,cat:"All Categories",vol:40});m.xmMute=false;fmsPush("MFD");
  fmsBig("MFD",3);A(x.ch===10&&m.editing.value===13,"large knob: a channel, not on yet");{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000);}ent();A(x.ch===13&&!m.editing,"ENT activates it");
- fmsSmall("MFD");A(x.cat==="MUSIC","small knob: a category");ent();A(x.cat==="NEWS"&&x.ch===13,"ENT selects it");fmsBig("MFD");fmsPush("MFD");A(x.ch===13&&!m.editing,"a push keeps the channel");
- fmsClean("XM");api.onSoftkey("MFD",api.mfdSoftLabels().indexOf("VOL"));fmsSmall("MFD",2);A(x.vol===7&&m.page==="XM","after VOL the small knob is the volume");
+ fmsSmall("MFD");A(x.cat==="All Categories","small knob: a category");ent();A(x.cat==="Decades"&&x.ch===13,"ENT selects it");fmsBig("MFD");fmsPush("MFD");A(x.ch===13&&!m.editing,"a push keeps the channel");
+ fmsClean("XM");api.onSoftkey("MFD",api.mfdSoftLabels().indexOf("VOL"));fmsSmall("MFD",2);A(x.vol===50&&m.page==="XM","after VOL the small knob is the volume");
  Object.assign(x,x0);fmsClean();console.log("ALL PASS (XM knob)");}
 { // Page selection window: the first click shows it, the next ones turn the pages, and it goes away [guide Fig 1-22, p. 30, 38]
  const m=S.mfd,now=Date.now,T=S.setup.pageNavTimeout,box=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000);return m.tabsUntil>Date.now();};let t=now();Date.now=()=>t;
@@ -2790,7 +2788,7 @@ const fmsPick=(label,pfd)=>{api.rightKey("MENU",pfd);const m=pfd?S.pfdMenu:S.mfd
  ent();api.setMfdPage("NAVMAP");A(!m.wxInfo,"the text goes with the page");m.wxProd.METAR=false;fmsClean();console.log("ALL PASS (weather windows)");}
 { // Page menus: either knob scrolls, a push only removes them, also over a chart or a window [guide p. 29]
  const m=S.mfd,menu=u=>{api.rightKey("MENU",u==="PFD");return u==="PFD"?S.pfdMenu:m.menu;};
- fmsClean("GPS");let w=menu("MFD");{globalThis.__glyphLog=[];const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000);const l=globalThis.__glyphLog;globalThis.__glyphLog=null;A(["PAGE MENU","OPTIONS","return to base page"].every(t=>l.includes(t)),"the menu and its footer [guide Fig 4-10]");}fmsSmall("MFD");A(w.idx===1,"the small knob scrolls too");fmsBig("MFD",-1);A(w.idx===0,"and the large one");fmsPush("MFD");A(!m.menu&&!m.cursorOn&&m.page==="GPS","a push removes it");
+ fmsClean("SYSTEM");let w=menu("MFD");{globalThis.__glyphLog=[];const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000);const l=globalThis.__glyphLog;globalThis.__glyphLog=null;A(["PAGE MENU","OPTIONS","return to base page"].every(t=>l.includes(t)),"the menu and its footer [guide Fig 4-10]");}fmsSmall("MFD");A(w.idx===1,"the small knob scrolls too");fmsBig("MFD",-1);A(w.idx===0,"and the large one");fmsPush("MFD");A(!m.menu&&!m.cursorOn&&m.page==="SYSTEM","a push removes it");
  fmsClean();api.chartOpen("KTEB");const at=S.wptCursor;w=menu("MFD");fmsBig("MFD");fmsSmall("MFD");A(S.wptCursor===at&&!S.wpe&&w.idx>0,"over a chart the knob is the menu's");fmsPush("MFD");A(!m.menu&&m.chart,"a push leaves the chart");m.chart=false;
  fmsClean();api.rightKey("FPL",true);const on=S.pfd.fplCursorOn;menu("PFD");fmsSmall("PFD");fmsPush("PFD");A(!S.pfdMenu&&S.pfd.fplWindow&&S.pfd.fplCursorOn===on,"PFD: a push removes the menu and leaves the window's cursor");api.rightKey("FPL",true);
  api.rightKey("D\u2192",true);menu("PFD");fmsPush("PFD");A(!S.pfdMenu&&!!S.dtoWin,"over the Direct-To Window: only the menu");S.dtoWin=null;fmsClean();console.log("ALL PASS (page menus)");}
@@ -3006,3 +3004,77 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  // the Procedures window opens over the page it was called from: that one is still drawn behind it
  for(const [p,t] of [["WPTAPT","AIRPORT"],["WPTINT","INTERSECTION"],["WPTVOR","VOR"]]){ S.mfd.cursorOn=false;api.setMfdPage("NAVMAP");api.setMfdPage(p);A(see().includes(t),p+" has "+t);api.rightKey("PROC",false);const l=see();A(l.includes("PROCEDURES")&&l.includes(t),p+" behind the Procedures window");api.rightKey("PROC",false); }
  S.mfd.orient="N-UP";S.mfd.page="NAVMAP";S.mfd.cursorOn=false;}
+{ // The AUX pages, one by one against the guide's figures [guide p. 25-28, 34-43, 249-255, 568-575]
+ let clock=2e10;const m=S.mfd,key=k=>api.rightKey(k,false),ent=()=>key("ENT"),big=(d,n=1)=>{for(;n--;)api.fmsTurn(d,true);},small=(d,n=1)=>{for(;n--;)api.fmsTurn(d,false);},push=()=>fmsPush("MFD"),
+  keys=()=>api.mfdSoftLabels().map((l,i)=>l&&i+1+l).filter(Boolean).join(" "),soft=l=>{const i=api.mfdSoftLabels().indexOf(l);A(i>=0,"softkey "+l+" in "+keys());api.onSoftkey("MFD",i);},state=l=>api.mfdSoftState(l),
+  see=()=>{globalThis.__glyphLog=[];const cb=rafCb;rafCb=null;if(cb)cb(clock+=2000);const l=globalThis.__glyphLog;globalThis.__glyphLog=null;return l.map(String);},
+  shows=(...w)=>{const l=see();for(const x of w)A(l.includes(x),m.page+" shows "+x+" in "+l.filter(t=>!/^\d+$/.test(t)).slice(-120).join("~"));return l;},
+  open=p=>{fmsClean(p);Object.assign(m,{menu:null,mfdSoft:0,cursorOn:false});S.mfdSoft=0;m.eis=null;m.chart=false;},pick=t=>{key("MENU");const i=m.menu.items.indexOf(t);A(i>=0,t+" in the menu "+m.menu.items);m.menu.idx=i;ent();},
+  put=(s)=>{A(!!S.num,"a number is being entered for "+s);S.num.ch=[...s];ent();},keep=JSON.stringify([S.setup,S.fpl,S.fplActive,S.directTo,m.catalog,m.xm,S.timer,S.engine]),pos=[S.lat,S.lon,S.gs,S.ias,S.alt,S.paused,S.baro];
+ S.paused=true;S.fpl=["KCDW","DOWDY","KTEB"];S.fplActive=0;S.directTo=null;S.setup.timeFmt="LOCAL 24H";m.catalog=[];api.mfdSoftLabels();Object.assign(m,{tripSel:"FPL",tripMode:"AUTO",tripManual:null,tripCursor:0,tp:null});
+ // Trip Planning [Fig 5-104, p. 249-252]
+ open("TRIP");A(keys()==="1ENGINE 3MAP 5AUTO 6MANUAL 8FPL 9WPTS 12CHKLIST","trip softkeys "+keys());
+ let l=shows("AUX - TRIP PLANNING","INPUT DATA","PAGE MODE - ","AUTOMATIC","FPL","00","LEG","REM","P.POS","KTEB","DEP TIME","GS","FUEL FLOW","FUEL ONBOARD","CALIBRATED AS","IND ALTITUDE","PRESSURE","TOTAL AIR TEMP","TRIP STATS","DTK","DIS","ETE","ETA","ESA","SUNRISE","SUNSET","FUEL STATS","EFFICIENCY","TOTAL ENDUR","REM FUEL","REM ENDUR","FUEL REQ","TOTAL RANGE","OTHER STATS","DENSITY ALT","TRUE AIRSPEED","LCL","GL","GL/HR");
+ A(l.includes("___°"),"no track for several legs");
+ push();A(api.auxField()==="fpl","the cursor starts on the plan's number");big(1);A(api.auxField()==="leg","then the leg");big(1);A(api.auxField()==="leg","nothing else to edit in automatic mode [p. 251]");
+ {const all=api.tripCalc();small(1);const one=api.tripCalc();A(one.to.id==="DOWDY"&&one.dtk!=="___°"&&one.dis<all.dis,"leg 01: to its end, with a track");small(1);const two=api.tripCalc();A(two.to.id==="KTEB"&&Math.abs(two.dis-all.dis)<.01,"leg 02: from here to its end");small(1);A(api.tripCalc().to.id==="KTEB","no leg after the last");
+  S.fplActive=1;small(-1);A(isNaN(api.tripCalc().dis)&&see().includes("__._"),"a leg already flown is dashed [p. 250]");S.fplActive=0;small(-1,3);}
+ m.catalog=[{legs:["KCDW","DOWDY","KTEB"]},null,{legs:["KCDW","GREKI","KHPN"]}];big(-1);small(1);small(1);A(m.tp.fpl===3,"the small knob goes through the stored plans "+m.tp.fpl);
+ l=shows("03","CUM","KHPN");{const t=api.tripCalc(),d=(a,b)=>api.distNm(api.wpt(a),api.wpt(b));A(t.from==="KCDW"&&Math.abs(t.dis-d("KCDW","GREKI")-d("GREKI","KHPN"))<.01,"a stored plan: from its first waypoint to its last");
+  const eta=t.etaMin;big(1);small(1);const u=api.tripCalc();A(u.to.id==="GREKI"&&u.etaMin<eta&&Math.abs(u.dis-d("KCDW","GREKI"))<.01,"its first leg");small(1);const w=api.tripCalc();A(Math.abs(w.etaMin-eta)<.02&&w.ete<t.ete,"ETA of a leg: with those before it [p. 250]");}
+ soft("WPTS");A(m.cursorOn&&api.auxField()==="w0","WPTS puts the cursor in the first waypoint [p. 252]");A(api.tripCalc().from==="KCDW"&&api.tripCalc().to.id==="DOWDY","they start as the ends of the active leg");
+ small(1);for(const ch of "KTEB")api.wpeType(ch);ent();A(api.tripCalc().from==="KTEB"&&api.auxField()==="w1","ENT: on to the second");small(1);for(const ch of "KHPN")api.wpeType(ch);ent();A(api.tripCalc().to.id==="KHPN"&&api.tripCalc().dtk!=="___°","and the statistics are of that leg");
+ big(-1);pick("Set WPT to Present Position");A(m.tripSel==="WPTS"&&api.tripCalc().from==="P.POS"&&api.tripCalc().to.id==="KHPN","menu: the waypoint at the cursor becomes the present position");
+ soft("MANUAL");A(m.tripMode==="MANUAL"&&m.cursorOn&&see().includes("MANUAL"),"manual mode");m.tripCursor=2;A(api.auxField()==="dep","then the eight inputs");
+ small(1);put("10:00");A(api.auxField()==="gs","ENT enters it and goes to the next");small(1);put("120KT");A(api.tripInputs().gs===120&&api.auxField()==="ff","ground speed 120");small(1);put("010.0GL/HR");small(1);put("050GL");
+ {const t=api.tripCalc();A(Math.abs(t.eff-12)<.001&&Math.abs(t.endur-5)<.001&&Math.abs(t.range-600)<.001,"12 NM a gallon, 5 hours, 600 NM");A(Math.abs(t.etaMin-(600+t.ete*60))<.001,"the time of arrival from the departure entered");}
+ small(1);put("120KT");small(1);put("08000FT");small(1);put("29.92IN");small(1);put("-01°C");{const t=api.tripCalc();A(Math.abs(t.densAlt-8000)<60&&Math.abs(t.tas-135)<2,"8,000 ft standard: density altitude "+Math.round(t.densAlt)+", TAS "+t.tas.toFixed(1));}
+ soft("AUTO");A(api.tripInputs().gs===S.gs,"AUTO: the sensors again");soft("FPL");A(api.auxField()==="fpl","FPL: back to the plan");key("MENU");A(m.menu.items.join()==="Auto Mode,Manual Mode,Flight Plan Mode,Waypoints Mode,Set WPT to Present Position","trip menu");key("CLR");
+ A(api.tripEte(1.25)==="01:15"&&api.tripEte(.5)==="30:00"&&api.tripEte(NaN)==="__:__","ETE: hours and minutes, under an hour minutes and seconds");m.tp=null;
+ S.fpl=[];A(isNaN(api.tripCalc().dis),"no plan, no numbers");shows("___°","__:__");S.fpl=["KCDW","DOWDY","KTEB"];
+ console.log("ALL PASS (AUX trip planning)");
+ // Utility [Fig 1-31, 8-101, p. 41-43, 574-575]
+ open("UTILITY");A(keys()==="1ENGINE 12CHKLIST","utility softkeys "+keys());S.sched=null;S.timer={running:false,elapsed:0,mode:"UP",preset:0};m.utilCursor=0;
+ l=shows("TIMERS","GENERIC","START?","FLIGHT","DEPARTURE TIME","TRIP STATISTICS","ODOMETER","TRIP ODOMETER","TRIP AVERAGE GS","MAXIMUM GS","FLIGHT DATA LOGGER","STATUS","SCHEDULER","MESSAGE","TYPE","TIME","REM","One Time","___:__:__");A(l.filter(x=>x==="MESSAGE").length===4,"four messages");
+ push();big(1,5);A(api.auxField()==="s0m","after the timers, the first message "+api.auxField());small(1);put("OIL CHANGE          ");A(S.sched[0].text==="OIL CHANGE"&&api.auxField()==="s0m","the message entered");ent();A(api.auxField()==="s0t","ENT again: its type");
+ ent();A(api.auxField()==="s0v","and its time");small(1);put("000:00:03");A(S.sched[0].rem===3,"three seconds");S.alerts=[];S.schedDue=[];
+ for(let i=0;i<50;i++)api.auxStep(.05);A(S.sched[0].rem>.4&&!S.schedDue.length,"counting down");for(let i=0;i<20;i++)api.auxStep(.05);A(S.schedDue.join()==="SCHEDULER 1 - OIL CHANGE"&&S.alerts.includes("SCHEDULER 1 - OIL CHANGE"),"due: in the Alerts Window [Fig 8-102] "+S.alerts);
+ A(api.pfdSoftLabels()[11]==="ADVISORY","the softkey says ADVISORY");S.pfdPanel=null;S.pfdSoft=0;api.onSoftkey("PFD",11);A(S.pfdPanel==="ALERTS"&&S.schedDue.length===1&&api.pfdSoftLabels()[11]==="ALERTS","it opens the window, and says ALERTS again");api.onSoftkey("PFD",11);A(!S.schedDue.length&&!S.alerts.some(x=>/SCHED/.test(x))&&api.pfdSoftLabels()[11]!=="ADVISORY","pressed again the message is gone [p. 575]");
+ for(let i=0;i<40;i++)api.auxStep(.05);A(!S.schedDue.length&&S.sched[0].rem===0,"one time only");
+ m.utilCursor=6;small(1);{const v=m.editing.value;A(v==="Periodic","the small knob: "+v);}ent();A(S.sched[0].type==="Periodic","ENT enters the type");big(1);small(1);put("000:00:02");for(let i=0;i<42;i++)api.auxStep(.05);A(S.schedDue.length===1&&S.sched[0].rem>1.5,"periodic: from the start again "+S.sched[0].rem);S.schedDue=[];
+ m.utilCursor=6;small(1);ent();A(S.sched[0].type==="Event"&&shows("DATE").length,"an event has a date");big(1);A(api.auxField()==="s0d","date");small(-1);ent();big(1);A(api.auxField()==="s0h","then the time of day");small(1);put("00:00");for(let i=0;i<25;i++)api.auxStep(.05);A(S.schedDue.length===1,"an event in the past is due at once, once");S.schedDue=[];for(let i=0;i<25;i++)api.auxStep(.05);A(!S.schedDue.length,"and not again");
+ m.utilCursor=5;key("CLR");A(m.cursorOn&&S.sched[0].text==="OIL CHANGE"&&!see().includes("OIL CHANGE"),"CLR clears the text");key("CLR");shows("OIL CHANGE");key("CLR");ent();A(!S.sched[0].text&&S.sched[0].type==="One Time","ENT while it is cleared deletes it [p. 575]");
+ console.log("ALL PASS (AUX utility)");
+ // GPS Status [Fig 1-20, 5-107 to 5-109]
+ open("GPS");Object.assign(m,{gpsView:"RAIM",raim:{},raimState:"COMPUTE RAIM?",raimCur:0,sbas:null,sbasCur:0});A(keys()==="1ENGINE 4GPS1 5GPS2 7RAIM 8SBAS 12CHKLIST","GPS softkeys "+keys());
+ shows("CONSTELLATION","SATELLITE STATUS","EPU","HDOP","HFOM","VFOM","POSITION","TIME","ALT GSL","GROUND SPEED","TRACK","GPS STATUS","ACTIVE GPS","GPS1","GPS SOLUTION","3D DIFF NAV","SBAS","ACTIVE","RAIM PREDICTION","WAYPOINT","P.POS","ARV TIME","ARV DATE","COMPUTE RAIM?","GPS SIGNAL STRENGTH","D");
+ push();big(1,3);ent();A(api.raimText()==="COMPUTING AVAILABILITY","in progress first [p. 254]");S.time+=5;A(api.raimText()==="RAIM AVAILABLE","then the answer");
+ soft("SBAS");l=shows("SBAS SELECTION","EGNOS","MSAS","WAAS");A(l.indexOf("EGNOS")<l.indexOf("MSAS")&&l.indexOf("MSAS")<l.indexOf("WAAS"),"EGNOS, MSAS, WAAS");A(api.sbasOk(),"all three on to begin with");
+ m.cursorOn=true;big(1,2);ent();A(!api.sbasOk()&&shows("3D NAV","INACTIVE")&&!see().includes("D"),"WAAS off: no differential fix here");big(-1);ent();big(-1);ent();shows("DISABLED");ent();big(1);ent();big(1);ent();A(api.sbasOk(),"and on again");
+ key("MENU");shows("PAGE MENU","OPTIONS","Select GPS2","Press the FMS CRSR knob to","return to base page");A(m.menu.disabled.includes("Select GPS1")&&!m.menu.disabled.includes("Select GPS2"),"menu: the receiver not selected");key("CLR");
+ console.log("ALL PASS (AUX GPS status)");
+ // System Setup [Fig 1-29, p. 34-40]
+ open("SETUP");A(keys()==="1ENGINE 10DFLTS 12CHKLIST","setup softkeys "+keys());l=shows("DATE / TIME","TIME FORMAT","LOCAL 24hr","DISPLAY UNITS","MAGNETIC","MAG VAR",Math.abs(Math.round(S.magvar))+"°"+(S.magvar<0?"W":"E"),"HARD/SOFT","NAUTICAL","(NM,KT)","FEET","CELSIUS","GALLONS","POUNDS","HDDD°MM.MM'","BARO TRANSITION ALERT","ALTITUDE","18000","AIRSPACE ALERTS","ARRIVAL ALERT","AUDIO ALERT","FLIGHT DIRECTOR","SNGL CUE","PAGE NAVIGATION","CHANGE ON 1st CLICK","TIMEOUT SECONDS","MFD DATA BAR FIELDS","GPS CDI","SYSTEM CDI","COM CONFIG","NEAREST APT","MIN LENGTH");
+ A(!l.some(x=>/PILOT PROFILE/.test(x)),"no pilot profiles on this unit");key("MENU");A(m.menu.items.join()==="Restore Defaults","menu "+m.menu.items);key("CLR");
+ {const F=api.SETUP_FIELDS.map(f=>f.key);A(F[0]==="timeFmt"&&!["date","time","magVar","fdFmt"].some(k=>F.includes(k)),"what can't be changed has no cursor");A(F.indexOf("fuelU")<F.indexOf("baroTrans")&&F.indexOf("baroAlt")<F.indexOf("altBuf")&&F.indexOf("pageNavTimeout")<F.indexOf("db1"),"the cursor goes down the columns");
+  const at=k=>{m.cursorOn=true;m.editing=false;S.setupCursor=F.indexOf(k);};at("comSpace");A(keys()==="","COM CONFIG selected: no softkeys [p. 111] "+keys());at("disSpd");small(1);shows("METRIC","NAUTICAL");key("CLR");
+  at("posFmt");small(1);ent();A(S.setup.posFmt==="DMS"&&/^N \d\d°\d\d'\d\d\.\d"$/.test(api.posText(S)[0]),"position in seconds "+api.posText(S));small(1);ent();A(/^18T [A-Z]{2}$/.test(api.posText({lat:40.875,lon:-74.281})[0]),"MGRS "+api.posText({lat:40.875,lon:-74.281}));S.setup.posFmt="DM";
+  S.setup.posFmt="MGRS";{const w=api.posText({lat:38.8894674,lon:-77.0352405}).join(" ");A(w==="18S UJ 23483 06479","the Washington Monument in MGRS: "+w);}S.setup.posFmt="DM";
+  at("baroTrans");small(1);A(S.setup.baroTrans==="ON","transition alert on");at("baroAlt");small(1);put("05000FT");A(S.setup.baroAlt==="5000FT","its altitude "+S.setup.baroAlt);
+  S.baroStd=false;S.alt=4400;api.auxStep(.05);S.alt=4900;api.auxStep(.05);A(!S.baroAlert,"not yet");S.alt=5001;api.auxStep(.05);A(S.baroAlert,"climbing through it on a local setting [p. 57]");api.stdBaro();A(!S.baroAlert,"STD BARO ends it");
+  S.alt=5600;api.auxStep(.05);S.alt=4990;api.auxStep(.05);A(S.baroAlert,"descending through it on STD");api.setBaro(29.92);A(!S.baroAlert,"any setting ends it");S.setup.baroTrans="OFF";}
+ {S.setup.arvAlert="ON";S.setup.arvDist="2.0NM";const w=api.wpt("KTEB");S.fplActive=1;[S.lat,S.lon]=[w.lat+.02,w.lon];S.alerts=[];const chk=()=>{for(let i=0;i<45;i++)api.checkAlerts(1);};chk();const t="WPT ARRIVAL - Arriving at waypoint - [KTEB]";A(S.alerts.includes(t),"arrival alert "+S.alerts);chk();A(S.alerts.includes(t),"and it stays");S.lat+=.1;chk();A(!S.alerts.includes(t),"gone farther away");[S.lat,S.lon]=pos;S.fplActive=0;S.alerts=[];}
+ console.log("ALL PASS (AUX system setup)");
+ // System Status [Fig 1-30, p. 40-41]
+ open("SYSTEM");Object.assign(m,{sysWindow:"LRU",sysCursor:0,sysDb:"MFD1 DB"});A(keys()==="1ENGINE 4LRU 5ARFRM 6MFD1 DB 9ANN TEST 12CHKLIST","status softkeys "+keys());
+ l=shows("LRU INFO","STATUS","SERIAL NUMBER","VERSION","COM1","GIA1","AIRFRAME","SYS SOFTWARE VERSION","CONFIGURATION ID","CRG PART NUMBER","SYSTEM ID","CHECKLIST","MFD1 DATABASE","REGION","CYCLE",FAA_META.cycle);A(!l.includes("PFD1"),"sixteen units at a time");push();big(1,20);shows("PFD1");
+ soft("MFD1 DB");soft("MFD1 DB");shows("PFD1 DATABASE");console.log("ALL PASS (AUX system status)");
+ // XM Radio and Information [Fig 8-94 to 8-100, p. 568-573]
+ open("XM");Object.assign(m,{xmMute:false,xmPresets:{},xmPresetSel:null});Object.assign(m.xm,{mode:"RADIO",ch:4,cat:"All Categories",vol:40});S.gs=S.ias=110;A(keys()==="1ENGINE 3RADIO 4INFO 6CHNL 7CATGRY 8VOL 9MUTE 10PRESETS 12CHKLIST","radio softkeys "+keys());
+ shows("AUX - XM RADIO","ACTIVE CHANNEL","CHANNELS","CHANNEL","NAME","TITLE","CATEGORY","ALL CATEGORIES","VOLUME","40%");push();big(1);ent();A(m.xm.ch===5,"the large knob goes down the channels");small(1);shows("Decades","Country","Presets");ent();A(m.xm.cat!=="All Categories"&&api.xmList().every(c=>c.kind===m.xm.cat),"a category lists its own "+m.xm.cat);
+ push();soft("PRESETS");soft("PS1");soft("SET");m.xm.cat="Presets";A(api.xmList().map(c=>c.n).join()==="5","presets are a category");S.time+=46;A(keys().includes("10PRESETS"),"back after 45 seconds [p. 572]");
+ soft("MUTE");shows("MUTE");soft("MUTE");A(!m.xmMute,"and on again");S.ias=60;api.auxStep(.05);A(m.xmMute&&state("MUTE")==="dim","muted by itself, taking off [p. 573]");soft("MUTE");A(m.xmMute,"and can't be turned on");S.ias=100;api.auxStep(.05);A(m.xmMute&&state("MUTE")==="sel","above 80 knots it stays muted");key("MENU");A(m.menu.items.join()==="View XM Information,Un-mute","menu "+m.menu.items);m.menu.idx=1;ent();A(!m.xmMute,"Un-mute");
+ soft("INFO");A(keys()==="1ENGINE 3RADIO 4INFO 9MUTE 10LOCK 12CHKLIST","information softkeys "+keys());shows("AUX - XM INFORMATION","DATA RADIO ID","AUDIO RADIO ID","DATA SIGNAL STRENGTH","AUDIO SIGNAL STRENGTH","SERVICE CLASS","WEATHER PRODUCTS","NEXRAD","SCIT","INSTRUCTION");soft("LOCK");A(!!S.fmsAsk,"LOCK asks");key("CLR");soft("RADIO");A(m.xm.mode==="RADIO","RADIO");
+ console.log("ALL PASS (AUX XM)");
+ {const[setup,fpl,act,dto,cat,xm,timer,engine]=JSON.parse(keep);Object.assign(S,{setup,fpl,fplActive:act,directTo:dto,timer,engine});m.catalog=cat;m.xm=xm;[S.lat,S.lon,S.gs,S.ias,S.alt,S.paused]=pos;api.setBaro(pos[6]);S.alt=pos[4];S.sched=null;S.schedDue=[];S.alerts=[];}
+ fmsClean();}

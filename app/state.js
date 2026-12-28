@@ -74,29 +74,15 @@ function destPt(a,brg,nm){const d=nm/3440,br=(brg+S.magvar)*Math.PI/180,l1=a.lat
 const RANGE_STEPS=[0.082,0.082,0.132,0.165,0.247,0.329,0.494,0.823,1,1.5,2,3,5,8,10,15,20,30,50,80,100,150,200,300,500,800,1000,1500,2000]; // 29-step [E] navmap §2
 const RANGE_LABELS=["Off","125ft","200ft","250ft","375ft","500ft","750ft","1250ft",".25nm",".375nm",".5nm",".75nm","1.25nm","2nm","2.5nm","3.75nm","5nm","7.5nm","12.5nm","20nm","25nm","37.5nm","50nm","75nm","125nm","200nm","250nm","375nm","500nm"];
 const DATABAR_OPTS=["BRG","DIS","DTK","END","ESA","ETA","ETE","FOB","FOD","GS","MSA","TAS","TKE","TRK","VSR","XTK"]; // [guide p. 139]
-const SETUP_FIELDS=[
- {box:"DATE / TIME",label:"DATE",key:"date",opts:["20-DEC-26"]},{box:"DATE / TIME",label:"TIME",key:"time",opts:["19:06UTC"]},
- {box:"DATE / TIME",label:"TIME FORMAT",key:"timeFmt",opts:["UTC","LOCAL 12H","LOCAL 24H"]},{box:"DATE / TIME",label:"TIME OFFSET",key:"timeOff",opts:["-05:00","-04:00","+00:00"]},
- {box:"DISPLAY UNITS",label:"NAV ANGLE",key:"navAngle",opts:["MAGNETIC","TRUE"]},{box:"DISPLAY UNITS",label:"MAG VAR",key:"magVar",opts:["AUTO","MANUAL"]},
- {box:"DISPLAY UNITS",label:"DIS, SPD",key:"disSpd",opts:["NM/KT","KM/KPH"]},{box:"DISPLAY UNITS",label:"ALT, VS",key:"altVs",opts:["FT/FPM","M/M MIN"]},
- {box:"DISPLAY UNITS",label:"TEMP",key:"temp",opts:["°C","°F"]},{box:"DISPLAY UNITS",label:"FUEL",key:"fuelU",opts:["GAL","L"]},
- {box:"DISPLAY UNITS",label:"WEIGHT",key:"weight",opts:["LB","KG"]},{box:"DISPLAY UNITS",label:"POSITION",key:"posFmt",opts:["LAT/LON","MGRS"]},
- // [guide p. 29, Fig 5-49]
- {box:"AIRSPACE ALERTS",label:"ALTITUDE BUFFER",key:"altBuf",opts:["200FT","500FT","1000FT"]},
- {box:"AIRSPACE ALERTS",label:"CLASS B/TMA",key:"clsB",opts:["ON","OFF"]},{box:"AIRSPACE ALERTS",label:"CLASS C/TCA",key:"clsC",opts:["ON","OFF"]},
- {box:"AIRSPACE ALERTS",label:"CLASS D",key:"clsD",opts:["ON","OFF"]},{box:"AIRSPACE ALERTS",label:"RESTRICTED",key:"restr",opts:["ON","OFF"]},
- {box:"AIRSPACE ALERTS",label:"MOA (MILITARY)",key:"moa",opts:["ON","OFF"]},{box:"AIRSPACE ALERTS",label:"OTHER/ADIZ",key:"other",opts:["ON","OFF"]},
- {box:"ARRIVAL / AUDIO",label:"ARRIVAL ALERT",key:"arvAlert",opts:["ON","OFF"]},{box:"ARRIVAL / AUDIO",label:"ALERT DISTANCE",key:"arvDist",opts:["1.0NM","2.0NM","5.0NM","10.0NM"]},{box:"ARRIVAL / AUDIO",label:"VOICE",key:"voice",opts:["FEMALE","MALE"]},
- {box:"MFD DATA BAR FIELDS",label:"FIELD 1",key:"db1",opts:DATABAR_OPTS},{box:"MFD DATA BAR FIELDS",label:"FIELD 2",key:"db2",opts:DATABAR_OPTS},
- {box:"MFD DATA BAR FIELDS",label:"FIELD 3",key:"db3",opts:DATABAR_OPTS},{box:"MFD DATA BAR FIELDS",label:"FIELD 4",key:"db4",opts:DATABAR_OPTS},
- {box:"GPS CDI",label:"SELECTED",key:"cdiSel",opts:["AUTO","2.00NM","1.00NM","0.30NM"]}, // SYSTEM CDI is a readout, not editable [guide p.38]
- {box:"FLIGHT DIRECTOR",label:"FD FORMAT",key:"fdFmt",opts:["SINGLE CUE"]}, // single cue only, not pilot selectable [guide p.37]
- {box:"COM CONFIG",label:"CHANNEL SPACING",key:"comSpace",opts:["25.0 kHz","8.33 kHz"]},
- {box:"NEAREST APT",label:"RNWY SURFACE",key:"rwySurf",opts:["HARD/SOFT","ANY","HARD ONLY","WATER"]},{box:"NEAREST APT",label:"MIN LENGTH",key:"minLen",opts:["0FT","2000FT","3000FT","4000FT"]},
- {box:"PAGE NAVIGATION",label:"CHANGE ON 1ST CLICK",key:"pageNav",opts:["OFF","ON"]},
- {box:"PAGE NAVIGATION",label:"TIMEOUT SECONDS",key:"pageNavTimeout",opts:["2","3","4","5","6","7","8","9","10"]},
- {box:"BARO TRANSITION ALERT",label:"BARO TRANSITION",key:"baroTrans",opts:["ON","OFF"]}]; // [guide p.37-38]
-const SETUP_DEFAULTS={date:"20-DEC-26",time:"19:06UTC",timeFmt:"UTC",timeOff:"-05:00",navAngle:"MAGNETIC",magVar:"AUTO",disSpd:"NM/KT",altVs:"FT/FPM",temp:"°C",fuelU:"GAL",weight:"LB",posFmt:"LAT/LON",altBuf:"200FT",clsB:"OFF",clsC:"OFF",clsD:"OFF",moa:"OFF",restr:"OFF",other:"OFF",fdFmt:"SINGLE CUE",arvAlert:"ON",arvDist:"1.0NM",voice:"FEMALE",db1:"GS",db2:"DTK",db3:"TRK",db4:"ETE",cdiSel:"AUTO",comSpace:"25.0 kHz",rwySurf:"HARD/SOFT",minLen:"0FT",pageNav:"OFF",pageNavTimeout:"5",baroTrans:"ON"};
+// In the order the cursor goes, down the columns [guide Fig 1-29]
+const ONOFF=["ON","OFF"],SETUP_FIELDS=[...[
+ ["timeFmt",["UTC","LOCAL 12H","LOCAL 24H"]],["timeOff",["-05:00","-04:00","+00:00"]],
+ ["navAngle",["MAGNETIC","TRUE"]],["disSpd",["NM/KT","KM/KPH"]],["altVs",["FT/FPM","M/M MIN"]],["temp",["°C","°F"]],["fuelU",["GAL","L"]],["weight",["LB","KG"]],["posFmt",["DM","DMS","MGRS"]],
+ ["baroTrans",ONOFF],["baroAlt",["18000FT"]],["altBuf",["200FT","500FT","1000FT"]],
+ ["clsB",ONOFF],["clsC",ONOFF],["clsD",ONOFF],["restr",ONOFF],["moa",ONOFF],["other",ONOFF],["arvAlert",ONOFF],["arvDist",["1.0NM","2.0NM","5.0NM","10.0NM"]],["voice",["FEMALE","MALE"]],
+ ["pageNav",ONOFF],["pageNavTimeout",["2","3","4","5","6","7","8","9","10"]],["db1",DATABAR_OPTS],["db2",DATABAR_OPTS],["db3",DATABAR_OPTS],["db4",DATABAR_OPTS],
+ ["cdiSel",["AUTO","2.00NM","1.00NM","0.30NM"]],["comSpace",["25.0 kHz","8.33 kHz"]],["rwySurf",["ANY","HARD ONLY","HARD/SOFT","WATER"]],["minLen",["0FT","2000FT","3000FT","4000FT"]]]].map(([key,opts])=>({key,opts}));
+const SETUP_DEFAULTS={timeFmt:"UTC",timeOff:"-05:00",navAngle:"MAGNETIC",disSpd:"NM/KT",altVs:"FT/FPM",temp:"°C",fuelU:"GAL",weight:"LB",posFmt:"DM",altBuf:"200FT",clsB:"OFF",clsC:"OFF",clsD:"OFF",moa:"OFF",restr:"OFF",other:"OFF",arvAlert:"ON",arvDist:"1.0NM",voice:"FEMALE",db1:"GS",db2:"DTK",db3:"TRK",db4:"ETE",cdiSel:"AUTO",comSpace:"25.0 kHz",rwySurf:"HARD/SOFT",minLen:"0FT",pageNav:"OFF",pageNavTimeout:"5",baroTrans:"OFF",baroAlt:"18000FT"};
 const S={
  lat:40.895,lon:-74.30,hdg:360,trk:360,alt:2500,altTrue:2500,ias:105,tas:108,gs:108,vs:0,pitch:2,roll:0,slip:0, // S.alt = INDICATED alt (baro-driven, drawn by PFD/MFD); altTrue = pressure/geometric alt integrated by the flight model
  magvar:-13, // variation, east positive: New York's
@@ -115,12 +101,11 @@ const S={
   layers:{TRAFFIC:false,TOPO:true,TERRAIN:false,AIRWAYS:false,STRMSCP:false,NEXRAD:false,"XM LTNG":false,RADAR:false},
   autoZoom:false,eis:null,mapSetup:false,fplView:"NARROW",fplCols:"LEG-LEG",atkOfst:0,atkEdit:false,
   catalog:[{legs:["KCDW","DOWDY","KTEB"]},{legs:["KCDW","GREKI","KHPN"]}],catCursor:0,
-  legAlt:{},wptTab:"APT",chkCat:0,chkItem:0,chkDone:{},trip:{odo:0,tripOdo:0,tripTime:0,maxGs:0},util:{timer:0,flightCrit:"PWR-ON",depCrit:"PWR-ON",depTime:null},xm:{ch:1,vol:5,cat:"MUSIC"},
+  legAlt:{},wptTab:"APT",chkCat:0,chkItem:0,chkDone:{},trip:{odo:0,tripOdo:0,tripTime:0,maxGs:0},util:{timer:0,flightCrit:"PWR-ON",depCrit:"PWR-ON",depTime:null},xm:{ch:1,vol:40,cat:"All Categories"},
   trafficMode:"OPERATE",strmMode:"CELL",wxMode:"METAR"},
  setup:{...SETUP_DEFAULTS},
  vnv:{wpt:null,alt:null,offset:0,fpa:2.5,now:null,at:null,down:null,seen:[],edit:false,field:0,active:true,set:false,plan:false,on:null,done:null,ack:false,immediate:false,nonPathAt:0,nonPathDev:0,prevVdev:null}, // active = VNV guidance enabled (ENBL VNV); on until canceled [guide p. 231]; set = waypoint chosen by hand, plan = at the altitude it has in the plan; on = being descended to; done = the last one leveled off at
- profile:{active:"DEFAULT",used:1,slots:{DEFAULT:null}},
- altAlert:{bug:null,phase:"",at:-9},alerts:[],arrivalAnnounced:false,timer:{running:false,elapsed:0,mode:"UP",preset:0},refs:{...AIRCRAFT["182T"].speeds,mins:500,field:"start",on:{vglide:true,vr:true,vx:true,vy:true},minsMode:"OFF",minsTemp:null},backlight:Object.fromEntries(["PFD DSPL","PFD KEY","MFD DSPL","MFD KEY"].map(k=>[k,{mode:"AUTO",pct:100}])),pfdPanel:null,pfdMenu:null,alertMsg:"",
+ altAlert:{bug:null,phase:"",at:-9},alerts:[],timer:{running:false,elapsed:0,mode:"UP",preset:0},refs:{...AIRCRAFT["182T"].speeds,mins:500,field:"start",on:{vglide:true,vr:true,vx:true,vy:true},minsMode:"OFF",minsTemp:null},backlight:Object.fromEntries(["PFD DSPL","PFD KEY","MFD DSPL","MFD KEY"].map(k=>[k,{mode:"AUTO",pct:100}])),pfdPanel:null,pfdMenu:null,alertMsg:"",
  demoMode:"TRK FPL+V",demoOverlayUntil:0,demoHdg:360,demoAlt:3000,seqSuspended:false,dtoFrom:null,dtoIndex:null,dtoCourse:null, // demo setup [E enum MANUAL/TRK FPL/TRK FPL+V gains §6; default MANUAL here so HDG bug steers no-input, trainer param default is TRK FPL+V - flagged]
  vol:{nav:[5,5],com:[5,5]},navId:[false,false],comSq:[false,false], // audio state only, no numeric display on GDU [scale U]
  // GMA 1347 audio panel [guide sec.4, Fig 4-2]: mic = transmitter
@@ -192,7 +177,7 @@ function setAlerts(msgs){ // the softkey flashes for a new message until it is p
 let _baroSeen=29.92,_altIndSeen=2500,_hdgBugSeen=360,_altBugSeen=3000;
 const baroOffset=()=>(S.baro-29.92)*1000;
 function setBaro(v){ v=clamp(+v.toFixed(2),28.1,31); S.alt+=(v-S.baro)*1000; S.baro=v;
- _baroSeen=v; _altIndSeen=S.alt; S.baroStd=false; return S.baro; }
+ _baroSeen=v; _altIndSeen=S.alt; S.baroStd=S.baroAlert=false; return S.baro; }
 function stdBaro(){setBaro(29.92);S.baroStd=true;} // the box reads STD BARO until it is set again [guide Fig 2-9]
 function setAltBug(v){ S.altBug=clamp(Math.round(v),0,15000); S.demoAlt=S.altBug; _altBugSeen=S.altBug; S.afcs.altLeft=S.afcs.wasAlt=false;
  if(S.afcs.pitchCoupled==="ALTS"){S.afcs.pitchCoupled="PIT";S.afcs.pitchAuto="";armAlts();} // back to PIT, ALTS armed [guide p446]
@@ -785,7 +770,7 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
   afcsCapture();altitudeAlert();stepMinimums();
   {const burn=S.engine.ff*h/3600; S.engine.fuelUsed+=burn; S.engine.galRem=Math.max(0,(S.engine.galRem??60)-burn); const side=S.engine.fuelL>=S.engine.fuelR?"fuelL":"fuelR"; S.engine[side]=Math.max(0,S.engine[side]-burn);} // fuel burn synthetic
   if(S.xpdr.reply>0)S.xpdr.reply-=h;
-  stepTraffic(h);checkTraffic(h);
+  stepTraffic(h);checkTraffic(h);auxStep(h);
   vnvStep(); checkAlerts(ddis); // VNV capture/reversion lives in afcsCapture [guide 7.3]
  }
 }
@@ -1321,6 +1306,7 @@ function wpeEnt(){ if(S.wpe.tab!=null&&S.wpe.row<0){wpeTurn(1,true);return true;
  if(/^WPT/.test(u))return wptGot(w,S.wpe);
  if(!w||u==="PROC"&&!PROCDB[w.id])return false; S.wpe=null;
  if(u==="RAIM"){recall(w.id);return raimSet("wpt",w.id);}
+ if(u==="TRIP")return tripGot(w.id);
  if(u==="CPF"){Object.assign(S.fplWin,{id:w.id,to:closestPoint(w.id)});recall(w.id);return true;}
  if(u==="PROC"){Object.assign(S.proc,{idx:0,trans:0,rwy:0,shut:false});S.procAirport=w.id;recall(w.id);if(procList(w.id,S.proc.kind).length)S.proc.stage=1;return true;}
  if(u==="DTO"){const same=S.dtoWin.id===w.id;Object.assign(S.dtoWin,{id:w.id,stage:"activate",hold:false,...same?{}:{idx:null,crs:null}});return true;}
@@ -1385,14 +1371,13 @@ function setupCycle(i,dir){ const f=SETUP_FIELDS[i]; return f?setupSet(f,setupNe
 // The small knob on the System Setup page: a value from the list waits for ENT in S.mfd.editing, {key,value} [guide p. 35-40],
 // a number is entered place by place, an alert and Page Navigation change at once, clockwise ON [guide p. 37-38]
 const SETUP_NUMS={timeOff:["+00...",(v,s)=>{const h=parseInt(s);return signed(Math.sign(h)*Math.min(Math.abs(h),14),2)+":00";}], // hours [guide p. 35]; how many [U]
- altBuf:["0000..",v=>v+"FT"],arvDist:["00.0..",v=>v.toFixed(1)+"NM"],minLen:["00000..",v=>v+"FT"]}; // up to 99.9 NM and 99,999 FT [guide p. 37, 40]
+ altBuf:["0000..",v=>v+"FT"],arvDist:["00.0..",v=>v.toFixed(1)+"NM"],minLen:["00000..",v=>v+"FT"],baroAlt:["00000..",v=>v+"FT"]}; // up to 99.9 NM and 99,999 FT [guide p. 37, 40]
 function setupPick(d){ const f=SETUP_FIELDS[S.setupCursor],v=S.setup[f.key],num=SETUP_NUMS[f.key];
  if(num)numOpen("MFD",f.key,num[0],f.key==="timeOff"?v:v.padStart(num[0].length,"0"),(n,s)=>setupSet(f,num[1](n,s)));
- else if(f.box==="AIRSPACE ALERTS"||f.key==="arvAlert"||f.key==="pageNav")setupSet(f,d>0?"ON":"OFF");
+ else if(f.opts===ONOFF)setupSet(f,d>0?"ON":"OFF");
  else if(f.key==="pageNavTimeout")setupSet(f,f.opts[clamp(f.opts.indexOf(v)+d,0,f.opts.length-1)]);
  else if(f.opts.length>1)S.mfd.editing={key:f.key,value:setupNext(f,S.mfd.editing?S.mfd.editing.value:v,d)}; }
-function setupSet(f,v){ S.setup[f.key]=v; // units, CDI and data bar take effect at once
- if(f.key==="fdFmt")S.pfd.fdFormat=S.setup.fdFmt==="CROSS POINTER"?"XPOINTR":"SNGL"; return true; }
+function setupSet(f,v){ S.setup[f.key]=v; return true; } // units, CDI and data bar take effect at once
 // Identifiers first, the nearest first; then facility names
 // Along track offset waypoints [guide p. 218]: some miles before (-) or after (+) one of the plan,
 // less than the leg there, never at the final approach fix or past it
@@ -1776,7 +1761,7 @@ function nearestApt(){let rows=nearest("APT");
  const minL=parseInt(S.setup.minLen)||0;
  rows=rows.filter(w=>{const len=parseInt((w.rwy||"").match(/(\d+)FT/)?.[1]||"0");
   return len>=minL&&w.dist<=200&&
-   (S.setup.rwySurf!=="HARD"||!w.soft);}); // guide p.173 criteria
+   (S.setup.rwySurf!=="HARD ONLY"||!w.soft);}); // guide p.173 criteria
  return rows.slice(0,25);} // 25 nearest [guide pp.170-171]
 // Real airspace (FAA CIFP UC/UR, app/data-map.js): polygon areas with
 // floor/ceiling. Alerts: inside or within 2 NM laterally, altitude within
@@ -1865,22 +1850,12 @@ let _alertT=0;
 function checkAlerts(ddis){_alertT+=1/40;if(_alertT<1)return;_alertT=0;
  const msgs=airspaceMessages();
  if(S.ptkFail&&S.time-S.ptkFail.at<60)msgs.push(S.ptkFail.msg);
- if(S.setup.arvAlert==="ON"&&ddis<(parseFloat(S.setup.arvDist)||1)&&!S.arrivalAnnounced){
-  S.arrivalAnnounced=true;msgs.push("ARRIVAL "+(activeDest()?.id||""));}
- if(ddis>2)S.arrivalAnnounced=false;
+ {const L=aprLoaded(),w=wayAhead(),to=w.length>1&&(L&&wpt(L.apt)||w[w.length-1]); // the direct-to waypoint or the last of the plan, within the distance set [guide p. 37]
+  if(S.setup.arvAlert==="ON"&&to&&distNm(S,to)<=parseFloat(S.setup.arvDist)/(S.setup.disSpd==="KM/KPH"?1.852:1))msgs.push("WPT ARRIVAL - Arriving at waypoint - ["+to.id+"]");}
+ msgs.push(...S.schedDue);
  // "TOD within 1 minute" is a Navigation Status Box annunciation, not
  // an alerts-window message [guide 5.1, 7.3]; see drawNavStatus.
  setAlerts([...failAlerts().map(a=>a.msg),...msgs]);}
-function profileSave(name){name=name||S.profile.active;
- S.profile.slots[name]=JSON.parse(JSON.stringify(S.setup));
- S.profile.used=Object.values(S.profile.slots).filter(Boolean).length||1;
- return name;}
-function profileLoad(name){name=name||S.profile.active;
- const s=S.profile.slots[name];if(!s)return false;
- Object.assign(S.setup,JSON.parse(JSON.stringify(s)));return true;}
-function profileNext(){const names=["DEFAULT","PILOT 1","PILOT 2","PILOT 3"];
- const i=names.indexOf(S.profile.active);
- S.profile.active=names[(i+1)%names.length];profileLoad();return S.profile.active;}
 function clockStrings(now){now=now||new Date();
  const off=parseInt(S.setup.timeOff)||0;
  const mon=["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];
