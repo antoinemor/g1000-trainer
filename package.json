@@ -64,7 +64,7 @@
   "scripts": {
     "build": "node tools/build-package.mjs",
     "prepublishOnly": "npm test && node tools/leak-audit.mjs .",
-    "test": "node app/harness.mjs && node tools/build-package.mjs && node tools/test-package.mjs && node tools/build-demo.mjs /tmp/g1000-demo-test.html --variant=public"
+    "test": "node tools/ci.mjs"
   },
   "sideEffects": false,
   "type": "module",
