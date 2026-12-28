@@ -138,6 +138,8 @@ export function createG1000(options = {}) {
     setState,
     setFlightPlan,
     addWaypoints,
+    // A copy of a known waypoint, to see whether it is the one you mean.
+    waypoint: id => { const w = wpt(id); return w ? { ...w } : null; },
     // One of the built-in airplanes by id, or your own config with an id.
     setAircraft(aircraft) {
       if (typeof aircraft === "string") return setAircraft(aircraft);

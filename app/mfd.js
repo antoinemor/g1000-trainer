@@ -303,7 +303,7 @@ function eisReadings(){ const e=S.engine,n=acft().cylinders;
  // draw no pointer and "___"; per-cylinder probes fail individually.
  const dead=k=>failOn("gea")||failOn(k);
  const per=(vals,k)=>vals.map((v,i)=>dead(k)||failOn(k+(i+1))?null:v);
- const egts=per(cyls(e.egt,22),"egt"),chts=per(cyls(e.cht,9),"cht");
+ const egts=per(e.egts||cyls(e.egt,22),"egt"),chts=per(e.chts||cyls(e.cht,9),"cht"); // measured for each, or spread around one value
  const leanPeak=e.assist&&egts[e.cyl]!=null?e.leanPeak:null;
  const galRem=failOn("gea")?null:(e.galRem??e.fuelL+e.fuelR); // totalizer, not qty sensors
  const hrs=!dead("ff")&&e.ff>0.1&&galRem!=null?galRem/e.ff:null;
@@ -826,8 +826,8 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
   let best=null;for(let k=1;k<a.pts.length;k++){const p=proj(a.pts[k-1],cx,cy,scale,rot),q=proj(a.pts[k],cx,cy,scale,rot),d=Math.hypot(p[0]-q[0],p[1]-q[1]);if(!best||d>best[2])best=[(p[0]+q[0])/2,(p[1]+q[1])/2,d];}
   const w=txtW(c,a.id,14)+6;if(best&&best[2]>w+34&&best[0]>mx+w&&best[0]<mx+mw-w&&best[1]>my+12&&best[1]<my+mh-12){rect(c,best[0]-w/2,best[1]-9,w,18,C.w,C.blk);txt(c,a.id,best[0],best[1],14,C.blk,"c");}}
 }
-function dataBarValue(k){const d=activeDest(),dis=d?distNm({lat:S.lat,lon:S.lon},d):0,
- brg=d?brgTo({lat:S.lat,lon:S.lon},d):0,ete=S.gs>5&&d?dis/S.gs:0;
+function dataBarValue(k){const d=activeDest(),to=measured("to"),dis=to?to.dis:d?distNm({lat:S.lat,lon:S.lon},d):0,
+ brg=to?to.brg:d?brgTo({lat:S.lat,lon:S.lon},d):0,ete=S.gs>5&&d?dis/S.gs:0;
  const eta=new Date(Date.now()+ete*3600e3);
  const m={GS:U.spd(S.gs),DTK:d?ang3(dispAngle(dtkLeg())):"---", // DTK = leg course
  TRK:ang3(dispAngle(S.trk)),ETE:S.gs>5&&d?(s=>s>=3600?Math.floor(s/3600)+":"+String(Math.floor(s%3600/60)).padStart(2,"0"):String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0"))(Math.round(ete*3600)):"__:__",

@@ -227,6 +227,39 @@ A(typeof globalThis.S === "undefined" && typeof globalThis.drawPFD === "undefine
   A(!drawn.some(([k, , , x, y, w]) => k === "strokeRect" && x === 86.5 && y === 662.5 && w === 86), "the declutter level is in the softkey only [guide p. 156]");
 }
 
+// A replayed flight: what the host measured is shown, the rest is still worked out.
+{
+  let quads = [], tri = [];
+  const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => {
+    if (k === "beginPath") tri = [];
+    if (k === "moveTo" || k === "lineTo") tri.push(args);
+    if (k === "fillRect") quads.push([t.fillStyle, ...args].join());
+    if (k === "fill") quads.push([t.fillStyle, ...tri.flat().map(v => Math.round(v * 10) / 10)].join());
+    if (k === "translate" || k === "rotate") quads.push([k, ...args].join());
+  }) });
+  const x = createG1000({ aircraft: "172S", flightPlan: ["KCDW", "KMMU"], state: { cdiSource: "GPS" } });
+  const clock = { zone: "UTC", hms: "17:42:00" }; // or the second could change between two pictures
+  const pfd = (measured) => { x.setState({ measured: { clock, ...measured } }); quads = []; x.drawPFD(ctx); return quads.join(";"); };
+  const plain = pfd({});
+  for (const [field, one, other] of [["cdi", 0.5, null], ["toFrom", "FROM", ""], ["to", { dis: 4.1, brg: 223 }, { dis: 4.2, brg: 223 }],
+    ["vertical", { kind: "GS", dev: 0.5 }, { kind: "V", dev: 0.5 }], ["clock", { zone: "UTC", hms: "17:42:01" }, { zone: "UTC", hms: "17:42:02" }], ["iasTrend", 2, -2]]) {
+    const [p, q] = [one, other].map(v => pfd({ [field]: v }));
+    A(p !== q && pfd({ [field]: one }) === p, "measured: " + field + " is shown");
+  }
+  const was = x.state.afcs.fd; x.state.afcs.fd = true;
+  A(pfd({ fd: { pitchCmd: 5, rollCmd: 0 } }) !== pfd({ fd: { pitchCmd: 0, rollCmd: 0 } }), "measured: the command bars");
+  x.state.afcs.fd = was;
+  A(pfd({ vertical: null }) === pfd({ vertical: null }) && !pfd({ vertical: null }).includes("680,120,23,217"), "measured: no vertical scale with null");
+  A(pfd({ vertical: { kind: "GP", dev: 0 } }).includes("680,120,23,217"), "measured: a vertical scale without an approach loaded");
+  A(pfd({}) === plain, "measured: a field left out is worked out again");
+  x.setState({ measured: undefined }); x.drawPFD(ctx);
+  x.setAircraft("DA40"); x.state.mfd.eis = "LEAN";
+  const mfd = (engine) => { x.setState({ engine }); quads = []; x.drawMFD(ctx); return quads.join(";"); };
+  A(mfd({ chts: [300, 310, 320, 330] }) !== mfd({ chts: [330, 310, 320, 300] }), "each cylinder's own temperature");
+  const w = x.waypoint("KMMU"); w.lat = 0;
+  A(x.waypoint("KMMU").lat > 40 && x.waypoint("NOWHERE") === null, "waypoint gives a copy, or null");
+}
+
 // The crosstrack error shows only with the CDI past full scale [guide Fig 2-19].
 {
   const drawn = [];

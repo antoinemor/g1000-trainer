@@ -307,12 +307,15 @@ function obsLabel(){ return S.proc.susp||S.hold&&S.hold.active&&!S.hold.leaving?
 function dtkLeg(){ if(S.directTo&&S.dtoCourse!=null)return S.dtoCourse; // manual DTO course [guide 5.5]
  const a=legFrom(),b=activeDest(); if(!b)return S.crs;
  return a?brgTo(a,b):brgTo({lat:S.lat,lon:S.lon},b); } // DTK is leg course, not bearing-to
-function toFrom(){ const lab=cdiLabel();
+// What a host measured, for a flight it replays: it takes the place of what is
+// worked out from the position. undefined where it says nothing.
+const measured=k=>S.measured?S.measured[k]:undefined;
+function toFrom(){ const m=measured("toFrom"); if(m!==undefined)return m; const lab=cdiLabel();
  if(lab==="GPS"){ const d=activeDest(); if(!d)return "TO";
   return Math.abs(angDiff(brgTo({lat:S.lat,lon:S.lon},d),dtkLeg()))<90?"TO":"FROM"; }
  const t=navStation(navIdx(lab)); if(!t)return "TO";
  return Math.abs(angDiff(brgTo({lat:S.lat,lon:S.lon},t),S.crs))<90?"TO":"FROM"; }
-function cdiDev(){ const lab=cdiLabel();
+function cdiDev(){ const m=measured("cdi"); if(m!==undefined)return m??0; const lab=cdiLabel();
  if(lab==="GPS"){ if(S.obs){ const d=activeDest(); if(!d)return 0;
    // OBS: suspend sequencing, CRS knob selects course through active wpt
    const dist=distNm({lat:S.lat,lon:S.lon},d),b=brgTo({lat:S.lat,lon:S.lon},d);
@@ -331,6 +334,7 @@ function cdiDev(){ const lab=cdiLabel();
 // Valid deviation data for a source [guide p62, p462]: a tuned VOR or localizer,
 // or a GPS waypoint.
 function navSignal(lab=cdiLabel()){
+ const m=measured("cdi"); if(m!==undefined)return m!==null;
  if(lab==="GPS")return !!activeDest()&&!(failOn("gps1")&&failOn("gps2"))
   &&!(failOn("gia1")&&failOn("gia2")); // GPS takeover: one GIA/GPS suffices
  if(lab==="BC")lab=cdiLabel();
@@ -342,7 +346,8 @@ function navSignal(lab=cdiLabel()){
 // Both are an angle: 0.7 degrees full scale [U], so they narrow toward the runway.
 function pathDev(p,m){ const[alt,angle]=p.gp||[(m.elev||(p.rw||[])[2]||0)+50,3],dis=distNm({lat:S.lat,lon:S.lon},m)*6076,t=a=>Math.tan(a*Math.PI/180);
  return clamp((S.altTrue-alt-dis*t(angle))/clamp(dis*t(0.7),60,500),-1,1); }
-function vertDev(){ const lab=cdiLabel(),L=aprLoaded();
+function vertDev(){ const m=measured("vertical"); if(m!==undefined)return m&&m.kind!=="V"?m:null;
+ const lab=cdiLabel(),L=aprLoaded();
  if(!navSignal(lab))return null;
  const loc=lab.startsWith("LOC")&&locOf(lab);
  if(loc)return loc.ils&&!failOn("gs"+(navIdx(lab)+1))&&distNm({lat:S.lat,lon:S.lon},loc.at)<=15?{kind:"GS",dev:pathDev(loc.p,loc.at)}:null; // a localizer alone has none
@@ -350,7 +355,7 @@ function vertDev(){ const lab=cdiLabel(),L=aprLoaded();
  return null; }
 // VOR, LOC and back course: toward the needle, at 45 degrees to the course at most
 const navSteer=bc=>clamp(angDiff(S.crs+(bc?180:0)+clamp((bc?-1:1)*cdiDev()*45,-45,45),S.trk)*0.8,-25,25);
-function fdCommands(){ let rollCmd=0,pitchCmd=S.pitch; const a=S.afcs;
+function fdCommands(){ const m=measured("fd"); if(m)return m; let rollCmd=0,pitchCmd=S.pitch; const a=S.afcs;
  if(a.rollCoupled==="HDG") rollCmd=clamp(angDiff(S.hdgBug,S.hdg)*0.8,-22,22);
  else if(["GPS","VOR1","VOR2","LOC1","LOC2","BC"].includes(a.rollCoupled))
   // steer toward the needle: dev + (course right) => right bank
@@ -1663,7 +1668,8 @@ function vnvCalc(){ if(obsLabel())return null; const v=S.vnv,t=vnvTarget(); if(!
 // cancelled, >1 min before TOD, >250 ft below the target. VDI/RVSI
 // also go when the constraint needs more than the maximum 6 deg FPA
 // or -6000 fpm; the target altitude stays [guide Table 2-2].
-function vnvIndications(){const vc=vnvCalc(),none={show:false,vdi:false,rvsi:false,target:false,todSoon:false,vc};
+function vnvIndications(){const vc=vnvCalc(),none={show:false,vdi:false,rvsi:false,target:false,todSoon:false,vc},m=measured("vertical");
+ if(m!==undefined)return m&&m.kind==="V"?{...none,show:true,vdi:true,vc:{vdev:m.dev*1000}}:none;
  if(!S.vnv.active||!vc||!vnvConstraint()||cdiLabel()!=="GPS")return none;
  if(S.alt<S.vnv.alt-250)return none;
  const todSoon=vc.timeToTod>0&&vc.timeToTod<=1/60;

@@ -140,7 +140,8 @@ its `width`/`height` before mounting, to a whole multiple of
   to internal state.
 - `setFlightPlan(legs, {activeLeg, directTo})` — legs are waypoint
   ids or `{id, lat, lon, name?, kind?, elev?, freq?}` objects.
-  `addWaypoints(list)` registers more.
+  `addWaypoints(list)` registers more; `waypoint(id)` gives a copy of a
+  known one, or null.
 - `setAircraft(idOrConfig)` changes airplane; `aircraft(id)` gives a copy
   of an airplane's config.
 - Controls, if your host builds its own bezel:
@@ -204,9 +205,24 @@ starts airborne near KCDW (2,500 ft, 105 kt, heading north); set
 `render()` for a sensible first frame.
 
 CDI/vertical deviation are computed from the active leg geometry and
-your position, like the real unit. If your host already knows the
-deviation, feed position + leg and it will match; there is no
-direct needle override in 0.1.x — open an issue if you need one.
+your position, like the real unit. A host that replays a flight and
+already knows them, from the airplane's data log for example, gives
+them as `measured`; each field left out is still computed:
+
+```js
+g.setState({
+  measured: {
+    cdi: 0.2, // full scale at -1 and 1, + course to the right; null: no needle
+    toFrom: "TO", // or "FROM", or "" for neither
+    to: { dis: 4.1, brg: 223 }, // NM and degrees magnetic, to the active waypoint
+    vertical: { kind: "GS", dev: -0.1 }, // GS, GP or V, + above the path; null: no scale
+    fd: { pitchCmd: 2, rollCmd: -5 }, // command bars, with state.afcs.fd on
+    clock: { zone: "UTC", hms: "17:42:01" }, // the PFD's time box
+    iasTrend: -0.8, // knots per second
+  },
+  engine: { chts: [310, 325, 318, 301], egts: [1310, 1295, 1322, 1301] }, // each cylinder
+});
+```
 
 ### Charts (opt-in)
 

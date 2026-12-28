@@ -41,6 +41,9 @@ export interface G1000Engine {
   engHrs: number;
   fuelUsed: number;
   galRem: number;
+  /** One for each cylinder, in place of values spread around cht and egt. null: a dead probe. */
+  chts?: (number | null)[];
+  egts?: (number | null)[];
 }
 
 /**
@@ -48,6 +51,31 @@ export interface G1000Engine {
  * altitude feet, speeds knots, vertical speed ft/min, baro inHg.
  * Unknown keys pass through to the internal state as an escape hatch.
  */
+/**
+ * What a host measured, for a flight it replays (a data log): shown in place
+ * of what the trainer works out from the position. A field left out is still
+ * worked out. Each setState({measured}) replaces the one before.
+ */
+export interface MeasuredReadings {
+  /** CDI, full scale at -1 and 1, positive with the course to the right. null: no needle. */
+  cdi?: number | null;
+  /** "": neither is shown. */
+  toFrom?: "TO" | "FROM" | "";
+  /** Distance (NM) and bearing (degrees magnetic) to the active waypoint. */
+  to?: { dis: number; brg: number };
+  /**
+   * Vertical deviation, full scale at -1 and 1, positive above the path:
+   * glideslope, glidepath or VNV. null: no scale.
+   */
+  vertical?: { kind: "GS" | "GP" | "V"; dev: number } | null;
+  /** Flight director command bars, degrees; shown with afcs.fd on. */
+  fd?: { pitchCmd: number; rollCmd: number };
+  /** The PFD's time box, for example { zone: "UTC", hms: "17:42:01" }. */
+  clock?: { zone: string; hms: string };
+  /** How fast the airspeed changes, knots per second, for the trend vector. */
+  iasTrend?: number;
+}
+
 export interface G1000StatePatch {
   lat?: number;
   lon?: number;
@@ -58,6 +86,7 @@ export interface G1000StatePatch {
   /** Magnetic, like trk, crs, hdgBug and windDir. */
   hdg?: number;
   trk?: number;
+  measured?: MeasuredReadings;
   pitch?: number;
   roll?: number;
   slip?: number;
@@ -175,6 +204,8 @@ export interface G1000Instance {
   drawMFD(ctx: CanvasRenderingContext2D): void;
   setState(patch: G1000StatePatch): Record<string, any>;
   setFlightPlan(legs: FlightPlanLeg[], opts?: { activeLeg?: number; directTo?: string }): string[];
+  /** A copy of a known waypoint, or null. */
+  waypoint(id: string): Waypoint | null;
   addWaypoints(list: Waypoint[]): number;
   /**
    * Change airplane: its reference speeds, engine gauges, fuel and

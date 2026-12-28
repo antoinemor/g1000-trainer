@@ -182,7 +182,7 @@ function drawTopBar(c,unit,title){
   txt(c,f(S.com[i].s,3),977,y,20,C.w,"r");txt(c,"COM"+(i+1),1019,ly,14,C.w,"r");}
  rect(c,889,tuneCom==="COM1"?4:28,90,24,null,C.cyn);transferArrow(c,868,tuneCom==="COM1"?16:40);
  for(let i=0;i<2;i++)if(failOn("gia"+(i+1))||failOn("com"+(i+1)))redX(c,800,i?28:4,180,24);
- const d=activeDest(),dis=d?distNm({lat:S.lat,lon:S.lon},d):0,brg=d?brgTo({lat:S.lat,lon:S.lon},d):0;
+ const d=activeDest(),to=measured("to"),dis=to?to.dis:d?distNm({lat:S.lat,lon:S.lon},d):0,brg=to?to.brg:d?brgTo({lat:S.lat,lon:S.lon},d):0;
  if(unit==="MFD"){
   // MFD data bar: labels x268+123i [E], values magenta, title centred.
   // Value anchor x310+123i (extracted x299 left a 3-char label like DTK
@@ -385,8 +385,9 @@ function drawTapes(c){
     _iasAccel+=(inst-_iasAccel)*Math.min(1,(now-_prevT)*2);
     _prevIas=S.ias;_prevT=now;}
    else if(_prevIas==null){_prevIas=S.ias;_prevT=now;}
-   if(S.ias>20&&Math.abs(_iasAccel)>0.15){
-    const ty=clamp(yv(S.ias+6*_iasAccel),59,398);
+   const accel=measured("iasTrend")??_iasAccel;
+   if(S.ias>20&&Math.abs(accel)>0.15){
+    const ty=clamp(yv(S.ias+6*accel),59,398);
     rect(c,240,Math.min(cyT,ty),5,Math.abs(ty-cyT),C.mag,C.w);}}
   // Readout window: x158-227 y208-249, taller (y195-262) over the ones,
   // tip (237,228.5) [guide Fig 2-1, 2-3].
@@ -493,7 +494,7 @@ function drawTapes(c){
   // V = VNV, two dots 1000 ft [guide p. 56]. "NO GP" is not modelled.
   const vd=vertDev(),lab=cdiLabel(),loc=lab.startsWith("LOC");
   const showVdi=vi.vdi&&!vd;
-  if(loc?navSignal(lab)&&Math.abs(angDiff(S.crs,S.hdg))<=107:vd||showVdi){
+  if(loc&&measured("vertical")===undefined?navSignal(lab)&&Math.abs(angDiff(S.crs,S.hdg))<=107:vd||showVdi){
    rect(c,680,120,23,217,"rgba(64,64,64,0.43)",C.w);
    if(vd||showVdi)LN(c,680,228.5,703,228.5,C.w,1);
    for(const dy of vd||showVdi?[-86.8,-43.4,43.4,86.8]:[-86.8,86.8]){ // hollow dots, two is full scale [guide Fig 2-11]
@@ -656,16 +657,17 @@ function drawHSI(c){
  const sig=navSignal(); // no bar, no TO/FROM without valid data [guide p57, p62]
  if(sig)hsiQuad(c,im,off-0.20*r,-0.40*r,0.40*r,0.80*r,0,153.6,64,204.8);
  hsiQuad(c,im,-0.20*r,0.40*r,0.40*r,0.50*r,0,358.4,64,153.6);
- const tf=toFrom(); if(sig)hsiQuad(c,tinted("triangle",col==="#FF00FF"?"#FF00FF":"#00FF00"),-0.07*r,tf==="TO"?-0.50*r:0.40*r,0.14*r,0.10*r,0,0,32,32,tf!=="TO",tf!=="TO");
+ const tf=toFrom(); if(sig&&tf)hsiQuad(c,tinted("triangle",col==="#FF00FF"?"#FF00FF":"#00FF00"),-0.07*r,tf==="TO"?-0.50*r:0.40*r,0.14*r,0.10*r,0,0,32,32,tf!=="TO",tf!=="TO");
  c.restore();
  // In-rose labels
  const labBox=(x,y,tx,col2,size)=>{const w=txtW(c,tx,size||17)+10;rect(c,x-w/2,y-10,w,20,"#404040");txt(c,tx,x,y,size||17,col2,"c");};
  labBox(423,cy-37,cdiLabel(),col); if(S.phase)labBox(497,cy-37,cdiSelected()?S.setup.cdiSel:S.phase,C.mag);
- if(cdiLabel()==="GPS"&&!navSignal("GPS"))labBox(460,cy+62,"LOI",C.yel); // loss of integrity [App A] // phase GPS-only
+ if(cdiLabel()==="GPS"&&!navSignal("GPS")&&measured("cdi")===undefined)labBox(460,cy+62,"LOI",C.yel); // loss of integrity [App A] // phase GPS-only
  // Lower right of the aircraft, under the phase [guide p57, p67-68].
  const mode=obsLabel();if(mode)labBox(497,cy+37,mode,C.mag);
  // Only once the CDI is past full scale, two dots [guide Fig 2-19].
- if(cdiLabel()==="GPS"&&Math.abs(cdiDev())>1){
+ // A measured deviation comes without a distance.
+ if(cdiLabel()==="GPS"&&Math.abs(cdiDev())>1&&measured("cdi")===undefined){
   // Single opaque knockout box under XTK label+value, drawn after the
   // CDI needle: the course line passes through this row (centred or
   // offset) and must not strike through the label.
@@ -1028,7 +1030,7 @@ function drawXpdrBox(c){const X=S.xpdr,mode=failOn("adc")?"A":X.mode,col=X.mode=
  if(X.reply>0&&X.mode!=="STBY")txt(c,"R",885,y,14,C.w,"r");
  if(failOn("xpdr"))redX(c,720,661,171,25);}
 // System Time Box [guide Fig 4-32]
-function drawTimeBox(c){const k=clockStrings();
+function drawTimeBox(c){const k=measured("clock")||clockStrings();
  rect(c,890,661,134,25,C.blk,C.w);txt(c,k.zone,895,674,14,C.w);txt(c,k.hms,1021,674,17,C.w,"r");}
 function drawPFD(c){
  if(failOn("pfdDisplay")&&!S._reversion){c.clearRect(0,0,1024,768);
