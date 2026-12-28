@@ -627,8 +627,7 @@ waypoint METAR; PFD FPL/DTO/PROC popups and top-bar DIS/ETE and
 HSI DTK strip are real. Candidate-labelled: all layouts, PROC
 window form, VNV/ATK entry forms, catalog preview form.
 Residuals: altitude constraints not in the CIFP subset (ALT
-----), airway entry not in subset, holding patterns not modelled,
-minimums ? (not in subset). Local only, no push/deploy.
+----), airway entry not in subset, minimums ? (not in subset). Local only, no push/deploy.
 
 ## Slice 28 radio/nav tuning (Dec 22, 2026, parity phase A item 3)
 COM/NAV 1+2 active/standby tuning via bezel knobs (fine 25 kHz /
@@ -797,3 +796,40 @@ Formalised overlay-diff + text-fit + pixel-snap harness:
 - **Skips/[U]:** guide-figure pixel diff not run (no figure
   available locally; harness supports it), map-label allowlist
   pairs left to map declutter, popup/AFCS anchors remain [U].
+
+## Approach matrix (Dec 28, 2026)
+
+Headless exercise of the Perspective+ approach flow against real
+CIFP procedures (KTEB ILS 19, KCDW RNAV 22 LPV, KCDW RNAV 04 LP),
+guide-compared with the G1000 NXi AFCS description. Deviations
+found and fixed: procedure load discarded FAF/glidepath/service
+level/hold/final course and kept the runway's ILS frequency on
+RNAV rows; approach activation forced APR capture; there was no
+vectors-to-final; APR captured on any leg at any intercept angle
+and descended on lateral capture alone; GP/GS never captured and
+armed even on LNAV/LP; HDG selection disarmed APR; LOC deviation
+was null (no VOR station on a LOC frequency); no MAP suspension,
+no GA behaviour, no missed hold.
+
+Now: load retains the CIFP fields (RNAV frequency nulled, LOC/ILS
+tuned on load); activate sequences the legs without capturing;
+VECTORS activation is vectors-to-final (extended final-course
+guidance through the FAF, LOC on the CDI for ILS/LOC, GPS for
+RNAV; VTF with APR active reverts the FD to roll hold); APR arms
+LOC+GS (ILS), GPS+GP (LPV/L-VNAV) or lateral only (LOC/LNAV/LP)
+beside the coupled HDG/NAV mode, which no longer disarms it;
+lateral capture only on the final leg, established, LOC inhibited
+>105deg off course; CDI auto-switches GPS->LOC inside 15 NM of
+the FAF with the LOC tuned; LOC deviation is final-course
+geometry; GS/GP captures only when the published profile
+(TCH altitude + angle to threshold) intersects from below, and
+only then descends; sequencing suspends at the MAP; GA
+disconnects the AP, FD TO/GA, missed legs activate, and the
+published missed hold becomes active at its fix with candidate
+racetrack steering. Capture gates, annunciation form and hold
+steering remain candidate-labelled (no engaged Perspective+
+capture); CIFP final course is magnetic, sim geometry true, so
+steering uses the FAF->threshold bearing. Matrix asserts in
+tools/test-perspective.mjs (ILS intercept/capture/GS/SUSP/GA/hold,
+LPV GP, LP no-vertical, VTF reversion, HDG vectors, capture
+inhibit, disarm).
