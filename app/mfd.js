@@ -1350,11 +1350,11 @@ function drawAirwayPage(c){ const w=S.awy,seq=airwayFixes(w.list[w.ai],w.entry,w
 function drawWptEntry(c){ const e=S.wpe,q=wpeMatch();
  if(e.use==="DTO"){drawDtoWindow(c,q||{id:"",name:"",none:true});if(e.tab!=null){c.save();c.translate(151+577,56);wpeList(c,e,26,86);c.restore();}return;} // its identifier is entered in the window itself [guide p. 190]
  c.save();c.translate(151+577,56);rect(c,0,0,296,686,"#404040",C.w);txt(c,"WAYPOINT INFORMATION",148,18,14,C.w,"c");
- gbox(c,19,47,256,100,"IDENT, FACILITY, CITY");wpeText(c,e,q,26,69,17);if(q)drawMapSymbol(c,q,112,69,.85);facText(c,e,q,26,100,22);
- gbox(c,19,172,256,300,"MAP");if(q)procMapPreview(c,24,184,246,282,[{...q},{...q}],q);
+ gbox(c,19,47,256,100,"IDENT, FACILITY, CITY");wpeText(c,e,q,26,69,17);if(q)drawMapSymbol(c,q,112,69,.85);facText(c,e,q,26,100,22);if(!q&&!e.text&&!e.fac)txt(c,"_".repeat(21),26,130,17,C.cyn); // city: blank only, not in the data [U]
+ gbox(c,19,172,256,300,"MAP");procMapPreview(c,24,184,246,282,q?[{...q},{...q}]:[],q); // blank: around the airplane [guide Fig 5-31]
  gbox(c,19,497,256,84,"LOCATION");
- if(q){const own={lat:S.lat,lon:S.lon};lab(c,"BRG",26,528);val(c,ang3(dispAngle(brgTo(own,q))),70,528);lab(c,"DIS",26,562);val(c,U.dis(distNm(own,q)),70,562);
-  val(c,dm(q.lat,"N","S",2),268,528,"r");val(c,dm(q.lon,"E","W",3),268,562,"r");}
+ {const own={lat:S.lat,lon:S.lon};lab(c,"BRG",26,528);val(c,q?ang3(dispAngle(brgTo(own,q))):"___\u00b0",70,528);lab(c,"DIS",26,562);val(c,q?U.dis(distNm(own,q)):NO_DIS(),70,562);
+  val(c,q?dm(q.lat,"N","S",2):"_ __\u00b0__.__'",268,528,"r");val(c,q?dm(q.lon,"E","W",3):"____\u00b0__.__'",268,562,"r");}
  txt(c,'Press "ENT" to accept',148,612,14,C.w,"c");
  if(e.tab!=null)wpeList(c,e,26,86);
  c.restore();}
@@ -1393,6 +1393,7 @@ function drawHoldAt(c){ // HOLD AT window [guide Fig 5-89, 5-90]
 // The identifier as entered so far: the place being changed highlighted, the rest filled in by the unit
 function wpeText(c,e,q,x,y,pix){ const s=((q&&q.id)||e.text).padEnd(6,"_").slice(0,6);let px=x;
  [...s].forEach((ch,i)=>{const cw=txtW(c,"0",pix),on=e.tab==null&&e.fac==null&&i===e.pos;if(on)rect(c,px-1,y-10,cw+1,20,C.cyn);txt(c,ch,px,y,pix,on?C.blk:C.cyn);px+=cw;});}
+const NO_DIS=()=>"____"+U.dis(0).replace(/[\d.]/g,"");
 // The facility's name, or what is entered of it so far; blank, a line of dashes [guide Fig 5-31]
 function facText(c,e,q,x,y,n){ const typed=e&&e.fac!=null,s=((q&&q.name||"").toUpperCase()||(typed?e.fac:"")||(q&&q.id?"":"_".repeat(21))).slice(0,n); if(typed)rect(c,x+txtW(c,s.slice(0,e.fpos),17)-1,y-10,txtW(c,"0",17)+1,20,C.cyn);
  txt(c,s,x,y,17,C.cyn); if(typed)txt(c,s[e.fpos]||"_",x+txtW(c,s.slice(0,e.fpos),17),y,17,C.blk); }

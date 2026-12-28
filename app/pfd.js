@@ -955,10 +955,9 @@ function drawPlanWindow(c){const y=pfdWin(c,"FLIGHT PLAN"),L=aprLoaded(),rows=fp
 // The FMS windows on the PFD, over the flight plan's place
 function drawPfdWptEntry(c){const e=S.wpe,q=wpeMatch(),own={lat:S.lat,lon:S.lon},y=pfdWin(c,"WAYPOINT INFORMATION");
  if(e.use==="DTO"){drawDirectTo(c,q||{id:"",name:"",none:true});if(e.tab!=null)wpeList(c,e,WIN.x+7,y+50);return;}
- wpeText(c,e,q,WIN.x+7,y+33,17);if(e.tab!=null)return wpeList(c,e,WIN.x+7,y+50);
- facText(c,e,q,WIN.x+7,y+62,28);if(!q)return;drawMapSymbol(c,q,WIN.x+88,y+33,.85);winRule(c,y+76);
- winLab(c,"BRG",7,y+100);winVal(c,ang3(dispAngle(brgTo(own,q))),43,y+100);winLab(c,"DIS",173,y+100);winVal(c,U.dis(distNm(own,q)),217,y+100);
- txt(c,'Press "ENT" to accept',WIN.x+WIN.w/2,y+196,14,C.w,"c");}
+ wpeText(c,e,q,WIN.x+7,y+33,17);facText(c,e,q,WIN.x+7,y+62,28);if(q)drawMapSymbol(c,q,WIN.x+88,y+33,.85);winRule(c,y+76);
+ winLab(c,"BRG",7,y+100);winVal(c,q?ang3(dispAngle(brgTo(own,q))):"___\u00b0",43,y+100);winLab(c,"DIS",173,y+100);winVal(c,q?U.dis(distNm(own,q)):NO_DIS(),217,y+100);
+ txt(c,'Press "ENT" to accept',WIN.x+WIN.w/2,y+196,14,C.w,"c");if(e.tab!=null)wpeList(c,e,WIN.x+7,y+50);}
 function drawPfdFplWin(c){const w=S.fplWin,L=aprLoaded(),v=(f,s,x,yy,o)=>winVal(c,s,x,yy,{on:w.field===f,...o});
  if(w.kind==="PTK"){const y=pfdWin(c,"PARALLEL TRACK"),on=ptkOn(),why=on?"":ptkWhy(ptkNm(w)),col=on?"#008080":C.cyn;
   winLab(c,"DIRECTION",7,y+33);v(0,w.right?"RIGHT":"LEFT",292,y+33,{align:"r",col});winLab(c,"DISTANCE",7,y+59);v(1,U.dis(w.nm).replace(/\.0/,""),292,y+59,{align:"r",col});winRule(c,y+73);
