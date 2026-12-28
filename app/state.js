@@ -1751,13 +1751,22 @@ function vnvIndications(){const vc=vnvCalc(),none={show:false,vdi:false,rvsi:fal
 // Once a waypoint is behind, the next one gives the guidance, down the angle set for all;
 // steeper when the way from there needs it
 function vnvStep(){ const v=S.vnv,P=vnvPath();
- const a=S.afcs,on=v.on;
+ const a=S.afcs,on=v.on,setAhead=v.set&&S.fpl.indexOf(v.wpt)>=Math.max(legTo(),0);
  // The altitude changed while leveling off there: to pitch hold, the descent armed again [guide 7.3]
  if(on&&a.pitchCoupled==="ALTV"){const at=on.own?v.alt:vnvAlt(on.i); if(at!=null&&at!==a.altRef){Object.assign(a,{pitchCoupled:"PIT",pitRef:S.pitch,pitchArmed:v.active?"VPTH":""});v.ack=false;}}
  if(v.set&&!["VPTH","ALTV"].includes(a.pitchCoupled)){const r=P.find(r=>r.id===v.wpt);if(!r||r.at<=0.05||r.set==null)Object.assign(v,{set:false,plan:false,offset:0});}
  const t=vnvTarget(P),key=t&&t.id; if(key!==v.at){if(v.at!=null)v.now=null;if(t&&v.at!=null&&v.seen.includes(vnvKey(t))&&t.at>0.5){const deg=steep(S.alt-t.set,t.at);if(deg>v.fpa)v.now=Math.min(deg,6);}v.at=key;}
  v.seen=P.filter(r=>r.ok).map(vnvKey);
- const c=t&&vnvCalc(); v.down=c&&c.on&&(c.down||v.down===t.id)?t.id:null; } // the top of descent is behind, though the airplane sinks a little below the path
+ const c=t&&vnvCalc(); v.down=c&&c.on&&(c.down||v.down===t.id)?t.id:null; // the top of descent is behind, though the airplane sinks a little below the path
+ // Upon reaching the last waypoint in the VNV flight plan the armed VNV
+ // modes are canceled [guide 7.3] -- also when it is reached level (a
+ // constraint at the altitude already held, e.g. PANZE/FALON both
+ // 5000 FT on WAALK2), so no ALTV capture ever runs vnvAdvance. A
+ // constraint still ahead, usable or not (a climb for now), keeps it;
+ // so does a non-path reversion to PIT, which re-arms for re-capture.
+ if(a.pitchArmed==="VPTH"&&!t&&!setAhead&&["ALT","ALTS"].includes(a.pitchCoupled)){ let ahead=false;
+  for(let i=Math.max(legTo(),0);i<S.fpl.length;i++)if(vnvAlt(i)!=null){ahead=true;break;}
+  if(!ahead){a.pitchArmed="";a.pitchArmedV="";v.ack=false;} } }
 // What the PFD says about it [guide Fig 5-137, 5-139]
 function vnvPrompt(){ const c=S.vnv.active&&S.cdiSource==="GPS"&&vnvCalc(); if(!c||!c.on||c.altDiff<100)return "";
  return !c.down?"TOD within 1 minute":c.timeToBod<=1/60?"BOD within 1 minute":""; }
@@ -1772,7 +1781,12 @@ function askAgl(unit,key,w,v,set){ if(!w||w.kind!=="APT")return set(v);
 const altShown=v=>v>=18000?"FL"+Math.round(v/100):U.alt(v);
 const altSet=(i,v)=>askAgl("MFD","alt",wpt(S.fpl[i]),v,x=>{S.mfd.legAlt[i]=x;});
 const altEdit=i=>numOpen("MFD","alt","00000..",altText(legAltAt(i)??vnvShown(i)?.v??Math.round(S.alt/100)*100),v=>altSet(i,v),true);
-function altEnt(i){ const p=pubAltAt(i); if(p==null||vnvAlt(i)!=null||i>=fafIdx()&&(i>fafIdx()||vertGuided(aprLoaded())))return false; S.mfd.legAlt[i]=p; return true; }
+// ENT on a published altitude designates it [guide 5.7]: arrival (and
+// departure) altitudes are reference-only until then, approach ones are
+// auto-designated up to the FAF. The FAF guard applies only with an
+// approach loaded -- without one fafIdx() is -1 and every STAR altitude
+// was refused.
+function altEnt(i){ const p=pubAltAt(i); if(p==null||vnvAlt(i)!=null||aprLoaded()&&i>=fafIdx()&&(i>fafIdx()||vertGuided(aprLoaded())))return false; S.mfd.legAlt[i]=p; return true; }
 function altClear(i){ const set=S.mfd.legAlt[i],p=pubAltAt(i),used=vnvAlt(i),drop=()=>{if(p==null)delete S.mfd.legAlt[i];else S.mfd.legAlt[i]=false;},back=()=>{delete S.mfd.legAlt[i];};
  if(used==null)return p!=null&&(vnvShown(i)||{}).calc?fmsConfirm("Edit or Revert to published VNV altitude of "+p+"FT?",()=>altEdit(i),"EDIT",["REVERT",back]):false;
  if(p==null||p===used)return fmsConfirm("Remove VNV altitude constraint?",drop);
