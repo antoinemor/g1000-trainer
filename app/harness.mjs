@@ -2035,6 +2035,15 @@ console.log("ALL PASS (NRST/TMR)");
  A(S.afcs.pitchCoupled==="FLC","MATRIX FLC coupled");
  A(until(300,()=>S.afcs.pitchCoupled==="ALT")>0&&Math.abs(S.alt-4000)<120,
   "MATRIX FLC captures ALT 4000, alt "+Math.round(S.alt));
+ // VS syncs its reference to the current vertical speed [guide sec.7], so
+ // let the capture settle level before pressing it: at the ALT
+ // annunciation the climb is still washing out, and the sim's turbulence
+ // wander moves S.vs by up to ~130 fpm with S.time. Pressing VS at once
+ // synced to whatever climb remained (+100 fpm once #129's flown holds
+ // shifted the phase, hence -900 after ten DN presses, not -1000).
+ let settle=0;while(settle<180&&!(Math.abs(S.alt-4000)<60&&Math.abs(S.vs)<50)){step(1);settle++;}
+ A(settle<180&&S.afcs.pitchCoupled==="ALT",
+  "MATRIX FLC settled level at 4000, alt "+Math.round(S.alt)+" vs "+Math.round(S.vs));
  api.setAltBug(2500);api.afcsPress("VS");for(let i=0;i<10;i++)api.afcsPress("DN");
  A(S.afcs.pitchCoupled==="VS"&&S.afcs.vsRef===-1000,"MATRIX VS -1000 coupled");
  A(until(300,()=>S.afcs.pitchCoupled==="ALT")>0&&Math.abs(S.alt-2500)<120,
