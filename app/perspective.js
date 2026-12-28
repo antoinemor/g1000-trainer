@@ -349,7 +349,7 @@ const S = { // interaction state
   nav: { active: [], standby: [], catalog: [], activeLeg: 0,
          cursor: 0, proc: { APR: null, ARR: null, DEP: null },
          vnv: { wpt: null, alt: null, offset: 0, fpa: 3.0,
-                active: false }, atkOfs: 0, legAlt: {},
+                active: false }, atkOfs: 0, legAlt: {}, legAltDesc: {},
          editTarget: "active", cursorOn: false, preview: null,
          susp: false, missed: false, dtoFrom: null },
   procWin: null,
@@ -365,6 +365,15 @@ const S = { // interaction state
 // approach/arrival/departure loading from CIFP (transitions,
 // missed legs); VNV profile; ATK OFS. Layouts candidate-labelled
 // (uncaptured); leg DTK/DIS/ETE and guidance are computed.
+// Three-digit angle, north = 360 (legacy ang3): heading/course/
+// bearing readouts never show 000 or an unpadded value.
+const ang3 = a => String(Math.round(((a % 360) + 360) % 360) || 360)
+  .padStart(3, "0") + "°";
+// Published altitude restriction [desc,alt1,alt2?] -> VNV target
+// (legacy #77): 'B' between targets the lower bound (alt2); '+'
+// at-or-above, '-' at-or-below, blank at, 'V'/'G' GS-intercept
+// target alt1.
+const altTarget = r => r ? (r[0] === "B" && r[2] != null ? r[2] : r[1]) : null;
 function fplIds(target) {
   return target === "standby" ? S.nav.standby : S.nav.active;
 }
@@ -380,6 +389,7 @@ function fplLegStats(ids) {
       dtk = Math.round(brgTo(S.sim, w)); dis = distNm(S.sim, w); }
     legs.push({ id: ids[i], wpt: w, dtk, dis, cum,
       alt: S.nav.legAlt[ids[i]] || null,
+      altDesc: (S.nav.legAltDesc || {})[ids[i]] ?? null,
       eteMin: dis !== null && S.sim.gs > 20 ? dis / S.sim.gs * 60 : null });
   }
   return legs;
@@ -530,22 +540,36 @@ function navSequence() {
   }
   return false;
 }
+// First upcoming FPL ALT constraint at/after the active leg
+// (legacy vnvConstraint): published restrictions pre-populated
+// from CIFP designate the VNV target when none was set manually.
+function perspVnvConstraint() {
+  const ids = S.nav.active;
+  for (let i = clamp(S.nav.activeLeg, 0, ids.length); i < ids.length; i++)
+    if (S.nav.legAlt[ids[i]] != null && perspWpt(ids[i]))
+      return { id: ids[i], alt: S.nav.legAlt[ids[i]],
+               desc: (S.nav.legAltDesc || {})[ids[i]] ?? null, idx: i };
+  return null;
+}
 // VNV profile: TOD distance / VS required / vertical deviation.
 function vnvCalc() {
   const v = S.nav.vnv;
-  if (!v.wpt || v.alt === null || !perspWpt(v.wpt)) return null;
-  const w = perspWpt(v.wpt);
-  const dis = Math.max(0, distNm(S.sim, w) - (v.offset || 0));
-  const drop = S.sim.alt - v.alt;
+  const con = (!v.wpt || v.alt === null) ? perspVnvConstraint() : null;
+  const wptId = con ? con.id : v.wpt, alt = con ? con.alt : v.alt;
+  if (!wptId || alt === null || !perspWpt(wptId)) return null;
+  const w = perspWpt(wptId);
+  const dis = Math.max(0, distNm(S.sim, w) - (con ? 0 : v.offset || 0));
+  const drop = S.sim.alt - alt;
   const gradFtNm = Math.tan(v.fpa * Math.PI / 180) * 6076;
   const todDis = gradFtNm > 0 ? drop / gradFtNm : null;
   const vsReq = S.sim.gs > 20 ? -gradFtNm * S.sim.gs / 60 : null;
-  const profileAlt = v.alt + dis * gradFtNm;
+  const profileAlt = alt + dis * gradFtNm;
   const vdev = S.sim.alt - profileAlt;
   const todMin = todDis !== null && S.sim.gs > 20
     ? Math.max(0, (dis - todDis)) / S.sim.gs * 60 : null;
-  return { wpt: v.wpt, alt: v.alt, dis, todDis, vsReq, vdev,
-           todMin, fpa: v.fpa, active: v.active };
+  return { wpt: wptId, alt, dis, todDis, vsReq, vdev,
+           todMin, fpa: v.fpa, active: v.active || !!con,
+           constraint: !!con };
 }
 function perspVnvSet(wptId, alt, offset, fpa) {
   const v = S.nav.vnv;
@@ -604,6 +628,22 @@ function perspProcLoad(transName) {
     if (pw.kind === "APR")
       S.nav.activeLeg = Math.max(0, S.nav.active.length - legs.length);
   }
+  // Published altitude restrictions pre-populated from CIFP
+  // (legacy #77): transition under final under missed (later
+  // wins a fix); keyed by fix id like legAlt, so missed fixes
+  // carry theirs when perspMissed appends them. A replaced
+  // procedure's restrictions are cleared first.
+  const prev = S.nav.proc[pw.kind];
+  if (prev) [...prev.legs, ...prev.missed].forEach(id => {
+    delete S.nav.legAlt[id]; delete S.nav.legAltDesc[id]; });
+  const restr = { ...(pr.transAlt && trans ? pr.transAlt[trans] : null),
+                  ...(pr.alt || {}), ...(pr.missedAlt || {}) };
+  for (const id in restr) {
+    if (!legs.includes(id) && !(pr.missed || []).includes(id)) continue;
+    S.nav.legAlt[id] = altTarget(restr[id]);
+    if (restr[id][0]) S.nav.legAltDesc[id] = restr[id][0];
+    else delete S.nav.legAltDesc[id];
+  }
   S.nav.proc[pw.kind] = { apt: pw.apt, name: pr.name, trans,
     rwy: pr.rwy, freq: pr.freq || null,
     missed: (pr.missed || []).slice(), legs };
@@ -621,7 +661,8 @@ function perspProcActivate() {
     apr.legs[0]);
   S.nav.activeLeg = idx >= 0 ? idx : S.nav.active.length - 1;
   S.nav.missed = false; S.nav.susp = false;
-  S.cdi = "GPS"; S.afcs.lat = "APR"; S.afcs.fd = true;
+  S.cdi = "GPS"; S.afcs.lat = "APR"; S.afcs.armed = null;
+  S.afcs.fd = true;
   navGuidance(true);
   setStatus("Approach active: " + apr.name + " (candidate).");
   perspRender(); return true;
@@ -631,6 +672,8 @@ function perspProcRemove(kind) {
   const pr = S.nav.proc[kind];
   if (!pr) return false;
   S.nav.active = S.nav.active.filter(id => !pr.legs.includes(id));
+  [...pr.legs, ...pr.missed].forEach(id => {
+    delete S.nav.legAlt[id]; delete S.nav.legAltDesc[id]; });
   S.nav.proc[kind] = null;
   S.nav.activeLeg = clamp(S.nav.activeLeg, 0,
     Math.max(0, S.nav.active.length - 1));
@@ -978,6 +1021,23 @@ function perspProcs(apt, kind) {
   const d = perspData().procs[apt];
   return d ? (d[kind || "APR"] || []) : [];
 }
+// Full published frequency list (NASR FRQ freqs[]): ATIS/CLNC
+// DEL/Ground/Tower/Approach/Departure/CTAF/UNICOM in data order,
+// fallback to the single tower/CTAF freq, plus ILS/LOC approach
+// freqs not already listed (legacy aptFreqRows). Cap 8.
+function perspFreqRows(w) {
+  if (!w) return [];
+  const rows = (w.freqs || []).map(f => [f[0], String(f[1])]);
+  if (!rows.length && w.freq)
+    rows.push([w.towered ? "Tower" : "CTAF", String(w.freq)]);
+  const seen = new Set(rows.map(r => r[1]));
+  for (const a of perspProcs(w.id, "APR"))
+    if (a.freq && !seen.has(String(a.freq))) {
+      seen.add(String(a.freq));
+      rows.push([a.name.replace(/ RWY .*$/, ""), String(a.freq)]);
+    }
+  return rows.slice(0, 8);
+}
 function perspCharts(apt, tab) {
   const list = perspData().charts[apt] || [];
   return tab ? list.filter(ch => ch.tab === tab) : list;
@@ -1089,12 +1149,19 @@ function afcsAnnunciations(nowMs) {
   let lat = null, vert = null;
   if (a.lat === "LVL") lat = { text: "LVL", state: "active" };
   else if (a.lat === "HDG")
-    lat = { text: "HDG", ref: String(Math.round(m.hdgBug)).padStart(3, "0") + "°", state: "active" };
+    lat = { text: "HDG", ref: ang3(m.hdgBug), state: "active" };
   else if (a.lat === "NAV") lat = { text: navSrc, state: "active" };
   else if (a.lat === "APR") {
     lat = { text: S.cdi === "GPS" ? "GPS" : "LOC", state: "active" };
     armed.push(S.cdi === "GPS" ? "GP" : "GS");
   } else if (a.fd || a.ap) lat = { text: "ROL", state: "active" };
+  // APR armed (not captured): GPS/LOC + GP/GS annunciate white
+  // armed; the coupled lateral mode stays active green and is
+  // not disturbed (legacy APR arming, guide p.465).
+  if (a.armed && a.lat !== "APR") {
+    armed.push(a.armed);
+    armed.push(a.armed === "GPS" ? "GP" : "GS");
+  }
   const towardSel = Math.sign(m.altSel - m.alt) === Math.sign(m.vs) && m.vs !== 0;
   if (a.vert === "LVL") vert = { text: "LVL", state: "active" };
   else if (a.vert === "ALT")
@@ -1107,8 +1174,9 @@ function afcsAnnunciations(nowMs) {
     if (towardSel) armed.push("ALTS");
   } else if (a.vert === "VNV") {
     vert = { text: "VPTH", state: "active" }; armed.push("ALTV");
-  } else if (a.lat === "APR" && armed.length)
-    vert = { text: armed[0], state: "armed" };
+  } else if (a.lat === "APR" || a.armed)
+    vert = { text: armed.find(t => t === "GP" || t === "GS"),
+             state: "armed" };
   else if (a.fd || a.ap) vert = { text: "PIT", state: "active" };
   const now = nowMs === undefined ? Date.now() : nowMs;
   return { lat, vert, centre: a.ap ? "AP" : a.fd ? "FD" : null,
@@ -1432,6 +1500,15 @@ function perspSimStep(dt) {
         m.gs * dt / 3600;
     navSequence();
   }
+  // APR capture: armed GPS/LOC captures when established on the
+  // leg (candidate cross-track criterion; exact intercept gate
+  // uncaptured). GP/GS stays armed in the vertical cell.
+  if (a.armed && Math.abs(m.navXtk || 0) < 0.5 &&
+      (m.dto || S.nav.active.length)) {
+    a.lat = "APR"; a.armed = null;
+    a.flashUntil = Date.now() + PERSP.afcsLimits.flashMs;
+    setStatus("AFCS APR capture (candidate annunciation).");
+  }
   // Traffic: own velocity (GS/track) vs traffic velocity/alt.
   const ownE = Math.sin(tr) * m.gs, ownN = Math.cos(tr) * m.gs;
   m.traffic.forEach((t, i) => {
@@ -1545,7 +1622,7 @@ function perspKnob(name, dir, opts) {
 }
 function perspKnobPush(name) {
   const m = S.sim;
-  if (name === "HDG") { m.hdgBug = Math.round(m.hdg); setStatus("HDG sync " + m.hdgBug + "°."); }
+  if (name === "HDG") { m.hdgBug = Math.round(m.hdg); setStatus("HDG sync " + ang3(m.hdgBug) + "."); }
   else if (name === "ALT SEL") { m.altSel = Math.round(m.alt / 100) * 100;
     setStatus("ALT sync " + m.altSel + " ft."); }
   else if (name === "BARO") { m.baroIn = 29.92; S.baro = "29.92IN";
@@ -1580,7 +1657,7 @@ function perspKnobPush(name) {
       setStatus("XPDR Ident (SPI 18 s).");
     }
   }
-  else if (name === "CRS") { m.crs = Math.round(m.hdg); setStatus("CRS centre " + m.crs + "°."); }
+  else if (name === "CRS") { m.crs = Math.round(m.hdg); setStatus("CRS centre " + ang3(m.crs) + "."); }
   else if (name === "RANGE" || name === "GCU RANGE") {
     m.mapPan = !m.mapPan;
     setStatus(m.mapPan
@@ -1743,15 +1820,28 @@ function perspPressGMC(k) {
     a.ap = !a.ap;
     if (a.ap) { a.fd = true; m.apPitchHold = m.pitch; }
   }
-  else if (k === "FD") { a.fd = !a.fd; if (!a.fd) a.ap = false; }
+  else if (k === "FD") { a.fd = !a.fd;
+    if (!a.fd) { a.ap = false; a.armed = null; } }
   else if (k === "LVL") {
     const on = a.lat !== "LVL";
     a.lat = on ? "LVL" : null; a.vert = on ? "LVL" : null;
+    a.armed = null;
     a.ap = on; a.fd = on || a.fd;
     if (on) m.altSel = Math.round(m.alt / 100) * 100;
   }
-  else if (["HDG", "NAV", "APR"].includes(k)) {
-    a.lat = a.lat === k ? null : k;
+  else if (k === "APR") {
+    // APR arms the approach without disturbing the coupled
+    // lateral mode; second press disarms (legacy/guide p.465).
+    // Capture is in perspSimStep (cross-track) / proc activate.
+    if (a.armed || a.lat === "APR") {
+      a.armed = null; if (a.lat === "APR") a.lat = null;
+    } else {
+      a.armed = S.cdi === "GPS" ? "GPS" : "LOC";
+      a.fd = true; m.navXtk = m.navXtk || 0;
+    }
+  }
+  else if (["HDG", "NAV"].includes(k)) {
+    a.lat = a.lat === k ? null : k; a.armed = null;
     if (a.lat) { a.fd = true; if (k !== "HDG") m.navXtk = m.navXtk || 0; }
   }
   else if (["ALT", "VS", "FLC", "VNV"].includes(k)) {
@@ -2467,7 +2557,7 @@ function topBarPFD(c, af) {
          ann.stall ? "#fff" : "#fa8", "center");
   }
   if (S.sim.running) {
-    ptxt(c, String(Math.round(S.sim.hdgBug)).padStart(3, "0") + "°", X(0.335), h * 0.28, 19, CYAN, "center");
+    ptxt(c, ang3(S.sim.hdgBug), X(0.335), h * 0.28, 19, CYAN, "center");
     ptxt(c, String(S.sim.altSel), X(0.455), h * 0.28, 19, CYAN, "center");
   }
   const guid = (S.sim.dto || S.nav.active.length) ? navGuidance() : null;
@@ -2654,14 +2744,14 @@ function drawPFDInner(c) {
     ptxt(c, "TAS", ix + 207, iy - 43, 19, "#ccc"); ptxt(c, Math.round(S.sim.tas) + "KT", ix + 273, iy - 43, 25, "#fff", "center");
     prect(c, iw + 3, iy - 58, 93, 44, "#000");
     if (S.sim.running && S.sim.windKt > 0 && S.wind !== "Off") {
-      ptxt(c, String(Math.round(S.sim.windDir)).padStart(3, "0") + "°",
+      ptxt(c, ang3(S.sim.windDir),
            iw + 49, iy - 44, 22, "#fff", "center");
       ptxt(c, Math.round(S.sim.windKt) + "KT", iw + 49, iy - 20, 22,
            "#fff", "center");
     } else if (S.sim.running && S.sim.windKt > 0) {
       // Demo wind is acting on GS/track even with the wind
       // display option Off; show it (candidate form).
-      ptxt(c, String(Math.round(S.sim.windDir)).padStart(3, "0") + "°/" +
+      ptxt(c, ang3(S.sim.windDir) + "/" +
            Math.round(S.sim.windKt), iw + 49, iy - 44, 20, CYAN, "center");
       ptxt(c, "WIND", iw + 49, iy - 20, 18, CYAN, "center");
     } else {
@@ -2791,10 +2881,9 @@ function drawPFDInner(c) {
     c.setLineDash([]);
     prect(c, hx - 150, hyy - rLabY - 58, 300, 30, "#000");
     const g2 = navGuidance();
-    ptxt(c, g2 ? "GPS | DTK " + String(g2.dtk).padStart(3, "0") +
-      "° | ENR" : "GPS | NO DTK | ENR",
+    ptxt(c, g2 ? "GPS | DTK " + ang3(g2.dtk) + " | ENR" : "GPS | NO DTK | ENR",
       hx, hyy - rLabY - 43, 22, MAG, "center");
-    ptxt(c, "HDG 357°", hx - 150, hyy - rLabY - 1, 22, "#fff", "center");
+    ptxt(c, "HDG " + ang3(S.sim.hdg), hx - 150, hyy - rLabY - 1, 22, "#fff", "center");
     ptxt(c, "TA OFF SCALE", hx, hyy + rLabY - 18, 20, YEL, "center");
   }
   // Overlay tick pairs (private build): one pair covers short(d-5) +
@@ -2901,7 +2990,7 @@ function drawPFDInner(c) {
     c.strokeStyle = "#ddd"; c.lineWidth = 2.5; c.beginPath(); c.arc(hx + r * f, hyy, 8, 0, 7); c.stroke();
   });
   prect(c, hx - 50, hyy - rLabY - 20, 101, 37, "#000", "#fff");
-  ptxt(c, String(Math.round(S.sim.hdg) % 360).padStart(3, "0") + "°", hx, hyy - rLabY - 1, 34, "#fff", "center");
+  ptxt(c, ang3(S.sim.hdg), hx, hyy - rLabY - 1, 34, "#fff", "center");
   c.fillStyle = "#fff"; c.beginPath();
   c.moveTo(hx, hyy - rLabY + 17); c.lineTo(hx - 12, hyy - rLabY - 3); c.lineTo(hx + 12, hyy - rLabY - 3);
   c.closePath(); c.fill();
@@ -2926,7 +3015,7 @@ function drawPFDInner(c) {
       prect(c, bx, hyy + rLabY - 64, 92, 58, "rgba(0,0,0,.85)", "#444");
       ptxt(c, src, bx + 8, hyy + rLabY - 48, 19, CYAN);
       ptxt(c, bi && bi.brg !== null
-        ? String(bi.brg).padStart(3, "0") + "°" : "---°",
+        ? ang3(bi.brg) : "---°",
         bx + 8, hyy + rLabY - 24, 21, "#fff");
     });
   // AOA indicator (candidate rect/scale, uncaptured): shown
@@ -2992,11 +3081,18 @@ function drawPFDInner(c) {
      "Vrotate|? unknown", "MINS|Off", "Position|N 38°49.85' W094°53.49'"]);
   if (S.popup === "nearest") popupBox(c, "Nearest Airports",
     perspInCoverage()
-      ? perspNearest("APT", 4).map(w =>
-          w.id + "|" + String(w.brg).padStart(3, "0") + "°  " +
-          w.dist.toFixed(1) + "NM" +
-          (w.freq ? "  " + (+w.freq).toFixed(3) : ""))
-          .concat([dataAttribution()])
+      ? perspNearest("APT", 4).flatMap((w, i) => {
+          const fr = perspFreqRows(w);
+          const twr = fr.find(([a]) => a === "Tower" || a === "CTAF");
+          const rows = [w.id + "|" + ang3(w.brg) + "  " +
+            w.dist.toFixed(1) + "NM" +
+            (twr ? "  " + twr[0] + " " + (+twr[1]).toFixed(3) : "")];
+          // Nearest airport: full list under its row (GND/CLNC…).
+          if (i === 0) fr.filter(([a]) => a !== (twr || [])[0])
+            .forEach(([a, b]) => rows.push("  " + a + "|" +
+              (+b).toFixed(3)));
+          return rows;
+        }).concat([dataAttribution()])
       : ["KIXD|084°  0.1NM  TWR 133.000", "KOJC|080°  7.3NM",
          "K81|183°  17.4NM", "GCU FREQ auto-tune candidate"]);
   if (S.popup === "alerts") popupBox(c, "Alerts",
@@ -3004,13 +3100,13 @@ function drawPFDInner(c) {
   if (S.popup === "setup") popupBox(c, "PFD Setup Menu",
     ["PFD Display|Auto   41.07%", "MFD Display|Auto   41.07%",
      "Key Backlight|Auto (candidate)", "MENU again: Demo POS/VEL"]);
-  if (S.popup === "demo") popupBox(c, "Demo Mode", ["Group|POS/VEL", "TRK Mode|TRK FPL+V", "Heading|" + Math.round(S.sim.hdg) + "°  Air Speed " + Math.round(S.sim.ias) + "KT",
+  if (S.popup === "demo") popupBox(c, "Demo Mode", ["Group|POS/VEL", "TRK Mode|TRK FPL+V", "Heading|" + ang3(S.sim.hdg) + "  Air Speed " + Math.round(S.sim.ias) + "KT",
     "Position|N 38°49.85'", "|W094°53.49'", "Waypoint|C", "Altitude|" + Math.round(S.sim.alt) + "FT  VS " + Math.round(S.sim.vs) + "FPM"]);
   if (S.popup === "fpl") popupBox(c, "Flight Plan",
     S.nav.active.length
       ? fplLegStats(S.nav.active).slice(0, 6).map((l, i) =>
           (i === S.nav.activeLeg ? "➔ " : "") + l.id + "|" +
-          (l.dtk === null ? "---°" : String(l.dtk).padStart(3, "0") + "°") +
+          (l.dtk === null ? "---°" : ang3(l.dtk)) +
           " " + (l.dis === null ? "--.-" : l.dis.toFixed(1)) + "NM")
       : ["Active Flight Plan", "KIXD / " + (S.sim.dto || "------")]);
   if (S.popup === "dto") {
@@ -3170,10 +3266,10 @@ function topBarMFD(c, title) {
   prect(c, 208, 2, 418, 39, "#070714", "#444");
   mtxt(c, "GS", 215, 12, 14, "#ccc"); mtxt(c, Math.round(S.sim.gs) + "KT", 245, 12, 17, MAG);
   const guid2 = navGuidance();
-  mtxt(c, "DTK " + (guid2 ? String(guid2.dtk).padStart(3, "0") + "°"
+  mtxt(c, "DTK " + (guid2 ? ang3(guid2.dtk)
     : "___°"), 325, 12, 14, "#ccc");
   mtxt(c, "TRK", 416, 12, 14, "#ccc");
-  mtxt(c, String(Math.round(S.sim.trk) % 360).padStart(3, "0") + "°", 450, 12, 17, MAG);
+  mtxt(c, ang3(S.sim.trk), 450, 12, 17, MAG);
   mtxt(c, "ETE " + (guid2 && guid2.eteMin !== null
     ? Math.floor(guid2.eteMin / 60) + ":" +
       String(Math.round(guid2.eteMin % 60)).padStart(2, "0")
@@ -3186,7 +3282,7 @@ function topBarMFD(c, title) {
       String(Math.round(guid2.eteMin % 60)).padStart(2, "0")
     : "__:__"), 695, 12, 13, MAG, null, null, { maxW: 62 });
   mtxt(c, guid2 ? "DIS " + guid2.dis.toFixed(1) + "NM BRG " +
-    String(guid2.dtk).padStart(3, "0") + "°"
+    ang3(guid2.dtk)
     : "___DIS ___NM BRG ___°", 637, 32, 13, MAG);
 }
 function softRowNative(c, labels, active) {
@@ -3889,7 +3985,7 @@ function drawWptReal(c, apt) {
   mtxt(c, apt.elev !== undefined ? apt.elev + "FT" : "----FT", 822, 140, 17, "#fff", "right");
   mtxt(c, lo, 624, 166, 17, "#fff");
   const o = { lat: S.sim.lat, lon: S.sim.lon };
-  mtxt(c, String(Math.round(brgTo(o, apt))).padStart(3, "0") + "°  " +
+  mtxt(c, ang3(brgTo(o, apt)) + "  " +
     distNm(o, apt).toFixed(1) + "NM", 624, 192, 17, "#fff");
   mtxt(c, dataAttribution(), 624, 218, 13, "#fa8");
   mtxt(c, "layout candidate", 624, 236, 12, "#fa8");
@@ -3898,18 +3994,12 @@ function drawWptReal(c, apt) {
   mtxt(c, "surface/lights ?", 624, 308, 15, "#ddd");
   if (apt.freq) { prect(c, 748, 318, 74, 21, "#111", "#666");
     mtxt(c, (+apt.freq).toFixed(3), 785, 329, 15, "#fff", "center"); }
-  nPanel(c, 613, 356, 833, 562, "Frequencies / Procedures");
-  const lines = [];
-  if (apt.freq) lines.push(["CTAF/TWR ?", (+apt.freq).toFixed(3)]);
-  perspProcs(apt.id, "APR").slice(0, 4)
-    .forEach(pr => lines.push([pr.name.slice(0, 22), pr.freq || ""]));
-  perspProcs(apt.id, "ARR").slice(0, 2)
-    .forEach(pr => lines.push(["STAR " + pr.name.slice(0, 17), ""]));
-  perspProcs(apt.id, "DEP").slice(0, 2)
-    .forEach(pr => lines.push(["DP " + pr.name.slice(0, 19), ""]));
-  if (!lines.length) lines.push(["No CIFP procedures in subset", ""]);
-  lines.slice(0, 7).forEach(([a, b], i) => {
-    const y = 382 + i * 26;
+  nPanel(c, 613, 356, 833, 562, "Frequencies");
+  const lines = perspFreqRows(apt)
+    .map(([a, b]) => [a.slice(0, 22), (+b).toFixed(3)]);
+  if (!lines.length) lines.push(["No frequency data", ""]);
+  lines.slice(0, 8).forEach(([a, b], i) => {
+    const y = 382 + i * 24;
     mtxt(c, a, 624, y, 15, "#fff");
     if (b) mtxt(c, b, 822, y, 15, CYAN, "right"); });
 }
@@ -3917,7 +4007,7 @@ function nrstRows(kind) {
   if (kind === "FREQ") {
     return perspNearest("APT", 12).filter(w => w.freq).slice(0, 8)
       .map(w => ({ id: w.id, name: w.name, dist: w.dist, brg: w.brg,
-                   freq: w.freq, kind: "APT" }));
+                   freq: w.freq, freqs: w.freqs, kind: "APT" }));
   }
   if (kind === "AIRSPACE") {
     const d = perspData(); if (!d.map) return [];
@@ -3953,20 +4043,21 @@ function drawNrstReal(c, kind, title) {
     if (i === S.nrstSel) prect(c, 618, y - 12, 210, 24, "rgba(0,240,241,.18)");
     if (i === S.nrstSel) mtxt(c, "➔", 620, y, 15, "#fff");
     mtxt(c, w.id, 642, y, 17, CYAN);
-    mtxt(c, String(w.brg).padStart(3, "0") + "°", 748, y, 16, "#fff", "center");
+    mtxt(c, ang3(w.brg), 748, y, 16, "#fff", "center");
     mtxt(c, w.dist.toFixed(1) + "NM", 826, y, 16, "#fff", "right"); });
   const sel = rows[S.nrstSel];
   nPanel(c, 613, 310, 833, 562, "Information");
   if (sel) {
     const w = perspWpt(sel.id) || sel;
     const lines = [[sel.id + "  " + (sel.name || ""), ""],
-      ["BRG/DIS", String(sel.brg).padStart(3, "0") + "° " +
+      ["BRG/DIS", ang3(sel.brg) + " " +
         sel.dist.toFixed(1) + "NM"]];
     if (w.elev !== undefined) lines.push(["Elevation", w.elev + "FT"]);
     if (w.rwy) lines.push(["Runway", w.rwy]);
-    if (sel.freq || w.freq) lines.push(["Freq",
-      sel.kind === "NDB" ? String(sel.freq || w.freq) + " kHz" :
-        (+(sel.freq || w.freq)).toFixed(3)]);
+    if (sel.kind === "NDB" && (sel.freq || w.freq))
+      lines.push(["Freq", String(sel.freq || w.freq) + " kHz"]);
+    else perspFreqRows(w).slice(0, 5)
+      .forEach(([a, b]) => lines.push([a, (+b).toFixed(3)]));
     if (sel.kind === "AIRSPACE")
       lines.push(["Floor/Ceil", sel.floor + "/" + sel.ceil + "FT"]);
     if (w.lat !== undefined) { const [la, lo] = fmtLatLon(w);
@@ -4077,7 +4168,7 @@ function drawAirportSub(c) {
       const wa = typeof windAloft === "function"
         ? windAloft(S.sim.lat, S.sim.lon, S.sim.alt) : null;
       lines.push(["Winds aloft", wa
-        ? String(Math.round(wa.dir)).padStart(3, "0") + "°/" +
+        ? ang3(wa.dir) + "/" +
           Math.round(wa.kt) + "KT" : "----"]);
     }
     if (lines && !lines.length)
@@ -4211,10 +4302,19 @@ function drawFPL(c) {
       mtxt(c, leg.id, fpx + 38, y, 18,
            !isStandby && i === S.nav.activeLeg ? MAG : CYAN);
       mtxt(c, leg.dtk === null ? "---°" :
-        String(leg.dtk).padStart(3, "0") + "°", 680, y, 16, "#fff", "center");
+        ang3(leg.dtk), 680, y, 16, "#fff", "center");
       mtxt(c, leg.dis === null ? "--.-" : leg.dis.toFixed(1),
         742, y, 16, "#fff", "center");
       mtxt(c, leg.alt ? leg.alt + "FT" : "-----", 804, y, 16, "#fff", "center");
+      // Restriction depiction: underline at-or-above, overline
+      // at-or-below, both between/at [chart convention, legacy].
+      if (leg.alt && leg.altDesc !== null) {
+        const tw = String(leg.alt + "FT").length * 9;
+        if (["+", "B", ""].includes(leg.altDesc))
+          pline(c, [[804 - tw / 2, y + 10], [804 + tw / 2, y + 10]], "#fff", 2);
+        if (["-", "B", ""].includes(leg.altDesc))
+          pline(c, [[804 - tw / 2, y - 10], [804 + tw / 2, y - 10]], "#fff", 2);
+      }
     });
     const proc = S.nav.proc.APR;
     if (proc && !isStandby)
@@ -4554,10 +4654,11 @@ function drawWptKindReal(c, kind) {
   const [la, lo] = fmtLatLon(sel);
   const lines = [[sel.id, sel.kind], [sel.name || "", ""],
     ["Lat", la], ["Lon", lo],
-    ["BRG/DIS", String(Math.round(brgTo(o, sel))).padStart(3, "0") +
-      "° " + distNm(o, sel).toFixed(1) + "NM"]];
-  if (sel.freq) lines.push(["Freq", kind === "NDB"
-    ? sel.freq + " kHz" : (+sel.freq).toFixed(3)]);
+    ["BRG/DIS", ang3(brgTo(o, sel)) + " " + distNm(o, sel).toFixed(1) + "NM"]];
+  if (kind === "NDB" && sel.freq)
+    lines.push(["Freq", sel.freq + " kHz"]);
+  else perspFreqRows(sel).slice(0, 5)
+    .forEach(([a, b]) => lines.push([a, (+b).toFixed(3)]));
   if (kind === "VOR") lines.push(["Mag Var", "? not in subset"]);
   const nearVor = perspNearest("VOR", 1)[0];
   if (nearVor) lines.push(["Nearest VOR", nearVor.id + " " +
@@ -4700,7 +4801,7 @@ function drawMapPageReal(c, kind) {
         .forEach(sg => lines.push([sg.kind, sg.id.slice(0, 22)]));
     if (prod === "CELL MOV" && wx)
       (wx.cells || []).slice(0, 3).forEach(cl =>
-        lines.push(["Cell", cl.dir + "°/" + cl.kt + "KT"]));
+        lines.push(["Cell", ang3(cl.dir) + "/" + cl.kt + "KT"]));
     lines.slice(0, 5).forEach(([a, b], i) => {
       mtxt(c, a.slice(0, 36), 154, 92 + i * 26, 14, "#ddd");
       if (b) mtxt(c, String(b).slice(0, 20), 416, 92 + i * 26, 14, CYAN, "right"); });
@@ -5203,14 +5304,14 @@ if (typeof document !== "undefined") {
         telemEl.textContent = !m.running
           ? "Demo paused — captured ground state. Pick a scenario or ▶ Demo flight."
           : `IAS ${Math.round(m.ias)} TAS ${Math.round(m.tas)} GS ${Math.round(m.gs)} ` +
-            `HDG ${String(Math.round(m.hdg) % 360).padStart(3, "0")}° TRK ${String(Math.round(m.trk) % 360).padStart(3, "0")}° ` +
+            `HDG ${ang3(m.hdg)} TRK ${ang3(m.trk)} ` +
             `ALT ${Math.round(m.alt)} VS ${Math.round(m.vs)} pitch ${m.pitch.toFixed(1)}° roll ${m.roll.toFixed(1)}° ` +
             `turn ${m.turnRate.toFixed(1)}°/s slip ${m.slip.toFixed(1)}° ${m.loadFactor.toFixed(2)}g ` +
             `AOA ${Math.round(m.aoaPct)}%${m.stall ? " STALL" : m.stallWarn ? " stall-warn" : ""}` +
             `${m.espActive ? " ESP" : ""} (cand.) · thr ${Math.round(m.throttle * 100)}% ` +
             `pwr ${Math.round(m.power * 100)}% FF ${m.ff.toFixed(1)} fuel ${(m.fuelL + m.fuelR).toFixed(1)}gal ` +
             `(L ${m.fuelL.toFixed(1)}/R ${m.fuelR.toFixed(1)}) trim ${m.trimPitch.toFixed(1)}° ` +
-            `wind ${String(Math.round(m.windDir)).padStart(3, "0")}°/${Math.round(m.windKt)}kt ` +
+            `wind ${ang3(m.windDir)}/${Math.round(m.windKt)}kt ` +
             `range ${m.rangeNm}NM${m.mapPan ? " PAN" : ""}` +
             `${ann.lat || ann.vert ? " · AFCS " + [ann.lat, ann.ap ? "AP" : ann.fd ? "FD" : "", ann.vert,
               ann.armed.length ? "(" + ann.armed.join(" ") + " armed)" : ""].filter(Boolean).join(" ") : ""}`;
@@ -5430,6 +5531,7 @@ if (typeof globalThis !== "undefined") globalThis.__PERSP = {
   perspFplMove, perspActivateLeg, perspActivateStandby,
   perspCatalogStore, perspCatalogActivate, perspCatalogDelete,
   perspDto, perspDtoCancel, navGuidance, navSequence, vnvCalc,
+  perspVnvConstraint, perspFreqRows, ang3, altTarget,
   perspVnvSet, perspProcOpen, perspProcCycleKind, perspProcLoad,
   perspProcActivate, perspProcRemove, perspMissed, perspNewUserWpt,
   perspTune, perspFlipFlop, perspSelectRadio, perspFreqEntry,
