@@ -138,7 +138,8 @@ function profGround(){ const len=profLen(),w=profWidth(),dir=profDir(),k=[S.lat.
  const n=Math.min(196,Math.max(40,Math.ceil(len/.08))),m=Math.max(2,Math.ceil(w/.25)),ft=[],own={lat:S.lat,lon:S.lon};
  for(let i=0;i<=n;i++){ const p=destPt(own,dir,len*i/n);let top=null;for(let j=0;j<=m;j++){const q=destPt(p,dir+90,w*(j/m-.5));if(topoReady()&&svtIn(q)){const g=svtGround(q);if(g!=null&&(top==null||g>top))top=g;}} ft.push(top); }
  return _prof={k,ft,len,w}; }
-function profObstacles(){ const own={lat:S.lat,lon:S.lon},len=profLen(),w=profWidth(),dir=profDir(); return svt.obs.filter(o=>Math.abs(o.lat-S.lat)*60<=len+1).map(o=>{const d=distNm(own,o),a=angDiff(brgTo(own,o),dir)*Math.PI/180;return{o,x:d*Math.cos(a),y:d*Math.sin(a)};}).filter(q=>q.x>0&&q.x<=len&&Math.abs(q.y)<=w/2); }
+function profObstacles(){ const own={lat:S.lat,lon:S.lon},len=profLen(),w=profWidth(),dir=profDir(); svtApts(); // fills svt.obs; the profile can be up before SVT ever drew (fuzz seed 7)
+ return svt.obs.filter(o=>Math.abs(o.lat-S.lat)*60<=len+1).map(o=>{const d=distNm(own,o),a=angDiff(brgTo(own,o),dir)*Math.PI/180;return{o,x:d*Math.cos(a),y:d*Math.sin(a)};}).filter(q=>q.x>0&&q.x<=len&&Math.abs(q.y)<=w/2); }
 // Head or tail wind along the track, knots: tail positive
 function profWind(at,ft){ const v=windAloft(at.lat,at.lon,ft); return v?-v.kt*Math.cos((v.dir-profDir()-S.magvar)*Math.PI/180):null; }
 function drawProfWind(c,x,y,kt){ const n=Math.round(Math.abs(kt)/5)*5; if(!n)return; const s=kt>0?1:-1,L=33,t=s>0?x:x+L,h=s>0?x+L:x,ink=(f)=>{for(const[k,w]of[[C.blk,4],[C.w,2]])f(k,w);}; // the arrow points where it blows to

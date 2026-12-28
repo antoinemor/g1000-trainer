@@ -137,17 +137,25 @@ export type AircraftId = "172S" | "182T" | "DA40";
 
 /** One engine gauge. app/eis.js draws each kind and explains its options. */
 export interface GaugeConfig {
-  kind: "arc" | "bar" | "tank" | "columns" | "row" | "numbers" | "title";
+  kind: "arc" | "bar" | "tank" | "columns" | "row" | "numbers" | "title" | "line"
+    /** Two engines: on one bar lying down, or on scales side by side. */
+    | "pair" | "slide"
+    /** As on a Cirrus Perspective strip: a standing scale, and a column for each cylinder. */
+    | "upright" | "cylinders";
   label?: string;
   /** The reading it shows: a field of state.engine. */
   value?: string;
-  /** tank and numbers: the two readings. */
+  /** tank, numbers, pair, slide and an upright one for two tanks: the two readings, left and right. */
   values?: [string, string];
-  /** The two ends of the scale (arc, bar, tank, columns). */
+  /** The two ends of the scale (all but row, numbers, title and line). */
   scale?: [min: number, max: number];
-  /** Colored ranges, drawn in order (arc, bar, tank). */
+  /** Colored ranges, drawn in order. */
   bands?: [from: number, to: number, color: "white" | "green" | "yellow" | "red"][];
   ticks?: number;
+  /** How far apart the marks are (tank, slide, upright, cylinders). */
+  every?: number;
+  /** bar: its name on the left and its number on the right. */
+  aside?: boolean;
   /** Decimals of its number, or the step it is rounded to. */
   digits?: number;
   step?: number;

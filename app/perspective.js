@@ -1152,6 +1152,9 @@ Object.defineProperties(S, {
   tas: { get: () => S.sim.tas }, altBug: { get: () => S.sim.altSel },
   fpl: { get: () => S.nav.active },
   mfd: { get: () => ({ legAlt: S.nav.legAlt || {} }) },
+  // wx.js legWind reads S.magvar; without this it returned NaN
+  // head/crosswind from Perspective (unification audit Dec 28).
+  magvar: { get: () => PERSP_MAGVAR },
 });
 function perspNearest(kind, limit) {
   const o = { lat: S.sim.lat, lon: S.sim.lon };
@@ -1444,6 +1447,23 @@ function perspScenario(name) {
     : 1091 * Math.tan(m.roll * D2R) / Math.max(m.tas, 60);
   setStatus("Scenario: " + sc.label + " — demo dynamics, candidate ESP/AOA/annunciation thresholds.");
   perspRender(); return true;
+}
+// Instructor sim rate (web chrome): scales wall-clock dt in the rAF
+// loop only; perspSimStep(dt) itself is unchanged for direct callers.
+// Chunked at 1/40 s so fast-forward integrates at the same fixed
+// substep as real time (physics/AP stable, trajectory replayed).
+const PERSP_SIM_RATES = [1, 2, 4, 8];
+let perspSimRate = 1;
+function perspSetSimRate(r) {
+  if (!PERSP_SIM_RATES.includes(r)) return false;
+  perspSimRate = r; return true;
+}
+function perspStepSimRate(dt) {
+  let rem = dt * perspSimRate;
+  while (rem > 1e-9) {
+    const chunk = Math.min(rem, 1 / 40);
+    perspSimStep(chunk); rem -= chunk;
+  }
 }
 function perspSimStep(dt) {
   const m = S.sim, a = S.afcs;
@@ -6691,10 +6711,16 @@ if (typeof document !== "undefined") {
     const simBar = document.getElementById("persp-sim-controls");
     let thrEl = null, trimEl = null, windDirEl = null, windKtEl = null,
         yokeKnob = null, telemEl = null, flyBtnEl = null;
+    const rateBtns = [];
     const syncSimControls = () => {
       const m = S.sim;
       if (flyBtnEl) flyBtnEl.textContent =
         m.running ? "⏸ Pause demo" : "▶ Demo flight";
+      for (const b of rateBtns) {
+        const on = Number(b.dataset.simRate) === perspSimRate;
+        b.classList.toggle("pressed", on);
+        b.setAttribute("aria-pressed", on ? "true" : "false");
+      }
       if (thrEl && document.activeElement !== thrEl)
         thrEl.value = String(Math.round(m.throttle * 100));
       if (trimEl && document.activeElement !== trimEl)
@@ -6721,6 +6747,7 @@ if (typeof document !== "undefined") {
             `(L ${m.fuelL.toFixed(1)}/R ${m.fuelR.toFixed(1)}) trim ${m.trimPitch.toFixed(1)}° ` +
             `wind ${ang3(m.windDir)}/${Math.round(m.windKt)}kt ` +
             `range ${m.rangeNm}NM${m.mapPan ? " PAN" : ""}` +
+            `${perspSimRate > 1 ? " · RATE " + perspSimRate + "x" : ""}` +
             `${ann.lat || ann.vert ? " · AFCS " + [ann.lat, ann.ap ? "AP" : ann.fd ? "FD" : "", ann.vert,
               ann.armed.length ? "(" + ann.armed.join(" ") + " armed)" : ""].filter(Boolean).join(" ") : ""}`;
       }
@@ -6736,6 +6763,13 @@ if (typeof document !== "undefined") {
       mk("Reset", () => { const was = S.sim.running; S.sim = SIM0();
         S.afcs = { ap: false, fd: false, lat: null, vert: null, armed: null };
         seedFuel(); if (was) perspSimStart(); perspRender(); });
+      const rateLab = document.createElement("span");
+      rateLab.textContent = "Sim rate:"; simBar.appendChild(rateLab);
+      PERSP_SIM_RATES.forEach(r => {
+        const b = mk(r + "x", () => perspSetSimRate(r),
+                     "Instructor simulation speed " + r + "x");
+        b.dataset.simRate = String(r); rateBtns.push(b);
+      });
       const scLab = document.createElement("span");
       scLab.textContent = "Scenarios:"; simBar.appendChild(scLab);
       [["takeoff", "Takeoff"], ["cruise", "Cruise"],
@@ -6860,7 +6894,7 @@ if (typeof document !== "undefined") {
     let lastT = performance.now();
     const loop = now => {
       const dt = (now - lastT) / 1000; lastT = now;
-      if (S.sim.running) { perspSimStep(dt); perspRender(); syncSimControls(); }
+      if (S.sim.running) { perspStepSimRate(Math.min(dt, 0.1)); perspRender(); syncSimControls(); }
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
@@ -6925,7 +6959,7 @@ if (typeof document !== "undefined") {
 if (typeof globalThis !== "undefined") globalThis.__PERSP = {
   PERSP, S, advWidth, perspSetAirframe, perspPressPFD, perspSvtOn, perspSvtProject, perspSvtBasis, perspPressMFD, perspSetMFD,
   perspBezelKey, perspPressGMC, perspPressGCU, perspExpireSublevel,
-  perspSimStart, perspSimStop, perspSimStep, perspKnob, perspKnobPush,
+  perspSimStart, perspSimStop, perspSimStep, PERSP_SIM_RATES, perspSetSimRate, perspStepSimRate, get perspSimRate() { return perspSimRate; }, perspKnob, perspKnobPush,
   perspScenario, perspYokeInput, perspSetThrottle, perspSetTrim,
   perspSetWind, perspMapPan, simAnnunciations, afcsAnnunciations, popupLayout, mapOffsetPx, stdBank,
   hsiVariant, afcsClamp, advanceFit, perspOpenEngine,

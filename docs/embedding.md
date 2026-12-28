@@ -178,10 +178,14 @@ its `width`/`height` before mounting, to a whole multiple of
   oilT, cht, egt, ff, rpm, man, fuelL, fuelR, vac, volts, amps,
   cht1–cht6, egt1–egt6 (per-cylinder probes), afcsPitch, afcsRoll,
   pfdDisplay, mfdDisplay`. Red-X invalid data with pointer/readout
-  removed,
-  alerts window entries, AP disconnect on AHRS/ADC/AFCS failure,
-  display reversion on PFD/MFD display failure. `failures()` reads
-  the current map.
+  removed, alerts window entries, and the AFCS loss cascades: AP
+  disconnects and cannot re-engage on AHRS/ADC/GIA1/GIA2/PFD-display/
+  AFCS failure (FD also inoperative, annunciations blank, on AHRS/
+  GIA1/PFD-display; ADC leaves the FD except ALT/VS/FLC, with no
+  ALTS capture; heading loss reverts HDG to ROL; MFD-display loss
+  keeps the AP engaged but it cannot be re-engaged), armed modes
+  whose data has failed are disarmed, and display reversion on
+  PFD/MFD display failure. `failures()` reads the current map.
 - `step(dtSeconds)` — advance the built-in flight model (demo/AP
   servo) instead of feeding external data.
 - `start({sim})` / `stop()` — optional `requestAnimationFrame` loop.
@@ -304,13 +308,18 @@ g.setAircraft(mine);        // or createG1000({ aircraft: mine })
 ```
 
 A new engine gauge is data too: its kind (`arc`, `bar`, `tank`, `columns`,
-`row`, `numbers`, `title`), the field of `state.engine` it shows, its scale
+`row`, `numbers`, `title`, `line`; for two engines `slide` and `pair`; for a
+Cirrus Perspective strip `upright` and `cylinders`), the field of `state.engine` it shows, its scale
 and its colors. Then place it on a page:
 
 ```js
 mine.gauges.tit = { kind: "bar", label: "TIT", value: "tit", ticks: 7,
   scale: [1000, 1800], bands: [[1000, 1675, "green"], [1675, 1800, "red"]] };
 mine.eis.ENGINE.push(["tit", 541]);
+// Two engines: any names, as long as setState({ engine }) gives them.
+mine.gauges.load = { kind: "slide", label: "LOAD %", values: ["load1", "load2"],
+  every: 20, scale: [0, 100], bands: [[0, 92, "green"], [92, 100, "yellow"]] };
+g.setState({ engine: { load1: 52, load2: 51 } });
 ```
 
 An incomplete config throws a `TypeError` that names what is missing. The
