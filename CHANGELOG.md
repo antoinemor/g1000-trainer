@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.1 — 2026-12-28
+
+182T LEAN FUEL QTY plain label per Fig 3-7; glyph log hook shared.
+
 ## 0.10.0 — 2026-12-28
 
 Antoine stack #96-#121: SVT+terrain, Weather Data Link,
