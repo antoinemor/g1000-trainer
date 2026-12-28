@@ -70,6 +70,14 @@ def leg_alt(l):
     if a1 is None: return None
     return [l[82].strip(),a1]+([a2] if a2 is not None else [])
 
+def leg_alts(rows):
+    """{fix: its altitude restriction}, the first one at each."""
+    out = {}
+    for x in rows:
+        f, a = x[29:34].strip(), leg_alt(x)
+        if f and a: out.setdefault(f, a)
+    return out
+
 def approach_legs(rows):
     """The final approach and missed approach of one CIFP approach (ARINC 424 PF
     records, in order): legs to the missed approach point, which fix is the FAF
@@ -129,7 +137,8 @@ def route_parts(kind, groups):
         elif rt in enroute: trans[name] = f
         elif len(f) > len(common): common = f
     if not any(rwys.values()): rwys = {}  # vectors only
-    return {"legs": common, "rwys": rwys, "trans": sorted(trans), "transLegs": trans}
+    alt = leg_alts([x for _, rows in sorted(groups.items()) for x in rows])
+    return {"legs": common, "rwys": rwys, "trans": sorted(trans), "transLegs": trans, **({"alt": alt} if alt else {})}
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--cycle", default="2026-11-26")
@@ -277,11 +286,11 @@ def main():
                 tpp_names[icao].append(d)
 
     TYPE = {"I": "ILS", "L": "LOC", "R": "RNAV (GPS)", "H": "RNAV (RNP)", "V": "VOR", "N": "NDB",
-            "D": "VOR/DME", "B": "LOC BC", "X": "LDA", "Q": "NDB/DME", "P": "GPS", "S": "VOR/DME RNAV"}
+            "D": "VOR/DME", "B": "LOC BC", "X": "LDA", "Q": "NDB/DME", "P": "GPS", "S": "VOR", "U": "SDF"}  # ARINC 424 5.10
     def apr_name(apt, pid):
         # match d-TPP chart by runway + type letter
-        m = re.match(r"([A-Z])(\d\d)([A-Z]?)(?:-([A-Z]))?$", pid)
-        if not m: return pid
+        m = re.match(r"([A-Z])(\d\d)([LRC]?)-?([A-Z])?$", pid)
+        if not m: return pid.replace("RNV-", "RNAV (GPS)-")  # circling only, or not to a runway
         typ, rwy, suf, var = m.groups(); rwy = rwy.lstrip("0") or "0"
         for d in tpp_names.get(apt, []):
             cn = d["chart_name"]
@@ -292,7 +301,7 @@ def main():
                 (typ == "V" and cn.startswith("VOR")) or (typ == "N" and cn.startswith("NDB"))):
                 if var and f" {var} " not in cn and not cn.rstrip().endswith(" " + var): continue
                 return cn
-        return f"{TYPE.get(typ, typ)} RWY {rwy}{suf}" + (f" {var}" if var else "")
+        return TYPE.get(typ, typ) + (f" {var}" if var else "") + f" RWY {rwy.zfill(2)}{suf}"
 
     def leg_fix(l):
         fid = l[29:34].strip(); sec = l[35:37]

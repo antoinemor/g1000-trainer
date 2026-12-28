@@ -44,8 +44,8 @@ function drawNavStatus(c,d,dis,brg){
  const hold=S.hold&&S.hold.active,vtf=S.proc.vtf&&L,from=!S.directTo&&!vtf&&!hold&&i+1<S.fpl.length?i:-1;
  const turn=turnPrompt();
  if(turn){const tw=txtW(c,turn,17);rect(c,403-Math.min(136,tw/2+6),3,Math.min(272,tw+12),22,C.w);txt(c,turn,403,14.5,17,C.blk,"c");} // [guide Fig 5-122]
- else if(d){const to=S.fpl.indexOf(d.id,from<0?0:from+1),parts=[];
-  const name=(id,k)=>{parts.push([id,20]);if(legRole(k))parts.push([legRole(k),14]);};
+ else if(d){const to=S.fpl.indexOf(d.par||d.id,from<0?0:from+1),parts=[];
+  const name=(id,k)=>{parts.push([id+(ptkAt(k)&&!/-p$/.test(id)?"-p":""),20]);if(legRole(k))parts.push([legRole(k),14]);};
   if(from>=0)name(S.fpl[from],from);
   parts.push([hold?"HOLD":vtf?"vtf":from>=0?"ARROW":"DTO",0]);name(d.id,to);
   const wide=([t,p])=>p?txtW(c,t,p):t==="vtf"?txtW(c,t,17):t==="HOLD"?34:t==="DTO"?23:25;
@@ -578,7 +578,7 @@ function drawHSI(c){
   // offset) and must not strike through the label.
   // One row lower with OBS or SUSP on: the guide doesn't show both [U].
   const y=cy+(mode?49:26);
-  rect(c,407,y,99,22,"#202020");txt(c,"XTK",429,y+11,14,C.mag,"c");txt(c,Math.abs(xtkNm()).toFixed(2),475,y+9,17,C.mag,"c");}
+  rect(c,407,y,99,22,"#202020");const x=Math.abs(xtkNm()),km=S.setup.disSpd==="KM/KPH",v=(km?x*1.852:x).toFixed(2),wv=txtW(c,v,17),x0=457-(wv+50)/2;txt(c,"XTK",x0,y+11,14,C.mag);txt(c,v,x0+32,y+9,17,C.mag);txt(c,km?"KM":"NM",x0+33+wv,y+11,14,C.mag);} // [guide Fig 5-110]
  // Heading tag id15 raster + white outline (club)
  hsiQuad(c,IM.hdgTag,423.39,343.57,73.22,43.93,0,0,64,32,false,true);
  if(trackMode)rect(c,424.5,312,71,66,C.blk,C.w);else rect(c,424.5,344.9,71,33,null,C.w);
@@ -841,7 +841,7 @@ function drawFlightPlan(c){const y=pfdWin(c,"FLIGHT PLAN"),L=aprLoaded(),rows=fp
   if(r.type==="hold"){winVal(c,"HOLD",37,yy,{on});winVal(c,ang3(dispAngle(r.course)),205,yy,{align:"r"});return winVal(c,S.hold&&S.hold.active&&S.hold.idx===r.of?U.dis(distNm(S,wpt(S.hold.fix)||S)):r.mode==="DIST"?U.dis(r.len):holdTime(r.len),284,yy,{align:"r"});}
   if(r.type==="header"){let x0=17;titleParts(r.label).forEach((s,k)=>{const pix=k===1?12:17,w=txtW(c,s,pix);if(on)rect(c,WIN.x+x0-2,yy-9,w+4,19,C.cyn);txt(c,s,WIN.x+x0,yy+(k===1?2:0),pix,on?C.blk:C.w);x0+=w+(k?3:0);});return;} // section titles white
   if(r.type==="blank")return winVal(c,"_____",x,yy,{on,w:120});
-  const st=legShown(r),[id0,ofs]=idParts(r.id);winVal(c,id0,x,yy,{on,w:120});if(ofs)txt(c,ofs,WIN.x+x+5+txtW(c,id0,17),yy+1.5,14,on?C.blk:C.cyn);
+  const st=legShown(r),[id0,ofs]=idParts(r.id);winVal(c,id0+(ptkAt(r.idx)?"-p":""),x,yy,{on,w:120});if(ofs)txt(c,ofs,WIN.x+x+5+txtW(c,id0,17),yy+1.5,14,on?C.blk:C.cyn);
   if(on&&numDraw(c,"atk",WIN.x+x+12+txtW(c,r.id,17),yy))return;
   if(legRole(r.idx))txt(c,legRole(r.idx),WIN.x+x+7+txtW(c,r.id,17),yy+1.5,14,on?C.blk:C.w);
   if(!r.idx)return;
@@ -857,9 +857,20 @@ function drawFlightPlan(c){const y=pfdWin(c,"FLIGHT PLAN"),L=aprLoaded(),rows=fp
 function drawPfdWptEntry(c){const e=S.wpe,q=wpeMatch(),own={lat:S.lat,lon:S.lon},y=pfdWin(c,"WAYPOINT INFORMATION");
  if(e.use==="DTO"){drawDirectTo(c,q||{id:"",name:"",none:true});if(e.tab!=null)wpeList(c,e,WIN.x+7,y+50);return;}
  wpeText(c,e,q,WIN.x+7,y+33,17);if(e.tab!=null)return wpeList(c,e,WIN.x+7,y+50);
- if(!q)return;drawMapSymbol(c,q,WIN.x+88,y+33,.85);winVal(c,(q.name||"").toUpperCase().slice(0,28),7,y+62);winRule(c,y+76);
+ facText(c,e,q,WIN.x+7,y+62,28);if(!q)return;drawMapSymbol(c,q,WIN.x+88,y+33,.85);winRule(c,y+76);
  winLab(c,"BRG",7,y+100);winVal(c,ang3(dispAngle(brgTo(own,q))),43,y+100);winLab(c,"DIS",173,y+100);winVal(c,U.dis(distNm(own,q)),217,y+100);
  txt(c,'Press "ENT" to accept',WIN.x+WIN.w/2,y+196,14,C.w,"c");}
+function drawPfdFplWin(c){const w=S.fplWin,L=aprLoaded(),v=(f,s,x,yy,o)=>winVal(c,s,x,yy,{on:w.field===f,...o});
+ if(w.kind==="PTK"){const y=pfdWin(c,"PARALLEL TRACK"),on=ptkOn(),why=on?"":ptkWhy(ptkNm(w)),col=on?"#008080":C.cyn;
+  winLab(c,"DIRECTION",7,y+33);v(0,w.right?"RIGHT":"LEFT",292,y+33,{align:"r",col});winLab(c,"DISTANCE",7,y+59);v(1,U.dis(w.nm).replace(/\.0/,""),292,y+59,{align:"r",col});winRule(c,y+73);
+  winLab(c,"STATUS",7,y+92);if(on||why){txt(c,on?"Parallel Track Active":"Parallel Track Unavailable",WIN.x+WIN.w/2,y+116,17,C.w,"c");if(why)txt(c,why,WIN.x+WIN.w/2,y+138,17,C.w,"c");}
+  return winButton(c,on?"CANCEL PARALLEL TRACK?":"ACTIVATE PARALLEL TRACK?",18,y+180,264,w.field===2);}
+ if(w.kind==="COMP"&&L&&L.p){const y=pfdWin(c,"TEMPERATURE COMPENSATION"),alt=altTarget(L.p.alt[L.faf]),s=U.alt(Math.round(tempAlt(alt,(wpt(L.apt)||{}).elev||0,w.temp)/10)*10),m=/^(.*?)(FT|M)$/.exec(s),u=txtW(c,m[2],14);
+  winLab(c,"TEMP AT "+L.apt,7,y+33);v(0,w.temp+"\u00b0C",292,y+33,{align:"r"});winVal(c,L.faf,7,y+66);winLab(c,"faf",14+txtW(c,L.faf,17),y+66);winVal(c,U.alt(alt),292,y+66,{align:"r"});
+  winLab(c,"COMPENSATED ALT",7,y+99);txt(c,m[2],WIN.x+292-u,y+100.5,14,C.cyn);slant(c,m[1],WIN.x+292-u-txtW(c,m[1],17),y+99,17,C.cyn);
+  return winButton(c,compOn()?"CANCEL COMPENSATION?":"ACTIVATE COMPENSATION?",18,y+180,264,w.field===1);}
+ const y=pfdWin(c,"CLOSEST POINT OF FPL"),p=w.to;winLab(c,"REFERENCE WAYPOINT",7,y+33);winVal(c,w.id||"______",292,y+33,{align:"r",on:!p});winRule(c,y+50);
+ winVal(c,p?p.id:"______",7,y+72);winLab(c,"BRG",7,y+102);winVal(c,p?ang3(dispAngle(p.brg)):"___\u00b0",50,y+102);winLab(c,"DIS",160,y+102);winVal(c,p?U.dis(p.dis):"____NM",292,y+102,{align:"r"});}
 function drawPfdHold(c){const h=S.holdEdit,y=pfdWin(c,"HOLD AT"),v=(f,s,x,yy,o)=>winVal(c,s,x,yy,{on:h.field===f,...o});
  winLab(c,"HOLD "+holdSide(h)+" OF",7,y+33);winVal(c,h.fix,292,y+33,{align:"r"});
  winLab(c,"COURSE",7,y+59);v(0,String(h.course).padStart(3,"0")+"°",82,y+59,{num:"hcrs"});v(1,h.dir,292,y+59,{align:"r"});winRule(c,y+73);
@@ -889,8 +900,8 @@ function drawProcedures(c){const P=S.proc;
 
 function drawDirectTo(c,q){const D=S.dtoWin,own=S.wpe&&S.wpe.use==="DTO"&&S.wpe.unit==="PFD",w=q?q.none?null:q:wpt(D.id),act=D.stage==="activate",f=s=>({on:D.stage===s});
  const y=pfdWin(c,"DIRECT TO"),me={lat:S.lat,lon:S.lon},b=w?brgTo(me,w):0,brg=w?ang3(dispAngle(b)):"___°";
- if(own)wpeText(c,S.wpe,w,WIN.x+7,y+33,17);else winVal(c,w?w.id:"_____",7,y+33,{...f("edit"),w:60});if(w){drawMapSymbol(c,w,WIN.x+88,y+33,.85);
- winVal(c,(w.name||"").toUpperCase().slice(0,28),7,y+62);}winRule(c,y+76); // facility; the data has no city [U]
+ if(own)wpeText(c,S.wpe,w,WIN.x+7,y+33,17);else winVal(c,w?w.id:"_____",7,y+33,{...f("edit"),w:60});if(w){drawMapSymbol(c,w,WIN.x+88,y+33,.85);}
+ facText(c,own?S.wpe:null,w,WIN.x+7,y+62,28);winRule(c,y+76); // facility; the data has no city [U]
  winLab(c,"ALT",7,y+90);winVal(c,D.alt!=null?U.alt(D.alt):"_____FT",43,y+90,{...f("alt"),num:"dalt"});winLab(c,"OFFSET",173,y+90);winVal(c,(D.ofs||"+0")+"NM",287,y+90,{align:"r",...f("ofs"),num:"dofs"});winRule(c,y+105);
  winLab(c,"BRG",7,y+120);winVal(c,brg,43,y+120);winLab(c,"DIS",173,y+120);winVal(c,w?U.dis(distNm(me,w)):"____NM",217,y+120);
  winLab(c,"CRS",7,y+149);winVal(c,D.crs!=null?ang3(dispAngle(D.crs)):brg,43,y+149,{...f("crs"),num:"dcrs"});
@@ -947,7 +958,7 @@ function drawPFD(c){
   rows.forEach((m,i)=>{const d=Object.values(FAIL_DEFS).find(v=>[].concat(v[1]).includes(m));
    txt(c,m,880,y+14+i*19,12,m==="NO ALERTS"?C.w:d&&d[0]==="WARNING"?C.red:d&&d[0]==="MESSAGE"?C.w:C.yel);});}
  // Lower-right window, one at a time
- {const f=fmsWin("PFD"),w={WPE:drawPfdWptEntry,HOLD:drawPfdHold,AWY:drawPfdAirway}[f]||PFD_WINDOWS[pfdWindow()];if(w)w(c);if(f==="ASK")drawFmsAsk(c,WIN.x+12,WIN.bottom-WIN.h/2,WIN.w-24);}
+ {const f=fmsWin("PFD"),w={WPE:drawPfdWptEntry,HOLD:drawPfdHold,FPLWIN:drawPfdFplWin,AWY:drawPfdAirway}[f]||PFD_WINDOWS[pfdWindow()];if(w)w(c);if(f==="ASK")drawFmsAsk(c,WIN.x+12,WIN.bottom-WIN.h/2,WIN.w-24);}
  // ENGINE/LEAN/SYSTEM softkeys control MFD EIS strip only; no EIS on PFD [Guy Dec 21]
  if(S.demoOverlayUntil&&S.time<S.demoOverlayUntil){const x=640,y=80,w=360;
   rect(c,x,y,w,300,"rgba(0,0,0,0.92)",C.w);
@@ -1078,8 +1089,8 @@ function drawMapSymbol(c,p,x,y,scale,mapUp){
 // Black 1px halo keeps labels legible over the FPL line / terrain.
 // Exact label placement is not in the guide/oracle extraction [U].
 function placeMapLabels(c,items,syms,obstacles,clip,size,offByKind){
- const dest=activeDest();
- const rank=p=>dest&&p.id===dest.id?0:S.fpl.includes(p.id)?1:
+ const dest=mapRoute?null:activeDest();
+ const rank=p=>dest&&p.id===dest.id?0:(mapRoute?mapRoute.pts.some(q=>q.id===p.id):p.par||S.fpl.includes(p.id))?1:
   p.kind==="APT"?{LARGE:2,MEDIUM:3,SMALL:4}[aptSizeClass(p)]:
   p.kind==="VOR"?5:p.kind==="NDB"?6:7;
  const sorted=[...items].sort((a,b)=>rank(a.p)-rank(b.p)||
@@ -1120,6 +1131,8 @@ function placeMapLabels(c,items,syms,obstacles,clip,size,offByKind){
   const{tx,ty,al,b}=fallback;
   // Halo: 4-way outline at map size (knocks out FPL line / rose ring
   // crossing the glyphs), single shadow at inset size (8px muddies).
+  // The plan's waypoints: black on a white box, the one flown to magenta in a frame [guide Fig 5-61, 5-87]
+  const rk=rank(it.p);if(rk<=1){rect(c,b[0]-3,b[1]-2,b[2]-b[0]+6,b[3]-b[1]+4,rk?C.w:C.blk,rk?C.blk:C.mag);txt(c,it.p.id,tx,ty,size,rk?C.blk:C.mag,al);placed.push([b[0]-3,b[1]-2,b[2]+3,b[3]+2]);drawn.push({id:it.p.id,box:b});continue;}
   if(sz>=12)for(const[hx,hy]of[[-1,0],[1,0],[0,-1],[0,1]])
    txt(c,it.p.id,tx+hx,ty+hy,sz,C.blk,al);
   else txt(c,it.p.id,tx+1,ty+1,sz,C.blk,al);
