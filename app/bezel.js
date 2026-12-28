@@ -747,17 +747,17 @@ function openDtoWindow(isPFD,presetId,idx){ // DTO window on the unit whose D-> 
  const w=S.dtoWin; if(!w.id)return; // the altitude and offset already designated for it
  if(S.vnv.set&&S.vnv.wpt===w.id)Object.assign(w,{alt:S.vnv.alt,ofs:-S.vnv.offset}); else w.alt=vnvAlt(w.idx??S.fpl.indexOf(w.id))??null; }
 function dtoClr(){ if(S.dtoWin.stage==="activate")S.dtoWin.stage="edit"; else dtoClose(); }
-function chkAdvance(){const m=S.mfd,items=CHECKLIST[m.chkCat][1];
+function chkAdvance(){const m=S.mfd,items=checklistCats()[m.chkCat][2];
  if(m.chkItem<items.length)m.chkItem++; // onto GO TO NEXT CHECKLIST? row
- else if(m.chkCat<CHECKLIST.length-1){m.chkCat++;m.chkItem=0;m.chkEmerg=false;}}
+ else if(m.chkCat<checklistCats().length-1){m.chkCat++;m.chkItem=0;m.chkEmerg=false;}}
 // The weather text or the legends on the Weather Data Link page: a push, CLR, and for the legends ENT, remove them [guide p. 297, 308]
 const wxWin=()=>S.mfd.page==="WX"&&S.mfd.wxInfo||wxLegendOn();
 function wxShut(){ if(S.mfd.wxInfo)S.mfd.wxInfo=null; else S.mfd.wxLegend=false; }
 // Either knob scrolls the items, up to the CHECKLIST field (-1): there the small knob picks a checklist, ENT opens it [guide p. 576]
-function chkTurn(d,small){ const m=S.mfd,n=CHECKLIST[m.chkCat][1].length;
- if(small&&m.chkItem<0){const L=CHECKLIST.map(c=>c[0]),at=m.editing?m.editing.value:L[m.chkCat];m.editing={key:"checklist",value:L[clamp(L.indexOf(at)+d,0,L.length-1)]};return;}
- m.chkItem+=d; if(m.chkItem>n&&m.chkCat<CHECKLIST.length-1){m.chkCat++;m.chkItem=0;} m.chkItem=clamp(m.chkItem,-1,CHECKLIST[m.chkCat][1].length); } // n is the GO TO NEXT CHECKLIST? row
-function chkOpen(i){ const m=S.mfd,last=CHECKLIST.length-1; if(i===last&&!m.chkEmerg)m.chkPrev=[m.chkCat,0]; m.chkEmerg=i===last; m.chkCat=i; m.chkItem=0; }
+function chkTurn(d,small){ const m=S.mfd,n=checklistCats()[m.chkCat][2].length;
+ if(small&&m.chkItem<0){const L=checklistCats(),at=m.editing?m.editing.idx:m.chkCat,idx=clamp(at+d,0,L.length-1);m.editing={key:"checklist",value:L[idx][1],idx};return;}
+ m.chkItem+=d; if(m.chkItem>n&&m.chkCat<checklistCats().length-1){m.chkCat++;m.chkItem=0;} m.chkItem=clamp(m.chkItem,-1,checklistCats()[m.chkCat][2].length); } // n is the GO TO NEXT CHECKLIST? row
+function chkOpen(i){ const m=S.mfd,em=chkEmergIdx(); if(i>=em&&!m.chkEmerg)m.chkPrev=[m.chkCat,0]; m.chkEmerg=i>=em; m.chkCat=i; m.chkItem=0; }
 // A menu, like a Direct-To window or a chart, leaves the page's cursor as it was
 function openPageMenu(){ if(S.mfd.menu){S.mfd.menu=null;return;}
  if(S.mfd.mapSetup&&S.mfd.page==="WX"){S.mfd.menu={items:["Restore Selection Default","Restore All Defaults"],idx:0,disabled:mapSetupFields()[mapCfg().cursor].def===undefined?["Restore Selection Default"]:[]};if(S.mfd.menu.disabled.length)S.mfd.menu.idx=1;return;} // [guide p. 295]
@@ -888,7 +888,7 @@ function clrPress(hold,isPFD){
  if(S.mfd.menu){S.mfd.menu=null;return;}
  if(S.mfd.arspc){S.mfd.arspc=null;return;}
  if(wxWin()&&!S.mfd.mapSetup){wxShut();return;}
- if(p==="CHKLIST"&&S.mfd.chkDone[S.mfd.chkCat+":"+S.mfd.chkItem]){
+ if(p==="CHKLIST"&&chkIsDone(S.mfd.chkCat,S.mfd.chkItem)){
   chkToggle(S.mfd.chkCat,S.mfd.chkItem);return;} // CLR removes check [p.576]
  if(S.dtoWin&&S.dtoWin.unit!=="PFD"){dtoClr();return;}
  if(S.mfdSoft===3){S.mfdSoft=2;return;} // GAL REM -> SYSTEM level
@@ -937,10 +937,10 @@ function entPress(){ const p=S.mfd.page; S.fmsUnit="MFD"; if(fmsWinKey("MFD","EN
  else if(nrstMine(p))nrstEntMfd();
  else if(wptMine())wptEnt();
  else if(auxEnt(p)){}
- else if(p==="CHKLIST"){ const items=CHECKLIST[S.mfd.chkCat][1];
-  if(S.mfd.chkItem<0){const e=S.mfd.editing;S.mfd.editing=false;if(e)chkOpen(CHECKLIST.findIndex(c=>c[0]===e.value));else S.mfd.chkItem=0;}
+ else if(p==="CHKLIST"){ const items=checklistCats()[S.mfd.chkCat][2];
+  if(S.mfd.chkItem<0){const e=S.mfd.editing;S.mfd.editing=false;if(e)chkOpen(e.idx??m.chkCat);else S.mfd.chkItem=0;}
   else if(S.mfd.chkItem>=items.length)chkAdvance(); // GO TO NEXT CHECKLIST? [p.577]
-  else if(!S.mfd.chkDone[S.mfd.chkCat+":"+S.mfd.chkItem]){
+  else if(!chkIsDone(S.mfd.chkCat,S.mfd.chkItem)){
    chkToggle(S.mfd.chkCat,S.mfd.chkItem);chkAdvance();} }
 }
 function wptRows(p){ const kind={WPTAPT:"APT",WPTINT:"FIX",WPTNDB:"NDB",WPTVOR:"VOR",WPTUSR:"USER",
@@ -1168,7 +1168,7 @@ function onSoftkey(unit,i){ S.fmsUnit=unit;
   else if(lb==="SET"&&S.mfdSoft===8){if(m.xmPresetSel!=null)m.xmPresets[m.xmPresetSel]=m.xm.ch;}
   else if(lb==="ANN TEST")m.annTestAt=S.time; // tone: silent trainer, flash only
   // --- checklist page [guide Fig 8-103] ---
-  else if(lb==="CHECK"){if(!m.chkDone[m.chkCat+":"+m.chkItem])
+  else if(lb==="CHECK"){if(!chkIsDone(m.chkCat,m.chkItem))
     chkToggle(m.chkCat,m.chkItem);chkAdvance();}
   else if(lb==="UNCHECK")chkToggle(m.chkCat,m.chkItem);
   else if(lb==="RETURN"){m.chkEmerg=false;const pv=m.chkPrev||[0,0];
@@ -1176,6 +1176,6 @@ function onSoftkey(unit,i){ S.fmsUnit=unit;
   else if(lb==="EXIT"){m.chkEmerg=false;
    setMfdPage(m.prevPage&&m.prevPage!=="CHKLIST"?m.prevPage:"NAVMAP"); }
   else if(lb==="EMERGCY"){if(!m.chkEmerg)m.chkPrev=[m.chkCat,m.chkItem];
-   m.chkEmerg=true;m.chkCat=CHECKLIST.length-1;m.chkItem=0;m.cursorOn=true;}
+   m.chkEmerg=true;m.chkCat=chkEmergIdx();m.chkItem=0;m.cursorOn=true;}
  }
 }
