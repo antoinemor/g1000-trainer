@@ -305,13 +305,18 @@ g.setAircraft(mine);        // or createG1000({ aircraft: mine })
 ```
 
 A new engine gauge is data too: its kind (`arc`, `bar`, `tank`, `columns`,
-`row`, `numbers`, `title`), the field of `state.engine` it shows, its scale
+`row`, `numbers`, `title`, `line`; for two engines `slide` and `pair`; for a
+Cirrus Perspective strip `upright` and `cylinders`), the field of `state.engine` it shows, its scale
 and its colors. Then place it on a page:
 
 ```js
 mine.gauges.tit = { kind: "bar", label: "TIT", value: "tit", ticks: 7,
   scale: [1000, 1800], bands: [[1000, 1675, "green"], [1675, 1800, "red"]] };
 mine.eis.ENGINE.push(["tit", 541]);
+// Two engines: any names, as long as setState({ engine }) gives them.
+mine.gauges.load = { kind: "slide", label: "LOAD %", values: ["load1", "load2"],
+  every: 20, scale: [0, 100], bands: [[0, 92, "green"], [92, 100, "yellow"]] };
+g.setState({ engine: { load1: 52, load2: 51 } });
 ```
 
 An incomplete config throws a `TypeError` that names what is missing. The
