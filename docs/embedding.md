@@ -203,6 +203,14 @@ starts airborne near KCDW (2,500 ft, 105 kt, heading north); set
 `lat/lon/alt/hdg` (and usually `ias/gs/vs`) before the first
 `render()` for a sensible first frame.
 
+A host that replays a flight doesn't know everything the screens show.
+What it sets to `null` is left out, rather than shown with a made-up
+value: `hdgBug`, `altBug`, `iasBug`, `xpdr`, `afcs.vsRef`, any `engine`
+field, and the frequencies in `nav` and `com` (`{a, s}`, active and
+standby). `softkeys: false` leaves out the softkeys and the page icons.
+This is for hosts that feed the state themselves: `step()` flies to the
+bugs, so it needs them.
+
 CDI/vertical deviation are computed from the active leg geometry and
 your position, like the real unit. If your host already knows the
 deviation, feed position + leg and it will match; there is no

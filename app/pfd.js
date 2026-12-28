@@ -162,7 +162,7 @@ function drawTopBar(c,unit,title){
  // active right (x217); COM active left (x853), standby right (boxed, x977);
  // labels pix14 centres y18/42, freq pix20 centres y15/39.
  rect(c,0,0,1024,56,C.panel);
- const f=(v,d)=>v.toFixed(d);
+ const f=(v,d)=>v==null?"":v.toFixed(d),known=r=>r.some(x=>x.s!=null);
  // Standby white (boxed), swap glyph pix14, active white / green when the
  // CDI's NAV receiver (audit topbar #11); ident cap12 at x220 in active
  // colour when the active freq matches a known VOR (#12, handler x [U]).
@@ -173,14 +173,14 @@ function drawTopBar(c,unit,title){
  for(let i=0;i<2;i++){const y=i?39:15,ly=i?42:18,acol=navSel===i+1?C.grn:C.w;
   txt(c,"NAV"+(i+1),5,ly,14,C.w);txt(c,f(S.nav[i].s,2),116,y,20,C.w,"r");
   txt(c,f(S.nav[i].a,2),217,y,20,acol,"r");
-  const idn=WPTS.find(w=>w.kind==="VOR"&&Math.abs(w.freq-S.nav[i].a)<0.005);
+  const idn=WPTS.find(w=>w.kind==="VOR"&&Math.abs(w.freq-S.nav[i].a)<0.005&&distNm(S,w)<130); // no VOR is received farther [AIM 1-1-8]
   if(idn)txt(c,idn.id,220,ly,14,acol);}
- rect(c,42,tuneNav==="NAV1"?4:28,76,24,null,C.cyn);transferArrow(c,128,tuneNav==="NAV1"?16:40);
+ if(known(S.nav)){rect(c,42,tuneNav==="NAV1"?4:28,76,24,null,C.cyn);transferArrow(c,128,tuneNav==="NAV1"?16:40);}
  for(let i=0;i<2;i++)if(failOn("gia"+(i+1))||failOn("nav"+(i+1)))redX(c,40,i?28:4,180,24);
  for(let i=0;i<2;i++){const y=i?39:15,ly=i?42:18;
   txt(c,f(S.com[i].a,3),853,y,20,S.audio&&S.audio.mic===i+1?C.grn:C.w,"r"); // green = COM selected for transmit on the audio panel [guide sec.4]
   txt(c,f(S.com[i].s,3),977,y,20,C.w,"r");txt(c,"COM"+(i+1),1019,ly,14,C.w,"r");}
- rect(c,889,tuneCom==="COM1"?4:28,90,24,null,C.cyn);transferArrow(c,868,tuneCom==="COM1"?16:40);
+ if(known(S.com)){rect(c,889,tuneCom==="COM1"?4:28,90,24,null,C.cyn);transferArrow(c,868,tuneCom==="COM1"?16:40);}
  for(let i=0;i<2;i++)if(failOn("gia"+(i+1))||failOn("com"+(i+1)))redX(c,800,i?28:4,180,24);
  const d=activeDest(),dis=d?distNm({lat:S.lat,lon:S.lon},d):0,brg=d?brgTo({lat:S.lat,lon:S.lon},d):0;
  if(unit==="MFD"){
@@ -211,7 +211,7 @@ function drawTopBar(c,unit,title){
   if(a.yd)txt(c,"YD",451,41,20,C.grn);
   if(a.pitchLost)lost(a.pitchLost,511);else if(a.pitchCoupled)active(a.pitchCoupled,511,a.pitchAuto);
   let ref=null,unit2="";
-  if(a.pitchCoupled==="VS"){ref=Math.abs(a.vsRef);unit2="FPM";}
+  if(a.pitchCoupled==="VS"&&a.vsRef!=null){ref=Math.abs(a.vsRef);unit2="FPM";}
   else if(a.pitchCoupled==="FLC"){ref=S.iasBug;unit2="KT";} // FLC ref = IAS bug
   else if(["ALT","ALTS","ALTV"].includes(a.pitchCoupled)){ref=a.altRef;unit2="FT";} // altitude reference beside ALT/ALTS/ALTV [guide p444, 446, ALTV]
   if(ref!=null){txt(c,ref,603,41,20,C.grn,"r");txt(c,unit2,602,44,14,C.grn);
@@ -374,7 +374,7 @@ function drawTapes(c){
   for(let v=Math.ceil((S.ias-32)/5)*5;v<=S.ias+32;v+=5){const y=yv(v);if(y<52||y>405)continue;
    if(v%10===0){tick(c,221,238,y);txt(c,v,213,y,20,"rgba(229,229,229,0.898)","r");}
    else tick(c,229,238,y);}
-  const flc=S.afcs.pitchCoupled==="FLC"; // Airspeed Reference: with FLC only [guide p. 449]
+  const flc=S.afcs.pitchCoupled==="FLC"&&S.iasBug!=null; // Airspeed Reference: with FLC only [guide p. 449]
   if(flc)tapeBug(c,229,clamp(yv(S.iasBug),59,397),11,10,1,6,236);
   c.restore();
   // Speed trend [E audit tapes #32]: magenta x240-245 outside right border,
@@ -427,7 +427,7 @@ function drawTapes(c){
   // centre -> y(alt+6s VS).
   if(Math.abs(S.vs)>40){const ty=clamp(yv(S.alt+S.vs/10),59,398);
    rect(c,704,Math.min(cyT,ty),5,Math.abs(ty-cyT),C.mag,C.w);}
-  tapeBug(c,704,clamp(yv(S.altBug),59,397),12.5,14,-1,7,708);
+  if(S.altBug!=null)tapeBug(c,704,clamp(yv(S.altBug),59,397),12.5,14,-1,7,708);
   c.restore();
   // Readout window: x717-804 y208-249, taller (y195-262) over the last two
   // digits, which are smaller; tip (708,228.5) [guide Fig 2-1, 2-11].
@@ -442,8 +442,8 @@ function drawTapes(c){
     for(const[k,w]of[[C.blk,4],[col,2]]){LN(c,722,y-20,722,y-5,k,w);LN(c,722,y-5,713,y,k,w);LN(c,713,y,722,y+5,k,w);LN(c,722,y+5,722,y+20,k,w);}
     c.restore();}}
   // Selected Altitude: the bug beside it, last two digits small [guide p. 53, Fig 2-1]
-  {const m=S.pfd.meters??S.pfd.altUnit==="METERS",v=String(m?Math.round(S.altBug*0.3048)+"M":S.altBug),
-    n=m?v.length-1:v.length>2?v.length-2:v.length,big=v.slice(0,n),small=v.slice(n),x=Math.round(763.5-(txtW(c,big,20)+txtW(c,small,17))/2);
+  {const m=S.pfd.meters??S.pfd.altUnit==="METERS",v=S.altBug==null?"---":String(m?Math.round(S.altBug*0.3048)+"M":S.altBug),
+    n=S.altBug==null?3:m?v.length-1:v.length>2?v.length-2:v.length,big=v.slice(0,n),small=v.slice(n),x=Math.round(763.5-(txtW(c,big,20)+txtW(c,small,17))/2);
    // Black on cyan within 1000 ft, yellow once left, flashing 5 s as each begins [guide Fig 2-36]
    const al=S.altAlert,near=al.phase==="NEAR",col=near?C.blk:al.phase==="LEFT"?C.yel:C.cyn;
    rect(c,703,26,106,30,near?C.cyn:C.blk,C.w);
@@ -463,7 +463,7 @@ function drawTapes(c){
    if(Math.abs(v)%1000===0)txt(c,Math.abs(v)/1000,834,y,17,C.w);}
   // Vertical Speed Reference: with VS only. Bug on the scale, value above it,
   // or below it for a descent [guide p. 448, Fig 7-8].
-  if(S.afcs.pitchCoupled==="VS"){const v=S.afcs.vsRef,by=v<0?385.5:44.5;
+  if(S.afcs.pitchCoupled==="VS"&&S.afcs.vsRef!=null){const v=S.afcs.vsRef,by=v<0?385.5:44.5;
    tapeBug(c,811.5,clamp(228-v*0.06952,82,374),7,9,-1,5,812.5);
    rect(c,809.5,by,55,26,C.boxBg,C.w);txt(c,String(v),837.5,by+13,17,C.cyn,"c");}
   // VSI pointer tag (id30 redrawn) x811 w67 h24, pointed left.
@@ -520,8 +520,8 @@ function drawTapes(c){
 //==HSI==
 // Selected heading and course, upper left and right of the HSI [guide p58].
 function hdgCrsBoxes(c,x1,x2,y){
- rect(c,x1,y,85,27,C.blk,C.w);txt(c,"HDG",x1+5,y+14,17,C.w);
- txt(c,ang3(S.hdgBug),x1+84,y+14,17,C.cyn,"r");
+ if(S.hdgBug!=null){rect(c,x1,y,85,27,C.blk,C.w);txt(c,"HDG",x1+5,y+14,17,C.w);
+ txt(c,ang3(S.hdgBug),x1+84,y+14,17,C.cyn,"r");}
  const dtk=S.cdiSource==="GPS"&&!S.obs; // one box: DTK with GPS, CRS with VOR/LOC/OBS [guide p58]
  rect(c,x2,y,85,27,C.blk,C.w);txt(c,dtk?"DTK":"CRS",x2+5,y+14,17,C.w);
  txt(c,dtk&&!activeDest()?"---":ang3(dtk?dispAngle(S.crs):S.crs),x2+84,y+14,17,S.cdiSource==="GPS"?C.mag:C.grn,"r");
@@ -577,7 +577,7 @@ function drawArcHSI(c){
   for(const s of[p,q])poly(c,s,two?"rgba(0,0,0,0.35)":col,two?col:null,2);}
  // Track, heading bug, lubber line
  if(!trackMode)poly(c,at(S.trk-ref,[[0,1.087],[0.035,1.006],[0,0.925],[-0.035,1.006]]),C.mag,C.blk,1);
- if(!hf)poly(c,at(S.hdgBug-ref,[[-0.077,0.907],[-0.077,1.007],[-0.045,1.007],[0,0.937],[0.045,1.007],[0.077,1.007],[0.077,0.907]]),C.cyn);
+ if(!hf&&S.hdgBug!=null)poly(c,at(S.hdgBug-ref,[[-0.077,0.907],[-0.077,1.007],[-0.045,1.007],[0,0.937],[0.045,1.007],[0.077,1.007],[0.077,0.907]]),C.cyn);
  poly(c,at(0,[[0,0.94],[0.072,1.1],[-0.072,1.1]]),C.w);
  // Current heading, on the same slope: wide, low digits
  if(trackMode)poly(c,[[417.5,506],[503.5,506],[505.5,565],[415.5,565]],C.blk,"#808080",1);
@@ -644,7 +644,7 @@ function drawHSI(c){
   c.lineTo(cx+sgn*9.8,cy-1.10*r+0.3);c.lineTo(cx,cy-0.92*r);c.fill();}
  poly(c,[[cx,cy-0.92*r],[cx+9.8,cy-1.10*r+0.3],[cx-9.8,cy-1.10*r+0.3]],C.w);
  // Heading bug id5 cyan raster
- if(!hf){c.save();c.translate(cx,cy);c.rotate((S.hdgBug-ref)*Math.PI/180);
+ if(!hf&&S.hdgBug!=null){c.save();c.translate(cx,cy);c.rotate((S.hdgBug-ref)*Math.PI/180);
   hsiQuad(c,tinted("desiredBug","#00FFFF"),-0.09*r,-0.99*r,0.18*r,0.10*r,0,0,32,16);c.restore();}
  // Deviation dots id17 + course/CDI id19 solid / id18 outline + TO triangle id6
  c.save();c.translate(cx,cy);c.rotate((noCard?0:S.crs-ref)*Math.PI/180); // course ptr up [AFMS]
@@ -824,6 +824,7 @@ function softState(unit,lb){
  if(typeof mfdSoftState==="function")return mfdSoftState(lb);
  return ""; }
 function drawSoftkeys(c,labels,unit){
+ if(S.softkeys===false)labels=[]; // a host without the keys
  // Strip h27 y741-768 [E], cells pitch85 x=2+85i, label centre y754.5
  rect(c,0,741,1024,27,C.panel);LN(c,0,741.5,1024,741.5,"#808080",1);
  labels.forEach((lb,i)=>{const x=2+85*i,st=lb?softState(unit,lb):"";
@@ -1019,7 +1020,7 @@ function drawPageMenu(c,x,y,all,at,off=[]){const n=Math.min(all.length,14),first
  if(all.length>n){const t=(h-12)*n/all.length;rect(c,x+270,y+49+(h-12-t)*first/(all.length-n),4,t,"#C0C0C0");}}
 // Transponder Data Box [guide Fig 4-32 to 4-38]: code, mode (IDNT for 18 s), R at each
 // reply. A code being entered: black digits on green, in a frame.
-function drawXpdrBox(c){const X=S.xpdr,mode=failOn("adc")?"A":X.mode,col=X.mode==="STBY"?C.w:C.grn,y=674;
+function drawXpdrBox(c){if(!S.xpdr)return;const X=S.xpdr,mode=failOn("adc")?"A":X.mode,col=X.mode==="STBY"?C.w:C.grn,y=674;
  rect(c,720,661,171,25,C.blk,C.w);txt(c,"XPDR",724,y,14,C.w);
  if(X.entry!=null){rect(c,772,664,44,19,null,C.grn);
   const w=txtW(c,X.entry,17);if(w)rect(c,772,664,w+3,19,C.grn);txt(c,X.entry,774,y,17,C.blk);}

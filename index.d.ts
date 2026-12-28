@@ -65,8 +65,9 @@ export interface G1000StatePatch {
   tas?: number;
   gs?: number;
   vs?: number;
-  hdgBug?: number;
-  altBug?: number;
+  /** null: not known. No bug is drawn, and no value ("---" for the altitude). */
+  hdgBug?: number | null;
+  altBug?: number | null;
   crs?: number;
   /** Magnetic variation, east positive; -13, New York's, until set. */
   magvar?: number;
@@ -78,8 +79,16 @@ export interface G1000StatePatch {
   paused?: boolean;
   /** Sim clock, seconds. */
   time?: number;
-  /** EIS values. Those left out keep their current value. */
-  engine?: Partial<G1000Engine>;
+  /** EIS values. Those left out keep their current value; null shows none. */
+  engine?: { [reading in keyof G1000Engine]?: G1000Engine[reading] | null };
+  /** Frequencies, NAV1 and NAV2: active and standby. null: not known. */
+  nav?: { a: number | null; s: number | null }[];
+  /** COM1 and COM2. */
+  com?: { a: number | null; s: number | null }[];
+  /** null: no transponder box. */
+  xpdr?: Record<string, unknown> | null;
+  /** false: neither softkeys nor page icons, for a host without the keys. */
+  softkeys?: boolean;
   /** Failure modes to set/clear; see fail(). */
   fail?: Partial<Record<FailureName, boolean>>;
   [key: string]: unknown;
