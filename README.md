@@ -18,7 +18,7 @@ clean-room against the Pilot's Guides. Two cockpits:
 Diamond or Cirrus. Training only — not for navigation.** Names used
 nominatively.
 
-![PFD and MFD embedded in a host page](https://raw.githubusercontent.com/gdickinson/g1000-trainer/main/docs/embed-example.png)
+![Legacy G1000 PFD and MFD with GMA 1347 audio panel](https://raw.githubusercontent.com/gdickinson/g1000-trainer/main/docs/legacy-pfd-mfd.png)
 
 ## What's modelled (legacy)
 
@@ -54,6 +54,10 @@ nominatively.
 - **DA40 SVT-lite** — flat ground plane with 1 arc-minute lat/lon
   gridlines, flight path marker, horizon heading, runway highlighting,
   airport signs (PFD > SYN VIS). No terrain database/DEM, no Pathways.
+
+![DA40 rotary-dial ENGINE page](https://raw.githubusercontent.com/gdickinson/g1000-trainer/main/docs/da40-engine.png)
+
+![DA40 SVT-lite synthetic vision on the PFD](https://raw.githubusercontent.com/gdickinson/g1000-trainer/main/docs/da40-svt-pfd.png)
 
 Known limits are labelled in-sim and in the docs: regional data
 (KCDW area), static FAA cycle, synthetic SAMPLE lightning/cloud tops,
@@ -118,6 +122,8 @@ Bugs and API requests: [GitHub issues](https://github.com/gdickinson/g1000-train
     node app/harness.mjs
     node tools/build-demo.mjs /tmp/index.html --variant=public
 Open the built file, click to start. No install, no server required.
+![Cirrus Perspective+ PFD and MFD](https://raw.githubusercontent.com/gdickinson/g1000-trainer/main/docs/perspective-plus.png)
+
 Perspective+ builds to `/perspective/` in the hosted demo; see
 [docs/perspective-plus.md](https://github.com/gdickinson/g1000-trainer/blob/main/docs/perspective-plus.md)
 for its spec, inventory and provenance labels.
