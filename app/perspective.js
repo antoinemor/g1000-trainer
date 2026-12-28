@@ -6751,6 +6751,20 @@ if (typeof document !== "undefined") {
     // Slice 18 sim loop + flight controls; slice 24: scenario
     // presets, drag-yoke pad, trim/wind inputs, live telemetry.
     const simBar = document.getElementById("persp-sim-controls");
+    // Instructor panel: floating window toggled from the header.
+    let perspInstrOpen = false;
+    const setPerspInstructor = open => { perspInstrOpen = !!open;
+      const p = document.getElementById("persp-instr");
+      if (p) p.hidden = !perspInstrOpen;
+      const b = document.getElementById("persp-btn-instr");
+      if (b) b.setAttribute("aria-expanded", perspInstrOpen ? "true" : "false");
+      return perspInstrOpen; };
+    const btnInstr = document.getElementById("persp-btn-instr");
+    if (btnInstr) btnInstr.addEventListener("click",
+      () => setPerspInstructor(!perspInstrOpen));
+    const btnInstrClose = document.getElementById("persp-instr-close");
+    if (btnInstrClose) btnInstrClose.addEventListener("click",
+      () => setPerspInstructor(false));
     let leverEls = {}, trimEl = null, windDirEl = null, windKtEl = null,
         yokeKnob = null, telemEl = null, flyBtnEl = null;
     const rateBtns = [];

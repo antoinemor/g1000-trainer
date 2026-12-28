@@ -356,6 +356,7 @@ A(Math.abs(S.sim.roll) < 3, "LVL wings level (roll " + S.sim.roll.toFixed(1) + "
 const eng = P.simEngine();
 A(eng.pwr >= 65 && eng.pwr <= 68 && eng.rpm > 2000 && eng.ff > 8, "live engine values from throttle pwr="+eng.pwr+" rpm="+eng.rpm+" ff="+eng.ff);
 A(html17.includes('id="persp-sim-controls"'), "sim controls in HTML");
+A(html17.includes('id="persp-instr"')&&html17.includes('id="persp-btn-instr"'), "instructor panel + toggle in HTML");
 P.perspSimStop();
 // Slice 19 Aux candidate pages
 for (const pg of ["XM Radio","System Status","System Setup","GPS Status",

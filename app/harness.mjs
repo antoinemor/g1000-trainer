@@ -3960,6 +3960,8 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  console.log("ALL PASS (traffic + weather ageing)");}
 { // Instructor sim rate: wall-clock scaling only, fixed 40 Hz substeps.
  A(JSON.stringify(api.SIM_RATES)==="[1,2,4,8]"&&api.simRate===1,"sim rates 1/2/4/8, default 1x");
+ A(api.instructorOpen===false&&api.setInstructor(true)===true&&api.instructorOpen===true,"instructor panel opens");
+ A(api.setInstructor(false)===false&&api.instructorOpen===false,"instructor panel closes");
  A(api.setSimRate(3)===false&&api.simRate===1,"sim rate rejects non-listed rate");
  Object.assign(S,{paused:false,lat:40.895,lon:-74.30,alt:2500,altTrue:2500,ias:120,tas:120,gs:120,pitch:2,roll:0,throttle:0.62});
  let t0=S.time; api.stepSimRate(0.1);
