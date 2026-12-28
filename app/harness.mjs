@@ -2661,4 +2661,16 @@ console.log("ALL PASS (NRST/TMR)");
  A(S.fpl.join(",")==="KCDW,KHPN,DOWDY,KTEB"&&!S.wpe,
   "ENT inserts waypoint in front of highlighted");
  S.mfd.page="NAVMAP";S.dtoWin=null;S.directTo=null;S.dtoCourse=null;
- console.log("ALL PASS (DTO fields/course/ident)");}
+ // --- MFD data bar [guide p. 38, 139]: every field, with its unit, dashes without a waypoint ---
+{const A2=A,bar=api.dataBarValue,keep={fpl:S.fpl,fplActive:S.fplActive,directTo:S.directTo,setup:{...S.setup},gs:S.gs,lat:S.lat,lon:S.lon,ff:S.engine.ff,galRem:S.engine.galRem};
+ A2(api.SETUP_FIELDS.find(f=>f.key==="db1").opts.join(" ")==="BRG DIS DTK END ESA ETA ETE FOB FOD GS MSA TAS TKE TRK VSR XTK","the guide's 16 fields");
+ Object.assign(S,{fpl:["SAX","CMK","KCDW"],fplActive:0,directTo:null,gs:100,...(({lat,lon})=>({lat,lon}))(api.wpt("SAX"))});S.hold=null;S.engine.ff=10;S.engine.galRem=50;
+ A2(bar("GS")==="100KT"&&/^\d+(\.\d)?NM$/.test(bar("DIS"))&&/^\d\.\d\dNM$/.test(bar("XTK")),"units "+bar("GS")+bar("DIS")+bar("XTK"));
+ A2(bar("END")==="5:00"&&bar("FOB")==="50GL"&&parseInt(bar("FOD"))<50&&parseInt(bar("FOD"))>40,"endurance and fuel "+bar("FOD"));
+ A2(/^[1-9]\d00FT$/.test(bar("MSA"))&&parseInt(bar("ESA"))>=parseInt(bar("MSA")),"safe altitudes from the Grid MORA "+bar("MSA")+" "+bar("ESA"));
+ S.engine.ff=0;A2(bar("END")==="_:__"&&bar("FOD")==="___GL","no fuel flow: dashes");
+ S.fpl=[];S.fplActive=0;A2(["DIS","DTK","BRG","ETE","ETA","XTK","TKE","ESA","VSR"].every(k=>bar(k).includes("_")),"no waypoint: dashes");
+ S.lat=10;A2(bar("MSA")==="_____FT","no Grid MORA here: dashes");
+ S.engine.ff=keep.ff;S.engine.galRem=keep.galRem;delete keep.ff;delete keep.galRem;Object.assign(S,keep);}
+console.log("ALL PASS (MFD data bar)");
+console.log("ALL PASS (DTO fields/course/ident)");}

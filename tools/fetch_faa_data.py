@@ -431,6 +431,20 @@ def main():
                             "f": [f for f, _ in run],
                             "p": [c for _, pt in run for c in pt]})
 
+    # Grid MORA (CIFP AS): highest terrain and obstacles plus clearance in each
+    # one degree square, hundreds of feet, west to east, rows from the south.
+    s0, n0, w0, e0 = 37, 44, -80, -69
+    rows = {}
+    for l in cifp:
+        m = re.match(r"S   AS       ([NS])(\d\d)([EW])(\d{3})", l)
+        if not m: continue
+        lat = int(m[2]) * (1 if m[1] == "N" else -1); lon = int(m[4]) * (1 if m[3] == "E" else -1)
+        for i in range(30):
+            if s0 <= lat <= n0 and w0 <= lon + i < e0:
+                v = l[30 + 3 * i:33 + 3 * i]
+                rows.setdefault(lat, {})[lon + i] = int(v) if v.isdigit() else None
+    mora = {"lat": s0, "lon": w0, "rows": [[rows.get(a, {}).get(o) for o in range(w0, e0)] for a in range(s0, n0 + 1)]}
+
     # validate legs resolve
     ids = {v["id"] for v in wpts}; bad = []
     for apt, e in procdb.items():
@@ -455,6 +469,7 @@ def main():
         f.write("const FAA_WPTS=" + json.dumps(wpts, separators=(",", ":")) + ";\n")
         f.write("const FAA_PROCDB=" + json.dumps(procdb, separators=(",", ":")) + ";\n")
         f.write("const FAA_AIRWAYS=" + json.dumps(airways, separators=(",", ":")) + ";\n")
+        f.write("const FAA_MORA=" + json.dumps(mora, separators=(",", ":")) + ";\n")
         f.write("""// Replace synthetic DB in place (same const bindings; synthetic = fallback).
 if(FAA_WPTS.length>50&&Object.keys(FAA_PROCDB).length>5){
   const _usr=WPTS.filter(w=>w.kind==="USER");
