@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.10.0 — 2026-12-28
+
+Antoine stack #96-#121: SVT+terrain, Weather Data Link,
+Navigation Map, WPT/AUX/NRST/charts rebuilds, host API.
+Perspective+ SVT-lite. P0 test gate. README refresh.
+
 ## Unreleased
 
 Synthetic vision [Pilot's Guide 190-00498-08 sec. 8.1]: terrain,
