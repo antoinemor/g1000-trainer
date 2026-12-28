@@ -791,9 +791,9 @@ function pfdSoftLabels(){ let labs=[...(PFD_SOFT[S.pfdSoft]||PFD_SOFT[0])];
  if(S.alerts&&S.alerts.length)labs[11]="ALERTS"; // ADVISORY->ALERTS [oracle]
  if(S.pfdSoft===2&&acft().svt)labs[7]="SYN VIS";
  if(S.pfdSoft===1&&S.pfd.insetLayers.TRAFFIC)labs[3]="TRFC-"+S.pfd.insetLayers.TRAFFIC; // [guide Fig 1-16]
- if(S.pfdSoft===1)labs[1]=S.declutterLevel===0?"DCLTR":"DCLTR-"+S.declutterLevel;
+ if(S.pfdSoft===1)labs[1]=declutterLabel();
  return labs; }
-if(typeof globalThis!=="undefined")globalThis.PFD_SOFT=PFD_SOFT;
+if(typeof globalThis!=="undefined")Object.assign(globalThis,{PFD_SOFT,softState});
 // Selected = black on gray, not selected = white, dim = not available only [guide p. 17, 515]
 function softState(unit,lb){
  if(unit==="PFD"){
@@ -804,6 +804,7 @@ function softState(unit,lb){
   if(lb.startsWith("TRFC-"))return "sel";
   if(lb==="DME")return S.pfd.dmeWin&&S.pfd.dmeWin.open?"sel":"";
   if(lb==="BRG1"||lb==="BRG2")return S.brgSrc[lb==="BRG1"?0:1]!=="OFF"?"sel":"";
+  if(S.pfdSoft===1&&S.pfd.insetLayers.TRAFFIC===2&&(lb.startsWith("DCLTR")||["TOPO","TERRAIN","STRMSCP","NEXRAD","XM LTNG"].includes(lb)))return "dim"; // traffic only [DA40 guide p. 20-21]
   if(["TRAFFIC","TOPO","TERRAIN","STRMSCP","NEXRAD","XM LTNG"].includes(lb))return S.pfd.insetLayers[lb]?"sel":"";
       if(["STBY","ON","ALT","GND"].includes(lb))return S.xpdr.mode===lb?"sel":"";
   if(lb==="SNGL CUE")return S.pfd.fdFormat==="SNGL"?"sel":"";
