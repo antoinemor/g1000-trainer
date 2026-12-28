@@ -1833,7 +1833,7 @@ function drawSETUP(c){
  const row=(f,x,y,w,label)=>{const gi=SETUP_FIELDS.indexOf(f);
   if(S.mfd.cursorOn&&gi===S.setupCursor)rect(c,x+4,y-20,w-8,26,S.mfd.editing?"rgba(255,255,0,0.25)":"rgba(0,255,255,0.18)");
   if(label)lab(c,label,x+8,y);const ck=clockStrings();
-  val(c,f.key==="date"?ck.date:f.key==="time"?ck.time:S.setup[f.key],x+w-8,y,"r");};
+  if(!numDraw(c,f.key,x+w-8,y-8,"r"))val(c,f.key==="date"?ck.date:f.key==="time"?ck.time:S.mfd.editing&&S.mfd.editing.key===f.key?S.mfd.editing.value:S.setup[f.key],x+w-8,y,"r");};
  for(const[bn,x,y,w]of boxes){
   const rows=SETUP_FIELDS.filter(f=>f.box===bn);
   gbox(c,x,y,w,bn==="GPS CDI"?74:14+rows.length*30,bn);

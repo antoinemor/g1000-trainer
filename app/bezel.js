@@ -309,6 +309,7 @@ function buildUnit(unit,isPFD){
    else if(isPFD){ if(S.pfdPanel==="TMR")S.refs.cursor=true;
     else if(pfdWindow()==="DME")S.pfd.dmeWin.pick=null;
     else if(S.pfd.fplWindow)S.pfd.fplCursorOn=!S.pfd.fplCursorOn; } // push toggles flashing cursor [guide]
+   else if(S.mfd.editing)S.mfd.editing=false; // the old value stays
    else if(S.mfd.mapSetup)mapSetupClose(); // FMS push returns to base page [guide]
    else if(S.mfd.menu)S.mfd.menu=null; // removes the menu [guide p. 29]
    else if(S.mfd.chart)S.mfd.chartCur=!S.mfd.chartCur; // the chart has a cursor of its own
@@ -473,7 +474,7 @@ function buildCentrePanel(unit){
 function fmsWin(unit){ return S.fmsAsk&&S.fmsAsk.unit===unit?"ASK":S.num&&S.num.unit===unit?"NUM":S.wpe&&S.wpe.unit===unit?"WPE":S.fplWin&&S.fplWin.unit===unit?"FPLWIN":S.holdEdit&&(S.holdEdit.unit||"MFD")===unit?"HOLD":S.awy&&S.awy.unit===unit?"AWY":""; }
 const FMS_WINS={ASK:"fmsAsk",NUM:"num",WPE:"wpe",FPLWIN:"fplWin",HOLD:"holdEdit",AWY:"awy"},unitName=isPFD=>isPFD?"PFD":"MFD";
 // Another page or window was asked for: nothing half entered stays, for a later ENT to carry out. `told`: a message stays
-function fmsDrop(unit,told){ for(const k of Object.values(FMS_WINS))if(S[k]&&(S[k].unit||"MFD")===unit&&!(told&&S[k].note))S[k]=null; }
+function fmsDrop(unit,told){ for(const k of Object.values(FMS_WINS))if(S[k]&&(S[k].unit||"MFD")===unit&&!(told&&S[k].note))S[k]=null; if(unit==="MFD")S.mfd.editing=false; }
 function fmsWinKey(unit,key){ const w=fmsWin(unit),yes=key==="ENT"; if(!w)return false;
  if(w==="ASK")fmsAnswer(yes);
  else if(w==="NUM"){ if(yes)numEnt(); else S.num=null; }
@@ -854,6 +855,7 @@ function clrPress(hold,isPFD){
   return; }
  S.fmsUnit="MFD"; if(hold){fmsDrop("MFD");setMfdPage("NAVMAP");return;} // hold -> NAV MAP
  const p=S.mfd.page; if(fmsWinKey("MFD","CLR"))return;
+ if(S.mfd.editing){S.mfd.editing=false;return;} // cancels without changing it [guide p. 36]
  if(mfdSoftInit().wxInfo){mfdSoftInit().wxInfo=null;return;}
  if(S.mfd.menu){S.mfd.menu=null;return;}
  if(p==="CHKLIST"&&S.mfd.chkDone[S.mfd.chkCat+":"+S.mfd.chkItem]){
@@ -910,7 +912,7 @@ function entPress(){ const p=S.mfd.page; S.fmsUnit="MFD"; if(fmsWinKey("MFD","EN
   // ENT moves to the next nearest airport [guide p.172]
  else if(p.startsWith("WPT")||p.startsWith("NRST")){ const rows=wptRows(p); const t=rows[clamp(S.wptCursor,0,Math.max(rows.length-1,0))];
   if(t)S.mfd.info=t.id; } // ENT = info window, not DTO [guide]
- else if(p==="SETUP"){ S.mfd.editing=!S.mfd.editing; } // ENT toggles field edit; inner adjusts
+ else if(p==="SETUP"){ const e=S.mfd.editing; if(e)setupSet(SETUP_FIELDS.find(f=>f.key===e.key),e.value); S.mfd.editing=false; }
  else if(p==="CHKLIST"){ const items=CHECKLIST[S.mfd.chkCat][1];
   if(S.mfd.chkItem>=items.length)chkAdvance(); // GO TO NEXT CHECKLIST? [p.577]
   else if(!S.mfd.chkDone[S.mfd.chkCat+":"+S.mfd.chkItem]){
@@ -963,7 +965,7 @@ function fmsTurn(d,outer){ const p=S.mfd.page;
   else if(p==="FPL")fplTurn(d,true);
   else if(p==="FPLCAT")catTurn(d);
   else if(p==="PROC")procKnob("MFD",d,true);
-  else if(p==="SETUP")S.setupCursor=clamp(S.setupCursor+d,0,SETUP_FIELDS.length-1);
+  else if(p==="SETUP"){S.mfd.editing=false;S.setupCursor=clamp(S.setupCursor+d,0,SETUP_FIELDS.length-1);} // a value not entered is not kept [I]
   else if(p==="WPTAPT"&&["DP","STAR","APR"].includes(mfdSoftInit().wptView)){
    const m=mfdSoftInit();m.wptField=clamp(m.wptField+d,0,4); } // large knob highlights box [guide]
   else if(p==="NRSTAPT"&&mfdSoftInit().nrstField==="APR"){
@@ -994,7 +996,7 @@ function fmsTurn(d,outer){ const p=S.mfd.page;
  else if(p==="FPLCAT"){ if(!S.mfd.catEdit)catTurn(d);
   else if(S.mfd.catRow<0){const i=S.mfd.catCursor;nameOpen("MFD",planName(catPlan()).replace(/_/g,""),s=>{const{name,...p}=S.mfd.catalog[i];S.mfd.catalog[i]=s&&s!==planName(p)?{...p,name:s}:p;catKeep();});} else if((catRowAt()||{}).idx!=null)wpeOpen("MFD",d,"CAT"); }
  else if(p==="PROC")procKnob("MFD",d,false);
- else if(p==="SETUP"&&S.mfd.editing)setupCycle(S.setupCursor,d);
+ else if(p==="SETUP")setupPick(d);
  else if(p==="WPTAPT"&&["DP","STAR","APR"].includes(mfdSoftInit().wptView)){
   const m=mfdSoftInit(),view=m.wptView,rows=wptRows(p);
   const apt=rows[clamp(S.wptCursor,0,Math.max(rows.length-1,0))];
@@ -1218,7 +1220,7 @@ function onSoftkey(unit,i){
   else if(page==="TRIP"&&(lb==="FPL"||lb==="WPTS"))m.tripSel=lb;
   else if(page==="GPS"&&(lb==="GPS1"||lb==="GPS2"))m.gpsRx=+lb[3];
   else if(page==="GPS"&&(lb==="RAIM"||lb==="SBAS")){m.gpsView=lb;m.cursorOn=true;}
-  else if(page==="SETUP"&&lb==="DFLTS"){S.setup={...SETUP_DEFAULTS};S.pfd.fdFormat="SNGL";}
+  else if(page==="SETUP"&&lb==="DFLTS"){fmsDrop("MFD");S.setup={...SETUP_DEFAULTS};S.pfd.fdFormat="SNGL";}
   else if(page==="SYSTEM"&&(lb==="LRU"||lb==="ARFRM")){m.sysWindow=lb;m.sysCursor=0;m.cursorOn=true;}
   else if(page==="SYSTEM"&&/DB$/.test(lb)){ // first press selects the
    // DATABASE window; repeated presses cycle the display [guide p.40]

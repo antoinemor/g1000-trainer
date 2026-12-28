@@ -1361,7 +1361,18 @@ function procEnt(){ const P=S.proc; if(P.chan&&P.view==="load")return chanEnt();
  const ok=procApply(P.kind,S.procAirport,p,trans,P.kind==="APR"&&S.procCursor===1,procRwy());
  P.view="window"; if(ok&&P.kind==="APR"&&!procService(p))fmsNote("NOT APPROVED FOR GPS"); // a message as it is loaded, not a label [guide p. 243]
  return ok?"loaded":false; }
-function setupCycle(i,dir){ const f=SETUP_FIELDS[i]; if(!f)return false; const cur=f.opts.indexOf(S.setup[f.key]); S.setup[f.key]=f.opts[(cur+dir+f.opts.length)%f.opts.length]; // effects: units / CDI / data-bar take effect immediately where feasible
+const setupNext=(f,v,dir)=>f.opts[(f.opts.indexOf(v)+dir+f.opts.length)%f.opts.length];
+function setupCycle(i,dir){ const f=SETUP_FIELDS[i]; return f?setupSet(f,setupNext(f,S.setup[f.key],dir)):false; }
+// The small knob on the System Setup page: a value from the list waits for ENT in S.mfd.editing, {key,value} [guide p. 35-40],
+// a number is entered place by place, an alert and Page Navigation change at once, clockwise ON [guide p. 37-38]
+const SETUP_NUMS={timeOff:["+00...",(v,s)=>{const h=parseInt(s);return signed(Math.sign(h)*Math.min(Math.abs(h),14),2)+":00";}], // hours [guide p. 35]; how many [U]
+ altBuf:["0000..",v=>v+"FT"],arvDist:["00.0..",v=>v.toFixed(1)+"NM"],minLen:["00000..",v=>v+"FT"]}; // up to 99.9 NM and 99,999 FT [guide p. 37, 40]
+function setupPick(d){ const f=SETUP_FIELDS[S.setupCursor],v=S.setup[f.key],num=SETUP_NUMS[f.key];
+ if(num)numOpen("MFD",f.key,num[0],f.key==="timeOff"?v:v.padStart(num[0].length,"0"),(n,s)=>setupSet(f,num[1](n,s)));
+ else if(f.box==="AIRSPACE ALERTS"||f.key==="arvAlert"||f.key==="pageNav")setupSet(f,d>0?"ON":"OFF");
+ else if(f.key==="pageNavTimeout")setupSet(f,f.opts[clamp(f.opts.indexOf(v)+d,0,f.opts.length-1)]);
+ else if(f.opts.length>1)S.mfd.editing={key:f.key,value:setupNext(f,S.mfd.editing?S.mfd.editing.value:v,d)}; }
+function setupSet(f,v){ S.setup[f.key]=v; // units, CDI and data bar take effect at once
  if(f.key==="fdFmt")S.pfd.fdFormat=S.setup.fdFmt==="CROSS POINTER"?"XPOINTR":"SNGL"; return true; }
 // Identifiers first, the nearest first; then facility names
 // Along track offset waypoints [guide p. 218]: some miles before (-) or after (+) one of the plan,

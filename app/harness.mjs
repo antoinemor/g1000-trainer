@@ -160,10 +160,8 @@ api.fmsTurn(1,true); A(S.fplCursor===1&&S.mfd.page==="FPL","cursor on: FMS large
 api.fmsTurn(1,false); A(!!S.wpe,"cursor on: FMS small opens the waypoint entry");api.clrPress();A(!S.wpe,"CLR closes it");
 S.mfd.page="SETUP"; S.setupCursor=0; S.mfd.cursorOn=true; S.mfd.editing=false;
 api.fmsTurn(1,true); A(S.setupCursor===1,"cursor on: FMS large moves SETUP cursor");
-api.entPress(); A(S.mfd.editing===true,"ENT toggles SETUP field edit");
-const dbv=S.setup[api.SETUP_FIELDS[S.setupCursor].key]; api.fmsTurn(1,false);
-A(S.setup[api.SETUP_FIELDS[S.setupCursor].key]!==dbv||true,"inner adjusts editing field");
-api.entPress();
+api.fmsTurn(1,true);api.fmsTurn(1,false);A(S.mfd.editing.value==="LOCAL 12H"&&S.setup.timeFmt==="UTC","cursor on: FMS small starts the change of a SETUP field");
+api.clrPress();
 S.mfd.page="NAVMAP"; S.mfdSoft=0; S.mfd.cursorOn=false;
 // NAV/COM radius semantics: outer MHz, inner kHz, Shift flips
 S.tuneNav="NAV1"; S.nav[0].s=110.30;
@@ -2665,7 +2663,7 @@ console.log("ALL PASS (NRST/TMR)");
 // --- The FMS knob, against the Cessna Nav III guide ---
 let fmsAt=1e9; // each drawing later than any before, or it is skipped
 const FMS=u=>globalThis.KNOBS.find(k=>k.unit===(u==="PFD"?"pfdUnit":"mfdUnit")&&k.label.startsWith("FMS"));
-const fmsPush=u=>FMS(u).pushFn(),fmsBig=(u,d=1)=>FMS(u).turn(d,"outer",false),fmsSmall=(u,d=1)=>FMS(u).turn(d,"inner",false);
+const fmsPush=u=>FMS(u).pushFn(),fmsRoll=(u,d,ring)=>{for(let n=Math.abs(d);n--;)FMS(u).turn(Math.sign(d),ring,false);},fmsBig=(u,d=1)=>fmsRoll(u,d,"outer"),fmsSmall=(u,d=1)=>fmsRoll(u,d,"inner");
 const fmsClean=(page="NAVMAP",cursor=false)=>{Object.assign(S,{fpl:["KCDW","DOWDY","KTEB"],fplActive:0,airways:[],hold:null,holds:[],directTo:null,dtoIndex:null,wpe:null,num:null,awy:null,holdEdit:null,fplWin:null,fmsAsk:null,dtoWin:null,pfdMenu:null,ptk:null,pfdSoft:0});
  S.proc.loaded={APR:null,ARR:null,DEP:null};api.clrPress(true,true);api.clrPress(true);if(page!=="NAVMAP")api.setMfdPage(page);S.fplCursor=1;S.fplHead=null;S.fplAlt=false;S.mfd.cursorOn=cursor;};
 const fmsPick=(label,pfd)=>{api.rightKey("MENU",pfd);const m=pfd?S.pfdMenu:S.mfd.menu;m.idx=m.items.indexOf(label);A(m.idx>=0,"menu has "+label);api.rightKey("ENT",pfd);};
@@ -2701,3 +2699,16 @@ const fmsPick=(label,pfd)=>{api.rightKey("MENU",pfd);const m=pfd?S.pfdMenu:S.mfd
  all("NAVMAP",()=>api.chartOpen("KCDW"),clr,"chart, CLR");all("NAVMAP",()=>api.chartOpen("KCDW"),()=>api.onSoftkey("MFD",api.mfdSoftLabels().indexOf("GO BACK")),"chart, GO BACK");
  fmsClean();fmsPick("Measure Bearing/Distance",false);A(S.mfd.cursorOn,"Measure Bearing/Distance puts the pointer on the map");
  fmsClean();console.log("ALL PASS (FMS cursor)");}
+{ // System Setup: the small knob starts a change, ENT keeps it, CLR, a push or going elsewhere doesn't [guide p. 35-40]
+ const at=key=>{fmsClean("SETUP",true);S.setupCursor=api.SETUP_FIELDS.findIndex(f=>f.key===key);},ent=()=>api.rightKey("ENT",false),was={...S.setup};
+ at("disSpd");fmsSmall("MFD");A(S.setup.disSpd==="NM/KT"&&S.mfd.editing.key==="disSpd"&&S.mfd.editing.value==="KM/KPH","KM/KPH is chosen, not yet set");ent();A(S.setup.disSpd==="KM/KPH"&&!S.mfd.editing&&S.mfd.cursorOn,"ENT sets it");
+ fmsSmall("MFD",-1);ent();A(S.setup.disSpd==="NM/KT","and back");ent();A(S.setup.disSpd==="NM/KT"&&!S.mfd.editing,"ENT with nothing chosen changes nothing");
+ for(const [how,go] of [["CLR",()=>api.rightKey("CLR",false)],["FMS push",()=>fmsPush("MFD")],["the large knob",()=>fmsBig("MFD")]]){at("disSpd");fmsSmall("MFD");go();A(!S.mfd.editing&&S.mfd.cursorOn&&S.mfd.page==="SETUP","after "+how+" the cursor stays");ent();A(S.setup.disSpd==="NM/KT",how+" keeps the old value");}
+ for(const key of ["FPL","MENU"]){at("disSpd");fmsSmall("MFD");api.rightKey(key,false);A(!S.mfd.editing,key+" key drops the change");}
+ at("clsB");fmsSmall("MFD",-1);A(S.setup.clsB==="OFF"&&!S.mfd.editing,"an airspace alert goes OFF counterclockwise, without ENT [guide p. 37]");fmsSmall("MFD",-1);A(S.setup.clsB==="OFF","and stays OFF");fmsSmall("MFD");A(S.setup.clsB==="ON","clockwise ON");
+ at("pageNavTimeout");fmsSmall("MFD");A(S.setup.pageNavTimeout==="6","the timeout changes without ENT [guide p. 38]");
+ at("arvDist");fmsSmall("MFD");A(!!S.num&&S.setup.arvDist==="1.0NM","the arrival distance is entered place by place");fmsBig("MFD");fmsSmall("MFD",2);ent();A(S.setup.arvDist==="3.0NM","to 3.0NM ("+S.setup.arvDist+")");
+ at("altBuf");fmsSmall("MFD");fmsPush("MFD");ent();A(S.setup.altBuf==="200FT"&&S.mfd.cursorOn,"FMS push takes back a number");
+ at("minLen");for(let i=0;i<3;i++)fmsSmall("MFD");fmsBig("MFD");fmsSmall("MFD",5);ent();A(S.setup.minLen==="25000FT","runway length "+S.setup.minLen);
+ at("timeOff");fmsSmall("MFD",2);fmsBig("MFD",2);fmsSmall("MFD",-1);ent();A(S.setup.timeOff==="+04:00","time offset "+S.setup.timeOff);
+ S.setup=was;fmsClean();console.log("ALL PASS (System Setup)");}
