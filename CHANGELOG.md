@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.1 — 2026-12-27
+
+MUTCD interstate shields; US/state route glyphs by road class.
+
 ## 0.8.0 — 2026-12-27
 
 Antoine Moreau stack #80-#85: approaches flown from CIFP,
