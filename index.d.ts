@@ -297,6 +297,16 @@ export interface G1000Instance {
   swap(radio: "NAV" | "COM"): void;
   /** The radio with the tuning box. */
   tuned(radio: "NAV" | "COM"): "NAV1" | "NAV2" | "COM1" | "COM2";
+  /** The approaches at an airport. faf: its final approach fix; null, none is published. */
+  approaches(airport: string): { name: string; transitions: string[]; faf: string | null }[];
+  /**
+   * Puts an approach at the end of the flight plan, in place of the one that is
+   * loaded. transition: one of its transitions; left out, vectors. activate:
+   * "vectors" is vectors-to-final, "approach" flies direct to its first fix;
+   * left out, it is loaded and not active. False, and no change, if the
+   * airport, approach or transition is unknown.
+   */
+  loadApproach(airport: string, name: string, opts?: { transition?: string; activate?: "vectors" | "approach" }): boolean;
   /** A character from a keyboard (A-Z, 0-9), or "BACK", into the open field. */
   type(character: string): void;
   /** Whether a field is open for typing, for a host that shows its own keyboard. */

@@ -820,6 +820,21 @@ A(true, "global build instance renders");
   let said = ""; try { f.push("BARO"); } catch (e) { said = e.message; } A(/push: unknown knob BARO/.test(said), "a knob that can't be pushed is refused by name");
 }
 
+// Approaches for a host's own menu: listed, loaded, activated.
+{
+  const h = createG1000(), s = h.state, plan = () => s.fpl.join(), r22 = "RNAV (GPS) RWY 22";
+  const r = h.approaches("KCDW").find(x => x.name === r22);
+  A(r.faf === "FAAIR" && r.transitions.join() === "APART,WELDD,ZEZEE", "approaches: final approach fix and transitions");
+  A(h.approaches("ZZZZ").length === 0 && h.approaches("constructor").length === 0, "no approaches where there are none");
+  const before = plan();
+  A(h.loadApproach("KCDW", r22, { transition: "NOPE" }) === false && h.loadApproach("KCDW", "ILS RWY 99") === false && h.loadApproach("ZZZZ", r22) === false && plan() === before && !s.proc.loaded.APR, "an unknown approach or transition is refused, and the plan is left alone");
+  A(h.loadApproach("KCDW", r22, { transition: "ZEZEE" }) === true && s.fpl.includes("ZEZEE") && !s.proc.active, "loaded with a transition, not active");
+  A(h.loadApproach("KCDW", r22, { transition: "ZEZEE", activate: "approach" }) && s.proc.active && !s.proc.vtf && s.directTo === "ZEZEE", "activated: direct to the transition");
+  A(h.loadApproach("KCDW", r22, { activate: "vectors" }) && s.proc.active && s.proc.vtf && !s.fpl.includes("ZEZEE") && s.fpl[s.fplActive + 1] === "FAAIR", "vectors-to-final: the final course is active");
+  A(s.fpl.filter(x => x === "RW22").length === 1, "loading again replaces the approach");
+  let said = ""; try { h.loadApproach("KCDW", r22, { activate: "now" }); } catch (e) { said = e.message; } A(/activate must be/.test(said), "a wrong activate is an error");
+}
+
 a.destroy(); b.destroy(); c.destroy(); g.destroy();
 A(pfdCanvas.removed === true, "destroy removes created canvases");
 console.log("ALL PACKAGE TESTS PASS");

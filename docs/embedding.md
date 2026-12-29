@@ -156,6 +156,9 @@ its `width`/`height` before mounting, to a whole multiple of
 - Keyboard: `type(character)` (A–Z, 0–9, or `"BACK"`) goes to the open field,
   and `typing()` says whether there is one, for example to show an
   on-screen keyboard after Direct-To.
+- Approaches: `approaches(airport)` lists them with their transitions and
+  final approach fix; `loadApproach(airport, name, {transition, activate})`
+  loads one, and activates it with `"approach"` or `"vectors"`.
 - RANGE joystick: after `push("RANGE", {unit})`, `panning(unit)` is true and
   `pan(unit, dx, dy)` moves the pointer (or the inset map, or the chart),
   in display pixels, until RANGE is pushed again.

@@ -147,6 +147,21 @@ export function createG1000(options = {}) {
     wpeType(ch);
   }
 
+  // Own airports only: "constructor" is not one.
+  const aprsOf = apt => Object.hasOwn(PROCDB, apt) ? procList(apt, "APR") : [];
+  function approaches(airport) {
+    return aprsOf(airport).map(p => ({ name: p.name, transitions: (p.trans || []).filter(t => t !== "VECTORS"), faf: p.faf || null }));
+  }
+
+  function loadApproach(airport, name, { transition = "VECTORS", activate } = {}) {
+    if (activate !== undefined && activate !== "vectors" && activate !== "approach")
+      throw new TypeError('loadApproach: activate must be "vectors" or "approach"');
+    const p = aprsOf(airport).find(x => x.name === name);
+    if (!p || transition !== "VECTORS" && !(p.trans || []).includes(transition)) return false;
+    if (!procApply("APR", airport, p, transition, false)) return false;
+    return activate ? !!(activate === "vectors" ? procVectorToFinal() : procActivateApproach()) : true;
+  }
+
   const api = {
     version: VERSION,
     // Internal state object. Documented setState() fields are the stable
@@ -182,6 +197,9 @@ export function createG1000(options = {}) {
     // Active and standby of the radio with the tuning box, and which that is.
     swap: radio => swapFreq(tunedRadio(String(radio).toUpperCase())),
     tuned: radio => tunedRadio(String(radio).toUpperCase()),
+    // Approaches at an airport, and one put in the flight plan, active or not.
+    approaches,
+    loadApproach,
     // Keyboard entry, and whether a field is open for it.
     type: ch => type(String(ch).toUpperCase()),
     typing: () => !!(S.wpe || S.num || S.proc?.chan || S.dtoWin?.stage === "edit"),
