@@ -1,20 +1,46 @@
 name: Auto-assign
-# pull_request_target (not pull_request) so the token can write on
-# fork PRs too. This workflow never checks out or runs PR code, so
-# the privileged token is not exposed to contributor code.
-on:
-  pull_request_target:
-    types: [opened, reopened, ready_for_review]
+# GitHub blocks pull_request_target by default in public repos
+# (startup_failure, Dec 2026), so assign from workflow_run instead:
+# CI runs unprivileged on the PR, then this runs from main with a
+# write token and never checks out or runs PR code. It finds the
+# open PR whose head SHA matches the finished CI run.
+"on":
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "PR number to assign (manual test)"
+        required: true
+        type: string
 permissions:
   issues: write
   pull-requests: write
 jobs:
   assign:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - name: Assign maintainer
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: ${{ github.event.pull_request.number }}
-          REPO: ${{ github.repository }}
-        run: gh pr edit "$PR" --repo "$REPO" --add-assignee gdickinson
+        uses: actions/github-script@v7
+        with:
+          script: |
+            let prs = [];
+            if (context.payload.inputs?.pr) {
+              prs = [Number(context.payload.inputs.pr)];
+            } else {
+              const sha = context.payload.workflow_run.head_sha;
+              const { data } = await github.rest.pulls.list({
+                owner: context.repo.owner, repo: context.repo.repo,
+                state: "open", per_page: 100,
+              });
+              prs = data.filter(p => p.head.sha === sha).map(p => p.number);
+            }
+            for (const pr of prs) {
+              await github.rest.issues.addAssignees({
+                owner: context.repo.owner, repo: context.repo.repo,
+                issue_number: pr, assignees: ["gdickinson"],
+              });
+              core.info(`Assigned gdickinson to #${pr}`);
+            }

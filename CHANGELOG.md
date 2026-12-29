@@ -8,6 +8,13 @@ nothing more is asked for, as before. `examples/weather-server` is one that
 works, without dependencies, and `build-demo.mjs --weather-server=URL` builds
 a trainer page that reads it.
 
+VNAV as the guide flies it. Descents and their step-downs are captured,
+with nothing to acknowledge inside 5 minutes or on later steps; ALTV also
+from VS, FLC and PIT; ALTS and ALTV round out, without VPTH taking the
+airplane back. Open chevrons, the target altitude beside the selected one
+and kept while held, the armed modes in the guide's order. None in dead
+reckoning.
+
 ## 0.13.0 — 2026-12-29
 
 Failures/CAS/DR, AP disconnect, PROC direct-to, smoke matrix, golden screenshots, efficiency. NOTE: state.alerts texts now whole guide messages.

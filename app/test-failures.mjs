@@ -25,7 +25,7 @@ globalThis.__pen = pen;
   "pfd.js", "eis.js", "mfd.js", "wpt.js", "aux-pages.js", "nrst.js", "svt.js", "topo.js", "navmap.js", "wxmap.js", "bezel.js", "main.js", "mobile.js"].map(src).join("\n") + `
 ;{const g=glyphText;glyphText=(c,s,x,y,size,col,al)=>{__pen.text.push({s:String(s),x,y,size,col,al});};
  const q=tinted;tinted=(n,col)=>{__pen.text.push({s:"#"+n,col});return q(n,col);};}
-globalThis.T={S,setFail,stepSim,drawPFD,drawMFD,onSoftkey,pfdSoftLabels,navSignal,setAircraft,addAircraft,AIRCRAFT,setCdi,dataBarValue,afcsPress,lruRows,FAIL_NAMES,mapCfg};})()`);
+globalThis.T={S,setFail,stepSim,drawPFD,drawMFD,onSoftkey,pfdSoftLabels,navSignal,setAircraft,addAircraft,AIRCRAFT,setCdi,dataBarValue,afcsPress,lruRows,FAIL_NAMES,mapCfg,vnvCalc,vnvIndications,vnvEnable};})()`);
 const { S, setFail } = T;
 let bad = 0, n = 0;
 const A = (ok, msg) => { n++; if (!ok) { bad++; console.error("FAIL " + msg); } };
@@ -108,6 +108,12 @@ enroute(); A(S.phase === "ENR", "enroute: " + S.phase); T.setAircraft("172S"); S
 fly(60 * 19); A(T.navSignal("GPS"), "19 minutes: still there"); Object.assign(S, { lat: 42.6, lon: -76.6 }); fly(70); A(!T.navSignal("GPS") && S.afcs.rollCoupled !== "GPS" && has(pfd(), "DR"), "after 20 the bar goes, and the autopilot with it");
 enroute(); setFail("gps1", true); setFail("gps2", true); fly(1); Object.assign(S, { lat: 40.9, lon: -74.3 }); fly(1); A(!T.navSignal("GPS") && has(pfd(), "LOI"), "into the terminal area: no more dead reckoning");
 enroute(); for (const k of ["gps1", "gps2", "adc", "ahrs"]) setFail(k, true); fly(1); A(has(pfd(), "LOI") && !has(pfd(), "DR"), "without airspeed and heading there is nothing to reckon with");
+
+// No vertical navigation in dead reckoning, nor without a position [guide p. 450]
+for (const far of [true, false]) { far ? enroute() : reset(); S.mfd.legAlt = far ? { 1: 1500 } : { 1: 1000 }; T.vnvEnable(); fly(0.2); A(T.vnvCalc(), "VNV with GPS"); Object.assign(S.afcs, { ap: true, fd: true, rollCoupled: "GPS", pitchCoupled: "VPTH", pitchArmed: "" });
+  setFail("gps1", true); setFail("gps2", true); fly(0.2); A(!T.vnvCalc() && !T.vnvIndications().show && S.afcs.pitchCoupled !== "VPTH", (far ? "dead reckoning" : "no position") + ": no VNV, " + S.afcs.pitchCoupled); if (far) A(S.afcs.rollCoupled === "GPS", "the course is still flown"); S.mfd.legAlt = {}; }
+
+reset(); S.mfd.legAlt = { 1: 1000 }; T.vnvEnable(); fly(0.2); const vnvWas = !!T.vnvCalc(); setFail("adc", true); fly(0.2); A(vnvWas && !T.vnvCalc() && !T.vnvIndications().show, "nor without an altitude"); S.mfd.legAlt = {};
 
 // --- Heading
 for (const f of ["360", "ARC"]) { reset(); S.pfd.hsiFormat = f; S.hdg = 350; setFail("magnetometer", true); const d = pfd(), h = at(d, "HDG"), t = at(d, "TRK"), hx = d.text.filter(q => q.s === "HDG" && q.col === "#FFFF00")[0];
