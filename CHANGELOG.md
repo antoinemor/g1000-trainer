@@ -2,6 +2,11 @@
 
 ## Next
 
+The 182 cowl flaps answer the keyboard and the wheel: ;/' , wheel and
+arrow-key steps move one detent each instead of snapping straight back
+to the current eighth, so the CHTs respond (about 40 °F cooler fully
+open in cruise, most of it within a minute).
+
 Lean assist shows delta-peak promptly: the peak-detection fall gate
 is 3 F, not 8, and the EGT indication lag is halved, so a small pull
 just past peak registers in seconds instead of on the mixture lag's
