@@ -77,7 +77,7 @@ const PERSP = {
     // (condensed bold); softkey cap ~9px. OFL stack + 0.84 horiz scale.
     font: { stack: "'Arial Narrow','Noto Sans Condensed',Arial,sans-serif", xScale: 0.84, weight: 700 }, softBg: "#191919", bezel: "#343434", svtLocked: false },
   airframes: {
-    SR20: { cyl: 4, fuelGal: 56, eng:{hp:200,cht:[245,185],ffMax:16,mixPeak:0.68,mixRough:0.42,mixCutoff:0.22,mixLag:[1.2,4],rpmMax:2700}, // IO-360
+    SR20: { cyl: 4, fuelGal: 56, eng:{hp:200,cht:[245,185],ffMax:16,mixPeak:0.68,mixRough:0.42,mixCutoff:0.22,mixLag:[1.2,2],rpmMax:2700}, // IO-360
       fuelScaleMax: 25, tit: false, captured: true,
       ffBand: "cyan-lop",
       eis: { pwr: 67, rpm: 2300, man: 25.1, ff: 10.0, used: 7.6, oilF: 169,
@@ -94,7 +94,7 @@ const PERSP = {
     // and Alt1/Alt2+Batt1 / Ess+M1+M2 presence are INFERRED from
     // the shared SR22/SR22T strip figure. Engine softkey sublevel
     // is an inferred candidate (= SR22T row).
-    SR22: { cyl: 6, fuelGal: 92, eng:{hp:310,cht:[250,190],ffMax:28,mixPeak:0.68,mixRough:0.40,mixCutoff:0.20,mixLag:[1.6,5],rpmMax:2500}, // IO-550, internal only: display stays "?"
+    SR22: { cyl: 6, fuelGal: 92, eng:{hp:310,cht:[250,190],ffMax:28,mixPeak:0.68,mixRough:0.40,mixCutoff:0.20,mixLag:[1.6,2.5],rpmMax:2500}, // IO-550, internal only: display stays "?"
       fuelGalInferred: true, fuelScaleMax: 40,
       tit: false, captured: false, ffBand: "black-rop-lop",
       eis: { pwr: null, rpm: null, man: null, ff: null, used: null,
@@ -102,7 +102,7 @@ const PERSP = {
              egt: null, alt1: null, alt2: null, m1: null, m2: null,
              tks: null, o2: null },
       v: null },
-    SR22T: { cyl: 6, fuelGal: 92, eng:{hp:315,cht:[255,195],ffMax:32,mixPeak:0.68,mixRough:0.40,mixCutoff:0.20,mixLag:[1.6,5],rpmMax:2500}, // TSIO-550 turbo
+    SR22T: { cyl: 6, fuelGal: 92, eng:{hp:315,cht:[255,195],ffMax:32,mixPeak:0.68,mixRough:0.40,mixCutoff:0.20,mixLag:[1.6,2.5],rpmMax:2500}, // TSIO-550 turbo
       fuelScaleMax: 40, tit: true, captured: true,
       ffBand: "cyan-lop",
       eis: { pwr: 44, rpm: null, man: null, ff: null, used: null, oilF: null,
@@ -1503,7 +1503,7 @@ function perspSimStep(dt) {
   // lever, EGT indication behind that (mixLag s, synthetic [U]).
   // A quick pull therefore moves FF/power/EGT slowly, on an
   // exponential curve, not in a step.
-  { const [tf, te] = perspEng().mixLag || [1.2, 4], lever = clamp(m.mixture ?? 1, 0, 1);
+  { const [tf, te] = perspEng().mixLag || [1.2, 2], lever = clamp(m.mixture ?? 1, 0, 1);
     if (m.mixEff == null) m.mixEff = lever;
     if (m.egtMix == null) m.egtMix = m.mixEff;
     m.mixEff += (lever - m.mixEff) * (1 - Math.exp(-dt / tf));

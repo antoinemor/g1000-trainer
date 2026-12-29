@@ -905,7 +905,7 @@ function leanChts(){ const m=clamp(S.egtMix??S.mixture??1,0,1),mp=LEAN_PEAK_MIX[
 // At altitude the same lever position is richer (less air), so
 // peak/rough/cutoff all arrive at leaner lever positions: the
 // POHs' lean-above-5000-ft class of instruction.
-const engModel=()=>acft().engineModel||{hp:180,cht:[240,200],mixPeak:0.68,mixRough:0.42,mixCutoff:0.22,mixLag:[1.2,4]};
+const engModel=()=>acft().engineModel||{hp:180,cht:[240,200],mixPeak:0.68,mixRough:0.42,mixCutoff:0.22,mixLag:[1.2,2]};
 // Ambient pressure (inHg) at the airplane: the baro setting is the
 // sea-level pressure, lapsed to the indicated altitude at the ISA
 // rate (1.98 C/1000 ft), with the actual OAT setting the scale
@@ -983,8 +983,12 @@ function leanReset(on){ const e=S.engine;e.assist=!!on;
   e.cyl=ok.indexOf(Math.max(...ok)); } }
 // Peak detection: a cylinder has peaked when, the mixture having
 // been leaned past where its EGT was highest, its EGT has fallen
-// clear of that maximum [I: the 8 F / lever-travel gates keep the
-// gauge wobble from inventing a peak]. The recorded peak is not
+// clear of that maximum [I: the 3 F / lever-travel gates keep the
+// gauge wobble from inventing a peak; larger gates made delta-peak
+// really slow to appear -- leaning just past peak, the indicated
+// mixture approaches its setting on the lag's exponential tail, so
+// an 8 F fall took 18-23 s to register and a smaller pull never
+// registered at all]. The recorded peak is not
 // updated if the temperature later exceeds it [Cessna sec.3.2], so
 // enriching back through peak reads delta-peak through zero. DA40
 // marks every cylinder and tags 1st/Last [sec.3.3]; the Cessna
@@ -994,7 +998,7 @@ function leanStep(){ const e=S.engine;if(!e.assist)return;
  egts.forEach((v,i)=>{ if(e.peaks[i]!=null||failOn("gea")||failOn("egt")||failOn("egt"+(i+1)))return;
   if(!acft().eisFull&&e.peakOrder.length)return; // Cessna: first peak only
   if(v>(e.leanMax[i]??-1e9)){e.leanMax[i]=v;e.leanMaxMix[i]=m;}
-  else if(m<(e.leanMaxMix[i]??1)-0.015&&v<=e.leanMax[i]-8){
+  else if(m<(e.leanMaxMix[i]??1)-0.01&&v<=e.leanMax[i]-3){
    e.peaks[i]=e.leanMax[i];e.peakOrder.push(i);e.cyl=i;e.leanPeak=e.peaks[i];} }); }
 let _acc=0,_wob=0;
 function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
