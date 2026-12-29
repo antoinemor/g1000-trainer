@@ -31,6 +31,7 @@ export function createG1000(options = {}) {
   // ---- package API (closure over the inlined sources) ----
   let pkgPfd = null, pkgMfd = null; // {canvas, ctx, created}
   let pkgRaf = null, pkgLastT = null, pkgDestroyed = false;
+  let pkgWxTimer;
 
   function pkgMount(el, which) {
     if (!el || typeof el !== "object") throw new TypeError("mount" + which + ": element or canvas required");
@@ -181,7 +182,24 @@ export function createG1000(options = {}) {
     // Opt-in live weather. Hosted free tiers (RainViewer, Open-Meteo)
     // are non-commercial/educational — see NOTICE before enabling in a
     // commercial product. Default state is labelled SAMPLE data.
-    fetchWeather: () => wxFetchLive(),
+    // server: the host's own address for what no page can read: TFRs,
+    // AIREPs, icing and turbulence (docs/embedding.md).
+    // With a server, a source that failed is asked again after a minute,
+    // twice: some count requests by the minute, and two screens can share
+    // an address. Without one, each call asks once.
+    fetchWeather: options => {
+      if (options?.server !== undefined) wxFrom(options.server);
+      clearTimeout(pkgWxTimer);
+      const again = (ok, left) => {
+        if (ok && left && wxServer && WX.failed.length && !pkgDestroyed) {
+          clearTimeout(pkgWxTimer);
+          pkgWxTimer = setTimeout(() => wxFetchLive(WX.failed).then(() => again(true, left - 1)), 70e3);
+          if (pkgWxTimer.unref) pkgWxTimer.unref(); // Node: don't wait for it
+        }
+        return ok;
+      };
+      return wxFetchLive().then(ok => again(ok, 2));
+    },
     start(opts = {}) {
       if (pkgRaf != null || typeof requestAnimationFrame === "undefined") return false;
       const sim = opts.sim !== false;
@@ -203,6 +221,7 @@ export function createG1000(options = {}) {
     destroy() {
       api.stop();
       pkgDestroyed = true;
+      clearTimeout(pkgWxTimer);
       for (const slot of [pkgPfd, pkgMfd])
         if (slot && slot.created && slot.canvas.remove) slot.canvas.remove();
       pkgPfd = pkgMfd = null;

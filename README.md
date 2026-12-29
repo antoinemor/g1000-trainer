@@ -76,7 +76,7 @@ nominatively.
 
 Known limits are labelled in-sim and in the docs: regional data
 (KCDW area), static FAA cycle, no SafeTaxi, some weather products
-(icing/turbulence/AIREP/TFR) not available from open sources,
+(icing/turbulence/AIREP/TFR) only with [a server of the host's own](#tfrs-aireps-icing-and-turbulence-optional),
 Perspective+ candidate pages and SR22 numerics still being verified
 against the real thing.
 
@@ -138,6 +138,28 @@ Runnable example: [examples/embed.html](https://github.com/gdickinson/g1000-trai
 Changes: [CHANGELOG.md](https://github.com/gdickinson/g1000-trainer/blob/main/CHANGELOG.md).
 Bugs and API requests: [GitHub issues](https://github.com/gdickinson/g1000-trainer/issues).
 
+### TFRs, AIREPs, icing and turbulence (optional)
+
+Their sources are public, but no web page may read them (no CORS), so
+they are N/A. A small server of your own can read them for the page:
+TFRs are then drawn on every map and reviewed with the pointer, and
+AIREPs, icing and turbulence are on the weather page. Off by default;
+without `server` nothing is asked for.
+
+```js
+g.fetchWeather({ server: "/api/wx" });   // again every ten minutes or so
+```
+
+An example server, without dependencies, is in
+[examples/weather-server](https://github.com/gdickinson/g1000-trainer/tree/main/examples/weather-server)
+(Node 22 or newer; it also runs as a Vercel or Netlify function):
+
+```sh
+node examples/weather-server/serve.js    # then { server: "http://localhost:8787/" }
+```
+
+What it has to answer: [docs/embedding.md](https://github.com/gdickinson/g1000-trainer/blob/main/docs/embedding.md#weather-no-page-can-read).
+
 ## Run / build the trainer
     node app/harness.mjs
     node tools/build-demo.mjs /tmp/index.html --variant=public
@@ -171,6 +193,9 @@ FAA Digital Obstacle File (public domain, DOF 2026-11-22, obstacles
 USGS 3D Elevation Program (public domain, 9 arc-seconds, same area),
 Natural Earth (public domain), IEM/NOAA/NWS, Open-Meteo (CC BY 4.0).
 Hosted weather free tiers are non-commercial/educational.
+Only through a host's own weather server: FAA TFRs (tfr.faa.gov, no
+published terms), NOAA/NWS Aviation Weather Center and NOAA/NCEP DAFS
+(public domain).
 Offline, weather is a synthetic day, labelled SAMPLE DATA in-sim.
 
 ## Licence

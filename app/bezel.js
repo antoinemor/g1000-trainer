@@ -921,7 +921,7 @@ function chartContextApt(){ const p=S.mfd.page;
 function entPress(){ const p=S.mfd.page; S.fmsUnit="MFD"; if(fmsWinKey("MFD","ENT"))return;
  if(S.mfd.mapSetup&&!S.mfd.menu){mapSetupEnt();return;} // ENT accepts field, highlights next [guide]
  if(!S.mfd.menu&&wxWin()){wxShut();return;}
- if(p==="WX"&&!S.mfd.menu&&(!ptrSpot().on||(wxPicked()||{}).kind==="PIREP")&&wxInfoOpen())return;
+ if(p==="WX"&&!S.mfd.menu&&(!ptrSpot().on||/^(PI|AI)REP$/.test((wxPicked()||{}).kind))&&wxInfoOpen())return;
  if(S.mfd.arspc){S.mfd.arspc=null;return;}
  if(!S.mfd.menu&&S.mfd.measure&&ptrOn()){S.mfd.measure=ptrSpot().at;S.mfd.ptrAt=S.time;return;} // measured from here on
  if(!S.mfd.menu&&p==="NAVMAP"&&ptrOn()&&ptrAsk())return;

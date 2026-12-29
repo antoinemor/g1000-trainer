@@ -1,5 +1,13 @@
 # Changelog
 
+## Next
+
+TFRs, AIREPs, icing and turbulence, from a server of the host's own:
+`fetchWeather({ server })`. Off by default: without one they are N/A and
+nothing more is asked for, as before. `examples/weather-server` is one that
+works, without dependencies, and `build-demo.mjs --weather-server=URL` builds
+a trainer page that reads it.
+
 ## 0.13.0 — 2026-12-29
 
 Failures/CAS/DR, AP disconnect, PROC direct-to, smoke matrix, golden screenshots, efficiency. NOTE: state.alerts texts now whole guide messages.

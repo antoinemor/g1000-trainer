@@ -332,8 +332,12 @@ export interface G1000Instance {
   /**
    * Opt-in live weather fetch. Hosted free tiers are
    * non-commercial/educational — see NOTICE. Default is SAMPLE data.
+   * `server` is the host's own address for TFRs, AIREPs, icing and turbulence,
+   * which no web page can read from their sources; without it they are N/A.
+   * It is asked with ?product=tfr, airep, icing&alt=9000 or turbulence&alt=21000
+   * and answers as docs/embedding.md says.
    */
-  fetchWeather(): Promise<boolean>;
+  fetchWeather(options?: { server?: string }): Promise<boolean>;
   /** Optional rAF loop (sim + render). Returns false if unavailable/already running. */
   start(opts?: { sim?: boolean }): boolean;
   stop(): void;
