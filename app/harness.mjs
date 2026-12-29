@@ -1494,7 +1494,7 @@ console.log("ALL PASS (FAA data)");
    A(W.wxTfrs(100).length===2&&W.wxTfrs(500).length===2&&!W.wxTfrs(800).length,"TFRs to their own range, 500 NM");
    S.declutterLevel=2;A(!W.wxTfrs(100).length,"and to DCLTR-1");S.declutterLevel=0;
    for(const pg of["NAVMAP","WX","FPL","NRSTAPT"]){m.page=pg;const cb=rafCb;rafCb=null;if(cb)cb(fmsWx+=2000);} A(true,"drawn on every map");
-   m.page="WX";m.ptrOn=true;const as=globalThis.navTest.ptrAirspaces({lat:41,lon:-74.3})[0];A(as&&as.a.tfr&&as.ar.c===3000&&as.ar.cAgl&&as.a.name==="TFR: ZNY 6/0001","the pointer finds a TFR, and its height above the ground");
+   m.page="WX";m.ptrOn=true;const as=globalThis.navTest.ptrAirspaces({lat:41,lon:-74.3})[0];A(as&&as.a.tfr&&as.ar.c===3000&&as.ar.cAgl&&as.a.name==="TFR: ZNY 6/0001","the pointer finds a TFR before the airspace it is in, and its height above the ground");
    W.wxSet("AIREP",true);const pk=W.wxPick({lat:S.lat,lon:S.lon},["AIREP"],100);A(pk&&pk.kind==="AIREP"&&/^AIREP - Alt: 33000FT - Age: 00:3[45]$/.test(pk.lines[0]),"an AIREP under the pointer "+JSON.stringify(pk&&pk.lines));
    m.wxInfo={kind:"AIREP",item:pk.item,at:0};const l=W.wxInfoLines();A(l.includes("AIRCRAFT: AAL2433")&&l.includes("ORIGINAL AIREP TEXT:")&&l.join(" ").includes("TB SMOOTH"),"its text "+l.join("|"));{const cb=rafCb;rafCb=null;if(cb)cb(fmsWx+=2000);}
    m.wxInfo=null;W.wxSet("AIREP",false);W.wxFrom(null);WX.tfrs=[];WX.aireps=[];WX.levels={};delete WX.live.TFR;delete WX.live.AIREP;m.ptrOn=false;Object.assign(m,{page,rangeIdx:rng,ptr});S.declutterLevel=decl;}
