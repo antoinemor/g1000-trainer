@@ -72,6 +72,14 @@ a.setState({ cdiSource: "GPS" });
   A(asked.length && !asked.some(u => /product=tfr/.test(u)) && timers.length === 2, "only what failed");
   timers[1](); await new Promise(r => set(r, 50)); A(timers.length === 2, "twice, no more");
   globalThis.setTimeout = set; w.destroy(); globalThis.fetch = was;
+
+// FPL closes to the page it was opened from, by way of PROC too; CLR held is the default map.
+{
+  const k = createG1000(), pages = (...keys) => keys.map(x => { k.key(x); return k.state.mfd.page; }).join();
+  A(pages("FPL", "FPL") === "FPL,NAVMAP", "FPL again closes the flight plan");
+  A(pages("PROC", "FPL", "FPL") === "PROC,FPL,NAVMAP" && pages("FPL", "PROC", "FPL", "FPL") === "FPL,PROC,FPL,NAVMAP", "after PROC as well");
+  k.key("FPL"); k.key("CLR", "MFD", { held: true }); A(k.state.mfd.page === "NAVMAP", "CLR held: the map, from anywhere");
+  k.key("FPL", "PFD"); k.key("CLR", "PFD", { held: true }); A(!k.state.pfd.fplWindow, "and no window on the PFD"); k.destroy();
 }
 
 // A host's own letters: here every character is one made-up 3 x 2 block.

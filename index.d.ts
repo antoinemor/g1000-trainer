@@ -285,7 +285,8 @@ export interface G1000Instance {
   softkey(unit: "PFD" | "MFD", index: number): void;
   softkeyLabels(unit: "PFD" | "MFD"): string[];
   /** Bezel keys: MENU, CLR, ENT, "D→", FPL, PROC. */
-  key(label: string, unit?: "PFD" | "MFD"): void;
+  /** `held` is CLR held down: the default map on the MFD, no window on the PFD. */
+  key(label: string, unit?: "PFD" | "MFD", options?: { held?: boolean }): void;
   /**
    * Turn a knob. outer: the ring (ALT thousands, NAV and COM MHz, FMS group).
    * unit: whose knob, for FMS and RANGE (default "MFD"). radio: "NAV1" to

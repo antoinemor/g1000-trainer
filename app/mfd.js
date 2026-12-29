@@ -406,6 +406,8 @@ function ringBox(r){ let b=_ringBox.get(r); if(b)return b;
  for(let i=0;i<r.length;i+=2){b[0]=Math.min(b[0],r[i]);b[2]=Math.max(b[2],r[i]);
   b[1]=Math.min(b[1],r[i+1]);b[3]=Math.max(b[3],r[i+1]);}
  _ringBox.set(r,b); return b; }
+// A big circle as chords: on an iPad the outline of a lone arc() is drawn outside the clip too, over the windows around a map
+function circlePath(c,x,y,r,n=180){ for(let i=0;i<n;i++){const a=i/n*2*Math.PI;i?c.lineTo(x+Math.cos(a)*r,y+Math.sin(a)*r):c.moveTo(x+r,y);} c.closePath(); }
 function projLL(lon,lat,cx,cy,scale,rot,panX,panY){
  let x=(lon-S.lon)*lonNm(),y=-(lat-S.lat)*60;
  if(rot){const a=-rot*Math.PI/180,rx=x*Math.cos(a)-y*Math.sin(a),ry=x*Math.sin(a)+y*Math.cos(a);x=rx;y=ry;}
@@ -760,7 +762,7 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
   if(!itemNm&&p.kind==="VOR"&&p.sub!=="DME"&&rangeNm>=2&&rangeNm<=80&&
      x>mx-rr-10&&x<mx+mw+rr+10&&y>my-rr-10&&y<my+mh+rr+10){
    c.save();c.strokeStyle=ink;c.lineWidth=1;
-   c.beginPath();c.arc(x,y,rr,0,7);c.stroke();
+   c.beginPath();circlePath(c,x,y,rr);c.stroke();
    for(let d=0;d<360;d+=5){const a=(d+S.magvar-rot-90)*Math.PI/180;
     LN(c,x+Math.cos(a)*0.95*rr,y+Math.sin(a)*0.95*rr,
        x+Math.cos(a)*rr,y+Math.sin(a)*rr,ink,1);}
