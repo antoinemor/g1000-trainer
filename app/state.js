@@ -90,7 +90,7 @@ const S={
  lat:40.895,lon:-74.30,hdg:360,trk:360,alt:2500,altTrue:2500,ias:105,tas:108,gs:108,vs:0,pitch:2,roll:0,slip:0, // S.alt = INDICATED alt (baro-driven, drawn by PFD/MFD); altTrue = pressure/geometric alt integrated by the flight model
  magvar:-13, // variation, east positive: New York's
  hdgBug:360,altBug:3000,crs:360,crsKept:360,baro:29.92,vsBug:0,iasBug:100,windDir:270,windSpd:8,oat:12,
- throttle:0.62,prop:1,mixture:1,cowlFlaps:0,ail:0,ele:0,rud:0,paused:false,time:0,aircraft:"182T",
+ throttle:0.62,prop:1,mixture:1,mixEff:1,egtMix:1,cowlFlaps:0,ail:0,ele:0,rud:0,paused:false,time:0,aircraft:"182T",
  com:[{a:118.1,s:124.85},{a:121.9,s:118.0}],nav:[{a:115.7,s:110.3},{a:112.9,s:108.4}],
  tune:"COM1",xpdr:{mode:"ALT",code:1200,ident:0,entry:null,reply:0},
  cdiSource:"GPS",obs:false,phase:"TERM",brgSrc:["NAV1","GPS"],xpdrSel:1,
@@ -787,10 +787,10 @@ function propFactor(k){ if(!hasLever("prop"))return 1;
 const LEAN_PEAK_MIX={4:[0.70,0.66,0.73,0.63],6:[0.71,0.67,0.74,0.64,0.69,0.62]};
 const cylSpread=(base,step)=>{const n=acft().cylinders;
  return [...Array(n)].map((_,i)=>base+(i-(n-1)/2)*step+((i*37)%5-2)*step*0.4);};
-function leanEgts(){ const m=clamp(S.mixture??1,0,1),mp=LEAN_PEAK_MIX[acft().cylinders];
+function leanEgts(){ const m=clamp(S.egtMix??S.mixture??1,0,1),mp=LEAN_PEAK_MIX[acft().cylinders];
  return cylSpread(S.engine.egt,22).map((base,i)=>{
   const d=m-mp[i];return base+1100*(1-mp[i])**2-(d>0?1100:3400)*d*d;}); }
-function leanChts(){ const m=clamp(S.mixture??1,0,1),mp=LEAN_PEAK_MIX[acft().cylinders];
+function leanChts(){ const m=clamp(S.egtMix??S.mixture??1,0,1),mp=LEAN_PEAK_MIX[acft().cylinders];
  const g=x=>Math.exp(-(((x)/0.13)**2));
  return cylSpread(S.engine.cht,9).map((base,i)=>
   base+30*(g(m-mp[i]-0.05)-g(1-mp[i]-0.05))-90*Math.max(0,mp[i]-0.08-m)); }
@@ -804,8 +804,23 @@ function leanChts(){ const m=clamp(S.mixture??1,0,1),mp=LEAN_PEAK_MIX[acft().cyl
 // At altitude the same lever position is richer (less air), so
 // peak/rough/cutoff all arrive at leaner lever positions: the
 // POHs' lean-above-5000-ft class of instruction.
-const engModel=()=>acft().engineModel||{hp:180,cht:[240,200],mixPeak:0.68,mixRough:0.42,mixCutoff:0.22};
-const mixRichness=()=>clamp(S.mixture??1,0,1)*(1+Math.max(0,S.altTrue||0)/40000);
+const engModel=()=>acft().engineModel||{hp:180,cht:[240,200],mixPeak:0.68,mixRough:0.42,mixCutoff:0.22,mixLag:[1.2,4]};
+// Mixture lag: the lever does not act at once. Fuel metering /
+// combustion follows it with a first-order lag (mixLag[0] s), and
+// the EGT probes lag that again (mixLag[1] s), so a quick pull
+// produces a slow exponential EGT/FF/power change, fast at first
+// then tailing off -- never a step, never straight-line. S.mixEff
+// is the mixture the engine is actually burning; S.egtMix is the
+// mixture the EGT indication has caught up with. Time constants
+// synthetic [U] per type (engineModel.mixLag): larger engines /
+// longer exhausts lag more. Leaning guidance in the handbooks is
+// to lean slowly and wait for EGT to stabilise [DA40 AFM 4A.3.10
+// best-economy procedure; Cessna POH leaning], which is this lag.
+const mixLagStep=h=>{ const[tf,te]=engModel().mixLag||[1.2,4],lever=clamp(S.mixture??1,0,1);
+ if(S.mixEff==null)S.mixEff=lever; if(S.egtMix==null)S.egtMix=S.mixEff;
+ S.mixEff+=(lever-S.mixEff)*(1-Math.exp(-h/tf));
+ S.egtMix+=(S.mixEff-S.egtMix)*(1-Math.exp(-h/te)); };
+const mixRichness=()=>clamp(S.mixEff??S.mixture??1,0,1)*(1+Math.max(0,S.altTrue||0)/40000);
 const curveAt=(pts,x)=>{ if(x<=pts[0][0])return pts[0][1];
  for(let i=1;i<pts.length;i++)if(x<=pts[i][0]){const[a,av]=pts[i-1],[b,bv]=pts[i];
   return av+(bv-av)*(x-a)/(b-a);} return pts[pts.length-1][1]; };
@@ -836,7 +851,7 @@ function engineState(){ const mix=mixModel();
 // clears any peaks; leaving it removes the markers and delta-peak.
 function leanReset(on){ const e=S.engine;e.assist=!!on;
  e.peaks=Array(acft().cylinders).fill(null);e.peakOrder=[];
- e.leanMax=leanEgts();e.leanMaxMix=e.leanMax.map(()=>clamp(S.mixture??1,0,1));e.leanPeak=null;
+ e.leanMax=leanEgts();e.leanMaxMix=e.leanMax.map(()=>clamp(S.egtMix??S.mixture??1,0,1));e.leanPeak=null;
  if(on){ const ok=e.leanMax.map((v,i)=>failOn("egt")||failOn("egt"+(i+1))?-1e9:v);
   e.cyl=ok.indexOf(Math.max(...ok)); } }
 // Peak detection: a cylinder has peaked when, the mixture having
@@ -848,7 +863,7 @@ function leanReset(on){ const e=S.engine;e.assist=!!on;
 // marks every cylinder and tags 1st/Last [sec.3.3]; the Cessna
 // strip identifies the first cylinder to peak only [sec.3.2].
 function leanStep(){ const e=S.engine;if(!e.assist)return;
- const m=clamp(S.mixture??1,0,1),egts=leanEgts();
+ const m=clamp(S.egtMix??S.mixture??1,0,1),egts=leanEgts(); // peak when the indication peaks, not the lever
  egts.forEach((v,i)=>{ if(e.peaks[i]!=null||failOn("gea")||failOn("egt")||failOn("egt"+(i+1)))return;
   if(!acft().eisFull&&e.peakOrder.length)return; // Cessna: first peak only
   if(v>(e.leanMax[i]??-1e9)){e.leanMax[i]=v;e.leanMaxMix[i]=m;}
@@ -874,6 +889,7 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
     S.roll+=(clamp(dc.rollCmd,-60,60)-S.roll)*Math.min(1,dc.rollLag*h); } }
   // TAS: throttle target [E slew +5/-20 kt/s] with pitch energy coupling
   // (trainer has none; Guy: tapes must respond — climb bleeds, descent gains)
+  mixLagStep(h);
   const lvl0=levelFlight(S.throttle),eng=engineState(),lvl={...lvl0,tas:eng.tas};
   // Below the stall the nose drops, whatever holds it up. [rate U]
   const{stall}=acft().performance; if(S.tas<stall&&S.pitch>-10)S.pitch-=(stall-S.tas)*3*h;
@@ -1842,7 +1858,7 @@ function nrstSelect(i){ const kind=S.nrstTab==="FREQ"?"APT":S.nrstTab;
 function setAircraft(id){ if(!Object.hasOwn(AIRCRAFT,id))return false;
  const changed=id!==S.aircraft;
  if(changed)S.engine.fuelUsed=0; // what the last airplane used isn't this one's
- S.aircraft=id; if(changed)S.prop=acft().propDefault??1;
+ S.aircraft=id; if(changed){S.prop=acft().propDefault??1;S.mixEff=S.egtMix=clamp(S.mixture??1,0,1);} // no lag carry-over between types
  const{fuel,gauges,speeds}=acft(),side=gauges.fuel.scale[1],e=S.engine;
  e.fuelL=Math.min(e.fuelL,side); e.fuelR=Math.min(e.fuelR,side); e.galRem=Math.min(e.galRem??fuel.full,fuel.full);
  e.cyl=Math.min(e.cyl,acft().cylinders-1); leanReset(false);
