@@ -4188,6 +4188,14 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
   S.mixture=1; for(let i=0;i<800;i++)api.stepSim(1/40); }
  console.log("ALL PASS (engine quadrant levers + cowl flaps)");}
 
+// --- The approach preview: past the runway to the altitude, the missed approach and its hold [guide Fig 5-74, 5-98] ---
+{const bad=[],were=api.WPTS.length;let n=0,holds=0;for(const[ap,e]of Object.entries(api.PROCDB))for(const p of e.APR||[]){n++;const r=globalThis.aprPreview?.(ap,p,(p.trans||[])[0]||"VECTORS");if(!r){bad.push(ap+" "+p.name);continue;}
+  const ids=r.pts.map(q=>q&&q.id),want=[...p.climb?[p.climb[0]+"FT"]:[],...(p.missed||[]).filter(id=>api.wpt(id))],i=ids.indexOf(p.map);
+  if(i<0||want.join()!==ids.slice(i+1).join()||r.pts.some(q=>!q||q.lat==null))bad.push(ap+" "+p.name+" "+ids);
+  if(p.hold&&api.wpt(p.hold.fix)){if(r.hold&&r.hold.fix===p.hold.fix)holds++;else bad.push(ap+" "+p.name+" hold");}}
+ A(!bad.length&&n>250&&holds>250,n+" approaches previewed to the end, "+holds+" with their hold "+bad.slice(0,3).join(" | "));
+ const p=api.PROCDB.KMMU.APR.find(q=>/RNAV.*05/.test(q.name)),r=globalThis.aprPreview?.("KMMU",p,"VECTORS")||{pts:[]},k=r.pts.findIndex(q=>q.kind==="ALT"),a=r.pts[k-1],b=r.pts[k];
+ A(k>0&&Math.abs(api.angDiff(api.brgTo(a,b),p.climb[1]))<1&&api.distNm(a,b)>=.5&&api.distNm(a,b)<=5,"KMMU 05: "+(b&&b.id)+" "+(b?Math.round(api.brgTo(a,b))+" "+api.distNm(a,b).toFixed(1)+" NM":"none"));A(api.WPTS.length===were,"nothing is added to the waypoints by looking");console.log("ALL PASS (approach preview)");}
 // --- VNV flown: what is captured, when it has to be acknowledged, and what the PFD shows [guide p. 72, 273-274, 451-454, 475, Table 2-2] ---
 {const keep=structuredClone({lat:S.lat,lon:S.lon,alt:S.alt,altTrue:S.altTrue,hdg:S.hdg,trk:S.trk,ias:S.ias,tas:S.tas,gs:S.gs,vs:S.vs,pitch:S.pitch,roll:S.roll,throttle:S.throttle,windSpd:S.windSpd,altBug:S.altBug,demoAlt:S.demoAlt,demoHdg:S.demoHdg,fpl:S.fpl,fplActive:S.fplActive,afcs:S.afcs,vnv:S.vnv,cdiSource:S.cdiSource,phase:S.phase}),legAlt=S.mfd.legAlt,a=S.afcs;
  const mine=[["VNVA",12],["VNVB",0],["VNVC",-25]].map(([id,nm])=>({id,name:id,kind:"FIX",lat:40.9+nm/60,lon:-74.3}));for(const w of mine)api.WPTS.push(w);

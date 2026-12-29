@@ -1233,8 +1233,15 @@ function onFinal(legs,faf){ return legs.slice(Math.max(legs.indexOf(faf),0)); }
 // in Fig 5-102 (some 360 ft a mile): the leg ends at the altitude [guide p. 248].
 function aprWpts(apt,p,on){ const put=(id,w)=>{const k=WPTS.findIndex(x=>x.id===id);if(k>=0)WPTS.splice(k,1);if(on)WPTS.push({id,...w});},r=p.rw;
  if(r)put(p.map,{name:apt+" runway",lat:r[0],lon:r[1],elev:r[2],kind:"RWY",freq:null});
- const m=wpt(p.map); if(p.climb&&(m||!on)){const[alt,crs]=p.climb,up=alt-(r?r[2]:(wpt(apt)||{}).elev||0);
-  put(alt+"FT",{name:"Climb to "+alt+" FT",kind:"ALT",freq:null,alt,crs,...on?destPt(m,crs,clamp(up/360,0.5,5)):{}});} }
+ const m=wpt(p.map); if(p.climb&&(m||!on))put(p.climb[0]+"FT",{name:"Climb to "+p.climb[0]+" FT",kind:"ALT",freq:null,alt:p.climb[0],crs:p.climb[1],...on?climbEnd(apt,p,m):{}}); }
+function climbEnd(apt,p,m){ const[alt,crs]=p.climb,up=alt-(p.rw?p.rw[2]:(wpt(apt)||{}).elev||0); return destPt(m,crs,clamp(up/360,0.5,5)); }
+// The whole of an approach that is only looked at: the runway and the altitude after it, which are not
+// waypoints yet, the missed approach and its hold [guide Fig 5-74, 5-98]
+function aprPreview(apt,p,trans){ const end=p.climb&&p.climb[0]+"FT",rw=p.rw?{id:p.map,lat:p.rw[0],lon:p.rw[1],kind:"RWY"}:wpt(p.map);
+ const at=id=>id===p.map&&rw?rw:id===end&&rw?{id,kind:"ALT",...climbEnd(apt,p,rw)}:wpt(id);
+ const legs=procLegs(p,trans,"APR"),pts=[...legs,...end&&rw?[end]:[],...p.missed||[]].map(at).filter(Boolean);
+ return{at,pts,hold:p.hold&&wpt(p.hold.fix)?{...p.hold,dir:"INBOUND"}:null}; }
+globalThis.aprPreview=aprPreview;
 // Published altitude restriction [desc,alt1,alt2?] -> VNV target:
 // 'B' between targets the lower bound (alt2); all other descriptions
 // ('+' at-or-above, '-' at-or-below, blank at, 'V'/'G' GS-intercept)

@@ -8,6 +8,9 @@ nothing more is asked for, as before. `examples/weather-server` is one that
 works, without dependencies, and `build-demo.mjs --weather-server=URL` builds
 a trainer page that reads it.
 
+An approach is previewed to its end: the altitude after the runway, the
+missed approach and its hold.
+
 VNAV as the guide flies it. Descents and their step-downs are captured,
 with nothing to acknowledge inside 5 minutes or on later steps; ALTV also
 from VS, FLC and PIT; ALTS and ALTV round out, without VPTH taking the
