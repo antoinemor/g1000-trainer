@@ -21,7 +21,7 @@ const selAcft=document.getElementById("selAcft"); if(selAcft){
 const FAIL_LABELS={ahrs:"AHRS (attitude)",magnetometer:"Magnetometer",
  adc:"ADC (air data)",oat:"OAT probe",gia1:"GIA 1 (COM/NAV/GPS 1)",
  gia2:"GIA 2 (COM/NAV/GPS 2)",com1:"COM 1",com2:"COM 2",nav1:"NAV 1",
- nav2:"NAV 2",gs1:"Glideslope 1",gs2:"Glideslope 2",gps1:"GPS 1",gps2:"GPS 2",
+ nav2:"NAV 2",gs1:"Glideslope 1",gs2:"Glideslope 2",gps1:"GPS 1",gps2:"GPS 2",sbas:"SBAS (WAAS)",
  xpdr:"Transponder",gea:"GEA (all engine)",oilP:"Oil pressure",
  oilT:"Oil temperature",cht:"CHT (all cylinders)",egt:"EGT (all cylinders)",
  ff:"Fuel flow",rpm:"Tachometer (RPM)",man:"Manifold pressure",
@@ -31,7 +31,7 @@ const FAIL_LABELS={ahrs:"AHRS (attitude)",magnetometer:"Magnetometer",
 const failLabel=n=>FAIL_LABELS[n]||n.replace(/^(cht|egt)(\d)$/,
  (m,k,i)=>(k==="cht"?"CHT":"EGT")+" cylinder "+i);
 const FAIL_GROUPS=[["Air data / attitude",["ahrs","magnetometer","adc","oat"]],
- ["Radios / GPS",["gia1","gia2","com1","com2","nav1","nav2","gs1","gs2","gps1","gps2","xpdr"]],
+ ["Radios / GPS",["gia1","gia2","com1","com2","nav1","nav2","gs1","gs2","gps1","gps2","sbas","xpdr"]],
  ["Engine / electrical",["gea","oilP","oilT","cht","egt","ff","rpm","man","fuelL","fuelR","vac","volts","amps"]],
  ["AFCS / displays",["afcsPitch","afcsRoll","pfdDisplay","mfdDisplay"]]];
 function buildFailPanel(){
