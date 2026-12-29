@@ -2,6 +2,11 @@
 
 ## Next
 
+Manifold pressure lapses with altitude, baro setting and temperature:
+ambient pressure is the baro setting lapsed at the ISA rate with the OAT
+scale height, MP scales from the handbook table and is capped below
+ambient, so wide-open throttle at 10000 ft reads about 20 inHg, not 29.
+
 TFRs, AIREPs, icing and turbulence, from a server of the host's own:
 `fetchWeather({ server })`. Off by default: without one they are N/A and
 nothing more is asked for, as before. `examples/weather-server` is one that
@@ -13,12 +18,22 @@ knobs too, with ENGINE for the strip. The Inset Map is at the lower right,
 the temperature under the true airspeed, and the radios of a lost display
 are crossed out.
 
+Approaches lose SBAS as in the airplane: LNAV, no glidepath, NO GP, and
+APR DWNGRADE in the Alerts Window. The minimums are a click of the ALT knob;
+the timer and a steep turn ahead have their messages; a departure is terminal
+to its end, and the hold symbol shows the side.
+
 VNAV as the guide flies it. Descents and their step-downs are captured,
 with nothing to acknowledge inside 5 minutes or on later steps; ALTV also
 from VS, FLC and PIT; ALTS and ALTV round out, without VPTH taking the
 airplane back. Open chevrons, the target altitude beside the selected one
 and kept while held, the armed modes in the guide's order. None in dead
 reckoning.
+
+FPL pressed again closes the flight plan to the page before, also after
+PROC. VOR roses, fuel rings and the altitude arc stay inside their map on
+an iPad. An empty `setFlightPlan([])` also clears the loaded procedures,
+Direct-To and holds.
 
 ## 0.13.0 — 2026-12-29
 

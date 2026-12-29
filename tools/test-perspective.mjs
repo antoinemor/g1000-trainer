@@ -457,8 +457,15 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
   step(5);
   const engFull = P.simEngine();
   A(S.sim.power > 0.95 && engFull.rpm > 2600 && engFull.ff > 12 &&
-    engFull.man <= 29.92 * Math.exp(-S.sim.alt / 27000) + 0.35,
+    engFull.man < 29.92,
     "slice24 full power RPM/manifold(capped at ambient)/FF");
+  // MP lapses with altitude/baro/temperature (ambient-capped).
+  { const manAt = (alt, baroIn, oatC) => { Object.assign(S.sim, { alt, baroIn, oatC }); return P.simEngine().man; };
+    const sl = manAt(0, 29.92, 15), hi = manAt(10000, 29.92, -5);
+    A(sl > 28.5 && sl < 29.92 && hi > 19 && hi < 20.58,
+      "MP lapse: WOT " + sl + " SL -> " + hi + " at 10000 ft");
+    A(manAt(10000, 29.02, -5) < hi - 0.4 && manAt(10000, 29.92, -25) < hi &&
+      manAt(10000, 29.92, 15) > hi, "MP follows baro/temperature at altitude"); }
   P.perspSetThrottle(0.2); P.perspSimStep(0.25);
   A(S.sim.power > 0.75, "slice24 spool-down lag");
   // Energy trade: pull = climb + decel, push = descend + accel.
@@ -1720,5 +1727,19 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
     "persp lagged mixture converges on the lever " +
     S.sim.mixEff.toFixed(2) + "/" + S.sim.egtMix.toFixed(2));
   P.perspSetMixture(1);
+}
+// VOR roses on the clipped map are chords: iPadOS Safari draws a lone arc's
+// outline outside the clip.
+{
+  let path = [], big = 0, chords = 0;
+  const c = new Proxy({ measureText: () => ({ width: 10 }) }, { set: (t, k, v) => { t[k] = v; return true; },
+    get: (t, k) => k in t ? t[k] : (...v) => {
+      if (k === "beginPath") path = [];
+      else if (/^(arc|moveTo|lineTo)$/.test(k)) path.push([k, ...v]);
+      else if (k === "stroke") {
+        if (path.length === 1 && path[0][0] === "arc" && path[0][4] === 0 && path[0][3] > 25) big++;
+        if (path.length > 180 && path.slice(1).every(p => p[0] === "lineTo")) chords++; } } });
+  P.drawPerspVorRose(c, 300, 300, 0, 120);
+  A(chords === 1 && !big, "persp VOR rose drawn as chords " + [chords, big]);
 }
 console.log("ALL PASS (perspective)");

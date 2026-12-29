@@ -159,7 +159,7 @@ function svtRoute(){ const lab=cdiLabel(),sel=S.altBug;
  const rows=S.vnv.active?vnvPath().filter(r=>r.ok):[],tan=Math.tan(vnvFpa()*RAD)*6076,down=rows.length&&sel<S.alt-100&&rows[0].set<S.alt-100,top=down?S.alt:sel;
  // Down only on a programmed descent, with a lower altitude selected; otherwise level at the higher of the two
  const plan=x=>{let from=top;for(const r of rows){if(x<=r.at)return Math.min(from,r.set+(r.at-x)*tan);from=r.set;}return rows.length?from:0;};
- const own={lat:S.lat,lon:S.lon},slope=L&&vertGuided(L)&&["LPV","L/VNAV","LNAV+V"].includes(L.service)&&wpt(S.fpl[L.mapIdx])?svtGlide(L.p||{},wpt(S.fpl[L.mapIdx])):null;
+ const own={lat:S.lat,lon:S.lon},slope=L&&vertGuided(L)&&["LPV","L/VNAV","LNAV+V"].includes(aprService(L))&&wpt(S.fpl[L.mapIdx])?svtGlide(L.p||{},wpt(S.fpl[L.mapIdx])):null;
  let gone=distNm(own,b0),a=legFrom()||(S.directTo?S.dtoFrom:null)||own;
  const last=to<0||obsLabel()||S.hold&&S.hold.active?to:L&&!S.proc.missedActive?L.mapIdx:S.fpl.length-1;
  for(let i=to,b=b0;b;){ if(b.kind==="ALT"&&!(L&&i>L.mapIdx))break; // a heading to an altitude isn't shown

@@ -98,6 +98,18 @@ A(Math.abs(api.drumOffset(113.4)-0.4)<1e-9,"drum offset fractional");
  A(show(api.altDrum(-40))===" |  | 20@1 40@0 60@-1 80@-2","altimeter -40: grows downwards");
  A(show(api.iasDrum(119.5))==="1@0 | 1@-0.5 2@0.5 | 8@-1.5 9@-0.5 0@0.5 1@1.5","airspeed 119.5: tens roll with the ones");
  A(show(api.iasDrum(62))===" | 6@0 | 1@-1 2@0 3@1 4@2","airspeed 62: no leading zero");}
+// ASI digit colour follows the trend bar actually drawn (host-measured
+// iasTrend), not the wall-clock estimator: amber only when the drawn
+// 6-second trend crosses Vne [guide]. 182T Vne 178.
+{const keepIas=S.ias,keepMeas=S.measured,keepPaused=S.paused;S.paused=true;let ft=2000;const frame=()=>{globalThis.__glyphColorLog=[];
+   const cb=rafCb;rafCb=null;if(cb)cb(ft+=1000);const l=globalThis.__glyphColorLog;
+   globalThis.__glyphColorLog=null;return l.filter(([, ,sz,x])=>sz===25&&x<=223).map(e=>e[1]);};
+ S.ias=165;S.measured={iasTrend:3}; // drawn trend 165+18=183 crosses Vne
+ A(frame().includes("#FFBF00"),"ASI digits amber when drawn trend crosses Vne");
+ S.measured={iasTrend:0}; // drawn trend flat: digits white, whatever estimator says
+ const cols=frame();
+ A(cols.length>0&&!cols.includes("#FFBF00"),"ASI digits white when drawn trend does not cross Vne");
+ S.ias=keepIas;S.measured=keepMeas;S.paused=keepPaused;}
 S.fpl=["KCDW","DOWDY","KTEB"];S.fplCursor=1;
 A(api.fplMove===undefined,"FPL reorder removed (not a G1000 function)");
 A(api.fplAdd("KMMU")===true&&S.fpl.includes("KMMU"),"FPL insert");
@@ -1275,7 +1287,27 @@ console.log("ALL PASS");
  near(fly("182T",1,hold(80)).vs,924,50,"182T climb at Vy FPM");
  A(fly("172S",0,hold(68)).vs<-500,"172S glides down with the power off");
  api.setAircraft("172S"); resetSim(); S.throttle=0.64; step(400); A(Math.abs(S.engine.rpm-2400)<20&&Math.abs(S.engine.ff-9)<0.3,"172S 64%: 2400 RPM, 9.0 GPH rpm="+Math.round(S.engine.rpm));
- api.setAircraft("182T"); resetSim(); S.throttle=0.79; step(400); A(Math.abs(S.engine.man-24)<0.3&&Math.abs(S.engine.ff-13.6)<0.3,"182T 79%: 24 IN, 13.6 GPH man="+S.engine.man.toFixed(1));
+ api.setAircraft("182T"); resetSim(); S.throttle=0.79; step(400); A(Math.abs(S.engine.man-23.6)<0.3&&Math.abs(S.engine.ff-13.6)<0.3,"182T 79% at 2500 ft: table 24 IN at 2000 ft lapses to 23.6, 13.6 GPH man="+S.engine.man.toFixed(1));
+ // Manifold pressure lapses with altitude/baro/temperature: ambient
+ // is the baro setting lapsed at the ISA rate with the OAT scale
+ // height; MP scales from the table value, capped below ambient.
+ {const amb=api.ambientPressure;
+  A(Math.abs(amb(0,29.92,15)-29.92)<0.01&&Math.abs(amb(10000,29.92,null)-20.58)<0.05,
+    "ambient: 29.92 at sea level, 20.58 ISA at 10000 ft, got "+amb(10000,29.92,null).toFixed(2));
+  A(amb(2500,29.02,12)<amb(2500,29.92,12)-0.8,"low baro setting lowers ambient at the same altitude");
+  A(amb(10000,29.92,20)>amb(10000,29.92,null)&&amb(10000,29.92,null)>amb(10000,29.92,-20),
+    "warm air lapses slower, cold faster: "+[20,null,-20].map(o=>amb(10000,29.92,o).toFixed(1)).join("/"));
+  let prev=1e9,mono=true; for(let a=0;a<=15000;a+=1000){const v=amb(a,29.92,null);if(v>=prev)mono=false;prev=v;}
+  A(mono,"ambient falls monotonically with altitude");
+  for(const ac of["DA40","182T"]){ api.setAircraft(ac); resetSim(); S.throttle=1;
+   const at=(alt,baro,oat)=>{api.setBaro(baro);S.alt=S.altTrue=alt;S.oat=oat;S.altBug=alt;step(40);return S.engine.man;}; // setBaro then restore indicated alt: a different air mass, not a knob turn
+   const sl=at(0,29.92,15),hi=at(10000,29.92,-5),part=(()=>{S.throttle=0.65;return at(10000,29.92,-5);})();
+   S.throttle=1; const lowBaro=at(10000,29.02,-5),cold=at(10000,29.92,-25),warm=at(10000,29.92,15);
+   A(sl>28.5&&sl<29.92,ac+" WOT sea level just under ambient man="+sl.toFixed(1));
+   A(hi>19&&hi<20.58,ac+" WOT 10000 ft capped under ambient 20.6, ~1 inHg/1000 ft lost man="+hi.toFixed(1));
+   A(part<hi-2,ac+" part throttle at altitude lower still man="+part.toFixed(1));
+   A(lowBaro<hi-0.4&&cold<hi&&warm>hi,ac+" MP follows baro/temperature at altitude "+[lowBaro,cold,hi,warm].map(v=>v.toFixed(1)).join("/")); }
+  api.setAircraft("182T"); resetSim(); }
  // The demo pilot climbs no slower than Vy, whatever the ALT bug asks.
  for(const ac of["172S","182T"]){ api.setAircraft(ac); resetSim(); api.setAltBug(9000); let slow=999; for(let i=0;i<9600;i++){api.stepSim(1/40);slow=Math.min(slow,S.ias);}
   A(slow>S.refs.vy-4&&S.alt>3300,ac+" demo climb keeps its speed, slowest "+slow.toFixed(0)+" alt="+Math.round(S.alt)); }
@@ -4203,6 +4235,32 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  // The inset map at the lower right, the temperature under the true airspeed
  {const box=()=>globalThis.insetBox?.();const n=box();S.displayBackup=true;const r=box();S.pfdPanel="TMR";const w=box();off();A(w===null,"a PFD window takes its place");A(n&&n[0]<20&&r&&r[0]>700&&r[0]+r[2]<=1024,"inset at "+n+", then "+r);}
  off();S.mfdSoft=keep.mfdSoft;S.pfdSoft=keep.pfdSoft;S.nav=keep.nav;S.cdiSource=keep.cdiSource;Object.assign(S.pfd,keep.pfd);Object.assign(S.mfd,{eis:keep.mfd.eis??null,menu:null,page:keep.mfd.page});console.log("ALL PASS (reversionary mode)");}
+
+// --- Flying the approach: SBAS, the minimums on the ALT knob, status box and messages ---
+{const a=S.afcs,keep=JSON.parse(JSON.stringify({afcs:S.afcs,lat:S.lat,lon:S.lon,hdg:S.hdg,trk:S.trk,alt:S.alt,altTrue:S.altTrue,vs:S.vs,pitch:S.pitch,roll:S.roll,tas:S.tas,ias:S.ias,gs:S.gs,throttle:S.throttle,windSpd:S.windSpd,cdiSource:S.cdiSource,crs:S.crs,altBug:S.altBug,demoAlt:S.demoAlt,refs:S.refs,timer:S.timer,setup:S.setup}));
+ const fly=s=>{for(let i=0;i<s*40;i++)api.stepSim(1/40);},has=t=>S.alerts.some(m=>m.startsWith(t)),apr=(ap,re)=>api.PROCDB[ap].APR.find(p=>re.test(p.name)),texts=()=>{const got=[];globalThis.__onTxt=t=>got.push(t);try{api.drawPFD?.();}catch(e){}globalThis.__onTxt=null;return got;};
+ const at=(p,h,alt)=>{Object.assign(S,{lat:p.lat,lon:p.lon,hdg:h,trk:h,alt,altTrue:alt,vs:0,pitch:0,roll:0,tas:100,ias:95,gs:100,throttle:.45,windSpd:0,paused:false,cdiSource:"GPS",obs:false,seqSuspended:false});S.demoAlt=alt;};
+ // SBAS gone: LNAV, no glidepath, the message; NO GP inside the FAF, and it stays so [guide p. 56, 599, 627]
+ {const P=apr("KMMU",/RNAV.*05/),load=()=>{api.clearPlan();S.mfd.sbas=[true,true,true];S.fpl=["KMMU"];S.fplActive=0;api.procApply("APR","KMMU",P,"VECTORS",true);const f=S.fpl.indexOf(P.faf);api.activateLeg(f);const m=api.wpt(S.fpl[f+1]),c=api.brgTo(api.wpt(P.faf),m);at(api.destPt(m,c+180,3),c,1500);Object.assign(a,{fd:true,ap:true,rollCoupled:"GPS",pitchCoupled:"ALT",altRef:1500,pitchArmed2:"",apr:true});fly(1.2);};
+  load();A(S.phase==="LPV"&&api.vertDev()?.kind==="GP"&&!has("APR DWN"),"LPV with SBAS: "+S.phase);a.pitchCoupled="GP";fly(.1);
+  S.mfd.sbas[2]=false;fly(1.2);A(S.phase==="LNAV"&&!api.vertDev()&&has("APR DWNGRADE - Approach downgraded.")&&globalThis.noGp?.()===true&&a.pitchCoupled==="PIT"&&a.pitchLost==="GP","SBAS off inside the FAF: "+S.phase+", "+a.pitchCoupled);
+  S.mfd.sbas[2]=true;fly(1.2);A(S.phase==="LNAV"&&globalThis.noGp?.()===true,"SBAS back: still downgraded "+S.phase);load();A(S.phase==="LPV","loaded again: "+S.phase);
+  api.clearPlan();S.mfd.sbas=[true,true,false];S.fpl=["KMMU"];S.fplActive=0;api.procApply("APR","KMMU",P,"VECTORS",false);A(/LNAV$/.test(api.fplRows().find(r=>r.kind==="APR").label),"loaded without it: "+api.fplRows().find(r=>r.kind==="APR").label);S.mfd.sbas=[true,true,true];api.clearPlan();}
+ // The minimums are one more click of the ALT knob, up and down [guide p. 53; how is from the airplane]
+ {const run=(from,d,n)=>{api.setAltBug(from);const o=[];for(let i=0;i<n;i++){globalThis.altKnob(d,false);o.push(S.altBug);}return o.join();};
+  Object.assign(S.refs,{minsMode:"BARO",mins:1550});A(run(1700,-1,4)==="1600,1550,1500,1400","down past 1550: "+run(1700,-1,4));A(run(1400,1,4)==="1500,1550,1600,1700","up: "+run(1400,1,4));
+  S.refs.mins=1500;A(run(1700,-1,3)==="1600,1500,1400","a full hundred changes nothing");S.refs.mins=1550;api.setAltBug(2500);globalThis.altKnob(-1,true);A(S.altBug===1500,"nor does the large knob "+S.altBug);S.refs.minsMode="OFF";A(run(1700,-1,3)==="1600,1500,1400","nor minimums that are off");}
+ // Timer and steep turn messages, arrival in the status box [guide p. 37, 602-603]
+ {Object.assign(S.timer,{mode:"DOWN",elapsed:3,preset:3,running:true});fly(1.2);const early=has("TIMER EXPIRD");fly(3.2);A(!early&&has("TIMER EXPIRD - Timer has expired."),"timer through zero");globalThis.timerEnt();fly(1.2);A(!has("TIMER EXPIRD"),"stopped: message gone");globalThis.timerEnt();
+  api.clearPlan();S.fpl=["KCDW","KTEB","KMMU"];S.fplActive=0;const t=api.wpt("KTEB"),c=api.brgTo(api.wpt("KCDW"),t);const near=s=>{at(api.destPt(t,c+180,4),c,2500);S.fplActive=0;const lead=4-api.turnAhead().left;at(api.destPt(t,c+180,lead+s*100/3600),c,2500);S.fplActive=0;S.demoMode="TRK FPL";fly(1.2);return has("STEEP TURN - Steep turn ahead.");};A(!near(40)&&near(14),"a 160 degree turn: steep, 15 seconds ahead");{at(api.destPt(t,c,6),c,2500);S.fplActive=0;fly(1.2);A(!has("STEEP TURN"),"nor one that is behind");}
+  S.fpl=["KCDW","DOWDY","KTEB"];const d=api.wpt("DOWDY"),c2=api.brgTo(api.wpt("KCDW"),d);S.fplActive=0;at(api.destPt(d,c2+180,14*100/3600+.25),c2,2500);fly(1.2);A(!has("STEEP TURN"),"an ordinary turn is not");
+  api.clearPlan();api.dtoActivate("KTEB");const go=s=>{at(api.destPt(t,c+180,s*100/3600),c,2500);S.dtoFrom=api.destPt(t,c+180,10);fly(1.1);return api.turnPrompt();};S.setup.arvAlert="OFF";A(go(30)===""&&go(8)==="Arriving at waypoint","OFF: about 10 seconds before "+go(8));
+  S.setup.arvAlert="ON";S.setup.arvDist="2.0NM";S.arvAt=null;A(go(100)==="","ON: not at 2.7 NM");A(go(68)==="Arriving at waypoint","at 2 NM");fly(12);A(api.turnPrompt()==="","and the leg again after");}
+ // A departure is terminal to its last waypoint [guide p. 257, 262]
+ {api.clearPlan();const D=api.PROCDB.KEWR.DEP.find(p=>/PORTT/.test(p.name||p.cifp)),tr=(D.trans||[]).find(x=>/LANNA/.test(x))||(D.trans||[])[0];S.fpl=["KEWR","KSWF"];S.fplActive=0;api.procApply("DEP","KEWR",D,tr,true);const L=S.proc.loaded.DEP,i=L.start+L.len-1,w=api.wpt(S.fpl[i]),far=api.distNm(w,api.wpt("KEWR"));
+  api.activateLeg(i-1);at(api.destPt(w,api.brgTo(w,api.wpt("KEWR")),Math.max(1,far-33)),300,5000);fly(.2);const out=api.distNm(S,api.wpt("KEWR"));A(out>30&&S.phase==="TERM","leg to "+S.fpl[i]+", its last, "+Math.round(out)+" NM out: "+S.phase);
+  if(S.fpl[i+1]){api.activateLeg(i);at(api.destPt(api.wpt("KEWR"),300,60),300,5000);S.fpl[i+1]="KALB";fly(.2);A(S.phase==="ENR","the leg after it: "+S.phase);}}
+ api.clearPlan();const{afcs,refs,timer,setup,...rest}=keep;Object.assign(S,rest);Object.assign(S.afcs,afcs);Object.assign(S.refs,refs);Object.assign(S.timer,timer);Object.assign(S.setup,setup);api.setAltBug(keep.altBug);S.demoAlt=keep.demoAlt;console.log("ALL PASS (flying the approach)");}
 // --- VNV flown: what is captured, when it has to be acknowledged, and what the PFD shows [guide p. 72, 273-274, 451-454, 475, Table 2-2] ---
 {const keep=structuredClone({lat:S.lat,lon:S.lon,alt:S.alt,altTrue:S.altTrue,hdg:S.hdg,trk:S.trk,ias:S.ias,tas:S.tas,gs:S.gs,vs:S.vs,pitch:S.pitch,roll:S.roll,throttle:S.throttle,windSpd:S.windSpd,altBug:S.altBug,demoAlt:S.demoAlt,demoHdg:S.demoHdg,fpl:S.fpl,fplActive:S.fplActive,afcs:S.afcs,vnv:S.vnv,cdiSource:S.cdiSource,phase:S.phase}),legAlt=S.mfd.legAlt,a=S.afcs;
  const mine=[["VNVA",12],["VNVB",0],["VNVC",-25]].map(([id,nm])=>({id,name:id,kind:"FIX",lat:40.9+nm/60,lon:-74.3}));for(const w of mine)api.WPTS.push(w);

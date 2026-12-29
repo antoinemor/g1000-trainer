@@ -14,6 +14,7 @@ const C={skyHi:"#004CFF",skyLo:"#4C66E5",gnd:"#54360A",w:"#FFFFFF",blk:"#000000"
 // Bitmap glyph renderer (font.js, own-drawn atlas, extracted metrics).
 function txt(c,s,x,y,size,col,align,bold){ // the harness reads the page
  if(typeof globalThis!=="undefined"&&globalThis.__glyphLog)globalThis.__glyphLog.push(String(s));
+ if(typeof globalThis!=="undefined"&&globalThis.__glyphColorLog)globalThis.__glyphColorLog.push([String(s),col,size,x,y]);
  glyphText(c,s,x,y,size,col,align,bold); }
 function txtW(c,s,size){ return glyphTextWidth(s,size); }
 function rect(c,x,y,w,h,fill,stroke){if(fill){c.fillStyle=fill;c.fillRect(x,y,w,h);}
@@ -148,7 +149,8 @@ function drawNavStatus(c,d,dis,brg){
   for(const p of parts){const[t,pix]=p,w=wide(p);
    if(pix)txt(c,t,x,pix===20?14:17,pix,C.mag);
    else if(t==="vtf")txt(c,t,x,15,17,C.mag);
-   else if(t==="HOLD"){c.strokeStyle=C.mag;c.lineWidth=2;c.beginPath();c.arc(x+8,14,7,Math.PI/2,Math.PI*1.5);c.lineTo(x+26,7);c.arc(x+26,14,7,-Math.PI/2,Math.PI/2);c.closePath();c.stroke();}
+   else if(t==="HOLD"){const s=S.hold.turn==="LEFT"?-1:1,y=14-6*s; // the inbound line with its fix, the turns below it to the right, above it to the left [guide p. 139]
+    LN(c,x,y,x+34,y,C.mag,2);c.beginPath();c.moveTo(x+8,y);c.quadraticCurveTo(x+1,y+6*s,x+8,y+12*s);c.lineTo(x+26,y+12*s);c.quadraticCurveTo(x+33,y+6*s,x+26,y);c.stroke();c.fillStyle=C.blk;c.beginPath();c.arc(x+25,y,2.5,0,7);c.fill();c.stroke();}
    else if(t==="DTO")directTo(c,x,14.5,C.mag);
    else{rect(c,x,12,18,5,C.mag);poly(c,[[x+18,8],[x+25,14.5],[x+18,21]],C.mag);}
    x+=Math.ceil(w)+7;}}
@@ -401,19 +403,23 @@ function drawTapes(c){
   c.restore();
   // Speed trend [E audit tapes #32]: magenta x240-245 outside right border,
   // white outline, centre -> y(ias+6*accel), gated ias>20.
+  let accel=_iasAccel;
   {const now=(typeof performance!=="undefined"?performance.now():0)/1000;
    if(_prevIas!=null&&now-_prevT>0.1&&now-_prevT<2){
     const inst=(S.ias-_prevIas)/(now-_prevT);
     _iasAccel+=(inst-_iasAccel)*Math.min(1,(now-_prevT)*2);
     _prevIas=S.ias;_prevT=now;}
    else if(_prevIas==null){_prevIas=S.ias;_prevT=now;}
-   const accel=measured("iasTrend")??_iasAccel;
+   accel=measured("iasTrend")??_iasAccel;
    if(S.ias>20&&Math.abs(accel)>0.15){
     const ty=clamp(yv(S.ias+6*accel),59,398);
     rect(c,240,Math.min(cyT,ty),5,Math.abs(ty-cyT),C.mag,C.w);}}
   // Readout window: x158-227 y208-249, taller (y195-262) over the ones,
   // tip (237,228.5) [guide Fig 2-1, 2-3].
-  const vne=yellow[1],iasCol=S.ias>=vne?C.red:(S.ias+6*_iasAccel>=vne?"#FFBF00":C.w); // red at Vne, amber trend crossing [guide]
+  // Digit colour from the same accel the trend bar draws: host-measured
+  // trend and the wall-clock estimator can diverge (yellow digits under a
+  // trend that visibly doesn't cross Vne).
+  const vne=yellow[1],iasCol=S.ias>=vne?C.red:(S.ias+6*accel>=vne?"#FFBF00":C.w); // red at Vne, amber trend crossing [guide]
   poly(c,[[158,208],[205,208],[205,195],[227,195],[227,cyT-7],[237,cyT],[227,cyT+7],[227,262],[205,262],[205,249],[158,249]],S.ias>=vne?C.red:C.blk);
   {const d=iasDrum(S.ias);
    rollDigits(c,d.hundreds,25,189,cyT,30,159,209,30,39,iasCol===C.red?C.w:iasCol);
@@ -515,10 +521,10 @@ function drawTapes(c){
   // GS/GP/VDI scale only when a vertical regime applies [guide 2-9]:
   // GS = localizer received, heading within 107 degrees of the course
   // [guide p. 56]; GP = GPS approach w/ vertical guidance loaded;
-  // V = VNV, two dots 1000 ft [guide p. 56]. "NO GP" is not modelled.
+  // V = VNV, two dots 1000 ft [guide p. 56].
   const vd=vertDev(),lab=cdiLabel(),loc=lab.startsWith("LOC");
-  const showVdi=vi.vdi&&!vd;
-  if(loc&&measured("vertical")===undefined?navSignal(lab)&&Math.abs(angDiff(S.crs,S.hdg))<=107:vd||showVdi){
+  const showVdi=vi.vdi&&!vd,none=!vd&&noGp();
+  if(loc&&measured("vertical")===undefined?navSignal(lab)&&Math.abs(angDiff(S.crs,S.hdg))<=107:vd||showVdi||none){
    rect(c,680,120,23,217,"rgba(64,64,64,0.43)",C.w);
    if(vd||showVdi)LN(c,680,228.5,703,228.5,C.w,1);
    for(const dy of vd||showVdi?[-86.8,-43.4,43.4,86.8]:[-86.8,86.8]){ // hollow dots, two is full scale [guide Fig 2-11]
@@ -531,7 +537,7 @@ function drawTapes(c){
     rect(c,679,97,24,24,C.boxBg,C.w);txt(c,"G",691,109,17,loc?"#00FF00":C.mag,"c");
     if(vd){const gy=228.5+clamp(vd.dev,-1,1)*86.8; // dev + = above the path: diamond below centre [guide p. 56]
      texQuad(c,tinted("diamond",vd.kind==="GP"?"#FF00FF":"#00FF00"),691.5-8.625,gy-10.85,17.25,21.7);}
-    else for(const[l,dy]of[["N",-46],["O",-22],["G",22],["S",46]])txt(c,l,691.5,228.5+dy,17,C.w,"c");}
+    else for(const[l,dy]of[["N",-46],["O",-22],["G",22],[loc?"S":"P",46]])txt(c,l,691.5,228.5+dy,17,C.w,"c");}
   }
  })();
 }
