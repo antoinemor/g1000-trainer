@@ -426,7 +426,7 @@ function hdgWayStep(){ const a=S.afcs;
 function fdRefs(){ const a=S.afcs,roll=a.fd?a.rollCoupled:"",pit=a.fd?a.pitchCoupled:"";
  if(roll==="ROL"&&(a.rollWas!=="ROL"||a.cws))a.rollRef=a.rollLost||a.rollLevel||Math.abs(S.roll)<6?0:clamp(S.roll,-22,22);
  a.rollLevel=false;
- if(pit==="PIT"&&a.pitWas!=="PIT")a.pitRef=S.pitch;
+ if(pit==="PIT"&&a.pitWas!=="PIT")a.pitRef=clamp(S.pitch,-15,20); // [guide Table 7-2]
  a.rollWas=roll; a.pitWas=pit; }
 // FLC: the pitch that holds the reference at this power, corrected by what is missing. Level until power or
 // reference ask for more, and never away from the Selected Altitude [guide p. 449; gain I]
@@ -464,7 +464,7 @@ function fdCommands(){ const m=measured("fd"); if(m)return m; let rollCmd=0,pitc
   if(!["GS","GP","VPTH"].includes(a.pitchCoupled))pitchCmd=S.pitch;
   if(a.rollCoupled==="ROL")rollCmd=S.roll; }
  if(a.rollLost)rollCmd=0; // signal lost: wings level [guide p443]
- return{pitchCmd:clamp(pitchCmd,-20,20),rollCmd:clamp(rollCmd,-25,25)}; }
+ return{pitchCmd:clamp(pitchCmd,-15,20),rollCmd:clamp(rollCmd,-25,25)}; }
 // GFC700 AFCS [guide]. No WINGS mode. HDG toggles HDG/ROL. NAV/APR arm
 // without disturbing the coupled roll mode; capture is continuous in
 // stepSim (deviation + intercept criteria), not on keypress.
@@ -475,6 +475,8 @@ function afcsKey(k){ const a=S.afcs;
  if(fdInop()&&["FD","HDG","NAV","APR","BC","ALT","VS","FLC","VNV","UP","DN"].includes(k))return;
  if(failOn("adc")&&["ALT","VS","FLC"].includes(k))return;
  if((failOn("magnetometer")||failOn("ahrs"))&&k==="HDG")return;
+ // The key turns the flight director on, if there is something for it to fly [guide Table 7-1]
+ if(!a.fd&&(["NAV","APR"].includes(k)&&!navSignal(cdiLabel())||k==="BC"&&!(cdiLabel().startsWith("LOC")&&navSignal(cdiLabel()))||k==="VNV"&&!(S.vnv.active&&vnvConstraint())))return;
  if(["HDG","NAV","APR","BC","ALT","VS","FLC","VNV"].includes(k)&&!a.fd){a.fd=true;
   if(!a.rollCoupled)a.rollCoupled="ROL"; if(!a.pitchCoupled)a.pitchCoupled="PIT";} // mode key activates FD [guide]
  if(["HDG","NAV","APR","BC","FD"].includes(k))a.rollAuto="";
@@ -605,7 +607,7 @@ function cwsPress(held){ const a=S.afcs;
  if(!a.cws)return false; a.cws=false;
  if(a.pitchCoupled==="GA"){ a.pitchCoupled="PIT"; a.pitRef=S.pitch;
   if(a.rollCoupled==="GA")a.rollCoupled="ROL"; } // modifying GA attitude reverts to Pitch/Roll Hold
- else if(a.pitchCoupled==="PIT")a.pitRef=S.pitch;
+ else if(a.pitchCoupled==="PIT")a.pitRef=clamp(S.pitch,-15,20);
  else if(a.pitchCoupled==="ALT")a.altRef=S.demoAlt=Math.round(S.alt/10)*10;
  else if(a.pitchCoupled==="VS")a.vsRef=clamp(Math.round(S.vs/100)*100,-2000,1500);
  else if(a.pitchCoupled==="FLC")S.iasBug=clamp(Math.round(S.ias),80,200);

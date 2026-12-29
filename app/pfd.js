@@ -167,7 +167,8 @@ function vpthFlashing(){const a=S.afcs,c=vnvCalc();return a.pitchArmed==="VPTH"&
 // altitude hold there is none to capture yet [guide Fig 7-10, 7-13, 7-14, p. 475-476]
 function pitchArmedShown(){const a=S.afcs,m=a.pitchCoupled,on=S.vnv.on,next=m==="ALTV"&&on&&S.vnv.active&&vnvPath().some(r=>r.set!=null&&r.i>on.i),v=a.pitchArmed==="VPTH"||next;
  return[a.pitchArmed!=="VPTH"?a.pitchArmed||a.pitchArmedV:m==="ALTS"||m==="ALTV"?"ALT":m==="ALT"?"":a.pitchArmedV,v?a.pitchArmed2?a.pitchArmed2+"/V":"VPTH":a.pitchArmed2].filter(Boolean);}
-if(typeof globalThis!=="undefined")Object.assign(globalThis,{rollModeText,vpthFlashing,pitchArmedShown});
+const fdBarsShown=()=>S.pitch<=30&&S.pitch>=-20&&Math.abs(S.roll)<=65; // [guide p. 443]
+if(typeof globalThis!=="undefined")Object.assign(globalThis,{fdBarsShown,rollModeText,vpthFlashing,pitchArmedShown});
 function drawTopBar(c,unit,title){
  // Radio geometry extracted: NAV standby left (boxed, right-anchor x116),
  // active right (x217); COM active left (x853), standby right (boxed, x977);
@@ -332,7 +333,7 @@ function drawAttitude(c){
  // apex midpoint (460,228). No horizontal translation.
  if(drawWings(c,cx,hor)){
   const fd=fdCommands(),fq=quadAt(IM.fd,SYMBOL_QUAD);
-  if(S.afcs.fd){const perr=clamp(fd.pitchCmd-S.pitch,-15,15),
+  if(S.afcs.fd&&fdBarsShown()){const perr=clamp(fd.pitchCmd-S.pitch,-15,15),
     rerr=clamp(fd.rollCmd-S.roll,-20,20),
     fdy=-389.24*Math.tan(perr*Math.PI/180);
    if(S.pfd.fdFormat==="XPOINTR"){ // cross-pointer: vertical+horizontal bars [guide]
