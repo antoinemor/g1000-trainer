@@ -41,14 +41,14 @@ function drawRangeRing(c,x,y,r){ const mag=S.setup.navAngle!=="TRUE",at=d=>(d+(m
 // the last of it; yellow when only the reserve is left
 function fuelRings(){ const e=S.engine,ff=failOn("gea")||failOn("ff")?0:e.ff,fob=e.galRem??e.fuelL+e.fuelR; if(!(ff>.1)||failOn("gea")||!(S.gs>30))return null;
  const h=Math.max(fob,0)/ff,rsv=mapCfg().fuelRng.rsv/60; return{total:h*S.gs,rsv:h>rsv?(h-rsv)*S.gs:null,min:Math.floor(Math.max(h-rsv,0)*60)}; }
-function drawFuelRings(c,x,y,scale){ const f=fuelRings(); if(!f)return; const ring=(nm,col,dash)=>{c.setLineDash(dash||[]);inkLine(c,col,2.5,()=>c.arc(x,y,nm*scale,0,7));c.setLineDash([]);};
+function drawFuelRings(c,x,y,scale){ const f=fuelRings(); if(!f)return; const ring=(nm,col,dash)=>{c.setLineDash(dash||[]);inkLine(c,col,2.5,()=>circlePath(c,x,y,nm*scale));c.setLineDash([]);};
  ring(f.total,f.rsv==null?C.yel:C.grn); if(f.rsv==null)return; ring(f.rsv,C.grn,[10,7]);
  const s=two(Math.floor(f.min/60))+"h "+two(f.min%60)+"m",w=txtW(c,s,14)+8,ty=y-f.rsv*scale;rect(c,x-w/2,ty-10,w,20,C.blk);txt(c,s,x,ty,14,C.grn,"c"); }
 // Where the selected altitude will be reached, when climbing or descending to it [guide p. 165]
 function altArcNm(){ const d=S.altBug-S.alt; return Math.abs(S.vs)<100||Math.abs(d)<50||d*S.vs<0||!(S.gs>30)?null:d/S.vs/60*S.gs; } // the smallest rate is [I]
 // Some 70 pixels from end to end in Fig 5-30; that it stays so at any distance is [I]
 const altArcHalf=r=>Math.min(Math.PI/6,36/r);
-function drawAltArc(c,x,y,scale){ const nm=altArcNm(); if(!(nm*scale>1))return; const a=mapAng(S.trk),r=nm*scale,h=altArcHalf(r); inkLine(c,C.cyn,3,()=>c.arc(x,y,r,a-h,a+h)); }
+function drawAltArc(c,x,y,scale){ const nm=altArcNm(); if(!(nm*scale>1))return; const a=mapAng(S.trk),r=nm*scale,h=altArcHalf(r); inkLine(c,C.cyn,3,()=>circlePath(c,x,y,r,a-h,a+h)); }
 
 /* --- Airways [guide p. 158-160, Fig 5-26] --- */
 // Low ones gray, high ones green on top of them. Their fixes and navaids show whatever the detail level
