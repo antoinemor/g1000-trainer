@@ -415,7 +415,7 @@ function vertDev(){ const m=measured("vertical"); if(m!==undefined)return m&&m.k
  if(lab==="GPS"&&L&&["LPV","L/VNAV","LNAV+V"].includes(aprService(L))&&onApproach()&&!S.proc.susp)return {kind:"GP",dev:pathDev(L.p||{},wpt(S.fpl[L.mapIdx]))};
  return null; }
 // VOR, LOC and back course: toward the needle, at 45 degrees to the course at most
-const navSteer=bc=>clamp(angDiff(S.crs+(bc?180:0)+clamp((bc?-1:1)*cdiDev()*45,-45,45),S.trk)*0.8,-25,25);
+const navSteer=bc=>clamp(angDiff(S.crs+(bc?180:0)+clamp((bc?-1:1)*cdiDev()*(S.afcs.apr&&/^VOR/.test(S.afcs.rollCoupled)?90:45),-45,45),S.trk)*0.8,-25,25); // VAPP is closer than VOR [guide p. 464]; twice, as flown [I]
 const rollModeText=m=>m.replace(/^(LOC)[12]$/,"$1").replace(/^VOR[12]$/,S.afcs.apr?"VAPP":"VOR"); // no suffix [guide Table 7-3]
 // 22 degrees at most, 10 once tracking a VOR or localizer, and no more than a standard rate turn takes [guide Table 7-3];
 // tracking: under one dot and within 10 degrees of the course [I]

@@ -13,6 +13,8 @@ nothing more is asked for, as before. `examples/weather-server` is one that
 works, without dependencies, and `build-demo.mjs --weather-server=URL` builds
 a trainer page that reads it.
 
+VAPP tracks a VOR closer than VOR does.
+
 An approach is previewed to its end: the altitude after the runway, the
 missed approach and its hold.
 
