@@ -369,8 +369,8 @@ Give `fetchWeather` the address, `{ server: "/api/wx" }`, and it asks:
   8 more for large droplets. An altitude is asked for when it is
   chosen, and only the unit's own are.
 
-A source that works: the FAA's TFR list, aviationweather.gov, and
-NOAA's DAFS files on NOMADS.
+`examples/weather-server` is one that works, from the FAA's TFR list,
+aviationweather.gov and NOAA's DAFS files on NOMADS.
 
 ## Versioning
 
