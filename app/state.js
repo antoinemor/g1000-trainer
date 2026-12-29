@@ -126,7 +126,7 @@ const S={
   playBlock:0,pilotIso:false,copltIso:false,knobMode:"VOL",
   icsVol:{pilot:5,pass:5},icsSq:{pilot:5,pass:5}},
  displayBackup:false, // red DISPLAY BACKUP button: manual reversionary
- fail:{},keys:{},engine:{rpm:1750,man:20.4,ff:8.7,oilP:75,oilT:180,cht:360,egt:1350,fuelL:30,fuelR:30,volts:28.2,amps:14,vac:5.0,engHrs:1245.6,cyl:0,assist:false,leanPeak:null,peaks:[],peakOrder:[],leanMax:[],leanMaxMix:[],fuelUsed:0,galRem:60,co:32,fuelPres:25,essVolts:28.0,sbyAmps:0.0}, // synthetic values
+ fail:{},gps:{lost:false,dr:false,at:0,okAt:-9,lat:0,lon:0},cas:{id:"",on:{}},keys:{},engine:{rpm:1750,man:20.4,ff:8.7,oilP:75,oilT:180,cht:360,egt:1350,fuelL:30,fuelR:30,volts:28.2,amps:14,vac:5.0,engHrs:1245.6,cyl:0,assist:false,leanPeak:null,peaks:[],peakOrder:[],leanMax:[],leanMaxMix:[],fuelUsed:0,galRem:60,co:32,fuelPres:25,essVolts:28.0,sbyAmps:0.0}, // synthetic values
 };
 // Each display has its own cursor in the flight plan: S.fplCursor, fplHead and fplAlt are those of the one in use, S.fmsUnit
 for(const k of ["fplCursor","fplHead","fplAlt"])Object.defineProperty(S,k,{get:()=>S.fplCur[S.fmsUnit][k],set:v=>{S.fplCur[S.fmsUnit][k]=v;}});
@@ -135,31 +135,63 @@ const fplCursors=f=>{for(const u in S.fplCur)f(S.fplCur[u]);}; // the plan chang
 
 // --- Failure modes [Pilot's Guide 190-00498-08 App A; DA40 AFMS wording].
 // S.fail is a boolean map; setFail() is the only entry point so side
-// effects (AP disconnect, alerts) stay in one place. Levels: WARNING
-// (red), CAUTION (yellow), MESSAGE (white) in the alerts window.
-const FAIL_DEFS={
- ahrs:["WARNING",["ATTITUDE FAIL","HDG"]],magnetometer:["WARNING","HDG"],
- adc:["WARNING",["AIRSPEED FAIL","ALTITUDE FAIL","VERT SPEED FAIL"]],oat:["CAUTION","OAT FAIL"],
- gia1:["WARNING","GIA1 FAILURE"],gia2:["WARNING","GIA2 FAILURE"],
- com1:["CAUTION","COM1 SERVICE"],com2:["CAUTION","COM2 SERVICE"],
- nav1:["CAUTION","NAV1 SERVICE"],nav2:["CAUTION","NAV2 SERVICE"],
- gs1:["CAUTION","G/S1 FAIL"],gs2:["CAUTION","G/S2 FAIL"],
- gps1:["CAUTION","GPS1 FAIL"],gps2:["CAUTION","GPS2 FAIL"],
- xpdr:["CAUTION","XPDR FAILURE"],gea:["WARNING","GEA FAILURE"],
- oilP:["CAUTION","OIL PRESSURE"],oilT:["CAUTION","OIL TEMP"],
- cht:["CAUTION","CHT FAILURE"],egt:["MESSAGE","EGT FAILURE"],
- ff:["MESSAGE","FUEL FLOW"],rpm:["CAUTION","RPM FAILURE"],
- man:["MESSAGE","MAN PRESSURE"],fuelL:["CAUTION","FUEL QTY L"],
- fuelR:["CAUTION","FUEL QTY R"],vac:["CAUTION","VACUUM FAILURE"],
- volts:["CAUTION","VOLTS LOW"],amps:["CAUTION","AMPS FAILURE"],
- afcsPitch:["WARNING","PTCH"],afcsRoll:["WARNING","ROLL"],
- pfdDisplay:["WARNING","PFD FAILURE"],mfdDisplay:["WARNING","MFD FAILURE"]};
-for(let i=1;i<=6;i++){FAIL_DEFS["cht"+i]=["MESSAGE","CHT"+i+" FAILURE"];
- FAIL_DEFS["egt"+i]=["MESSAGE","EGT"+i+" FAILURE"];} // per-cylinder probes [guide sec.3]
+// effects (AP disconnect, alerts) stay in one place. What has failed is
+// crossed out where it is shown; the Alerts Window has the guide's message
+// for it, if the guide has one. Neither is an annunciation: see casRows().
+const SERVICE=u=>[u+" SERVICE - "+u+" needs service. Return unit for repair."],INOP=(u,k=u)=>[k+" FAIL - "+k+" is inoperative."];
+const FAIL_DEFS={ahrs:SERVICE("AHRS1"),magnetometer:[],adc:[],oat:[],
+ gia1:["GIA1 SERVICE - GIA1 needs service. Return the unit for repair."],gia2:["GIA2 SERVICE - GIA2 needs service. Return the unit for repair."],
+ com1:SERVICE("COM1"),com2:SERVICE("COM2"),nav1:SERVICE("NAV1"),nav2:SERVICE("NAV2"),
+ gs1:INOP("G/S1"),gs2:INOP("G/S2"),gps1:INOP("GPS1"),gps2:INOP("GPS2"),xpdr:INOP("XPDR1"),
+ gea:[],oilP:[],oilT:[],cht:[],egt:[],ff:[],rpm:[],man:[],fuelL:[],fuelR:[],vac:[],volts:[],amps:[],
+ afcsPitch:[],afcsRoll:[],pfdDisplay:[],mfdDisplay:[]}; // GPS1 FAIL: DA40 guide p. 553
+for(let i=1;i<=6;i++)FAIL_DEFS["cht"+i]=FAIL_DEFS["egt"+i]=[]; // per-cylinder probes [guide sec.3]
 const FAIL_NAMES=Object.keys(FAIL_DEFS);
 function failOn(n){return !!(S.fail&&S.fail[n]);}
-function failAlerts(){return FAIL_NAMES.filter(failOn).flatMap(n=>
- [].concat(FAIL_DEFS[n][1]).map(msg=>({level:FAIL_DEFS[n][0],msg,name:n})));}
+// What an AHRS that still works says about what it no longer gets, and the loss of GPS
+const FAIL_MSG={hdg:"HDG FAULT - AHRS1 magnetometer fault has occurred.",tas:"AHRS1 TAS - AHRS1 not receiving airspeed.",
+ backup:"AHRS1 GPS - AHRS1 using backup GPS source.",noGps:"AHRS1 GPS - AHRS1 not receiving any GPS information.",
+ lost:"GPS NAV LOST - Loss of GPS navigation. GPS fail.",abort:"ABORT APR - Loss of GPS navigation. Abort approach.",loi:"LOI - GPS integrity lost. Crosscheck with other NAVS."};
+const FAIL_MSGS=new Set([...Object.values(FAIL_DEFS).flat(),...Object.values(FAIL_MSG)]);
+function failAlerts(){ const out=FAIL_NAMES.filter(failOn).flatMap(n=>FAIL_DEFS[n]),lost=gpsLost();
+ if(lost)out.push(S.cdiSource==="GPS"&&onApproach()?FAIL_MSG.abort:FAIL_MSG.lost); if(noPos())out.push(FAIL_MSG.loi);
+ if(!failOn("ahrs")){ if(failOn("magnetometer"))out.push(FAIL_MSG.hdg); if(failOn("adc"))out.push(FAIL_MSG.tas);
+  if(!gpsOk(1))out.push(lost?FAIL_MSG.noGps:FAIL_MSG.backup); }
+ return out; }
+// --- Loss of GPS [guide p. 78, 284]. Each GIA has its own receiver, and one is
+// enough. Without either the G1000 reckons on from the last position when enroute,
+// for 20 minutes as far as the CDI and the autopilot go; anywhere else, and with
+// neither airspeed nor heading [App. A figure], there is no position.
+// The reckoned position is the airplane's own: the wind here does not change [I].
+const DR_CDI=1200; // s
+const gpsOk=i=>!failOn("gps"+i)&&!failOn("gia"+i),gpsLost=()=>!gpsOk(1)&&!gpsOk(2);
+const drOn=()=>gpsLost()&&S.gps.dr,noPos=()=>gpsLost()&&!S.gps.dr;
+const gpsNav=()=>!gpsLost()||S.gps.dr&&S.time-S.gps.at<DR_CDI;
+const integOk=()=>!gpsLost()&&S.time>=S.gps.okAt&&S.time-S.gps.okAt<5; // [guide Table 2-3]
+function gpsStep(){ const g=S.gps,lost=gpsLost(),here=()=>{g.lat=S.lat;g.lon=S.lon;};
+ const can=()=>flightPhase(aprLoaded())==="ENR"&&!(failOn("adc")&&(failOn("ahrs")||failOn("magnetometer")));
+ if(lost&&!g.lost){Object.assign(g,{lost:true,at:S.time,dr:can()});here();}
+ else if(lost&&g.dr&&!can()){g.dr=false;here();}
+ else if(!lost&&g.lost)Object.assign(g,{lost:false,dr:false,okAt:S.time}); }
+// The maps stay where the position was lost. Only they: a VOR is still where it is
+function atLastPos(f){ if(!noPos())return f(); const{lat,lon}=S; S.lat=S.gps.lat;S.lon=S.gps.lon; try{return f();}finally{S.lat=lat;S.lon=lon;} }
+
+// --- Annunciation Window [guide p. 589-591]: the airplane's own alerts, `cas` in its
+// config, from what is measured. A gauge that has failed says nothing, unless
+// the alert has a switch of its own. Those not acknowledged yet come first.
+const CAS_SENSOR={essVolts:"volts",sbyAmps:"amps"};
+function casTrue(d){ return [].concat(d.value).some(k=>{ const v=S.engine[k];
+ if(!Number.isFinite(v)||failOn("gea")||!d.switch&&failOn(CAS_SENSOR[k]||k))return false;
+ return v<d.below||v>d.above||v>=d.from; }); }
+function casRows(){ if(S.cas.id!==S.aircraft)S.cas={id:S.aircraft,on:{}}; const on=S.cas.on,out=[];
+ for(const d of acft().cas||[]){ if(!casTrue(d)){delete on[d.msg];continue;}
+  const q=on[d.msg]||={at:S.time,ack:false}; if(q.at>S.time)q.at=S.time;
+  if(S.time-q.at>=(d.for||0))out.push({msg:d.msg,level:d.level,ack:q.ack}); }
+ return out.sort((a,b)=>a.ack-b.ack); }
+function casAck(){ for(const r of casRows())S.cas.on[r.msg].ack=true; }
+// The ALERTS softkey says the highest level not acknowledged yet [guide p. 589-590]
+function alertKey(){ const l=casRows().filter(r=>!r.ack).map(r=>r.level);
+ return l.includes("WARNING")?"WARNING":l.includes("CAUTION")?"CAUTION":S.alertsNew?"ADVISORY":"ALERTS"; }
 // AFCS loss matrix [guide sec.7.1: primary GIA failure loses the FD, any
 // GIA failure loses AP/MET; GFC 700 AFMS: AHRS/ADC/PFD loss disconnects
 // the AP, AHRS/PFD loss also makes the FD inoperative, ADC loss leaves
@@ -190,12 +222,11 @@ function setFail(name,on){
  if(on&&name==="magnetometer"&&a.rollCoupled==="HDG"){
   a.rollLost="HDG";a.rollLostAt=S.time;a.rollCoupled="ROL";}
   // heading mode has no heading to steer by [AFMS heading-function loss]
- refreshFailAlerts(); return S.fail[name];}
+ gpsStep(); refreshFailAlerts(); return S.fail[name];}
 function refreshFailAlerts(){
- const fa=failAlerts().map(a=>a.msg);
- setAlerts([...fa,...(S.alerts||[]).filter(m=>!Object.values(FAIL_DEFS).some(d=>[].concat(d[1]).includes(m)))]);}
+ setAlerts([...failAlerts(),...(S.alerts||[]).filter(m=>!FAIL_MSGS.has(m))]);}
 function setAlerts(msgs){ // the softkey flashes for a new message until it is pressed [guide p. 73]
- msgs=[...new Set(msgs)]; // one annunciation per message: AHRS + magnetometer both say HDG, once
+ msgs=[...new Set(msgs)];
  if(msgs.some(m=>!S.alerts.includes(m)))S.alertsNew=true;
  if(!msgs.length)S.alertsNew=false;
  S.alerts=msgs;S.alertMsg=msgs[0]||"";}
@@ -371,8 +402,7 @@ function cdiDev(){ const m=measured("cdi"); if(m!==undefined)return m??0; const 
 // or a GPS waypoint.
 function navSignal(lab=cdiLabel()){
  const m=measured("cdi"); if(m!==undefined)return m!==null;
- if(lab==="GPS")return !!activeDest()&&!(failOn("gps1")&&failOn("gps2"))
-  &&!(failOn("gia1")&&failOn("gia2")); // GPS takeover: one GIA/GPS suffices
+ if(lab==="GPS")return !!activeDest()&&gpsNav();
  if(lab==="BC")lab=cdiLabel();
  const i=navIdx(lab);
  if(failOn("gia"+(i+1))||failOn("nav"+(i+1)))return false;
@@ -630,8 +660,7 @@ function afcsCapture(){ const a=S.afcs;
  // forever [guide p443 loss of data, applied to the armed field I]:
  // LOC/VOR/GPS arm with an invalid source, GS arm with that receiver's
  // GS failed, GP arm with GPS invalid.
- const armedDead=a.rollArmed==="GPS"?(failOn("gps1")&&failOn("gps2"))||
-   (failOn("gia1")&&failOn("gia2")):/^(LOC|VOR)[12]$/.test(a.rollArmed)&&
+ const armedDead=a.rollArmed==="GPS"?!gpsNav():/^(LOC|VOR)[12]$/.test(a.rollArmed)&&
    (failOn("gia"+a.rollArmed[3])||failOn("nav"+a.rollArmed[3]));
   // (a NAV arm merely awaiting a signal stays armed [guide p443])
  if(armedDead){
@@ -639,8 +668,7 @@ function afcsCapture(){ const a=S.afcs;
  if(a.pitchArmed2==="GS"){const m=/^LOC([12])$/.exec(a.rollCoupled)||
    /^LOC([12])$/.exec(a.rollArmed)||/^LOC([12])$/.exec(lab);
   if(m&&failOn("gs"+m[1]))a.pitchArmed2="";}
- if(a.pitchArmed2==="GP"&&((failOn("gps1")&&failOn("gps2"))||
-   (failOn("gia1")&&failOn("gia2"))))a.pitchArmed2="";
+ if(a.pitchArmed2==="GP"&&!gpsNav())a.pitchArmed2="";
  // Roll capture gates [guide behaviour; LOC factor E gains-afcs]:
  // GPS roll-steering captures on XTK (DTO leg origin = aircraft, XTK~0,
  // so NAV after DTO captures immediately and turns to DTK — Guy bug was
@@ -757,7 +785,7 @@ function wptPassed(d,i){ const own={lat:S.lat,lon:S.lon},dis=distNm(own,d),b=i>=
  const half=b&&!(L&&i===L.mapIdx)&&b.kind!=="ALT"&&distNm(d,b)>0.1?clamp(angDiff(brgTo(d,b),inb)/2,-60,60):0;
  const past=dis*Math.cos(angDiff(brgTo(own,d),inb+half)*Math.PI/180)<=0,key=legKey(),was=_seq.key===key&&_seq.ahead;
  _seq={key,ahead:!past}; return dis<0.03||was&&past; }
-function sequenceCheck(){ if(S.hold&&S.hold.active){holdStep();return;}
+function sequenceCheck(){ if(noPos())return; if(S.hold&&S.hold.active){holdStep();return;}
  if(S.obs||S.proc.susp)return; const d=activeDest(),i=legTo(),L=aprLoaded(); if(!d)return;
  if(d.kind==="ALT"&&!S.directTo){ // straight ahead until the altitude, then direct to the next fix [guide p. 248]
   if(S.alt>=d.alt){d.lat=S.lat;d.lon=S.lon;if(S.fplActive<S.fpl.length-2)S.fplActive++;gpsCrs();}
@@ -978,6 +1006,7 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
   {const L=aprLoaded(); // flight-phase annunciation [guide Table 2-1 / E scaling]
    if(cdiLabel()!=="GPS")S.phase="";
    else S.phase=flightPhase(L);
+   gpsStep();
    // Auto GPS->LOC CDI switch [guide p. 63, E 15 NM]: LOC/ILS approach active,
    // FAF active-to (or VTF) and ahead, valid LOC freq tuned in NAV1, <15 NM to
    // FAF, GPS CDI under 1.2 times full scale. Once: GPS can be selected again.
@@ -998,7 +1027,7 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
    if(S.engine.rpm>0)S.engine.engHrs+=h/3600;} // ENG HRS is a running-time meter [guide sec.3]
   if(S.xpdr.reply>0)S.xpdr.reply-=h;
   stepTraffic(h);checkTraffic(h);svtStep();auxStep(h);
-  vnvStep(); checkAlerts(ddis); // VNV capture/reversion lives in afcsCapture [guide 7.3]
+  casRows(); vnvStep(); checkAlerts(ddis); // VNV capture/reversion lives in afcsCapture [guide 7.3]
  }
 }
 // Minimums alerting [guide p. 76-77]: armed from 150 ft above; the box within
@@ -2130,16 +2159,16 @@ function airspaceAlerts(){ const{lat,lon,alt,trk,gs,time}=S,b=parseInt(S.setup.a
 const airspaceMessages=()=>[...new Set(airspaceAlerts().filter(a=>S.setup[ARSPC_KEY[a.cls]||"other"]==="ON").map(a=>a.st))].sort().map(i=>ARSPC_MSG[i]);
 let _alertT=0;
 function checkAlerts(ddis){_alertT+=1/40;if(_alertT<1)return;_alertT=0;
- const msgs=airspaceMessages();
+ const msgs=noPos()?[]:airspaceMessages();
  if(S.ptkFail&&S.time-S.ptkFail.at<60)msgs.push(S.ptkFail.msg);
  if(S.pfd.svt.terr&&svtFitted()&&svt.state==="ready"&&!svtIn(S))msgs.push("SVT - SVT DISABLED: Out of available terrain region."); // [guide app. A]
  {const L=aprLoaded(),w=wayAhead(),to=w.length>1&&(L&&wpt(L.apt)||w[w.length-1]); // the direct-to waypoint or the last of the plan, within the distance set [guide p. 37]
-  if(S.setup.arvAlert==="ON"&&to&&distNm(S,to)<=parseFloat(S.setup.arvDist)/(S.setup.disSpd==="KM/KPH"?1.852:1))msgs.push("WPT ARRIVAL - Arriving at waypoint - ["+to.id+"]");}
+  if(S.setup.arvAlert==="ON"&&to&&!noPos()&&distNm(S,to)<=parseFloat(S.setup.arvDist)/(S.setup.disSpd==="KM/KPH"?1.852:1))msgs.push("WPT ARRIVAL - Arriving at waypoint - ["+to.id+"]");}
  if([S.hold,...S.holds].some(h=>holdExpired(h)))msgs.push("HOLD EXPIRED - Holding EFC time expired."); // [guide app. A]
  msgs.push(...S.schedDue);
  // "TOD within 1 minute" is a Navigation Status Box annunciation, not
  // an alerts-window message [guide 5.1, 7.3]; see drawNavStatus.
- setAlerts([...failAlerts().map(a=>a.msg),...msgs]);}
+ setAlerts([...failAlerts(),...msgs]);}
 function clockStrings(now){now=now||new Date();
  const off=parseInt(S.setup.timeOff)||0;
  const mon=["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"];

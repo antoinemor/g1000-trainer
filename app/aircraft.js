@@ -7,6 +7,10 @@
 // asi     colored ranges of the airspeed tape. Where white and green
 //         overlap they share its width; above yellow is the barber pole.
 // fuel    usable gallons in both tanks: filled to the tabs, and full.
+// cas     what the Annunciation Window can say, most important first: msg, level
+//         "WARNING" (red) or "CAUTION" (yellow), the reading or readings it goes by
+//         (value), and when: below, above or from a number, for so many seconds.
+//         switch: true if it doesn't depend on the gauge. Without a list, nothing.
 // gauges  by name: the kind (app/eis.js), its label, the reading it shows
 //         (value, a field of S.engine), scale [min,max] and the colors on
 //         it, bands [from,to,color]. values: two of them. ticks, ends, digits,
@@ -65,6 +69,9 @@ const AIRCRAFT={
   symbol:"low", // DA40 and DA42 guides' maps
   asi:{red:[20,53],low:[53,58],white:[58,91],green:[58,129],yellow:[129,178]}, // AFMS 2.3
   cylinders:4,
+  cas:[ // AFMS 190-00492-10 p. 2-8. Doors, pitot heat, fans and temperatures are not simulated
+   {msg:"OIL PRES LO",level:"WARNING",value:"oilP",below:25},{msg:"L FUEL LOW",level:"CAUTION",value:"fuelL",below:3},
+   {msg:"R FUEL LOW",level:"CAUTION",value:"fuelR",below:3},{msg:"LOW VOLTS",level:"CAUTION",value:"volts",below:24}],
   fuel:{full:50}, // long-range usable; no tabs concept (AFM 2.12)
   gauges:{...EIS_COMMON,
    // Strip scales/order: Cockpit Reference 190-00324-10 p.5 (DA40 column,
@@ -126,6 +133,12 @@ const AIRCRAFT={
   speeds:{vr:59,vx:65,vy:80,vglide:76}, // sec. 3 and 4; vr within its 50-60
   asi:{red:[20,41],white:[41,100],green:[51,140],yellow:[140,175]}, // POH Fig 2-2
   cylinders:6,
+  cas:[ // Nav III guide p. 590-591; when: 182TPHBUS sec. 7. In the order they matter [I]
+   {msg:"OIL PRESSURE",level:"WARNING",value:"oilP",below:20,switch:true},
+   {msg:"LOW VOLTS",level:"WARNING",value:["volts","essVolts"],below:24.5},{msg:"HIGH VOLTS",level:"WARNING",value:["volts","essVolts"],above:32},
+   {msg:"CO LVL HIGH",level:"WARNING",value:"co",from:50},{msg:"LOW VACUUM",level:"CAUTION",value:"vac",below:3.5},
+   {msg:"LOW FUEL L",level:"CAUTION",value:"fuelL",below:8,for:60},{msg:"LOW FUEL R",level:"CAUTION",value:"fuelR",below:8,for:60},
+   {msg:"STBY BATT",level:"CAUTION",value:"sbyAmps",below:-.5,for:10}],
   fuel:{tabs:64,full:87},
   gauges:{...EIS_COMMON,
    man:{kind:"arc",label:"MAN IN",value:"man",digits:1,scale:[10,35],bands:[[10,15,"white"],[15,23,"green"],[23,35,"white"]]},
@@ -152,6 +165,12 @@ const AIRCRAFT={
   speeds:{vr:55,vx:62,vy:74,vglide:68}, // sec. 3 and 4
   asi:{red:[20,40],white:[40,85],green:[48,129],yellow:[129,163]}, // POH markings
   cylinders:4,
+  cas:[ // Nav III guide p. 590-591; when: 172SPHBUS sec. 7. In the order they matter [I]
+   {msg:"OIL PRESSURE",level:"WARNING",value:"oilP",below:20,switch:true},
+   {msg:"LOW VOLTS",level:"WARNING",value:["volts","essVolts"],below:24.5},{msg:"HIGH VOLTS",level:"WARNING",value:["volts","essVolts"],above:32},
+   {msg:"CO LVL HIGH",level:"WARNING",value:"co",from:50},{msg:"LOW VACUUM",level:"CAUTION",value:"vac",below:3.5},
+   {msg:"LOW FUEL L",level:"CAUTION",value:"fuelL",below:5,for:60},{msg:"LOW FUEL R",level:"CAUTION",value:"fuelR",below:5,for:60},
+   {msg:"STBY BATT",level:"CAUTION",value:"sbyAmps",below:-.5,for:10}],
   fuel:{tabs:35,full:53},
   gauges:{...EIS_COMMON,
    rpm:{kind:"arc",label:"RPM",value:"rpm",step:10,scale:[0,3000],bands:[[0,2100,"white"],[2100,2500,"green"],[2500,2700,"white"],[2700,3000,"red"]],greenTopAlt:[[5000,2600],[10000,2700]]},
@@ -193,6 +212,7 @@ function addAircraft(a){
  need(num(a.fuel?.full)&&(a.fuel.tabs===undefined||num(a.fuel.tabs)),"fuel.full must be a number, fuel.tabs if present");
  need(range(a.gauges?.fuel?.scale),"gauges.fuel.scale must be [min, max]");
  need(Array.isArray(a.eis?.ENGINE),"eis.ENGINE must list what the page shows");
+ if(a.cas!==undefined)need(Array.isArray(a.cas)&&a.cas.every(d=>d&&typeof d.msg==="string"&&["WARNING","CAUTION"].includes(d.level)&&d.value&&["below","above","from"].some(k=>num(d[k]))),"cas must list {msg, level: WARNING or CAUTION, value, below/above/from}");
  for(const page of Object.values(a.eis))for(const[name]of page){
   const g=Object.hasOwn(a.gauges,name)?a.gauges[name]:null;
   need(g,"eis: no gauge is called "+name);

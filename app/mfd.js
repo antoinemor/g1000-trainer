@@ -822,6 +822,7 @@ const alongWay=w=>w.slice(1).flatMap((p,i)=>{const q=w[i],n=Math.ceil(distNm(q,p
 function dataBarValue(k){const d=activeDest(),to=measured("to"),dis=to?to.dis:d?distNm({lat:S.lat,lon:S.lon},d):0,m=S.setup.disSpd==="KM/KPH"?1.852:1,nm=m>1?"KM":"NM";
  const ete=d&&S.gs>5?dis/S.gs:null,gea=failOn("gea"),ff=gea||failOn("ff")||!(S.engine.ff>.1)?null:S.engine.ff,fob=gea?null:S.engine.galRem??S.engine.fuelL+S.engine.fuelR;
  const two=n=>String(n).padStart(2,"0"),alt=f=>f==null?U.alt(0).replace("0","_____"):U.alt(f),gal=g=>(g==null?U.fuel(0).replace("0","___"):U.fuel(Math.max(0,g))).replace("GAL","GL");
+ if(noPos()){const no={GS:U.spd(0).replace("0","___"),BRG:"___°",TRK:"___°",TKE:"___°",DIS:"__._"+nm,XTK:"_.__"+nm,ETE:"__:__",ETA:"__:__",FOD:gal(null),MSA:alt(null),ESA:alt(null),VSR:U.vs(0).replace("0","____")}[k];if(no)return no;} // [guide p. 592]
  switch(k){
   case"GS":return U.spd(S.gs);
   case"TAS":return failOn("adc")?U.spd(0).replace("0","___"):U.spd(S.tas);
@@ -845,13 +846,13 @@ function dataBarValue(k){const d=activeDest(),to=measured("to"),dis=to?to.dis:d?
 const OWNSHIP={
  high:[[0,1],[2,1],[2,5],[9,5],[9,6],[16,6],[16,10],[15,11],[8,11],[8,12],[1.5,12],[1.5,20],[5,20],[5,22],[4,23],[1.5,23],[0,24]],
  low:[[0,1.5],[1.5,5],[2.5,8.5],[4.5,10.8],[11,13.3],[16,15.5],[16.5,16.8],[16.5,17.6],[16,18.2],[4,18.2],[3.2,23],[2,27],[6.5,27.6],[7.7,29],[6.5,30.2],[1.2,30.5],[0.8,33],[0,33]]};
-function drawOwnshipMap(c,x,y,deg){const low=acft().symbol==="low",half=OWNSHIP[low?"low":"high"];
+function drawOwnshipMap(c,x,y,deg,always){if(noPos()&&!always)return;const dr=drOn()&&!always,low=acft().symbol==="low",half=OWNSHIP[low?"low":"high"];
  const pts=[...half,...half.slice(1,-1).reverse().map(([a,b])=>[-a,b])];
- c.save();c.translate(x,y);c.rotate(deg*Math.PI/180);
+ c.save();c.translate(x,y);c.rotate(deg*Math.PI/180);if(dr)c.globalAlpha=.5; // subdued, and DR over it [guide Fig 5-151]
  if(!low)LN(c,-4.5,0.5,4.5,0.5,C.blk,2); // propeller
  poly(c,pts,null,C.blk,2);poly(c,pts,low?"#D5DCEB":C.w);
  if(low){LN(c,-2.5,11.5,-1.5,9.5,C.blk,1);LN(c,-1.5,9.5,1.5,9.5,C.blk,1);LN(c,1.5,9.5,2.5,11.5,C.blk,1);} // canopy
- c.restore();}
+ c.restore();if(dr)halo(c,"DR",x,y,17,"c",C.yel);}
 /* ---- Traffic [guide p. 410-420, Table 6-28]: TA yellow, PA solid white,
    other traffic hollow. An arrowhead with a line along the track when it
    sends one (ADS-B), else a circle or a diamond. Hundreds of feet above or
@@ -890,7 +891,7 @@ function drawTrafficMap(c,x,y,w,h,r,ringIdx){ // heading up, r px to the outer r
   c.strokeStyle="#A0A0A0";c.lineWidth=1;c.setLineDash([4,3]);c.beginPath();c.arc(cx,cy,q,0,7);c.stroke();c.setLineDash([]);
   for(let i=0;i<12;i++){const a=i*Math.PI/6,s=i%3?4:7;rect(c,cx+Math.sin(a)*q-s/2,cy-Math.cos(a)*q-s/2,s,s,C.w);}
   const s=nm+"NM",bw=txtW(c,s,14)+6,bx=cx+q*0.707-bw/2,by=cy-q*0.707-9;mapBox(c,bx,by,bw,18);txt(c,s,bx+bw/2,by+9,14,C.w,"c");}
- drawOwnshipMap(c,cx,cy,0);
+ drawOwnshipMap(c,cx,cy,0,true);
  for(const t of trafficTargets().reverse()){const b=(brgTo(S,t)-S.hdg-90)*Math.PI/180,q=Math.min(t.nm/far,1)*r;
   if(t.nm<=far||t.kind==="TA")drawTarget(c,cx+Math.cos(b)*q,cy+Math.sin(b)*q,t,S.hdg,false,t.nm>far?b:null,w>400&&flightIds());}
  const mode={OPERATE:"OPERATING"}[S.mfd.trafficMode]||S.mfd.trafficMode,m=S.mfd.trafficAlt||"UNREST";
@@ -933,7 +934,7 @@ function drawFPL(c){ if(S.awy&&S.awy.unit==="MFD")return drawAirwayPage(c);
   drawWxOverlay(c,cx,cy,scale,rotForOrient(),mb,wxProducts());
   drawOwnshipMap(c,cx+S.mfd.panX,cy+S.mfd.panY,S.hdg+S.magvar-rotForOrient());
   if(ptrOn()){const x=cx+S.mfd.ptr[0],y=cy+S.mfd.ptr[1],{on}=ptrSpot();for(const[a,b]of[[1,0],[-1,0],[0,1],[0,-1]])LN(c,x+a*10,y+b*10,x+a*25,y+b*25,C.w,1);if(on){rect(c,x+14,y-34,txtW(c,on.id,17)+8,22,C.cyn);txt(c,on.id,x+18,y-23,17,C.blk);}}
-  mapTags(c,...mb,S.mfd.rangeIdx);c.restore();rect(c,...mb,null,C.w);
+  drawNoGps(c,mb[0]+mb[2]/2,mb[1]+mb[3]/2,20);mapTags(c,...mb,S.mfd.rangeIdx);c.restore();rect(c,...mb,null,C.w);
   drawWxAges(c,wxProducts(),mb[2]-1,mb[1]+28);drawTfrBox(c,mb[0],mb[1]);}
  const bh=wide?276:401,vis=wide?6:10;gbox(c,bx,24,bw,bh,"ACTIVE FLIGHT PLAN");
  {const L=aprLoaded();const s=fplTitle(),on=S.mfd.cursorOn&&S.fplHead==="NAME"&&!S.vnv.edit;if(!numDraw(c,"name",bx+39,48)){if(on)rect(c,bx+36,38,txtW(c,s,17)+6,20,C.cyn);txt(c,s,bx+39,48,17,on?C.blk:C.cyn);}}
@@ -1441,7 +1442,7 @@ function drawMFD(c){
  c.clearRect(0,0,1024,768);rect(c,0,0,1024,768,C.blk);
  const page=S.mfd.page;
  if(eisFullActive()){drawEisFull(c);drawOverlays(c);}
- else{drawMfdContent(c,page);drawOverlays(c);drawEIS(c);}
+ else{atLastPos(()=>drawMfdContent(c,page));drawOverlays(c);drawEIS(c);}
  // Page title box upper centre below nav status box [guide Fig 1-21;
  // E STS stream title centred x512 y48]. PROC window overlays the
  // previous page, whose title stays (Fig 5-88 FPL title); loading

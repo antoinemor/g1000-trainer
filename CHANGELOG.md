@@ -26,6 +26,14 @@ fetchWeather({ server }). Without one they are N/A, as before.
 FPL closes the flight plan also after PROC. key("CLR", unit, { held: true })
 for a host's own CLR key. VOR roses stay inside their map on an iPad.
 
+Failures as the guides show them. The Annunciation Window has the airplane's
+own alerts only (172S, 182T and DA40, `cas` in a config), from the readings:
+a failed unit is a red X and the guide's message in the Alerts Window, whose
+texts in `state.alerts` are now whole. The softkey says WARNING, CAUTION or
+ADVISORY. Loss of GPS: LOI, INTEG OK, NO GPS POSITION and dashes, or dead
+reckoning enroute; a GIA takes its GPS receiver with it. HSI Track Mode,
+ATTITUDE FAIL and the air data tapes redrawn.
+
 ## 0.12.1 — 2026-12-28
 
 Mixture EGT lag curve.
