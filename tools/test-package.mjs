@@ -63,7 +63,15 @@ a.setState({ cdiSource: "GPS" });
   await w.fetchWeather(); A(!asked.some(u => /product=/.test(u)), "without a server, nothing is asked of one");
   await w.fetchWeather({ server: "/api/wx" }); await w.fetchWeather();
   A(asked.filter(u => u === "/api/wx?product=tfr").length === 2 && asked.filter(u => u === "/api/wx?product=airep").length === 2, "the host's server, asked each time");
-  w.destroy(); globalThis.fetch = was;
+  // One source fails: it alone is asked again, a minute later, and twice at most.
+  const timers = [], set = globalThis.setTimeout; asked.length = 0;
+  globalThis.setTimeout = (f, ms, ...r) => ms === 70e3 ? timers.push(f) : set(f, ms, ...r);
+  globalThis.fetch = async u => { asked.push(String(u)); if (/product=tfr/.test(u)) return { ok: true, json: async () => ({ at: Date.now(), areas: [] }) }; throw new Error("busy"); };
+  A(await w.fetchWeather() && timers.length === 1, "one source is enough, and the others are asked again later");
+  asked.length = 0; timers[0](); await new Promise(r => set(r, 50));
+  A(asked.length && !asked.some(u => /product=tfr/.test(u)) && timers.length === 2, "only what failed");
+  timers[1](); await new Promise(r => set(r, 50)); A(timers.length === 2, "twice, no more");
+  globalThis.setTimeout = set; w.destroy(); globalThis.fetch = was;
 }
 
 // A host's own letters: here every character is one made-up 3 x 2 block.
