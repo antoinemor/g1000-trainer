@@ -150,6 +150,15 @@ its `width`/`height` before mounting, to a whole multiple of
   `key("MENU"|"CLR"|"ENT"|"D→"|"FPL"|"PROC", unit?)`,
   `knob("HDG"|"ALT"|"CRS"|"BARO"|"FMS"|"RANGE"|"NAV"|"COM", delta, {outer, unit, radio})`,
   `afcs("FD"|"AP"|"YD"|"HDG"|"NAV"|"APR"|"BC"|"ALT"|"VS"|"FLC"|"VNV"|"UP"|"DN")`.
+  `push(name, {unit})` pushes a knob (all but BARO; `stdBaro()` is 29.92).
+  `swap("NAV"|"COM")` is the flip-flop, of the radio with the tuning box;
+  `tuned("NAV"|"COM")` says which that is, for `knob`'s `radio`.
+- Keyboard: `type(character)` (A–Z, 0–9, or `"BACK"`) goes to the open field,
+  and `typing()` says whether there is one, for example to show an
+  on-screen keyboard after Direct-To.
+- RANGE joystick: after `push("RANGE", {unit})`, `panning(unit)` is true and
+  `pan(unit, dx, dy)` moves the pointer (or the inset map, or the chart),
+  in display pixels, until RANGE is pushed again.
 - `audio(key)` — GMA 1347 audio panel key by its panel label:
   `"COM1 MIC"`, `"COM2 MIC"` (transmitter + its receiver audio; the
   active COM frequency turns green), `COM1`/`COM2` (monitor a COM

@@ -106,22 +106,45 @@ export function createG1000(options = {}) {
     return ids.slice();
   }
 
+  const onPFD = opts => String(opts.unit).toUpperCase() === "PFD";
   function knob(name, delta = 1, opts = {}) {
     const d = Math.sign(delta) * Math.max(1, Math.abs(Math.round(delta)));
     switch (String(name).toUpperCase()) {
       case "HDG": S.hdgBug = wrap360(S.hdgBug + d); break;
-      case "ALT": setAltBug(S.altBug + d * 100); break;
+      case "ALT": if (opts.outer) altKnob(d, true); else setAltBug(S.altBug + d * 100); break;
       case "CRS": turnCrs(d); break;
       case "BARO": setBaro(S.baro + d * 0.01); break;
-      case "FMS": fmsTurn(d, !!opts.outer); break;
-      case "RANGE":
-        if (opts.unit === "PFD") S.pfd.insetRangeIdx = clamp(S.pfd.insetRangeIdx + d, 0, RANGE_STEPS.length - 1);
-        else { S.mfd.rangeIdx = clamp(S.mfd.rangeIdx + d, 0, RANGE_STEPS.length - 1); S.mfd.range = RANGE_STEPS[S.mfd.rangeIdx]; }
-        break;
+      case "FMS": bezelTurn(onPFD(opts), "FMS", d, !!opts.outer); break;
+      case "RANGE": bezelTurn(onPFD(opts), "RANGE", d); break;
       case "NAV": stepFreq(opts.radio || "NAV1", !!opts.outer, d); break;
       case "COM": stepFreq(opts.radio || "COM1", !!opts.outer, d); break;
       default: throw new TypeError("knob: unknown knob " + name + " (HDG ALT CRS BARO FMS RANGE NAV COM)");
     }
+  }
+
+  function push(name, opts = {}) {
+    const k = String(name).toUpperCase();
+    if (!Object.hasOwn(BEZEL_PUSH, k)) throw new TypeError("push: unknown knob " + name + " (HDG ALT CRS FMS RANGE NAV COM)");
+    bezelPush(onPFD(opts), k);
+  }
+
+  // A character from a keyboard: into the field that is open, or into a new one
+  // where the bezel's FMS knob would open it.
+  function type(ch) {
+    const choosing = () => S.proc.view === "load" && S.proc.stage === 0
+      ? S.pfd.procWindow ? "PFD" : S.mfd.page === "PROC" && !S.pfd.fplWindow ? "MFD" : "" : "";
+    if (ch === "BACK") { if (S.wpe) wpeBack(); return; }
+    if (S.num) { numType(ch); return; }
+    if (!S.wpe && !S.dtoWin) wptKey();
+    if (!(S.wpe || S.dtoWin || S.pfd.fplWindow || S.mfd.page === "FPL" || choosing())) return;
+    if (!S.wpe && !S.dtoWin && choosing()) wpeOpen(choosing(), 1, "PROC");
+    if (!S.wpe) {
+      const pfd = S.dtoWin ? S.dtoWin.unit === "PFD" : S.pfd.fplWindow;
+      S.fmsUnit = pfd ? "PFD" : "MFD";
+      if (!S.dtoWin && S.fplHead != null) return;
+      wpeOpen(pfd ? "PFD" : "MFD", 1, S.dtoWin ? "DTO" : "FPL");
+    }
+    wpeType(ch);
   }
 
   const api = {
@@ -152,6 +175,19 @@ export function createG1000(options = {}) {
     softkeyLabels: unit => String(unit).toUpperCase() === "PFD" ? pfdSoftLabels() : mfdSoftLabels(),
     key: (label, unit = "MFD") => rightKey(label, String(unit).toUpperCase() === "PFD"),
     knob,
+    // The knobs pushed, as on the bezel: HDG to the heading, CRS to the needle,
+    // NAV and COM to the other radio, FMS cursor, RANGE pointer (unit's own).
+    push,
+    stdBaro: () => { stdBaro(); },
+    // Active and standby of the radio with the tuning box, and which that is.
+    swap: radio => swapFreq(tunedRadio(String(radio).toUpperCase())),
+    tuned: radio => tunedRadio(String(radio).toUpperCase()),
+    // Keyboard entry, and whether a field is open for it.
+    type: ch => type(String(ch).toUpperCase()),
+    typing: () => !!(S.wpe || S.num || S.proc?.chan || S.dtoWin?.stage === "edit"),
+    // The RANGE knob as a joystick, once pushed: moves the pointer, the inset or the chart.
+    panning: unit => onPFD({ unit }) ? !!S.pfd.insetPan : !!S.mfd.chart || !!ptrOn(),
+    pan: (unit, dx, dy) => joyMove(onPFD({ unit }), dx, dy),
     afcs: label => afcsPress(label),
     // GMA 1347 audio panel key by its panel label; false for the keys
     // not used in Cessna Nav III (COM3 MIC, COM3, COM 1/2, TEL, AUX)

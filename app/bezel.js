@@ -228,68 +228,21 @@ function fitCanvas(ctx){ const cv=ctx.canvas;
  if(!r||!r.width)return;
  const k=clamp(Math.ceil(r.width*((typeof window!=="undefined"&&window.devicePixelRatio)||1)/1024-0.05),1,3);
  if(cv.width!==1024*k){cv.width=1024*k;cv.height=768*k;} }
-function buildUnit(unit,isPFD){
- const host=document.getElementById(unit); host.className="unit";
- const cv=el("canvas"); cv.width=1024;cv.height=768; cv.id=unit+"cv"; host.appendChild(cv);
- // Label boxes stay inside the 121px columns (104px control field):
- // centred labels 104 wide, so right-column boxes end at x1265 not 1273.
- const lbl=(t,x,y)=>{const s=el("div","lbl",t);s.style.cssText=`left:${x-80}px;top:${y}px;width:160px`;host.appendChild(s);return s;};
- // left column centres x55, right x1213 (frame coords, inventory §3)
- makeKnob(unit,102,86,59,"NAV VOL — push toggles NAV ID audio",
-  d=>{const i=(S.tuneNav||"NAV1")==="NAV2"?1:0; S.vol.nav[i]=clamp(S.vol.nav[i]+d,0,10);},
-  ()=>{const i=(S.tuneNav||"NAV1")==="NAV2"?1:0; S.navId[i]=!S.navId[i];});
- // swap keys: NAV rect x63-95, COM x1169-1203, both y206-228
- makeKey(unit,128,136,"⇄",()=>swapFreq(S.tuneNav||"NAV1"),47,27,"swap");
- // dual tuning knobs: outer ring MHz, inner disc kHz; push cycles 1-2
- makeKnob(unit,102,214,74,"NAV tuning — outer ring MHz, inner disc kHz", (d,outer)=>stepFreq(S.tuneNav||"NAV1",outer,d),()=>{S.tune=(S.tuneNav||"NAV1")==="NAV1"?"NAV2":"NAV1"; S.tuneNav=S.tune;},50);
- makeKnob(unit,1338,214,74,"COM tuning — outer ring MHz, inner disc kHz",(d,outer)=>stepFreq(S.tuneCom||"COM1",outer,d),()=>{S.tune=(S.tuneCom||"COM1")==="COM1"?"COM2":"COM1"; S.tuneCom=S.tune;},50);
- makeKnob(unit,1332,86,59,"COM VOL — push toggles squelch",
-  d=>{const i=(S.tuneCom||"COM1")==="COM2"?1:0; S.vol.com[i]=clamp(S.vol.com[i]+d,0,10);},
-  ()=>{const i=(S.tuneCom||"COM1")==="COM2"?1:0; S.comSq[i]=!S.comSq[i];});
- {const ck=makeKey(unit,1271,136,"⇄",()=>swapFreq(S.tuneCom||"COM1"),47,27,"swap");
-  if(ck.addEventListener){let t=null,held=false; // hold ~2s = EMERG 121.500 [guide]
-   ck.addEventListener("pointerdown",()=>{held=false;
-    t=setTimeout(()=>{held=true;const i=(S.tuneCom||"COM1")==="COM2"?1:0;
-     S.com[i].a=121.5;},2000);});
-   ck.addEventListener("pointerup",()=>{if(t)clearTimeout(t);});
-   ck.onclick=()=>{if(!held)swapFreq(S.tuneCom||"COM1");};}}
- // Left knob is HDG on BOTH units (identical GDU bezels, guide Fig 1-3;
- // CRS is the right CRS/BARO inner disc). Guy Dec 20: MFD was mislabelled CRS.
- makeKnob(unit,102,366,86,"HDG — click pushes HDG SYNC",d=>{S.hdgBug=wrap360(S.hdgBug+d);},()=>{S.hdgBug=Math.round(S.hdg);},0,{shape:"notches"});
- // ALT knob (55,678) is in the shared frame artwork on both units
- makeKnob(unit,102,848,86,"ALT — outer ring thousands, inner disc hundreds [guide]",
-  (d,outer)=>altKnob(d,outer),()=>{},58);
- // AFCS grid 158: cols centres 34/78 -> x19/63, rows centres 449+34k
- AFCS158.forEach((row,r)=>row.forEach((lab,ci)=>{ const b=makeKey(unit,ci?106:32,452+r*53,lab,()=>afcsPress(lab==="NOSE UP"?"UP":lab==="NOSE DN"?"DN":lab)); if(lab.startsWith("NOSE")&&b.style)b.style.fontSize="11px";b.style.lineHeight="1.05"; }));
- // right CRS/BARO + RANGE + keys + FMS (both units, per bezel inventory)
- // CRS/BARO: outer ring BARO, inner disc CRS [guide p. 8]; push = CRS CTR (baked label),
- // double-click centre = BARO STD.
- makeKnob(unit,1338,366,78,"CRS/BARO — outer ring BARO, inner disc CRS, double-click centre BARO STD",
-  (d,outer)=>{ if(outer)setBaro(S.baro+d*0.01); else turnCrs(d); },
-  ()=>centerCrs(),53,
-  {dblFn:stdBaro,shape:"triangle"});
- // RANGE/PAN: pan-arrow ring (r≈32) is the artwork around this knob, so no
- // extra rotation arrows on top of it.
- makeKnob(unit,1338,516,66,"RANGE — turn: range; push: pointer on and off, the arrows or I/J/K/L move it",
-  (d)=>{ if(isPFD)turnRange(true,d); // PFD RANGE = inset range
+// What the knobs do, turned and pushed: for this bezel, and for a host that draws
+// its own (package/wrapper.mjs). NAV and COM work on the radio with the tuning box.
+const tunedRadio=k=>k==="NAV"?S.tuneNav||"NAV1":S.tuneCom||"COM1";
+const BEZEL_TURN={
+ NAV:(isPFD,d,outer)=>stepFreq(tunedRadio("NAV"),outer,d),
+ COM:(isPFD,d,outer)=>stepFreq(tunedRadio("COM"),outer,d),
+ HDG:(isPFD,d)=>{S.hdgBug=wrap360(S.hdgBug+d);},
+ ALT:(isPFD,d,outer)=>altKnob(d,outer),
+ CRS:(isPFD,d)=>turnCrs(d),
+ BARO:(isPFD,d)=>setBaro(S.baro+d*0.01),
+ RANGE:(isPFD,d)=>{ if(isPFD)turnRange(true,d); // PFD RANGE = inset range
    else if(S.mfd.chart){const m=mfdSoftInit();
     m.chartZoom=clamp(m.chartZoom*(d>0?1.25:0.8),0.6,4);}
    else turnRange(false,d); },
-  ()=>{ if(isPFD){S.pfd.insetPan=!S.pfd.insetPan; // PUSH PAN on PFD inset [guide]
-    if(!S.pfd.insetPan){S.pfd.insetPanX=0;S.pfd.insetPanY=0;} return;}
-   ptrToggle(); },0,{arrows:false}); // push = pan cursor on/off [guide]; centre on exit [I]
- // The Joystick pushed to a side: moves the pointer, the inset or the chart, again while it is held
- for(const[s,x,y,dx,dy]of[["\u25b2",1338,471,0,-1],["\u25bc",1338,561,0,1],["\u25c0",1293,516,-1,0],["\u25b6",1383,516,1,0]]){const b=el("button","joy");b.textContent=s;b.title="Joystick: move the pointer";b.style.cssText=`position:absolute;left:${x-12}px;top:${y-12}px;width:24px;height:24px`;
-  let t=null;const go=()=>joyMove(isPFD,dx*14,dy*14),off=()=>{if(t)clearInterval(t);t=null;};
-  if(b.addEventListener){b.addEventListener("pointerdown",()=>{go();off();t=setInterval(go,70);});for(const e of["pointerup","pointerleave","pointercancel"])b.addEventListener(e,off);b.addEventListener("click",e=>{if(e&&e.detail===0)go();});} // by keyboard too
-  host.appendChild(b);}
- RKEYS.forEach((row,r)=>row.forEach((lab,ci)=>{ const b=makeKey(unit,ci?1342:1268,616+r*53,lab,()=>rightKey(lab,isPFD));
-  if(lab==="CLR"&&b.addEventListener){let t=null,held=false;
-   b.addEventListener("pointerdown",()=>{held=false;t=setTimeout(()=>{held=true;clrPress(true,isPFD);},700);});
-   b.addEventListener("pointerup",()=>{if(t)clearTimeout(t);});
-   b.onclick=()=>{if(!held)rightKey("CLR",isPFD);};} })); // CLR tap back-out, hold NAV MAP [guide]
- // FMS: outer ring page group, inner disc page-within-group / cursor
- makeKnob(unit,1338,848,86,"FMS — outer ring page group, inner disc page/cursor, push cursor", (d,outer)=>{ S.fmsUnit=unitName(isPFD); if(isPFD){
+ FMS:(isPFD,d,outer)=>{ S.fmsUnit=unitName(isPFD); if(isPFD){
    if(fmsWinTurn("PFD",d,outer));
    else if(S.pfdMenu){const m=S.pfdMenu,off=m.disabled||[];let i=m.idx+Math.sign(d);while(off.includes(m.items[i]))i+=Math.sign(d);if(m.items[i])m.idx=i;}
    else if(codeOn())codeTurn(d,outer);
@@ -303,8 +256,17 @@ function buildUnit(unit,isPFD){
    else if(S.pfdPanel==="ALERTS")alertsTurn(d);
    else if(S.pfdPanel==="TMR"){ // large/outer highlights, small/inner enters [guide]
     refsTurn(d,outer); }
-   else if(S.pfdPanel!=="ALERTS")turnRange(true,d); } else fmsTurn(d,outer); },
-  ()=>{ S.fmsUnit=unitName(isPFD); const w=fmsWin(S.fmsUnit);
+   else if(S.pfdPanel!=="ALERTS")turnRange(true,d); } else fmsTurn(d,outer); }};
+const BEZEL_PUSH={
+ NAV:()=>{S.tune=tunedRadio("NAV")==="NAV1"?"NAV2":"NAV1"; S.tuneNav=S.tune;},
+ COM:()=>{S.tune=tunedRadio("COM")==="COM1"?"COM2":"COM1"; S.tuneCom=S.tune;},
+ HDG:()=>{S.hdgBug=Math.round(S.hdg);},
+ ALT:()=>{},
+ CRS:()=>centerCrs(),
+ RANGE:isPFD=>{ if(isPFD){S.pfd.insetPan=!S.pfd.insetPan; // PUSH PAN on PFD inset [guide]
+    if(!S.pfd.insetPan){S.pfd.insetPanX=0;S.pfd.insetPanY=0;} return;}
+   ptrToggle(); },
+ FMS:isPFD=>{ S.fmsUnit=unitName(isPFD); const w=fmsWin(S.fmsUnit);
    if(w)S[FMS_WINS[w]]=null; // cancels what is being entered, and nothing else [guide p. 122, 219; I for the others]
    else if(isPFD?S.pfdMenu:S.mfd.menu){if(isPFD)S.pfdMenu=null;else S.mfd.menu=null;} // removes the menu [guide p. 29]
    else if(isPFD&&codeOn())codeDrop();
@@ -323,7 +285,65 @@ function buildUnit(unit,isPFD){
    else if(S.mfd.catEdit&&S.mfd.cursorOn&&S.mfd.page==="FPLCAT")S.mfd.catEdit=S.mfd.cursorOn=false; // leaves the Stored Flight Plan Page [guide p. 212]
    else if(S.mfd.arspc)S.mfd.arspc=null;
    else if(["NAVMAP","WX"].includes(S.mfd.page))ptrToggle();
-   else{S.mfd.cursorOn=!S.mfd.cursorOn;S.mfd.tabsUntil=0;S.vnv.edit=false;if(S.mfd.cursorOn&&NRST_BOXES[S.mfd.page])nrstBox(NRST_BOXES[S.mfd.page][0]);if(S.mfd.cursorOn&&S.mfd.page==="FPL"){S.fplCursor=clamp(S.fplActive+1,0,S.fpl.length);S.fplHead=null;S.fplAlt=false;}} },58);
+   else{S.mfd.cursorOn=!S.mfd.cursorOn;S.mfd.tabsUntil=0;S.vnv.edit=false;if(S.mfd.cursorOn&&NRST_BOXES[S.mfd.page])nrstBox(NRST_BOXES[S.mfd.page][0]);if(S.mfd.cursorOn&&S.mfd.page==="FPL"){S.fplCursor=clamp(S.fplActive+1,0,S.fpl.length);S.fplHead=null;S.fplAlt=false;}} }};
+const bezelTurn=(isPFD,name,d,outer=false)=>BEZEL_TURN[name](isPFD,d,outer);
+const bezelPush=(isPFD,name)=>BEZEL_PUSH[name](isPFD);
+function buildUnit(unit,isPFD){
+ const host=document.getElementById(unit); host.className="unit";
+ const cv=el("canvas"); cv.width=1024;cv.height=768; cv.id=unit+"cv"; host.appendChild(cv);
+ // Label boxes stay inside the 121px columns (104px control field):
+ // centred labels 104 wide, so right-column boxes end at x1265 not 1273.
+ const lbl=(t,x,y)=>{const s=el("div","lbl",t);s.style.cssText=`left:${x-80}px;top:${y}px;width:160px`;host.appendChild(s);return s;};
+ // left column centres x55, right x1213 (frame coords, inventory §3)
+ makeKnob(unit,102,86,59,"NAV VOL — push toggles NAV ID audio",
+  d=>{const i=(S.tuneNav||"NAV1")==="NAV2"?1:0; S.vol.nav[i]=clamp(S.vol.nav[i]+d,0,10);},
+  ()=>{const i=(S.tuneNav||"NAV1")==="NAV2"?1:0; S.navId[i]=!S.navId[i];});
+ // swap keys: NAV rect x63-95, COM x1169-1203, both y206-228
+ makeKey(unit,128,136,"⇄",()=>swapFreq(S.tuneNav||"NAV1"),47,27,"swap");
+ // dual tuning knobs: outer ring MHz, inner disc kHz; push cycles 1-2
+ makeKnob(unit,102,214,74,"NAV tuning — outer ring MHz, inner disc kHz", (d,outer)=>bezelTurn(isPFD,"NAV",d,outer),()=>bezelPush(isPFD,"NAV"),50);
+ makeKnob(unit,1338,214,74,"COM tuning — outer ring MHz, inner disc kHz",(d,outer)=>bezelTurn(isPFD,"COM",d,outer),()=>bezelPush(isPFD,"COM"),50);
+ makeKnob(unit,1332,86,59,"COM VOL — push toggles squelch",
+  d=>{const i=(S.tuneCom||"COM1")==="COM2"?1:0; S.vol.com[i]=clamp(S.vol.com[i]+d,0,10);},
+  ()=>{const i=(S.tuneCom||"COM1")==="COM2"?1:0; S.comSq[i]=!S.comSq[i];});
+ {const ck=makeKey(unit,1271,136,"⇄",()=>swapFreq(S.tuneCom||"COM1"),47,27,"swap");
+  if(ck.addEventListener){let t=null,held=false; // hold ~2s = EMERG 121.500 [guide]
+   ck.addEventListener("pointerdown",()=>{held=false;
+    t=setTimeout(()=>{held=true;const i=(S.tuneCom||"COM1")==="COM2"?1:0;
+     S.com[i].a=121.5;},2000);});
+   ck.addEventListener("pointerup",()=>{if(t)clearTimeout(t);});
+   ck.onclick=()=>{if(!held)swapFreq(S.tuneCom||"COM1");};}}
+ // Left knob is HDG on BOTH units (identical GDU bezels, guide Fig 1-3;
+ // CRS is the right CRS/BARO inner disc). Guy Dec 20: MFD was mislabelled CRS.
+ makeKnob(unit,102,366,86,"HDG — click pushes HDG SYNC",d=>bezelTurn(isPFD,"HDG",d),()=>bezelPush(isPFD,"HDG"),0,{shape:"notches"});
+ // ALT knob (55,678) is in the shared frame artwork on both units
+ makeKnob(unit,102,848,86,"ALT — outer ring thousands, inner disc hundreds [guide]",
+  (d,outer)=>bezelTurn(isPFD,"ALT",d,outer),()=>bezelPush(isPFD,"ALT"),58);
+ // AFCS grid 158: cols centres 34/78 -> x19/63, rows centres 449+34k
+ AFCS158.forEach((row,r)=>row.forEach((lab,ci)=>{ const b=makeKey(unit,ci?106:32,452+r*53,lab,()=>afcsPress(lab==="NOSE UP"?"UP":lab==="NOSE DN"?"DN":lab)); if(lab.startsWith("NOSE")&&b.style)b.style.fontSize="11px";b.style.lineHeight="1.05"; }));
+ // right CRS/BARO + RANGE + keys + FMS (both units, per bezel inventory)
+ // CRS/BARO: outer ring BARO, inner disc CRS [guide p. 8]; push = CRS CTR (baked label),
+ // double-click centre = BARO STD.
+ makeKnob(unit,1338,366,78,"CRS/BARO — outer ring BARO, inner disc CRS, double-click centre BARO STD",
+  (d,outer)=>bezelTurn(isPFD,outer?"BARO":"CRS",d),()=>bezelPush(isPFD,"CRS"),53,
+  {dblFn:stdBaro,shape:"triangle"});
+ // RANGE/PAN: pan-arrow ring (r≈32) is the artwork around this knob, so no
+ // extra rotation arrows on top of it.
+ makeKnob(unit,1338,516,66,"RANGE — turn: range; push: pointer on and off, the arrows or I/J/K/L move it",
+  d=>bezelTurn(isPFD,"RANGE",d),()=>bezelPush(isPFD,"RANGE"),0,{arrows:false}); // push = pan cursor on/off [guide]; centre on exit [I]
+ // The Joystick pushed to a side: moves the pointer, the inset or the chart, again while it is held
+ for(const[s,x,y,dx,dy]of[["\u25b2",1338,471,0,-1],["\u25bc",1338,561,0,1],["\u25c0",1293,516,-1,0],["\u25b6",1383,516,1,0]]){const b=el("button","joy");b.textContent=s;b.title="Joystick: move the pointer";b.style.cssText=`position:absolute;left:${x-12}px;top:${y-12}px;width:24px;height:24px`;
+  let t=null;const go=()=>joyMove(isPFD,dx*14,dy*14),off=()=>{if(t)clearInterval(t);t=null;};
+  if(b.addEventListener){b.addEventListener("pointerdown",()=>{go();off();t=setInterval(go,70);});for(const e of["pointerup","pointerleave","pointercancel"])b.addEventListener(e,off);b.addEventListener("click",e=>{if(e&&e.detail===0)go();});} // by keyboard too
+  host.appendChild(b);}
+ RKEYS.forEach((row,r)=>row.forEach((lab,ci)=>{ const b=makeKey(unit,ci?1342:1268,616+r*53,lab,()=>rightKey(lab,isPFD));
+  if(lab==="CLR"&&b.addEventListener){let t=null,held=false;
+   b.addEventListener("pointerdown",()=>{held=false;t=setTimeout(()=>{held=true;clrPress(true,isPFD);},700);});
+   b.addEventListener("pointerup",()=>{if(t)clearTimeout(t);});
+   b.onclick=()=>{if(!held)rightKey("CLR",isPFD);};} })); // CLR tap back-out, hold NAV MAP [guide]
+ // FMS: outer ring page group, inner disc page-within-group / cursor
+ makeKnob(unit,1338,848,86,"FMS — outer ring page group, inner disc page/cursor, push cursor", 
+  (d,outer)=>bezelTurn(isPFD,"FMS",d,outer),()=>bezelPush(isPFD,"FMS"),58);
  // softkeys: face 48x33 y825-858, pitch 85.45 centres 161.1+85.45k,
  // ▲ bbox ≈24x11 centred y842 (face styling in style.css .skey/.tri)
  for(let i=0;i<12;i++){ const b=el("button","skey"); b.innerHTML='<span class="tri">▲</span>';
