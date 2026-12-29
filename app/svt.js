@@ -152,8 +152,9 @@ const svtGlide=(p,at)=>{const[alt,deg]=p.gp||[(at.elev||(p.rw||[])[2]||0)+50,3];
 function svtRoute(){ const lab=cdiLabel(),sel=S.altBug;
  if(!navSignal(lab))return[];
  if(lab.startsWith("LOC")){const l=locOf(lab);if(!l)return[];
-  const slope=l.ils&&!failOn("gs"+(navIdx(lab)+1))?svtGlide(l.p,l.at):null; // level at the selected altitude, then down the glideslope
-  return[{a:destPt(l.at,l.crs+180,18),b:l.at,col:C.grn,final:true,alt:nm=>slope?Math.min(sel,slope(nm)):sel}];}
+  const on=l.thr?distNm(l.at,l.thr):0,end=on?destPt(l.at,l.crs+180,on):l.at, // abeam the threshold: the antenna is at the far end
+   slope=l.ils&&!failOn("gs"+(navIdx(lab)+1))?svtGlide(l.p,l.thr||l.at):null; // level at the selected altitude, then down the glideslope
+  return[{a:destPt(l.at,l.crs+180,18+on),b:end,col:C.grn,final:true,alt:nm=>slope?Math.min(sel,slope(nm)):sel}];}
  if(lab!=="GPS")return[];
  const b0=activeDest(),L=aprLoaded(),to=legTo(),out=[]; if(!b0)return out;
  const rows=S.vnv.active?vnvPath().filter(r=>r.ok):[],tan=Math.tan(vnvFpa()*RAD)*6076,down=rows.length&&sel<S.alt-100&&rows[0].set<S.alt-100,top=down?S.alt:sel;

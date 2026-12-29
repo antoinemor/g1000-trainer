@@ -33,6 +33,11 @@ airplane back. Open chevrons, the target altitude beside the selected one
 and kept while held, the armed modes in the guide's order. None in dead
 reckoning.
 
+Localizers are where the FAA has them, with their own course, width and
+glide slope. They were worked out from the approach, which failed where the
+missed approach point isn't at the runway: KLGA LOC 31, KAVP ILS and LOC 04,
+KDXR LOC 08, KPHL ILS and LOC 26.
+
 FPL pressed again closes the flight plan to the page before, also after
 PROC. VOR roses, fuel rings and the altitude arc stay inside their map on
 an iPad. An empty `setFlightPlan([])` also clears the loaded procedures,
