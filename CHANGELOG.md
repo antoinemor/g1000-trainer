@@ -15,6 +15,12 @@ airplane back. Open chevrons, the target altitude beside the selected one
 and kept while held, the armed modes in the guide's order. None in dead
 reckoning.
 
+Nav data from a host, for anywhere, not only around Caldwell: setNavData()
+puts it in place of the bundled region at any time, and setNavSource()
+answers for places that aren't near. Places that share an identifier are told
+apart, and the nearest VOR on a frequency is the one received, up to 130 NM.
+Without either call nothing changes.
+
 ## 0.13.0 — 2026-12-29
 
 Failures/CAS/DR, AP disconnect, PROC direct-to, smoke matrix, golden screenshots, efficiency. NOTE: state.alerts texts now whole guide messages.

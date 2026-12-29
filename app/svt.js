@@ -196,7 +196,7 @@ function svtDrawBoxes(c,cam){ const boxes=svtBoxes();
 // --- Runways, airport signs, obstacles, traffic [guide p. 496-499] ---
 const svtApts=()=>{const o={lat:S.lat,lon:S.lon},key=Math.round(S.lat*20)+","+Math.round(S.lon*20); // looked up again every 3 NM or so
  if(svt.aptKey!==key){svt.aptKey=key;svt.apts=WPTS.filter(w=>w.kind==="APT"&&distNm(o,w)<20);
-  svt.obs=[];if(typeof OBSTACLES!=="undefined")for(let i=0;i<OBSTACLES.length;i+=5){const p={lat:OBSTACLES[i]/1e4,lon:OBSTACLES[i+1]/1e4,agl:OBSTACLES[i+2],top:OBSTACLES[i+3],lit:!!OBSTACLES[i+4]};if(Math.abs(p.lat-S.lat)<.25&&Math.abs(p.lon-S.lon)<.33)svt.obs.push(p);}}
+  svt.obs=[];for(let O=navObstacles(),i=0;i<O.length;i+=5){const p={lat:O[i]/1e4,lon:O[i+1]/1e4,agl:O[i+2],top:O[i+3],lit:!!O[i+4]};if(Math.abs(p.lat-S.lat)<.25&&Math.abs(p.lon-S.lon)<.33)svt.obs.push(p);}}
  return svt.apts;};
 // Only runways with both ends in the data are drawn [guide p. 497]
 function svtRunway(c,cam,r,apr){ const[a,la1,lo1,e1,b,la2,lo2,e2,wd]=r,p1={lat:la1,lon:lo1},p2={lat:la2,lon:lo2},mid={lat:(la1+la2)/2,lon:(lo1+lo2)/2},nm=distNm(cam,mid);
@@ -221,7 +221,7 @@ const svtText=(c,s,x,y,px,col,gap)=>{c.save();c.font=`${px}px Verdana,Arial,sans
 function svtSign(c,cam,w){ const nm=distNm(cam,w); if(nm>15||nm<4.5)return; const p=svtAt(cam,w,svtGround(w)); if(p[2]<100)return;
  const[x,y]=svtXY(p),id=nm<=8,k=clamp((15-nm)/10.5,0,1),pole=26+44*k*k,bw=id?72:26,bh=id?22:9; if(x<-60||x>1084)return;
  LN(c,x,y,x,y-pole,id?C.w:"#C8C8C8",id?2:1);rect(c,x-bw/2,y-pole-bh,bw,bh,"rgba(24,32,40,.45)");c.strokeStyle=id?C.w:"#C8C8C8";c.lineWidth=id?2:1;c.strokeRect(x-bw/2,y-pole-bh,bw,bh);
- if(id)svtText(c,w.id,x,y-pole-bh/2+1,16,C.w,1.5); }
+ if(id)svtText(c,identOf(w.id),x,y-pole-bh/2+1,16,C.w,1.5); }
 // The maps' tower, at its height; it takes a color only with an alert of its own
 function svtTower(c,cam,o,hit){ const top=svtAt(cam,o,o.top),foot=svtAt(cam,o,o.top-o.agl); if(top[2]<60||foot[2]<60)return;
  const[x,y]=svtXY(foot),[x2,y2]=svtXY(top),h=Math.hypot(x2-x,y2-y); if(h<8||x<-h||x>1024+h)return;

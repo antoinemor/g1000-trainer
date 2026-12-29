@@ -33,8 +33,9 @@ Entry points:
 
 Bundled data covers roughly −80…−68.6° lon, 37.7…44.4° lat (FAA
 CIFP/NASR + Natural Earth, public domain, static cycle — may be
-stale). Outside that region use `/core` plus your own waypoints; the
-PFD works anywhere.
+stale). Outside that region use `/core` plus your own waypoints, or
+[nav data of your own](#nav-data-of-your-own-optional); the PFD works
+anywhere.
 
 ## Quick start
 
@@ -142,6 +143,8 @@ its `width`/`height` before mounting, to a whole multiple of
   ids or `{id, lat, lon, name?, kind?, elev?, freq?}` objects.
   `addWaypoints(list)` registers more; `waypoint(id)` gives a copy of a
   known one, or null.
+- `setNavData(data)` and `setNavSource(source)` — optional: nav data of
+  your own in place of the bundled region (below).
 - `setAircraft(idOrConfig)` changes airplane; `aircraft(id)` gives a copy
   of an airplane's config.
 - Controls, if your host builds its own bezel:
@@ -289,6 +292,49 @@ import * as terrain from "g1000-trainer/terrain";
 await g.registerTerrain(terrain);  // or pass { terrain } to createG1000
 ```
 
+### Nav data of your own (optional)
+
+Without these two calls you have the bundled data. `setNavData()` puts
+yours in its place, at any time and again as the airplane flies on. What
+you leave out stays as it was:
+
+```js
+g.setNavData({
+  points,      // [{ id, lat, lon, name, kind: "APT" | "VOR" | "NDB" | "FIX", freq, city, ... }]
+  procedures,  // { KDEN: { APR: [...], ARR: [...], DEP: [...] } }
+  airways,     // [{ id: "V4", cls: "L" | "H", f: [ids], p: [lon, lat, ...] }]
+  mora,        // { lat, lon, rows }: Grid MORA in hundreds of feet
+  obstacles,   // [lat * 10000, lon * 10000, ft AGL, ft MSL, lit, ...], lowest top first
+  map,         // { meta: { bbox }, geo, airspace, wide }
+  region: "MOUNTAIN USA", cycle: "2026-12-24",  // of these points, on AUX - System Status
+});
+g.setNavSource({
+  point: id => byId.get(id),
+  starting: (text, kind) => all.filter(p => p.id.startsWith(text) && (!kind || p.kind === kind)),
+  named: (text, { city, airport }) => all.filter(p => (city ? p.city : p.name)?.toUpperCase().startsWith(text)),
+});
+```
+
+- The shapes are those of `app/data-faa.js`, `app/data-map.js` and
+  `app/data-obstacles.js`.
+- Give the points around the airplane, some 300 NM of them: every picture
+  goes through them all. `setNavSource()` answers for the rest, so a flight
+  plan can cross the country and any identifier can be entered: `point` by
+  id, `starting` for an identifier being entered, `named` for a facility or
+  city name in capitals. Only `point` is needed. They are asked while
+  drawing, so look things up, don't fetch.
+- The source has no procedures: give the destination's in `procedures`,
+  however far it is.
+- The flight plan, what is loaded and the pilot's own waypoints stay. A new
+  instance has a plan around Caldwell: `setFlightPlan([])` first.
+- Every place needs an `id` of its own. Where several share an identifier,
+  one has the plain letters and the others end in one or more U+2060, which
+  is never drawn: `"AB"`, `"AB\u2060"`. Airways and procedures name them the
+  same way. Entering the identifier asks which one.
+- With data or a source of yours, the nearest VOR on a frequency is the one
+  received, up to 130 NM.
+- Variation is yours too: `setState({ magvar })`, east positive.
+
 ### Troubleshooting
 
 - **Blank/black panel** — `render()` was never called after mounting
@@ -297,7 +343,7 @@ await g.registerTerrain(terrain);  // or pass { terrain } to createG1000
   1024×768; keep the native backing store and scale with CSS.
 - **Empty MFD map** — you are outside the bundled data region
   (see entry points above); the PFD still works, and `/core` plus
-  your own waypoints is the intended route there.
+  your own waypoints, or `setNavData()`, is the intended route there.
 - **Wrong CDI** — deviation follows the active leg; check
   `activeLeg` and that leg coordinates are decimal degrees.
 

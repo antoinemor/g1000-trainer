@@ -262,6 +262,38 @@ export interface G1000Options {
   deriveTrack?: boolean;
 }
 
+/** Shapes as in app/data-faa.js, app/data-map.js and app/data-obstacles.js. What is left out stays as it was. */
+export interface NavData {
+  /** Every place has an id of its own; those that share an identifier end in one or more U+2060. */
+  points?: (Waypoint & Record<string, any>)[];
+  /** By airport id. */
+  procedures?: Record<string, { APR?: object[]; ARR?: object[]; DEP?: object[] }>;
+  /** f: the fixes' ids; p: lon, lat of each. */
+  airways?: { id: string; cls: "L" | "H"; f: string[]; p: number[] }[];
+  /** Grid MORA in hundreds of feet, by degree from the south west. */
+  mora?: { lat: number; lon: number; rows: (number | null)[][] };
+  /** Five numbers each: lat * 10000, lon * 10000, ft AGL, ft MSL, lit; the lowest top first. */
+  obstacles?: ArrayLike<number>;
+  map?: {
+    /** West, south, east, north. */
+    meta: { bbox: [number, number, number, number] };
+    geo: Record<"land" | "lakes" | "urban" | "rivers" | "states" | "roads" | "cities", any[]>;
+    airspace: object[];
+    wide?: object;
+  };
+  /** What AUX - System Status calls these points, and their cycle. */
+  region?: string;
+  cycle?: string;
+}
+/** Asked while drawing, for places that aren't in the data. */
+export interface NavSource {
+  point(id: string): Waypoint | null | undefined;
+  /** Those whose identifier begins that way. */
+  starting?(text: string, kind?: string): Waypoint[];
+  /** Those whose facility name, or city, begins that way, in capitals. */
+  named?(text: string, by: { city: boolean; airport: boolean }): Waypoint[];
+}
+
 export interface G1000Instance {
   readonly version: string;
   /**
@@ -282,6 +314,14 @@ export interface G1000Instance {
   /** A copy of a known waypoint, or null. */
   waypoint(id: string): Waypoint | null;
   addWaypoints(list: Waypoint[]): number;
+  /**
+   * Optional: nav data of your own in place of the bundled region, at any
+   * time. The flight plan, what is loaded and user waypoints stay. Throws a
+   * TypeError for data of the wrong shape. See docs/embedding.md.
+   */
+  setNavData(data: NavData): void;
+  /** Optional: where to ask for a place that isn't in the data; null for nowhere. */
+  setNavSource(source: NavSource | null): void;
   /**
    * Change airplane: its reference speeds, engine gauges, fuel and
    * performance. False if the id is unknown; throws a TypeError that

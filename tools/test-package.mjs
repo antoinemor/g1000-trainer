@@ -88,6 +88,42 @@ a.setState({ cdiSource: "GPS" });
   A((await GET({ url: "/?product=icing&alt=9001" })).status === 400, "example server: only what the unit asks for");
 }
 
+// Nav data of a host's own, around Denver: made up here, two of its places share an identifier.
+{
+  const { createG1000: core } = await import("../dist/core.js"), M = "\u2060";
+  const P = (id, kind, lat, lon, more = {}) => ({ id, name: id.replace(M, "") + " " + kind, city: "TOWN", kind, lat, lon, ...more });
+  const near = [P("KAAA", "APT", 39.5, -104.8, { freq: "118.3", elev: 5000, rwy: "18/36 8000FT" }), P("AB", "NDB", 39.6, -104.7, { freq: 350 }),
+    P("FAA", "VOR", 40.6, -104.6, { freq: 114.7 }), P("DVV", "VOR", 39.8, -104.6, { freq: 114.7 }), P("FIXAA", "FIX", 39.7, -104.8)];
+  const all = [...near, P("AB" + M, "NDB", 30, -90, { freq: 350 }), P("KBBB", "APT", 30.1, -90.1, { freq: "119.1", elev: 10 })];
+  const map = { meta: { bbox: [-110, 35, -99, 44] }, geo: { land: [], lakes: [], urban: [], rivers: [], states: [], roads: [], cities: [] }, airspace: [] };
+  const data = { points: near, procedures: { KAAA: { APR: [], ARR: [], DEP: [] } }, airways: [{ id: "V1", cls: "L", f: ["DVV", "AWYFX"], p: [-104.6, 39.8, -104.2, 39.9] }],
+    mora: { lat: 39, lon: -105, rows: [[143]] }, obstacles: [395100, -1048000, 300, 5300, 1], map, region: "MOUNTAIN USA", cycle: "2026-12-24" };
+  const source = { point: id => all.find(p => p.id === id), starting: (t, k) => all.filter(p => p.id.startsWith(t) && (!k || p.kind === k)), named: t => all.filter(p => p.name.startsWith(t)) };
+  for (const [entry, make] of [["index", createG1000], ["core", core]]) {
+    const n = make({ aircraft: "182T" }), s = n.state, draw = () => { n.drawPFD(ctx2d()); n.drawMFD(ctx2d()); };
+    n.setFlightPlan([]); n.setState({ lat: 39.55, lon: -104.8, magvar: 8 }); n.setNavData(data); draw();
+    A(!n.waypoint("KCDW") && n.waypoint("KAAA") && n.waypoint("AWYFX"), entry + ": the host's places in place of the bundled ones");
+    A(!n.waypoint("KBBB"), entry + ": what isn't near is not known by itself"); n.setNavSource(source);
+    A(n.waypoint("KBBB") && !n.waypoint("KZZZ"), entry + ": and is asked for with a source");
+    n.setFlightPlan(["KAAA", "AB" + M, "KBBB"]); n.setNavData({ points: near }); draw(); n.step(0.1);
+    A(s.fpl.length === 3 && n.waypoint("AB" + M).lat === 30 && n.waypoint("AB").lat === 39.6, entry + ": a flight plan out of the data means the places it was made with");
+    n.setNavSource(null); n.setNavData({ points: near }); A(n.waypoint("KBBB") && n.waypoint("AB" + M), entry + ": they stay while in use, without a source too");
+    n.setFlightPlan(["KAAA", "AWYFX"]); n.setNavData({ airways: [] }); A(n.waypoint("AWYFX"), entry + ": an airway's fix as well"); n.setNavSource(source);
+    n.key("D→"); for (const outer of [false, false, true, false, false]) n.knob("FMS", 1, { outer }); draw(); A(s.wpe && s.wpe.text === "AB", entry + ": an identifier entered with the knobs");
+    n.key("ENT"); draw(); A(s.wpe && s.wpe.dup && s.wpe.dup.l.map(w => w.lat).join() === "39.6,30", entry + ": two places have it, the nearest first");
+    n.knob("FMS", 1); n.key("ENT"); A(!s.wpe && s.dtoWin.id === "AB" + M, entry + ": the one chosen is the one meant"); draw(); n.destroy();
+  }
+  // How far the needle is from the course to a VOR tells which of the two is received. Whole pictures are compared, so the PFD's clock stands still
+  const Now = Date; globalThis.Date = class extends Now { constructor(...a) { super(...(a.length ? a : [0])); } static now() { return 0; } };
+  const v = core(), s = v.state, cdi = (lat, lon) => { v.setState({ lat, lon }); const d = []; v.drawPFD(new Proxy(ctx2d(), { get: (t, k) => k in t ? t[k] : (...a) => { d.push(k + a.filter(x => typeof x === "number").map(x => x.toFixed(2))); } })); return d.join(); };
+  v.setFlightPlan([]); v.setNavData(data); s.nav[0].a = 114.7; v.setState({ cdiSource: "VOR1", crs: 0 }); const two = [cdi(39.5, -104.65), cdi(40.9, -104.65)], one = id => { v.setNavData({ points: near.filter(p => p.id !== id) }); };
+  one("FAA"); A(cdi(39.5, -104.65) === two[0], "two VORs on a frequency: the nearest is received"); one("DVV"); A(cdi(40.9, -104.65) === two[1] && cdi(39.5, -104.65) !== two[0], "and the other one near it");
+  const gone = cdi(37.5, -104.65); v.setNavData({ points: [near[0]] }); A(cdi(37.5, -104.65) === gone, "none from farther than 130 NM"); v.destroy(); globalThis.Date = Now;
+  const w = createG1000(), said = f => { try { f(); return ""; } catch (e) { return e instanceof TypeError ? e.message : "?"; } };
+  A(/lat, lon/.test(said(() => w.setNavData({ points: [{ id: "X" }] }))) && /five/.test(said(() => w.setNavData({ obstacles: [1, 2] }))) && /bbox/.test(said(() => w.setNavData({ map: { meta: {} } }))) && /point/.test(said(() => w.setNavSource({}))), "nav data of the wrong shape is refused");
+  A(w.waypoint("KCDW").elev === 172 && w.waypoint("KCDW").city === "CALDWELL NJ" && !w.waypoint("KAAA"), "a page that gives none keeps the bundled data"); w.destroy();
+}
+
 // A host's own letters: here every character is one made-up 3 x 2 block.
 {
   const drawn = [];
