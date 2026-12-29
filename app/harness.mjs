@@ -4490,7 +4490,8 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
   at({tas:175,ias:158,throttle:1});turn(1,150);const b2=most(()=>api.fdCommands().rollCmd,6);A(b2<=22.01&&b2>20,"faster: "+r1(b2));
   at();S.fpl=["KCDW","DOWDY","KTEB"];S.fplActive=0;const f=api.wpt("KCDW"),b=api.brgTo(f,api.wpt("DOWDY"));Object.assign(S,api.destPt(f,b,2));S.hdg=S.trk=(b+90)%360;a.rollCoupled="GPS";const b3=most(()=>S.roll,8);A(b3<=22&&rate(b3)<=3.1,"GPS turn "+r1(b3));
   S.nav[0].a=115.7;const v=api.wpt("SAX");const vor=(off,ang,apr)=>{at();Object.assign(S,api.destPt(api.destPt(v,60,12),150,off));S.nav[0].a=115.7;S.cdiSource="VOR1";S.crs=240;S.hdg=S.trk=S.crs+ang;a.rollCoupled="VOR1";a.apr=!!apr;return api.fdCommands().rollCmd;};
-  const t0=vor(.3,0),t1=vor(.3,60);A(Math.abs(t0)<=10,"tracking a VOR, 10 at most "+r1(t0));A(Math.abs(t1)>10&&Math.abs(t1)<=22,"capturing it, more "+r1(t1));}
+  const t0=vor(.3,0),t1=vor(.3,60);A(Math.abs(t0)<=10,"tracking a VOR, 10 at most "+r1(t0));A(Math.abs(t1)>10&&Math.abs(t1)<=22,"capturing it, more "+r1(t1));
+  const n=vor(.15,0),ap=vor(.15,0,true);A(Math.abs(ap)>Math.abs(n)*1.3&&Math.sign(ap)===Math.sign(n),"VAPP tracks closer than VOR: "+r1(n)+", "+r1(ap))}
  // Another VOR tuned: wings level in ROL, VOR armed, captured again under one dot [guide p. 462]
  {const v=api.wpt("SAX"),b=api.wpt("SBJ");at({hdg:240,trk:240});Object.assign(S,api.destPt(v,60,12));S.nav[0].a=v.freq;S.cdiSource="VOR1";S.crs=240;a.rollCoupled="VOR1";S.roll=18;fly(.1);A(a.rollCoupled==="VOR1","in VOR on SAX");
   S.roll=18;S.nav[0].a=b.freq;fly(.1);const now=a.rollCoupled+"/"+a.rollArmed,cmd=api.fdCommands().rollCmd,far=Math.abs(api.cdiDev());fly(5);A(now==="ROL/VOR1"&&cmd===0&&far>.5&&Math.abs(S.roll)<2&&!a.rollLost,"SBJ tuned: "+now+", bars ask "+cmd+" degrees");
