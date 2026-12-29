@@ -28,8 +28,10 @@ function glyphText(c,s,x,y,size,col,align,bold){
  x0=Math.round(x0);
  const y0=Math.round(y-((f.pix+1)/2)*sc);
  c.save();c.fillStyle=col;c.strokeStyle=col;
- let gx=x0;
+ let gx=x0,tx=null; // cumulative Path2D translate, avoids save/restore per glyph
+ const flush=()=>{if(tx!==null){c.translate(-tx,-y0);tx=null;}};
  for(const chx of s){
+  if(chx==="Δ"||chx==="✓"||chx==="↔"||chx==="⇄"||chx==="→")flush();
   if(chx==="Δ"||chx==="✓"){const aw=glyphAdvance(size);c.lineWidth=Math.max(1,f.pix*0.09);c.beginPath();
    if(chx==="Δ"){c.moveTo(gx+aw/2,y-f.pix*0.32);c.lineTo(gx+aw*0.9,y+f.pix*0.32);c.lineTo(gx+aw*0.1,y+f.pix*0.32);c.closePath();}
    else{c.moveTo(gx,y);c.lineTo(gx+aw*0.35,y+f.pix*0.3);c.lineTo(gx+aw,y-f.pix*0.35);}
@@ -44,8 +46,10 @@ function glyphText(c,s,x,y,size,col,align,bold){
    c.stroke();gx+=aw;continue;}
   const g=f.g[chx]||f.g[chx.toUpperCase()]||f.g["?"];
   if(typeof Path2D!=="undefined"){const p=glyphPath(g);
-   c.save();c.translate(gx,y0);c.fill(p);if(bold){c.translate(0.5,0);c.fill(p);}c.restore();
+   if(tx===null){c.translate(gx,y0);}else c.translate(gx-tx,0);tx=gx;
+   c.fill(p);if(bold){c.translate(0.5,0);tx+=0.5;c.fill(p);}
    gx+=g[0]*sc;continue;}
+  flush();
   const rows=g[1];
   for(let r=0;r<rows.length;r++){const row=rows[r];
    for(let q=0;q<row.length;q++)if(row[q]==="1"){
