@@ -428,7 +428,7 @@ function drawTapes(c){
    rollDigits(c,d.tens,25,206,cyT,30,189,209,16,39,iasCol===C.red?C.w:iasCol);
    rollDigits(c,d.ones,25,223,cyT,30,205,199,22,58,iasCol===C.red?C.w:iasCol);}
   [["R",S.refs.vr,"vr"],["X",S.refs.vx,"vx"],["Y",S.refs.vy,"vy"],["G",S.refs.vglide,"vglide"]]
-   .filter(([l,v,k])=>!S.refs.on||S.refs.on[k]).forEach(([l,v])=>{ // flags ON only [guide]
+   .filter(([l,v,k])=>v!=null&&(!S.refs.on||S.refs.on[k])).forEach(([l,v])=>{ // flags ON only [guide]
    const y=clamp(yv(v),59,395); // tag pointing at the tape [guide Fig 2-3]
    poly(c,[[243,y],[249,y-8.5],[265,y-8.5],[265,y+8.5],[249,y+8.5]],C.blk);txt(c,l,256.5,y,14,C.cyn,"c");});
   // Airspeed Reference (153,30) 87x27: bug, value, small KT [guide Fig 7-9]
@@ -931,7 +931,7 @@ function dimScreen(c,l){if(l.mode==="MANUAL"&&l.pct<100){c.save();c.globalAlpha=
 function drawReferences(c){const y=pfdWin(c,"REFERENCES",S.refs.minsMode==="TEMP COMP"?217:195),R=S.refs,at=k=>R.field===k,e=Math.abs(S.timer.elapsed),two=n=>String(Math.floor(n)).padStart(2,"0");
  winLab(c,"TIMER",7,y+33);winVal(c,two(e/3600)+":"+two(e/60%60)+":"+two(e%60),70,y+33,{on:at("time"),num:"tmr"});winVal(c,S.timer.mode==="DOWN"?"DN":"UP",172,y+33,{on:at("dir")});
  winVal(c,timerPrompt(),222,y+33,{on:at("start")});winRule(c,y+47);
- [["GLIDE","vglide"],["Vr","vr"],["Vx","vx"],["Vy","vy"]].forEach(([l,k],i)=>{const yy=y+61+22*i,on=!!(R.on&&R.on[k]);
+ [["GLIDE","vglide"],["Vr","vr"],["Vx","vx"],["Vy","vy"]].filter(([l,k])=>R[k]!=null).forEach(([l,k],i)=>{const yy=y+61+22*i,on=!!(R.on&&R.on[k]);
   winLab(c,l,7,yy);winVal(c,R[k]+"KT"+(R[k]!==acft().speeds[k]?"*":""),117,yy,{on:at(k)}); // * = not the default [guide p. 51]
   winArrow(c,234,yy,-1,on);winVal(c,on?"ON":"OFF",261-txtW(c,on?"ON":"OFF",17)/2,yy,{on:at(k+".on")});winArrow(c,288,yy,1,!on);});
  winRule(c,y+163);

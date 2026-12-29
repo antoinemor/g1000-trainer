@@ -960,6 +960,42 @@ A(true, "global build instance renders");
   let said = ""; try { h.loadApproach("KCDW", r22, { activate: "now" }); } catch (e) { said = e.message; } A(/activate must be/.test(said), "a wrong activate is an error");
 }
 
+// CLR held is the default map, and no window on the PFD.
+{
+  const k = createG1000(); k.key("FPL"); k.key("CLR", "MFD", { held: true }); A(k.state.mfd.page === "NAVMAP", "CLR held: the map, from anywhere");
+  k.key("FPL", "PFD"); k.key("CLR", "PFD", { held: true }); A(!k.state.pfd.fplWindow, "and no window on the PFD"); k.destroy();
+}
+// A twin has no glide speed (the References window and the checklist are in app/harness.mjs).
+{
+  const x = createG1000(), base = x.aircraft("DA40"), twin = { ...base, id: "TWIN", speeds: { ...base.speeds, vglide: null } };
+  A(x.setAircraft(twin) && x.state.refs.vglide === null, "an airplane without a glide speed");
+  x.softkey("PFD", x.softkeyLabels("PFD").indexOf("TMR/REF")); x.drawPFD(ctx2d()); x.drawMFD(ctx2d()); x.step(1); A(true, "and its displays draw");
+  let said = ""; try { x.setAircraft({ ...base, id: "BAD", speeds: { ...base.speeds, vglide: "88" } }); } catch (e) { said = e.message; } A(/vglide must be a number, or null/.test(said), "and a wrong one is still refused");
+}
+// svt: false, an airplane without synthetic vision, whatever terrain the host has.
+{
+  const x = createG1000(), flat = { ...x.aircraft("172S"), id: "FLAT", svt: false }, terrain = await import("../dist/terrain.js");
+  const softPfd = y => { y.softkey("PFD", y.softkeyLabels("PFD").indexOf("PFD")); return y.softkeyLabels("PFD"); };
+  const y = createG1000({ aircraft: flat }); await y.registerTerrain(terrain); A(!softPfd(y).includes("SYN VIS"), "svt: false, no SYN VIS with terrain");
+  const strokes = on => { y.state.pfd.svt.terr = on; drawCalls = 0; y.drawPFD(ctx2d()); return drawCalls; }; strokes(false); A(strokes(true) === strokes(false), "and none drawn, though the airplane before it had it on");
+  const far = v => { v.state.pfd.svt.terr = true; v.setState({ lat: 10, lon: -40 }); for (let i = 0; i < 40; i++) v.step(0.05); return JSON.stringify(v.state.alerts); };
+  A(!far(y).includes("SVT"), "nor any alert about it");
+  const z = createG1000({ aircraft: "172S" }); await z.registerTerrain(terrain); A(softPfd(z).includes("SYN VIS"), "left out: SYN VIS once there is terrain, as before");
+  A(far(z).includes("SVT DISABLED"), "and its alert outside the terrain");
+}
+// demoMode "YOKE": with the autopilot off, a pilot who follows the command bars, or holds what was left.
+{
+  const start = () => { const x = createG1000({ aircraft: "182T" }); x.setState({ demoMode: "YOKE", alt: 3000, altBug: 3000, hdg: 30, trk: 30, hdgBug: 30, ias: 110, tas: 117, gs: 117, windSpd: 0 }); for (const k of ["AP", "HDG", "ALT"]) x.afcs(k); return [x, x.state, t => { for (let i = 0; i < t * 20; i++) x.step(0.05); }]; };
+  const near = (s, hdg, alt) => Math.abs(s.hdg - hdg) < 2 && Math.abs(s.alt - alt) < 40;
+  let [x, s, fly] = start(); fly(5); x.apDisc(); x.setState({ hdgBug: 90 }); fly(60);
+  A(!s.afcs.ap && s.afcs.fd && near(s, 90, 3000), "bars on: flown by hand (" + s.hdg.toFixed(0) + ", " + s.alt.toFixed(0) + ")");
+  x.afcs("FD"); x.setState({ hdgBug: 180, altBug: 5000 }); fly(60); A(!s.afcs.fd && near(s, 90, 3000), "bars off: held where they were left, whatever the bugs do");
+  [x, s, fly] = start(); fly(5); x.ga(); fly(40); A(s.alt > 3500 && Math.abs(s.hdg - 30) < 3, "a go-around climbs straight ahead");
+  x.setState({ hdgBug: 90 }); x.afcs("HDG"); fly(60); A(Math.abs(s.hdg - 90) < 2, "until a mode is selected");
+  [x, s, fly] = start(); fly(5); x.fail("ahrs"); fly(60); A(!s.afcs.ap && near(s, 30, 3000), "AHRS failed: heading and altitude held");
+  [x, s, fly] = start(); fly(5); x.fail("adc"); fly(60); A(Math.abs(s.hdg - 30) < 2 && Math.abs(s.altTrue - 3000) < 60, "air data failed: the same");
+}
+
 a.destroy(); b.destroy(); c.destroy(); g.destroy();
 A(pfdCanvas.removed === true, "destroy removes created canvases");
 console.log("ALL PACKAGE TESTS PASS");

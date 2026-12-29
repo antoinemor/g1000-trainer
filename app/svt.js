@@ -37,11 +37,11 @@ function svtGround(p){ const d=svt.db,x=clamp((p.lon-d.west)/d.step-.5,0,d.cols-
  return (h[i]*(1-u)+h[i+1]*u)*(1-v)+(h[i+d.cols]*(1-u)+h[i+d.cols+1]*u)*v; }
 // Why SVT can't be shown; "" when it can [guide troubleshooting: attitude, heading, position, databases]
 function svtWhy(){ return svt.state!=="ready"?"DATA":failOn("ahrs")?"ATTITUDE":hdgFail()?"HEADING":gpsLost()?"GPS":!svtIn(S)?"REGION":svtGl()&&Math.max(svt.db.cols,svt.db.rows)<=svt.gl.max?"":"DISPLAY"; }
-const svtFull=()=>S.pfd.svt.terr&&!svtWhy();
+const svtFull=()=>svtFitted()&&S.pfd.svt.terr&&!svtWhy();
 // The DA40's flat ground (SVT-lite, pfd.js) where terrain can't be drawn; an airplane has SVT
-// if it is fitted (aircraft.js) or once the terrain data is there
+// if its config says so (aircraft.js), or, where it says nothing, once the terrain data is there
 const svtLite=()=>!!acft().svt&&S.pfd.svt.terr&&svt.state!=="loading"&&["DATA","DISPLAY"].includes(svtWhy())&&!failOn("ahrs");
-const svtOn=()=>svtFull()||svtLite(),svtFitted=()=>svt.state!=="none"||!!acft().svt;
+const svtOn=()=>svtFull()||svtLite(),svtFitted=()=>acft().svt??svt.state!=="none"; // svt:false, none whatever the terrain
 
 // --- Camera ---
 const RAD=Math.PI/180,trueHdg=()=>S.hdg+S.magvar,trueTrk=()=>S.trk+S.magvar;
