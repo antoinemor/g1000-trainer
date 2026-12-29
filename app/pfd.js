@@ -154,10 +154,9 @@ function drawNavStatus(c,d,dis,brg){
    x+=Math.ceil(w)+7;}}
  // "TOD within 1 minute" annunciates here, in place of DIS/BRG [guide 5.1]
  {const m=vnvPrompt();if(m){txt(c,m,651,14,17,C.mag,"c");return;}} // and "BOD within 1 minute" [guide Fig 5-139]
- const no=noPos(),mag=gpsCol(C.mag);if(no)d=null;
  const v=d?U.dis(dis).replace(/NM|KM/,""):"__._",u=km?"KM":"NM",w=txtW(c,v,20);
- txt(c,"DIS",549,17,14,C.w);txt(c,v,586,14,20,mag);txt(c,u,586+Math.ceil(w)+1,17,14,mag);
- txt(c,"BRG",669,17,14,C.w);txt(c,d?ang3(dispAngle(brg)):"___°",702,14,20,mag);}
+ const no=noPos(),mag=gpsCol(C.mag),dv=no?"__._":v;txt(c,"DIS",549,17,14,C.w);txt(c,dv,586,14,20,mag);txt(c,u,586+Math.ceil(no?txtW(c,dv,20):w)+1,17,14,mag);
+ txt(c,"BRG",669,17,14,C.w);txt(c,d&&!no?ang3(dispAngle(brg)):"___°",702,14,20,mag);}
 // Frequency Transfer Arrow: one per side, beside the tuning box [guide p101, Fig 4-1]
 function transferArrow(c,x,y){rect(c,x-7,y-1,14,2,C.cyn);
  for(const d of[-1,1])poly(c,[[x+d*9,y],[x+d*4,y-5],[x+d*4,y+5]],C.cyn);}
@@ -503,7 +502,7 @@ function drawTapes(c){
   // VNV indications [guide 2.2, Fig 2-11/2-31]: magenta VNV Target
   // Altitude above the VSI and Required Vertical Speed chevron on it,
   // from "TOD within 1 minute" until the Table 2-2 removal criteria.
-  const vi=air?vnvIndications():{};
+  const vi=vnvIndications();
   if(vi.target){rect(c,809.5,44.5,55,26,C.boxBg,C.w);
    txt(c,String(S.vnv.alt),837.5,57.5,17,C.mag,"c");}
   if(vi.rvsi){const ry=clamp(228-vi.vc.vsReq*0.06952,82,374);

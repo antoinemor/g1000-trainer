@@ -1928,7 +1928,7 @@ const vnvFpa=()=>S.vnv.now??S.vnv.fpa,vnvKey=r=>r.id+":"+r.set;
 // The waypoints ahead: how far along the plan, the altitude designated, whether it can
 // be used, and the altitude worked out for the others [guide Table 5-8, p. 234]
 function vnvPath(){ const to=legTo(),own={lat:S.lat,lon:S.lon},d=activeDest(),L=aprLoaded(),v=S.vnv,out=[];
- if(!d||S.hold&&S.hold.active||ptkOn())return out; // none on a parallel track [guide p. 219]
+ if(!d||S.hold&&S.hold.active||ptkOn()||gpsLost()||failOn("adc"))return out; // none on a parallel track [guide p. 219], in dead reckoning [p. 450] or without an altitude
  let dis=distNm(own,d); const last=L?fafIdx()-(vertGuided(L)?1:0):Infinity;
  if(to<0)out.push({i:-1,id:d.id,dis});
  else for(let i=to,p;i<S.fpl.length&&(!L||i<=L.mapIdx);i++){const w=wpt(S.fpl[i]);if(!w||w.kind==="ALT")break;if(p)dis+=distNm(p,w);out.push({i,id:w.id,dis});p=w;}
