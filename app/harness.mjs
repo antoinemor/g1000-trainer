@@ -871,8 +871,8 @@ api.onSoftkey("MFD",10);A(!S.mfd.eis,"EIS BACK");
   "DA40 LEAN softkey enters lean assist [sec.3.3]");
  A(S.engine.cyl===egtRich.indexOf(Math.max(...egtRich)),
   "DA40 LEAN first highlights the hottest EGT (cyl "+(S.engine.cyl+1)+")");
- sweep(0.66); // clear of cyl 3's peak by enough EGT fall to register, short of cyl 1's
- A(S.engine.peakOrder.join()==="2","DA40 sweep: cyl 3 peaks first (1st) at mixture "+S.mixture);
+ sweep(0.68);
+ A(S.engine.peakOrder[0]===2,"DA40 sweep: cyl 3 peaks first (1st) at mixture "+S.mixture+" order "+S.engine.peakOrder);
  A(api.eisReadings().belowPeak<0,"DA40 delta-peak negative lean of first peak");
  sweep(0.50);
  A(S.engine.peakOrder.join()==="2,0,1,3","DA40 sweep: 1st..Last order "+S.engine.peakOrder);
@@ -908,6 +908,15 @@ api.onSoftkey("MFD",10);A(!S.mfd.eis,"EIS BACK");
   "182T assist identifies the first peak only (cyl "+(S.engine.peakOrder[0]+1)+")");
  api.onSoftkey("MFD",5);
  A(!S.engine.assist&&api.eisReadings().belowPeak===null,"182T ASSIST off removes peak + delta-peak");
+ // Timing: a small pull just past first peak must show delta-peak
+ // promptly, not on the mixture lag's exponential tail (was 18-23 s
+ // to 0.68, never at 0.70, with an 8 F detection gate).
+ for(const ac of ["172S","182T"]){ api.setAircraft(ac);S.mixture=1;S.mixEff=1;S.egtMix=1;
+  for(let i=0;i<400;i++)api.stepSim(1/40);
+  S.mfd.eis="LEAN";api.leanReset(true);S.mixture=0.68;let t=0;
+  while(!S.engine.peakOrder.length&&t<30){api.stepSim(1/40);t+=1/40;}
+  A(t<10,ac+" delta-peak within 10 s of a pull to 0.68 ("+t.toFixed(1)+" s)");
+  api.leanReset(false); }
  Object.assign(S,{lat:keep.lat,lon:keep.lon,alt:keep.alt,altTrue:keep.altTrue,hdg:keep.hdg,
   trk:keep.trk,ias:keep.ias,tas:keep.tas,gs:keep.gs,vs:keep.vs,pitch:keep.pitch,roll:keep.roll,
   time:keep.time,fplActive:keep.fplActive,throttle:keep.thr,mixture:keep.mix});

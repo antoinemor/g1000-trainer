@@ -2,6 +2,11 @@
 
 ## Next
 
+Lean assist shows delta-peak promptly: the peak-detection fall gate
+is 3 F, not 8, and the EGT indication lag is halved, so a small pull
+just past peak registers in seconds instead of on the mixture lag's
+exponential tail (18-23 s, or never for a smaller pull).
+
 Nav data from a host can carry its localizers too: setNavData({ localizers })
 takes the place of the bundled region's, [] is none at all, and the shapes
 of setNavData, setNavSource and setTerrain are spelled out in
