@@ -214,7 +214,9 @@ function drawTopBar(c,unit,title){
    if(on)rect(c,x-w/2,31,w,21,C.grn);txt(c,m,x,41,20,on?C.blk:C.grn,"c");};
   if(a.rollLost)lost(ann(a.rollLost),358);else if(a.rollCoupled)active(ann(a.rollCoupled),358,a.rollAuto);
   if(a.cws)txt(c,"CWS",395,41,20,C.w); // white CWS replaces AP while held [guide sec.7]
-  else if(a.ap)txt(c,"AP",395,41,20,C.grn);else if(a.apDiscUntil&&S.time<a.apDiscUntil&&Math.floor(S.time*2)%2===0)txt(c,"AP",395,41,20,C.yel);else if(a.fd)txt(c,"FD",395,41,20,C.grn); // AP disconnect yellow flash [oracle]
+  else if(a.ap)txt(c,"AP",395,41,20,C.grn);
+  else if(apAlert()&&Math.floor(S.time*2)%2===0){const auto=apAlert()==="auto"; // black on yellow, or white on red [guide Fig 7-28, 7-29]; empty with the flight director alone [Fig 7-40]
+   rect(c,393,31,txtW(c,"AP",20)+4,21,auto?C.red:C.yel);txt(c,"AP",395,41,20,auto?C.w:C.blk);}
   if(a.yd)txt(c,"YD",451,41,20,C.grn);
   if(a.pitchLost)lost(a.pitchLost,511);else if(a.pitchCoupled)active(a.pitchCoupled,511,a.pitchAuto);
   let ref=null,unit2="";
@@ -235,11 +237,9 @@ function drawTopBar(c,unit,title){
    let x=640; armed.forEach((m,i)=>{
     if(!(i===0&&ackFlash&&Math.floor(S.time*2)%2))txt(c,m,x,41,20,C.w);
     x+=txtW(c,m,20)+10;});}
-  // AFCS failure: PTCH/ROLL red boxed; both = AFCS [App A]
-  {const f=[failOn("afcsPitch")&&"PTCH",failOn("afcsRoll")&&"ROLL"].filter(Boolean);
-   if(f.length===2)f.splice(0,2,"AFCS");
-   f.forEach((m,i)=>{const w=txtW(c,m,17)+10,x=640+i*70;
-    rect(c,x-w/2,30,w,22,C.blk,C.red);txt(c,m,x,41,17,C.red,"c");});}
+  // AFCS status, above the airspeed and the attitude: one at a time, white on red [guide p. 483, Fig 7-40, Table 7-5]
+  {const p=failOn("afcsPitch"),r=failOn("afcsRoll"),m=p&&r?"AFCS":p?"PTCH":r?"ROLL":"";
+   if(m){const w=txtW(c,m,20)+8;rect(c,250,67,w,22,C.red);rect(c,250,67,w,22,null,C.w);txt(c,m,250+w/2,78,20,C.w,"c");}}
   if(S.afcs.pft)txt(c,"PFT",270,41,17,C.yel,"c");
   if(S.afcs.maxspd)txt(c,"MAXSPD",640,41,17,C.yel,"c");
  }
@@ -814,7 +814,7 @@ function pfdSoftLabels(){ let labs=[...(PFD_SOFT[S.pfdSoft]||PFD_SOFT[0])];
  if(S.pfdSoft===1)labs[1]=declutterLabel();
  if(S.pfdSoft===2&&svtFitted())labs[0]="SYN VIS"; // an option [guide Fig 8-2]
  return labs; }
-if(typeof globalThis!=="undefined")Object.assign(globalThis,{PFD_SOFT,drawTapes,softState});
+if(typeof globalThis!=="undefined")Object.assign(globalThis,{PFD_SOFT,drawTapes,drawTopBar,softState});
 // Selected = black on gray, not selected = white, dim = not available only [guide p. 17, 515]
 function softState(unit,lb){
  if(unit==="PFD"){

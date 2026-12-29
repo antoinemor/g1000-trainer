@@ -74,11 +74,12 @@
   "scripts": {
     "build": "node tools/build-package.mjs",
     "prepublishOnly": "npm test && node tools/leak-audit.mjs .",
-    "test": "node tools/ci.mjs"
+    "test": "node tools/ci.mjs",
+    "test:golden": "node tools/golden-screenshots.mjs"
   },
   "sideEffects": false,
   "type": "module",
   "types": "./index.d.ts",
   "unpkg": "./dist/index.global.js",
-  "version": "0.12.1"
+  "version": "0.13.0"
 }

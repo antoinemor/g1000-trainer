@@ -181,9 +181,10 @@ its `width`/`height` before mounting, to a whole multiple of
   LOC→GPS). Hold CWS to hand-fly with the autopilot engaged (white
   CWS replaces AP); release re-engages, holding the new reference in
   PIT/ROL/ALT/VS/FLC and returning to the previous one in
-  HDG/NAV/APR/BC/VPTH/GS/GP. AP DISC disconnects the autopilot;
-  pressing it again during the 5-second yellow AP flash silences the
-  disconnect alert.
+  HDG/NAV/APR/BC/VPTH/GS/GP. AP DISC disconnects the autopilot
+  and leaves the flight director on: AP flashes in yellow for 5 seconds,
+  or until AP DISC is pressed again. When the autopilot goes off by
+  itself, AP flashes in red until AP DISC acknowledges it.
 - `fail(name, on=true)` / `setState({fail:{ahrs:true}})` — failure
   modes per Pilot's Guide App A: `ahrs, magnetometer, adc, oat, gia1,
   gia2, com1, com2, nav1, nav2, gs1, gs2, gps1, gps2, xpdr, gea, oilP,

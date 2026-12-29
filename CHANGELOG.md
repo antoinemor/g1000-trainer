@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.0 — 2026-12-29
+
+Failures/CAS/DR, AP disconnect, PROC direct-to, smoke matrix, golden screenshots, efficiency. NOTE: state.alerts texts now whole guide messages.
+
 ## Next
 
 Nav data from a host: setNavData() and setNavSource(), for anywhere, not

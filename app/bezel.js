@@ -495,7 +495,7 @@ function buildCentrePanel(unit){
    (S.displayBackup?" · DISPLAY BACKUP reversionary":"");
   gaBtn.className="yoke-key"+(S.afcs.pitchCoupled==="GA"||S.afcs.rollCoupled==="GA"?" lit":"");
   cwsBtn.className="yoke-key"+(S.afcs.cws?" lit":"");
-  discBtn.className="yoke-key disc"+(S.afcs.apDiscUntil&&S.time<S.afcs.apDiscUntil?" lit":""); };
+  discBtn.className="yoke-key disc"+(apAlert()?" lit":""); };
  centreRefresh();
  return centreRefresh; }
 

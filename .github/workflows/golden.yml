@@ -1,0 +1,28 @@
+name: Golden screenshots
+# Separate from ci.yml on purpose: this job needs a Chrome binary and
+# compares pixels, so it can fail for renderer reasons the main suite
+# cannot. It is still a required signal for display changes — a red
+# run uploads actual/diff PNGs; inspect them before regenerating.
+on: [push, pull_request]
+jobs:
+  golden:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      # Chrome is preinstalled on GitHub-hosted Ubuntu runners; log the
+      # version so a renderer-drift failure is diagnosable from the run.
+      - run: google-chrome --version || chromium --version || chromium-browser --version
+      - name: Golden screenshot pixel-diff
+        env:
+          GOLDEN_REQUIRE: "1"
+          GOLDEN_ARTIFACTS: ${{ runner.temp }}/golden-diff
+        run: node tools/golden-screenshots.mjs
+      - name: Upload diff artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-diff
+          path: ${{ runner.temp }}/golden-diff
+          if-no-files-found: ignore
