@@ -6,7 +6,7 @@
 // radian, looking where the airplane symbol points. The screen's edges are then 29 degrees
 // left and 35 right, and 5 degrees of the pitch ladder 71 px.
 const SVT_F=817,SVT_CX=460,SVT_CY=228,SVT_H=686,FT=0.3048,NM_M=1852,EARTH_M=6371000;
-const svt={db:null,state:"none",gl:undefined}; // state: none, loading, ready
+const svt={db:null,state:"none",gl:undefined,region:null,host:false}; // state: none, loading, ready; host: terrain from setTerrain
 // The last selection is kept over a power cycle [guide p. 489]
 try{ if(typeof localStorage!=="undefined"){const v=JSON.parse(localStorage.getItem("g1000svt")||"null");if(v)for(const k in S.pfd.svt)S.pfd.svt[k]=!!v[k];} }catch(_){}
 function svtKeep(){ try{ if(typeof localStorage!=="undefined")localStorage.setItem("g1000svt",JSON.stringify(S.pfd.svt)); }catch(_){} }
@@ -21,17 +21,22 @@ function svtShores(d,b){ let at=0; const num=()=>{let n=0,k=1,q;do{q=b[at++];n+=
  const u=d.shores.unit,T=d.shores.tile; return Array.from({length:num()},()=>{ const ty=num(),tx=num();
   const rings=()=>Array.from({length:num()},()=>{let x=tx*T,y=ty*T;return Array.from({length:num()},()=>{x+=by();y+=by();return[d.west+x*u,d.north-y*u];}).flat();});
   return{b:[d.west+(tx*T-3)*u,d.north-((ty+1)*T+3)*u,d.west+((tx+1)*T+3)*u,d.north-(ty*T-3)*u],sea:rings(),lakes:rings()}; }); }
-const svtLoad=d=>svt.load||=(async()=>{ svt.state="loading";
+const svtLoad=d=>svt.load||=(async()=>{ if(svt.host)return; svt.state="loading"; svt.region="NORTHEAST USA";
  const bytes=async s=>new Uint8Array(await new Response(new Blob([Uint8Array.from(atob(s),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
- try{ if(d.wide)svt.wide=svtUnpack(d.wide,await bytes(d.wide.data)); if(d.shores)svt.shores=svtShores(d,await bytes(d.shores.data)); svt.db=svtUnpack(d,await bytes(d.data)); svt.state="ready"; }
- catch(_){ svt.state="failed"; } })();
+ try{ const wide=d.wide&&svtUnpack(d.wide,await bytes(d.wide.data)),shores=d.shores&&svtShores(d,await bytes(d.shores.data)),db=svtUnpack(d,await bytes(d.data)); if(!svt.host)Object.assign(svt,{wide,shores,db,state:"ready",region:"NORTHEAST USA"}); }
+ catch(_){ if(!svt.host)svt.state="failed"; } })();
+// A host's own terrain, decoded, in place of the last and of what was drawn or worked out from it. null: it is on its way,
+// and what there is stays while the airplane is over it
+function svtSet(d){ if(!d){ if(!svtIn(S)){Object.assign(svt,{db:null,state:"loading",region:null});S.terAlert=null;S.mfd.terPop=false;} return; }
+ Object.assign(svt,{host:true,db:{...d,levels:null},wide:d.wide&&{...d.wide,levels:null},shores:d.shores||[],region:d.region||null,state:"ready",aptKey:null,stepAt:null});
+ topoKept.length=0;topoSpan={key:""};_prof=null; }
 const svtIn=p=>{const d=svt.db;return !!d&&p.lat<d.north-.02&&p.lat>d.north-d.rows*d.step+.02&&p.lon>d.west+.02&&p.lon<d.west+d.cols*d.step-.02;};
 // Ground elevation, feet, between the cells' middles
 function svtGround(p){ const d=svt.db,x=clamp((p.lon-d.west)/d.step-.5,0,d.cols-1.001),y=clamp((d.north-p.lat)/d.step-.5,0,d.rows-1.001),
  i=Math.floor(y)*d.cols+Math.floor(x),u=x%1,v=y%1,h=d.h;
  return (h[i]*(1-u)+h[i+1]*u)*(1-v)+(h[i+d.cols]*(1-u)+h[i+d.cols+1]*u)*v; }
 // Why SVT can't be shown; "" when it can [guide troubleshooting: attitude, heading, position, databases]
-function svtWhy(){ return svt.state!=="ready"?"DATA":failOn("ahrs")?"ATTITUDE":hdgFail()?"HEADING":gpsLost()?"GPS":!svtIn(S)?"REGION":svtGl()?"":"DISPLAY"; }
+function svtWhy(){ return svt.state!=="ready"?"DATA":failOn("ahrs")?"ATTITUDE":hdgFail()?"HEADING":gpsLost()?"GPS":!svtIn(S)?"REGION":svtGl()&&Math.max(svt.db.cols,svt.db.rows)<=svt.gl.max?"":"DISPLAY"; }
 const svtFull=()=>S.pfd.svt.terr&&!svtWhy();
 // The DA40's flat ground (SVT-lite, pfd.js) where terrain can't be drawn; an airplane has SVT
 // if it is fitted (aircraft.js) or once the terrain data is there
@@ -108,7 +113,7 @@ void main(){if(g.x>hole.x&&g.x<hole.z&&g.y>hole.y&&g.y<hole.w)discard;
 function svtGl(){ if(svt.gl!==undefined)return svt.gl; svt.gl=null;
  if(typeof document==="undefined"||!svt.db)return null;
  const cv=document.createElement("canvas"),gl=cv.getContext("webgl2",{antialias:true,depth:true,alpha:true});
- if(!gl||typeof gl.texImage2D!=="function"||!(gl.MAX_TEXTURE_SIZE>0)||gl.getParameter(gl.MAX_TEXTURE_SIZE)<svt.db.cols)return null;
+ if(!gl||typeof gl.texImage2D!=="function"||!(gl.MAX_TEXTURE_SIZE>0))return null;
  cv.addEventListener("webglcontextlost",ev=>{ev.preventDefault();svt.gl=null;});
  cv.addEventListener("webglcontextrestored",()=>{svt.gl=undefined;});
  const pr=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,SVT_VS],[gl.FRAGMENT_SHADER,SVT_FS]]){const sh=gl.createShader(t);gl.shaderSource(sh,s);gl.compileShader(sh);
@@ -120,15 +125,17 @@ function svtGl(){ if(svt.gl!==undefined)return svt.gl; svt.gl=null;
  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,v,gl.STATIC_DRAW);
  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,ix,gl.STATIC_DRAW);
  const at=gl.getAttribLocation(pr,"a");gl.enableVertexAttribArray(at);gl.vertexAttribPointer(at,2,gl.FLOAT,false,0,0);
- const tex=(unit,inner,form,type,data,filter)=>{gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
-  gl.texImage2D(gl.TEXTURE_2D,0,inner,svt.db.cols,svt.db.rows,0,form,type,data);for(const p of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,p,filter);
+ const tex=(unit,filter)=>{gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);for(const p of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,p,filter);
   for(const p of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,p,gl.CLAMP_TO_EDGE);};
- tex(0,gl.R16I,gl.RED_INTEGER,gl.SHORT,svt.db.h,gl.NEAREST);tex(1,gl.R8,gl.RED,gl.UNSIGNED_BYTE,svt.db.wet,gl.LINEAR);
+ tex(0,gl.NEAREST);tex(1,gl.LINEAR);
  gl.useProgram(pr);gl.enable(gl.DEPTH_TEST);
  const u=n=>gl.getUniformLocation(pr,n);gl.uniform1i(u("H"),0);gl.uniform1i(u("W"),1);
- return svt.gl={cv,gl,n:ix.length,u:Object.fromEntries(["oc","eye","cell","s","alt","lat","dlat","M","hole","minutes","al","al2"].map(n=>[n,u(n)]))}; }
+ return svt.gl={cv,gl,db:null,max:gl.getParameter(gl.MAX_TEXTURE_SIZE),n:ix.length,u:Object.fromEntries(["oc","eye","cell","s","alt","lat","dlat","M","hole","minutes","al","al2"].map(n=>[n,u(n)]))}; }
+// The heights and the water into the two textures, again when the terrain is another
+function svtFill(G){ const{gl}=G,d=G.db=svt.db; [[gl.R16I,gl.RED_INTEGER,gl.SHORT,d.h],[gl.R8,gl.RED,gl.UNSIGNED_BYTE,d.wet]].forEach(([inner,form,type,data],i)=>{
+ gl.activeTexture(gl.TEXTURE0+i);gl.texImage2D(gl.TEXTURE_2D,0,inner,d.cols,d.rows,0,form,type,data);}); }
 // The terrain at density k, sky left clear
-function svtRender(cam,k,alert){ const G=svtGl(),{gl,cv,u}=G,d=svt.db,w=Math.round(1024*k),h=Math.round(SVT_H*k);
+function svtRender(cam,k,alert){ const G=svtGl(),{gl,cv,u}=G,d=svt.db,w=Math.round(1024*k),h=Math.round(SVT_H*k); if(G.db!==d)svtFill(G);
  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;} gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  const zn=12,zf=5e5,A=(zf+zn)/(zf-zn),B=-2*zf*zn/(zf-zn),M=new Float32Array(16);
  for(let i=0;i<3;i++){const r=cam.right[i],q=cam.up[i],f=cam.fwd[i];
@@ -152,14 +159,15 @@ const svtGlide=(p,at)=>{const[alt,deg]=p.gp||[(at.elev||(p.rw||[])[2]||0)+50,3];
 function svtRoute(){ const lab=cdiLabel(),sel=S.altBug;
  if(!navSignal(lab))return[];
  if(lab.startsWith("LOC")){const l=locOf(lab);if(!l)return[];
-  const slope=l.ils&&!failOn("gs"+(navIdx(lab)+1))?svtGlide(l.p,l.at):null; // level at the selected altitude, then down the glideslope
-  return[{a:destPt(l.at,l.crs+180,18),b:l.at,col:C.grn,final:true,alt:nm=>slope?Math.min(sel,slope(nm)):sel}];}
+  const on=l.thr?distNm(l.at,l.thr):0,end=on?destPt(l.at,l.crs+180,on):l.at, // abeam the threshold: the antenna is at the far end
+   slope=l.ils&&!failOn("gs"+(navIdx(lab)+1))?svtGlide(l.p,l.thr||l.at):null; // level at the selected altitude, then down the glideslope
+  return[{a:destPt(l.at,l.crs+180,18+on),b:end,col:C.grn,final:true,alt:nm=>slope?Math.min(sel,slope(nm)):sel}];}
  if(lab!=="GPS")return[];
  const b0=activeDest(),L=aprLoaded(),to=legTo(),out=[]; if(!b0)return out;
  const rows=S.vnv.active?vnvPath().filter(r=>r.ok):[],tan=Math.tan(vnvFpa()*RAD)*6076,down=rows.length&&sel<S.alt-100&&rows[0].set<S.alt-100,top=down?S.alt:sel;
  // Down only on a programmed descent, with a lower altitude selected; otherwise level at the higher of the two
  const plan=x=>{let from=top;for(const r of rows){if(x<=r.at)return Math.min(from,r.set+(r.at-x)*tan);from=r.set;}return rows.length?from:0;};
- const own={lat:S.lat,lon:S.lon},slope=L&&vertGuided(L)&&["LPV","L/VNAV","LNAV+V"].includes(L.service)&&wpt(S.fpl[L.mapIdx])?svtGlide(L.p||{},wpt(S.fpl[L.mapIdx])):null;
+ const own={lat:S.lat,lon:S.lon},slope=L&&vertGuided(L)&&["LPV","L/VNAV","LNAV+V"].includes(aprService(L))&&wpt(S.fpl[L.mapIdx])?svtGlide(L.p||{},wpt(S.fpl[L.mapIdx])):null;
  let gone=distNm(own,b0),a=legFrom()||(S.directTo?S.dtoFrom:null)||own;
  const last=to<0||obsLabel()||S.hold&&S.hold.active?to:L&&!S.proc.missedActive?L.mapIdx:S.fpl.length-1;
  for(let i=to,b=b0;b;){ if(b.kind==="ALT"&&!(L&&i>L.mapIdx))break; // a heading to an altitude isn't shown

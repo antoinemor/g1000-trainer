@@ -406,6 +406,8 @@ function ringBox(r){ let b=_ringBox.get(r); if(b)return b;
  for(let i=0;i<r.length;i+=2){b[0]=Math.min(b[0],r[i]);b[2]=Math.max(b[2],r[i]);
   b[1]=Math.min(b[1],r[i+1]);b[3]=Math.max(b[3],r[i+1]);}
  _ringBox.set(r,b); return b; }
+// A big circle, or an arc of one, as chords: iPadOS Safari draws the outline of a path that is one arc() outside the clip too, over what is around the map
+function circlePath(c,x,y,r,from=0,to=2*Math.PI){ const n=Math.max(2,Math.ceil((to-from)*90/Math.PI)); for(let i=0;i<=n;i++){const a=from+(to-from)*i/n;i?c.lineTo(x+Math.cos(a)*r,y+Math.sin(a)*r):c.moveTo(x+Math.cos(a)*r,y+Math.sin(a)*r);} }
 function projLL(lon,lat,cx,cy,scale,rot,panX,panY){
  let x=(lon-S.lon)*lonNm(),y=-(lat-S.lat)*60;
  if(rot){const a=-rot*Math.PI/180,rx=x*Math.cos(a)-y*Math.sin(a),ry=x*Math.sin(a)+y*Math.cos(a);x=rx;y=ry;}
@@ -760,7 +762,7 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
   if(!itemNm&&p.kind==="VOR"&&p.sub!=="DME"&&rangeNm>=2&&rangeNm<=80&&
      x>mx-rr-10&&x<mx+mw+rr+10&&y>my-rr-10&&y<my+mh+rr+10){
    c.save();c.strokeStyle=ink;c.lineWidth=1;
-   c.beginPath();c.arc(x,y,rr,0,7);c.stroke();
+   c.beginPath();circlePath(c,x,y,rr);c.stroke();
    for(let d=0;d<360;d+=5){const a=(d+S.magvar-rot-90)*Math.PI/180;
     LN(c,x+Math.cos(a)*0.95*rr,y+Math.sin(a)*0.95*rr,
        x+Math.cos(a)*rr,y+Math.sin(a)*rr,ink,1);}
@@ -1149,11 +1151,11 @@ function mapTags(c,x,y,w,h,k,full){ const up={"N-UP":"NORTH UP","TRK-UP":"TRK UP
 function procMapPreview(c,x,y,w,h,legs,at,o={}){
  c.save();c.beginPath();c.rect(x,y,w,h);c.clip();
  // The route in the middle, in the first range that holds all of it [I]; a single waypoint in 12.5 NM [guide Fig 5-51]
- const q0=(legs||[]).map(id=>typeof id==="string"?wpt(id):id).filter(Boolean),own={lat:S.lat,lon:S.lon},mid=at||(q0.length?{lat:(Math.min(...q0.map(q=>q.lat))+Math.max(...q0.map(q=>q.lat)))/2,lon:(Math.min(...q0.map(q=>q.lon))+Math.max(...q0.map(q=>q.lon)))/2}:own);
+ const way=(legs||[]).map(id=>typeof id==="string"?wpt(id):id).filter(Boolean),q0=[...way,...o.also||[]],own={lat:S.lat,lon:S.lon},mid=at||(q0.length?{lat:(Math.min(...q0.map(q=>q.lat))+Math.max(...q0.map(q=>q.lat)))/2,lon:(Math.min(...q0.map(q=>q.lon))+Math.max(...q0.map(q=>q.lon)))/2}:own);
  const tall=o.tall||686,far=Math.max(3,...q0.map(q=>distNm(mid,q))),fit=RANGE_STEPS.findIndex(r=>r>=tall*2.3*far/Math.min(w,h)),k=o.k??(at||q0.length<2?18:fit<0?RANGE_STEPS.length-1:fit),scale=tall/RANGE_STEPS[k];
  const[ox,oy]=proj(mid,0,0,scale,rotForOrient()),cx=x+w/2-ox,cy=y+h/2-oy;
  drawTerrain(c,x,y,w,h,cx,cy,scale,rotForOrient());if(o.under)o.under(cx,cy,scale);
- mapRoute=at||q0.length<2?null:{pts:q0,airways:o.airways};
+ mapRoute=at||way.length<2?null:{pts:way,airways:o.airways};
  drawMapSymbols(c,cx,cy,scale,[x,y,w,h],[[x+w-98,y,x+w,y+28],[x+w-80,y+h-26,x+w,y+h]]);mapRoute=null;
  drawOwnshipMap(c,cx,cy,S.hdg+S.magvar-rotForOrient());
  if(o.over)o.over(cx,cy,scale);
@@ -1184,8 +1186,9 @@ function drawPROC(c,look){
   const kindName={APR:"APPROACH",ARR:"ARRIVAL",DEP:"DEPARTURE"}[P.kind];
   const p=procSel(),trans=procTrans(),rwy=procRwy();
   const legs=p?P.kind==="APR"?procLegs(p,trans,P.kind):routeLegs(P.kind,p,trans,rwy):[];
-  const at=id=>p&&p.rw&&id===p.map?{id,lat:p.rw[0],lon:p.rw[1],kind:"RWY"}:wpt(id); // its runway may not be a waypoint yet
-  if(look)wptMap(c,null,legs.length>1?{legs:legs.map(at)}:{legs:[look.s]});else procMapPreview(c,0,0,588,686,legs.map(at));
+  const all=p&&P.kind==="APR"&&aprPreview(S.procAirport,p,trans),at=all?all.at:wpt,pts=all?all.pts:legs.map(at),h=all&&all.hold,hf=h&&wpt(h.fix),hl=h&&(h.mode==="DIST"?h.len:2*h.len); // a minute is some 2 NM
+  const more=h?{also:[destPt(hf,holdInbound(h)+180,hl+1),destPt(hf,holdInbound(h),1)],over:(cx,cy,sc)=>drawHoldTrack(c,h,...proj(hf,cx,cy,sc,rotForOrient()),sc,rotForOrient())}:{};
+  if(look)wptMap(c,null,pts.length>1?{legs:pts,...more}:{legs:[look.s]});else procMapPreview(c,0,0,588,686,pts,null,more);
   // The boxes of guide Fig 5-95 and 5-131, top to bottom; the field the cursor is on is a cyan bar
   const apr=P.kind==="APR",a0=wpt(S.procAirport)||{},on=st=>P.stage===st&&(!look||look.on),X=604,up=apr&&look?63:0; // no channel to enter there
   const field=(st,title,y,s,small)=>{gbox(c,597,y,270,44,title);if(on(st)&&!P.chan)rect(c,601,y+14,250,20,C.cyn);

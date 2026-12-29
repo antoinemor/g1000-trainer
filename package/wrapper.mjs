@@ -98,6 +98,7 @@ export function createG1000(options = {}) {
       addWaypoints([leg]);
       return leg.id;
     });
+    if (!ids.length) clearPlan(); // with what was loaded into it
     S.fpl = ids;
     S.fplActive = Math.min(Math.max(opts.activeLeg ?? 0, 0), Math.max(ids.length - 2, 0));
     S.fplCursor = Math.min(S.fplActive + 1, Math.max(ids.length - 1, 0));
@@ -193,6 +194,16 @@ export function createG1000(options = {}) {
       const d = data && data.default ? data.default : data;
       if (!d || !d.TERRAIN) throw new TypeError("registerTerrain: pass the g1000-trainer/terrain module");
       return svtLoad(d.TERRAIN).then(() => svt.state === "ready");
+    },
+    // A host's own terrain around the airplane, again as it flies on (docs/embedding.md)
+    setTerrain(data) {
+      const grid = (g, need) => { if (!(g && g.h instanceof Int16Array && g.cols > 1 && g.rows > 1 && g.h.length === g.cols * g.rows && g.step > 0 && Number.isFinite(g.north) && Number.isFinite(g.west)))
+        throw new TypeError("setTerrain: " + need + " {north, west, step, cols, rows, h}, h an Int16Array with a height for each cell"); };
+      if (data) {
+        grid(data, "needs"); if (data.wide) grid(data.wide, "wide needs");
+        if (!(data.wet instanceof Uint8Array && data.wet.length === data.h.length)) throw new TypeError("setTerrain: wet must be a Uint8Array, 0 or 255 for each cell");
+      }
+      svtSet(data || null);
     },
     // Opt-in live weather. Hosted free tiers (RainViewer, Open-Meteo)
     // are non-commercial/educational — see NOTICE before enabling in a

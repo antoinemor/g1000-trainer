@@ -88,6 +88,34 @@ a.setState({ cdiSource: "GPS" });
   A((await GET({ url: "/?product=icing&alt=9001" })).status === 400, "example server: only what the unit asks for");
 }
 
+// FPL closes to the page it was opened from, by way of PROC too.
+{
+  const k = createG1000(), pages = (...keys) => keys.map(x => { k.key(x); return k.state.mfd.page; }).join();
+  A(pages("FPL", "FPL") === "FPL,NAVMAP", "FPL again closes the flight plan");
+  A(pages("PROC", "FPL", "FPL") === "PROC,FPL,NAVMAP" && pages("FPL", "PROC", "FPL", "FPL") === "FPL,PROC,FPL,NAVMAP", "after PROC as well");
+  k.setState({ mfd: { ...k.state.mfd, page: "TRIP" } }); A(pages("PROC", "FPL", "FPL") === "PROC,FPL,TRIP", "and to another page than the map"); k.destroy();
+}
+
+// An empty flight plan takes what was loaded with it.
+{
+  const k = createG1000({ flightPlan: ["KCDW", "TUGGZ", "KTEB"] }), s = k.state;
+  Object.assign(s.proc, { active: true, vtf: true }); s.proc.loaded.APR = { apt: "KTEB", name: "ILS RWY 19", faf: "TUGGZ", start: 1, mapIdx: 2, missed: [] };
+  Object.assign(s, { directTo: "TUGGZ", hold: { fix: "TUGGZ", active: true }, holds: [{ fix: "TUGGZ" }] });
+  k.setFlightPlan([]);
+  A(!s.fpl.length && !s.proc.loaded.APR && !s.proc.active && !s.proc.vtf && !s.directTo && !s.hold && !s.holds.length, "an empty flight plan: no approach, Direct-To or hold either");
+  k.setFlightPlan(["KCDW", "KTEB"]); A(s.fpl.join() === "KCDW,KTEB" && !s.proc.loaded.APR, "nor in the next one"); k.destroy();
+}
+
+// Big circles on a map are chords: iPadOS Safari draws a lone arc's outline outside the clip.
+{
+  let path = [], big = 0, chords = 0;
+  const c = new Proxy(ctx2d(), { get: (t, k) => k in t ? t[k] : (...v) => { if (k === "beginPath") path = []; else if (/^(arc|moveTo|lineTo|rect)$/.test(k)) path.push([k, ...v]);
+    else if (k === "stroke") { if (path.length === 1 && path[0][0] === "arc" && path[0][3] > 25) big++; if (path.length > 180 && path.slice(1).every(p => p[0] === "lineTo")) chords++; } } });
+  const k = createG1000(), s = k.state;
+  k.setState({ lat: 40.9, lon: -74.3, alt: 2500, altBug: 4000, vs: 500, gs: 110 }); k.drawMFD(c); s.mfd.mapCfg.fuelRng.on = s.mfd.mapCfg.altArc = true; s.engine.ff = 10; chords = big = 0;
+  s.mfd.rangeIdx = 16; s.mfd.range = 20; k.drawMFD(c);
+  A(chords >= 4 && !big, "VOR roses, fuel rings and the altitude arc are chords: " + [chords, big]); k.destroy();
+
 // Nav data of a host's own, around Denver: made up here, two of its places share an identifier.
 {
   const { createG1000: core } = await import("../dist/core.js"), M = "\u2060";
@@ -651,6 +679,30 @@ A(true, "render with charts registered");
 A(await a.registerTerrain(await import("../dist/terrain.js")) === true, "terrain registers");
 a.state.pfd.svt.terr = true; a.render(); a.state.pfd.svt.terr = false;
 A(true, "SYN TERR without WebGL: the plain attitude");
+// Terrain of a host's own, made up here: level ground, two degrees square, around the airplane and then elsewhere.
+{
+  const terrain = await import("../dist/terrain.js"), n = 80, flat = (north, west, ft, more) => ({ north, west, step: 2 / n, cols: n, rows: n, h: new Int16Array(n * n).fill(ft), wet: new Uint8Array(n * n), ...more });
+  const x = createG1000({ aircraft: "172S" }), s = x.state, fly = () => { for (let i = 0; i < 30; i++) x.step(0.05); x.drawPFD(ctx2d()); x.drawMFD(ctx2d()); return s.terAlert; };
+  const vis = g => { g.state.pfdSoft = 0; const l = []; for (const page of [null, "PFD"]) { if (page) g.softkey("PFD", g.softkeyLabels("PFD").indexOf(page)); l.push(...g.softkeyLabels("PFD")); } g.softkey("PFD", g.softkeyLabels("PFD").indexOf("BACK")); return l.includes("SYN VIS"); };
+  A(!vis(x) && !fly(), "a page that gives no terrain has no SYN VIS on the 172S, as before");
+  x.setFlightPlan([]); x.setState({ lat: 39.5, lon: -105.2, alt: 9500, gs: 120, trk: 90, hdg: 90, vs: 0, magvar: 8 });
+  x.setTerrain(null); A(!fly() && s.mfd.terPop !== true, "null: drawn while it is on its way, no alert");
+  x.setTerrain(flat(40, -106, 9000)); A(vis(x) && fly() && s.terAlert.kind === "TERRAIN", "SYN VIS, and a terrain alert 500 ft over ground of 9,000 ft");
+  x.setTerrain(null); A(fly(), "null again: what there is stays while the airplane is over it");
+  x.setTerrain(flat(40, -106, 100)); A(!fly(), "no alert over the low ground that takes its place");
+  x.setState({ lat: 30.5, lon: -95, alt: 9500, altTrue: 9500 }); A(!fly(), "none where the terrain has ended");
+  x.setTerrain(flat(31, -96, 9000)); A(fly(), "and one again over the next region");
+  x.setState({ lat: 39.5, lon: -105.2, alt: 9500, altTrue: 9500 }); x.setTerrain(null); A(!fly(), "null somewhere else: the alert goes with the last region");
+  x.addWaypoints([{ id: "KAAA", kind: "APT", lat: 39.5, lon: -105.2, elev: 9000 }]); x.setState({ lat: 39.5, lon: -105.25, alt: 9150, altTrue: 9150, gs: 90, vs: 0 });
+  x.setTerrain(flat(40, -106, 9000)); const without = !!fly(); x.setState({ lat: 39.5, lon: -105.202, alt: 9100, altTrue: 9100 });
+  x.setTerrain(flat(40, -106, 9000, { runways: { KAAA: [["09", 39.5, -105.21, 9000, "27", 39.5, -105.18, 9000, 100]] } })); A(without && !fly(), "none over a runway of the host's");
+  const said = d => { try { x.setTerrain(d); return ""; } catch (e) { return e instanceof TypeError ? e.message : "?"; } }, ok = flat(40, -106, 100);
+  A(/each cell/.test(said({ ...ok, h: new Int16Array(3) })) && /each cell/.test(said({ ...ok, wet: new Uint8Array(3) })) && /Int16Array/.test(said({ ...ok, h: [...ok.h] })) && /^setTerrain: wide/.test(said({ ...ok, wide: { ...ok, rows: 2 } })), "arrays of the wrong size or kind are refused");
+  const low = async g => { const known = await g.registerTerrain(terrain); g.setState({ lat: 41, lon: -74.4, alt: 700, altTrue: 700, gs: 120, trk: 0, hdg: 0, vs: 0, terInh: false }); for (let i = 0; i < 30; i++) g.step(0.05); return known && !!g.state.terAlert; };
+  A(await low(createG1000({ aircraft: "172S" })) && !(await low(x)), "the host's stays if the module comes after"); x.destroy();
+  const y = createG1000({ aircraft: "172S" }), coming = y.registerTerrain(terrain); y.setTerrain(flat(41.5, -75, 9000)); await coming;
+  y.setState({ lat: 40.9, lon: -74.3, alt: 9500, gs: 120, vs: 0 }); for (let i = 0; i < 30; i++) y.step(0.05); A(y.state.terAlert, "or while the module is unpacked"); y.destroy();
+}
 // No signal: no deviation bar or TO/FROM; NO DATA in the bearing windows [guide p57-62].
 {
   const drawn = [];
