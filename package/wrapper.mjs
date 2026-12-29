@@ -179,6 +179,10 @@ export function createG1000(options = {}) {
     addWaypoints,
     // A copy of a known waypoint, to see whether it is the one you mean.
     waypoint: id => { const w = wpt(id); return w ? { ...w } : null; },
+    // Your own nav data, any time, in place of the bundled region; and where to
+    // ask for a place that isn't in it (docs/embedding.md).
+    setNavData: data => { setNavData(data || {}); },
+    setNavSource: source => { NAVD.source = source || null; },
     // One of the built-in airplanes by id, or your own config with an id.
     setAircraft(aircraft) {
       if (typeof aircraft === "string") return setAircraft(aircraft);

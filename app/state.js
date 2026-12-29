@@ -56,14 +56,21 @@ const PROCDB={
             {name:"RNAV (GPS) RWY 22R",legs:["SBJ","JIMMI","KEWR"],trans:["SBJ","VECTORS"],rwy:"22R",missed:["SBJ"]}],
        ARR:[{name:"VALRE ARRIVAL",legs:["SBJ","VALRE","KEWR"],trans:["SBJ","VALRE"],rwy:"04L"}],
        DEP:[{name:"EWR DEPARTURE",legs:["KEWR","VALRE","SBJ"],trans:["SBJ","COL"],rwy:"22R"}]}};
+// Nav data from outside, in place of what comes with the trainer (setNavData), and where to ask for what isn't near
+const NAVD={airways:null,mora:null,map:null,obstacles:null,locs:null,region:null,cycle:null,source:null};
+const navAirways=()=>NAVD.airways||(typeof FAA_AIRWAYS==="undefined"?[]:FAA_AIRWAYS),navMora=()=>NAVD.mora||(typeof FAA_MORA==="undefined"?null:FAA_MORA),
+ navMap=()=>NAVD.map||(typeof MAP_DATA==="undefined"?null:MAP_DATA),navObstacles=()=>NAVD.obstacles||(typeof OBSTACLES==="undefined"?[]:OBSTACLES);
+// Several places can share an identifier. Each has an id of its own: one the plain letters, the others with marks after
+// them that are never drawn. So a flight plan and a procedure mean one place
+const MARK="\u2060",identOf=id=>typeof id==="string"&&id.includes(MARK)?id.slice(0,id.indexOf(MARK)):id;
 // Where each was found last: every step of the simulation asks many times
 const _wptAt=new Map();
 const wpt=id=>{ if(!id)return undefined; // unset fields ask every substep; a rescan of ~1800 FAA points each was a third of stepSim's cost
  const w=WPTS[_wptAt.get(id)]; if(w&&w.id===id)return w;
- const i=WPTS.findIndex(x=>x.id===id); _wptAt.set(id,i); return WPTS[i]||airwayFix(id); };
+ const i=WPTS.findIndex(x=>x.id===id); if(i<0){const far=NAVD.source&&NAVD.source.point(id);if(far){_wptAt.set(id,WPTS.push(far)-1);return far;}} _wptAt.set(id,i); return WPTS[i]||airwayFix(id); };
 let _airwayFixes=null; // the airways' fixes that are not among the waypoints
-function airwayFix(id){ if(typeof FAA_AIRWAYS==="undefined")return undefined;
- if(!_airwayFixes){_airwayFixes=new Map();for(const a of FAA_AIRWAYS)a.f.forEach((f,i)=>_airwayFixes.set(f,{id:f,name:f+" fix",lat:a.p[2*i+1],lon:a.p[2*i],kind:"FIX",freq:null}));}
+function airwayFix(id){
+ if(!_airwayFixes){_airwayFixes=new Map();for(const a of navAirways())a.f.forEach((f,i)=>_airwayFixes.set(f,{id:f,name:f+" fix",lat:a.p[2*i+1],lon:a.p[2*i],kind:"FIX",freq:null}));}
  return _airwayFixes.get(id); }
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const lonNm=()=>60*Math.cos(S.lat*Math.PI/180); // NM in a degree of longitude, where the airplane is
@@ -283,7 +290,11 @@ function cdiFullScale(){ const auto={ENR:2,TERM:1}[S.phase]; if(auto)return cdiS
 // CDI sources GPS/VOR1/VOR2/LOC1/LOC2 [guide]. LOC annunciation follows the
 // tuned NAV1/NAV2 frequency being in the LOC band (108.10-111.95 odd tenths);
 // VOR1/VOR2 use the station matching NAV1/NAV2 active freq (synthetic DB).
-function navStation(i){ const f=S.nav[i].a; return WPTS.find(w=>w.kind==="VOR"&&Math.abs(w.freq-f)<0.005)||null; }
+function navStation(i){ return vorOn(S.nav[i].a); }
+// The nearest VOR on a frequency: none is received farther than 130 NM [AIM 1-1-8]
+let _vors=null;
+function vorOn(f){ if(!_vors||_vors.n!==WPTS.length)_vors={n:WPTS.length,l:WPTS.filter(w=>w.kind==="VOR")}; let best=null,d=130;
+ for(const w of _vors.l)if(Math.abs(w.freq-f)<0.005){const e=distNm(S,w);if(e<d){d=e;best=w;}} return best; }
 function isLocFreq(f){ return f>=108.1&&f<=111.95&&Math.floor(f*10+0.001)%2===1; } // odd tenths (109.35 = 109.3 channel)
 const navIdx=lab=>lab.endsWith("2")?1:0; // VORn/LOCn share the NAVn receiver
 function cdiLabel(){ if(S.cdiSource==="GPS")return "GPS";
@@ -292,6 +303,10 @@ function cdiLabel(){ if(S.cdiSource==="GPS")return "GPS";
 // one within 18 NM whose approach side the airplane is on (two ends of a runway may share one).
 let _locs=null;
 function locOf(lab){ const f=S.nav[navIdx(lab)].a,L=aprLoaded(),own={lat:S.lat,lon:S.lon},key=x=>(+x).toFixed(2);
+ if(NAVD.locs&&!(L&&!L.p)){ if(!_locs){_locs={};for(const x of NAVD.locs)(_locs[key(x.freq)]||=[]).push(x);}
+  const all=(_locs[key(f)]||[]).map(x=>({x,nm:distNm(own,x),crs:wrap360(x.t-S.magvar)})),on=({x,crs})=>({apt:x.apt,at:x,thr:x.thr&&{lat:x.thr[0],lon:x.thr[1],elev:x.thr[2]},p:x.gs?{gp:[x.thr[2]+x.gs[1],x.gs[0]]}:{},ils:!!x.gs,crs,half:x.w/2});
+  const mine=L&&L.freq&&Math.abs(+L.freq-f)<0.005&&all.find(a=>a.x.apt===L.apt&&a.x.rwy===L.p.rwy&&a.nm<=60); if(mine)return on(mine);
+  const near=all.filter(a=>a.nm<=20).map(a=>({...a,off:Math.abs(angDiff(brgTo(own,a.x),a.crs))})).sort((a,b)=>(a.off>90)-(b.off>90)||a.nm-b.nm)[0]; return near?on(near):null; }
  if(!_locs){_locs={};for(const[apt,e]of Object.entries(PROCDB))for(const p of e.APR||[])if(p.freq&&p.rw&&/^[IL]/.test(p.cifp)){
   const at={lat:p.rw[0],lon:p.rw[1],elev:p.rw[2]},faf=wpt(p.faf);(_locs[key(p.freq)]||=[]).push({apt,p,at,ils:/^I/.test(p.cifp),crs:faf?brgTo(faf,at):p.crs||0});}}
  if(L&&!L.p)return S.proc.active&&wpt(S.fpl[L.mapIdx])?{apt:L.apt,p:L,at:wpt(S.fpl[L.mapIdx]),ils:/ILS/.test(L.name),crs:finalCourse()}:null; // an approach given from outside, without FAA data
@@ -347,7 +362,7 @@ function cdiDev(){ const m=measured("cdi"); if(m!==undefined)return m??0; const 
  const loc=lab.startsWith("LOC")&&locOf(lab);
  if(loc){ const m=loc.at,xtk=xtkFrom(destPt(m,loc.crs+180,30),m); // the final approach course, whatever leg is active
   const d=Math.max(distNm({lat:S.lat,lon:S.lon},m),0.2);
-  return clamp(-xtk/(d*Math.tan(2.5*Math.PI/180)),-1.25,1.25); } // LOC 2.5deg FS [E/I]
+  return clamp(-xtk/(d*Math.tan((loc.half||2.5)*Math.PI/180)),-1.25,1.25); } // its own width, else LOC 2.5deg FS [E/I]
  const t=navStation(navIdx(lab)); if(!t)return 0;
  const b=brgTo({lat:S.lat,lon:S.lon},t);
  const fs=lab.startsWith("LOC")?2.5:10; // degrees full-scale [guide approx]
@@ -371,7 +386,7 @@ function vertDev(){ const m=measured("vertical"); if(m!==undefined)return m&&m.k
  const lab=cdiLabel(),L=aprLoaded();
  if(!navSignal(lab))return null;
  const loc=lab.startsWith("LOC")&&locOf(lab);
- if(loc)return loc.ils&&!failOn("gs"+(navIdx(lab)+1))&&distNm({lat:S.lat,lon:S.lon},loc.at)<=15?{kind:"GS",dev:pathDev(loc.p,loc.at)}:null; // a localizer alone has none
+ if(loc)return loc.ils&&!failOn("gs"+(navIdx(lab)+1))&&distNm({lat:S.lat,lon:S.lon},loc.at)<=15?{kind:"GS",dev:pathDev(loc.p,loc.thr||loc.at)}:null; // a localizer alone has none
  if(lab==="GPS"&&L&&["LPV","L/VNAV","LNAV+V"].includes(L.service)&&onApproach()&&!S.proc.susp)return {kind:"GP",dev:pathDev(L.p||{},wpt(S.fpl[L.mapIdx]))};
  return null; }
 // VOR, LOC and back course: toward the needle, at 45 degrees to the course at most
@@ -1071,8 +1086,7 @@ function clearPlan(){ const L=aprLoaded(); if(L)aprWpts(L.apt,L.p,false);
 // Airways from FAA CIFP ER records (data-faa.js FAA_AIRWAYS, fix-id
 // sequences). Expand route between two fixes for FPL entry.
 function airwayFixes(route,from,to){
- if(typeof FAA_AIRWAYS==="undefined")return null;
- for(const aw of FAA_AIRWAYS){ if(aw.id!==route)continue;
+ for(const aw of navAirways()){ if(aw.id!==route)continue;
   const i=aw.f.indexOf(from),j=aw.f.indexOf(to);
   if(i<0||j<0)continue;
   const seg=aw.f.slice(Math.min(i,j),Math.max(i,j)+1);
@@ -1478,9 +1492,9 @@ function planEdit(i,fn){ const p=S.mfd.catalog[i],ask0=S.fmsAsk; if(!p)return fa
  if(q&&q!==ask0&&q.act){const act=q.act;q.act=()=>planEdit(i,act);} catKeep(); return out; }
 // --- Select Airway [guide p. 202-204, 259] ---
 const AWY_ORDER=id=>/^[VT]/.test(id)?0:/^[JQ]/.test(id)?2:1; // low, all altitudes, high
-function airwaysAt(id){ if(typeof FAA_AIRWAYS==="undefined"||!id)return[];
- return[...new Set(FAA_AIRWAYS.filter(a=>a.f.includes(id)).map(a=>a.id))].sort((a,b)=>AWY_ORDER(a)-AWY_ORDER(b)||(a<b?-1:1)); }
-const airwayWith=(id,...fixes)=>FAA_AIRWAYS.find(a=>a.id===id&&fixes.every(f=>a.f.includes(f)));
+function airwaysAt(id){ if(!id)return[];
+ return[...new Set(navAirways().filter(a=>a.f.includes(id)).map(a=>a.id))].sort((a,b)=>AWY_ORDER(a)-AWY_ORDER(b)||(a<b?-1:1)); }
+const airwayWith=(id,...fixes)=>navAirways().find(a=>a.id===id&&fixes.every(f=>a.f.includes(f)));
 // The airway starts at the waypoint ahead of the cursor, not one of an arrival or an approach
 function airwayEntry(){ const i=S.fplHead!=null?-1:S.fplCursor-1,L=aprLoaded(),{ARR}=S.proc.loaded,id=S.fpl[i];
  return id&&airwaysAt(id).length&&!(L&&i>=L.start)&&!(ARR&&i>=ARR.start)?id:null; }
@@ -1511,27 +1525,28 @@ function wpeTurn(d,outer){ const e=S.wpe; if(e.dup){e.dup.at=clamp(e.dup.at+Math
   if(outer&&d<0&&!e.fpos&&e.city){Object.assign(e,{city:false,fac:"",was:w?w.id:e.was});return;}
   if(!outer)e.fac=step(e.fac,e.fpos,WPE_CHARS+" "); else if(d<0&&!e.fpos)e.fac=null; else{if(d>0&&e.fpos>=e.fac.length&&w)e.fac=full.slice(0,e.fpos+1);e.fpos=clamp(e.fpos+Math.sign(d),0,Math.min(e.fac.length,21));} return; }
  if(e.tab!=null){ const tabs=wpeTabs(); if(outer)e.row=clamp(e.row+d,-1,tabs[e.tab][1].length-1); else{e.tab=clamp(e.tab+d,0,tabs.length-1);e.row=-1;} return; }
- if(outer){ e.fresh=false; if(d>0&&!e.only&&e.pos>=Math.min(e.text.length,5)&&(e.pos===5||!wpeMatch()||wpeMatch().id.length<=e.pos)){const w=wpeMatch();Object.assign(e,{fac:"",fpos:0,was:w&&w.id});return;} // past the identifier
-  if(d>0&&e.pos>=e.text.length){const w=wpeMatch();if(w)e.text=w.id.slice(0,e.pos+1);} e.pos=clamp(e.pos+Math.sign(d),0,Math.min(e.text.length,5)); return; }
+ if(outer){ e.fresh=false; if(d>0&&!e.only&&e.pos>=Math.min(e.text.length,5)&&(e.pos===5||!wpeMatch()||identOf(wpeMatch().id).length<=e.pos)){const w=wpeMatch();Object.assign(e,{fac:"",fpos:0,was:w&&w.id});return;} // past the identifier
+  if(d>0&&e.pos>=e.text.length){const w=wpeMatch();if(w)e.text=identOf(w.id).slice(0,e.pos+1);} e.pos=clamp(e.pos+Math.sign(d),0,Math.min(e.text.length,5)); return; }
  if(e.fresh)Object.assign(e,{fresh:false,text:"",pos:0});
  const i=WPE_CHARS.indexOf(e.text[e.pos]),n=WPE_CHARS.length,k=i<0?(d>0?0:n-1):(i+d+n)%n; e.text=e.text.slice(0,e.pos)+WPE_CHARS[k]; }
 function wpeType(ch){ const e=S.wpe; if(e.dup)return; if(e.fresh)Object.assign(e,{fresh:false,text:"",pos:0}); if(e.fac!=null){if(e.fac.length<22){e.fac=e.fac.slice(0,e.fpos)+ch;e.fpos=Math.min(e.fac.length,21);}return;} if(e.tab!=null)Object.assign(e,{tab:null,text:"",pos:0}); if(e.text.length<6){e.text+=ch;e.pos=Math.min(e.text.length,5);} }
 function wpeBack(){ const e=S.wpe; if(e.dup){e.dup=null;return;} if(e.fac!=null){if(e.fac){e.fac=e.fac.slice(0,-1);e.fpos=e.fac.length;}else if(e.city)e.city=false;else e.fac=null;return;} e.fresh=false; e.text=e.text.slice(0,-1); e.pos=e.text.length; if(!e.text)S.wpe=null; }
 // The waypoint entered so far: its own, else the nearest that begins that way
 // All of the same identifier, nearest first [guide p. 166]
-function wpeDups(w){ const p=S.wpe.use; return !w||w.kind==="USER"&&p==="WPT"?[]:WPTS.filter(x=>x.id===w.id&&!["ALT","ATK","RWY"].includes(x.kind)&&(p==="PROC"||p==="WPT"?x.kind===w.kind:true)).sort((a,b)=>distNm(S,a)-distNm(S,b)); }
+const wptsFrom=(q,kind)=>{const l=WPTS.filter(w=>w.id.startsWith(q)&&(!kind||w.kind===kind)&&!["ALT","ATK","RWY"].includes(w.kind)),ids=new Set(l.map(w=>w.id));if(NAVD.source)for(const p of NAVD.source.starting(q,kind)||[])if(!ids.has(p.id))l.push(p);return l;};
+function wpeDups(w){ const p=S.wpe.use; return !w||w.kind==="USER"&&p==="WPT"?[]:wptsFrom(identOf(w.id)).filter(x=>identOf(x.id)===identOf(w.id)&&(p==="PROC"||p==="WPT"?x.kind===w.kind:true)).sort((a,b)=>distNm(S,a)-distNm(S,b)); }
 function wpeMatch(){ const e=S.wpe; if(!e||/^WPT(NEW|REN)$/.test(e.use))return null; if(e.dup)return e.dup.l[e.dup.at]; if(e.tab!=null)return wpt((wpeTabs()[e.tab]||[0,[]])[1][e.row])||null;
  const own={lat:S.lat,lon:S.lon},kind=e.use==="WPT"?WPT_KIND[S.mfd.page]:e.use==="PROC"&&!e.fac?"APT":null;
  if(e.fac)return facMatch(e.fac,e.use==="PROC",kind,e.city); if(e.fac===""&&e.was)return wpt(e.was);
- if(kind&&e.text){return WPTS.filter(w=>w.kind===kind&&w.id.startsWith(e.text)).sort((a,b)=>(b.id===e.text)-(a.id===e.text)||distNm(own,a)-distNm(own,b))[0]||null;}
+ if(kind&&e.text){return wptsFrom(e.text,kind).sort((a,b)=>(identOf(b.id)===e.text)-(identOf(a.id)===e.text)||distNm(own,a)-distNm(own,b))[0]||null;}
  return e.text?wpt(e.text)||dtoMatches(e.text)[0]||null:null; }
 // The first facility name in the alphabet that begins that way, or the first city, the nearest of two alike
 const facOf=(w,city)=>((city?w.city:w.name)||"").toUpperCase();
 function facMatch(s,apt,kind,city){ const own={lat:S.lat,lon:S.lon},up=w=>facOf(w,city); let best=null;
- for(const w of WPTS){if(!up(w)||kind&&w.kind!==kind||!["APT","VOR","NDB","USER"].includes(w.kind)||apt&&!PROCDB[w.id]||!up(w).startsWith(s))continue;if(!best||up(w)<up(best)||up(w)===up(best)&&distNm(own,w)<distNm(own,best))best=w;} return best; }
+ for(const w of NAVD.source&&NAVD.source.named?[...WPTS,...NAVD.source.named(s,{city:!!city,airport:!!apt})||[]]:WPTS){if(!up(w)||kind&&w.kind!==kind||!["APT","VOR","NDB","USER"].includes(w.kind)||apt&&!PROCDB[w.id]||!up(w).startsWith(s))continue;if(!best||up(w)<up(best)||up(w)===up(best)&&distNm(own,w)<distNm(own,best))best=w;} return best; }
 function wpeEnt(){ if(S.wpe.tab!=null&&S.wpe.row<0){wpeTurn(1,true);return true;} // from the list's name into the list [I]
  const w=wpeMatch(),u=S.wpe.use,D=S.wpe.dup?[]:wpeDups(w); if(D.length>1){S.wpe.dup={l:D,at:0};return true;}
- if(S.wpe.dup)_wptAt.set(w.id,WPTS.indexOf(w)); // that one, from now on wherever the identifier is used [I]
+ if(S.wpe.dup&&WPTS.includes(w))_wptAt.set(w.id,WPTS.indexOf(w)); // that one, from now on wherever the identifier is used [I]
  if(/^WPT/.test(u))return wptGot(w,S.wpe);
  if(!w||u==="PROC"&&!PROCDB[w.id])return false; S.wpe=null;
  if(u==="RAIM"){recall(w.id);return raimSet("wpt",w.id);}
@@ -1651,7 +1666,7 @@ function userWpt(id,name,at){ const k=WPTS.findIndex(w=>w.id===id); if(k>=0)WPTS
 function ptrWpt(){ const{at,on}=ptrSpot(); return on?on.id:userWpt("MAPWPT","Map waypoint",at); }
 function loadWpt(){ if(!ptrOn())return false; let n=1; const id=()=>"USR"+String(n).padStart(3,"0"); while(wpt(id()))n++; const at=S.fplCursor,ok=fplAdd(userWpt(id(),"User waypoint "+n,ptrSpot().at)); S.fplCursor=at; return ok; } // at the plan's end [guide p. 202]
 function dtoMatches(q){ q=(q||"").toUpperCase(); if(!q)return WPTS.slice(0,8); const own={lat:S.lat,lon:S.lon},near=l=>l.map(w=>[distNm(own,w),w]).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
- const id=WPTS.filter(w=>w.id.startsWith(q)&&!["ALT","ATK","RWY"].includes(w.kind)); return[...near(id.filter(w=>w.id===q)),...near(id.filter(w=>w.id!==q))].slice(0,8); }
+ const id=wptsFrom(q); return[...near(id.filter(w=>identOf(w.id)===q)),...near(id.filter(w=>identOf(w.id)!==q))].slice(0,8); }
 function legStats(i){ const a=planPt(i),b=planPt(i+1); if(!a||!b)return null; const dis=distNm(a,b),dtk=Math.round(brgTo(a,b)); let cum=0; for(let k=0;k<=i;k++){const x=planPt(k),y=planPt(k+1); if(x&&y)cum+=distNm(x,y);} return{dtk,dis,cum,ete:S.gs>5?dis/S.gs:0}; }
 // The declutter level as the DCLTR softkey and the page menu show it [guide Fig 5-4, 5-21]
 const declutterLabel=()=>S.declutterLevel?"DCLTR-"+S.declutterLevel:"DCLTR";
@@ -2104,7 +2119,7 @@ let _arspc=null;
 function airspaceAlerts(){ const{lat,lon,alt,trk,gs,time}=S,b=parseInt(S.setup.altBuf)||200,o=_arspc; // once a second, or after a jump
  if(o&&o.b===b&&Math.abs(time-o.time)<1&&Math.abs(lat-o.lat)+Math.abs(lon-o.lon)<.01&&Math.abs(alt-o.alt)<50&&Math.abs(trk-o.trk)<2&&Math.abs(gs-o.gs)<5)return o.out;
  const out=[],far=gs/6,kx=60*Math.cos(lat*Math.PI/180),at=d=>destPt(S,trk,d),path=[]; for(let d=0.5;d<=far;d+=0.5)path.push([d,at(d)]);
- if(typeof MAP_DATA!=="undefined")for(const a of MAP_DATA.airspace)a.areas.forEach((ar,i)=>{ const lo=ar.f??0,hi=ar.c??99999; if(alt<lo-b||alt>hi+b)return;
+ if(navMap())for(const a of navMap().airspace)a.areas.forEach((ar,i)=>{ const lo=ar.f??0,hi=ar.c??99999; if(alt<lo-b||alt>hi+b)return;
   const B=ringBox(ar.r),ex=Math.max(B[0]-lon,lon-B[2],0)*kx,ny=Math.max(B[1]-lat,lat-B[3],0)*60; if(Math.max(ex,ny)>Math.max(far,2)+1)return;
   let st=null,hrs=null;
   if(ringContains(ar.r,lat,lon))st=alt>=lo&&alt<=hi?0:3;
@@ -2176,3 +2191,12 @@ function chkToggle(cat,item){ const k=chkKey(cat,item); S.mfd.chkDone[k]=!S.mfd.
  try{ if(typeof localStorage!=="undefined")localStorage.setItem("g1000chk",JSON.stringify(S.mfd.chkDone)); }catch(e){}
  return S.mfd.chkDone[k]; }
 try{ if(typeof localStorage!=="undefined"){const v=localStorage.getItem("g1000chk"); if(v)S.mfd.chkDone=JSON.parse(v);} }catch(e){}
+// New nav data at any time: what is given takes the place of what was there. The flight plan, what is loaded, and the
+// points the pilot made stay; a point of the plan that isn't among the new ones is kept too
+function setNavData(d){
+ if(d.points){ const has=new Set(d.points.map(p=>p.id)),used=new Set([...S.fpl,S.directTo]),keep=WPTS.filter(w=>!has.has(w.id)&&(["USER","ALT","ATK","RWY"].includes(w.kind)||used.has(w.id)&&!(NAVD.source&&NAVD.source.point(w.id))));
+  WPTS.length=0;for(const p of d.points)WPTS.push(p);for(const w of keep)WPTS.push(w);_wptAt.clear();_vors=null;if(typeof MAP_ONLY!=="undefined")MAP_ONLY.length=0;if(typeof svt!=="undefined")svt.aptKey=null; }
+ if(d.procedures){for(const k of Object.keys(PROCDB))delete PROCDB[k];Object.assign(PROCDB,d.procedures);_locs=null;}
+ if(d.airways){NAVD.airways=d.airways;_airwayFixes=null;} if(d.localizers){NAVD.locs=d.localizers;_locs=null;} if(d.mora)NAVD.mora=d.mora;
+ if(d.obstacles){NAVD.obstacles=d.obstacles;if(typeof svt!=="undefined")svt.aptKey=null;} if(d.map){NAVD.map=d.map;_arspc=null;}
+ if(d.region)NAVD.region=d.region; if(d.cycle)NAVD.cycle=d.cycle; }

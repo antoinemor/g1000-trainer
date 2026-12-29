@@ -71,8 +71,9 @@ function wptPos(c,s,y){ txt(c,s?wptLL(s.lat,"N","S",1):"_ __°__.__'",WXT,y,17,C
 function wptIdent(c,s,y,sx,x=WXT){ const e=wptEntry(),n=wptEntry("WPTNEW")||wptEntry("WPTREN"); if(e||n)wpeText(c,e||n,e&&s,x,y,17); else wptVal(c,s?s.id:wptNone(6),x,y,{on:wptAt("id")}); if(sx!=null&&s&&s.lat!=null)drawMapSymbol(c,s,sx,y,.85); }
 function wptFac(c,s,y,x=WXT){ const e=wptEntry(); if(e&&e.fac!=null&&!e.city)facText(c,e,s&&{...s,name:wptName(s)},x,y,25); else wptVal(c,s&&s.name?wptName(s).toUpperCase().slice(0,25):wptNone(20),x,y,{on:wptAt("fac")}); }
 function wptCity(c,s,y,x=WXT){ const e=wptEntry(); if(e&&e.city)cityText(c,e,s,x,y,25); else wptVal(c,s&&s.city||wptNone(20),x,y,{on:wptAt("city")}); }
-// The region, and the hours from UTC: all that is loaded here is in the northeast and on Eastern Time, standard as in Fig 5-33 [Fig 5-32 has a NE USA; its limits are I]
-const wptNE=s=>s&&s.lat>37.7&&s.lat<45&&s.lon>-81&&s.lon<-69,wptRegion=s=>wptNE(s)?"NE USA":wptNone(9),wptUtc=s=>"UTC"+(wptNE(s)?"-5":wptNone(2));
+// The region, and the hours from UTC in standard time as in Fig 5-33 [Fig 5-32 has a NE USA; the others and all the limits are I]
+const wptRegion=s=>!s?wptNone(9):s.lat>50&&s.lon<-129?"ALASKA":s.lat<24&&s.lon<-150?"HAWAII":s.lat<24||s.lat>49.5||s.lon<-125||s.lon>-66.5?wptNone(9):(s.lat>37.5?"N":"S")+(s.lon>-85?"E":s.lon>-104?"C":"W")+" USA";
+const wptUtc=s=>{const r=wptRegion(s);return"UTC"+(r==="ALASKA"?"-9":r==="HAWAII"?"-10":/USA$/.test(r)?s.lon>-85.5?"-5":s.lon>-101.5?"-6":s.lon>-114.5?"-7":"-8":wptNone(2));};
 const wptFuel=s=>[["AVGAS",/100/],["JET",/(^|,)(A|J)/],["MOGAS",/MOGAS/]].filter(([,r])=>r.test(s.fuel||"")).map(x=>x[0]).join(", "); // "AVGAS" [Fig 5-33], the others [I]
 // The map never turns with the navigation map [guide p. 167]; its range is top to bottom, 1NM is the whole height [guide p. 142]
 // The range of a map in a window is what its height covers [guide Fig 5-31]

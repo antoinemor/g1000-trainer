@@ -83,6 +83,27 @@ a.setState({ cdiSource: "GPS" });
   k.key("FPL", "PFD"); k.key("CLR", "PFD", { held: true }); A(!k.state.pfd.fplWindow, "and no window on the PFD"); k.destroy();
 }
 
+// Nav data of the host's own, far from Caldwell, with the core entry.
+{
+  const { createG1000: core } = await import("../dist/core.js"), n = core({ aircraft: "182T" }), s = n.state, M = "\u2060";
+  const P = (id, kind, lat, lon, more = {}) => ({ id, name: id + " " + kind, city: "TOWN", lat, lon, kind, freq: null, ...more });
+  const near = [P("KAAA", "APT", 39.5, -104.8, { freq: "118.3", elev: 5000, rwy: "18/36 8000FT", rwys: [] }), P("AB", "NDB", 39.6, -104.7, { freq: 350 }), P("DVV", "VOR", 39.8, -104.6, { freq: 114.7 }), P("FIXAA", "FIX", 39.7, -104.8)];
+  const far = [P("AB" + M, "NDB", 30, -90, { freq: 350 }), P("KBBB", "APT", 30.1, -90.1, { freq: "119.1", elev: 10, rwy: "18/36 8000FT", rwys: [] }), P("FAR", "VOR", 41, -101, { freq: 114.7 })], all = [...near, ...far];
+  const box = { meta: { bbox: [-110, 35, -99, 44] }, geo: { land: [], lakes: [], urban: [], rivers: [], states: [], roads: [], cities: [] }, airspace: [] };
+  n.setFlightPlan([]); n.setState({ lat: 39.55, lon: -104.8, magvar: 8 });
+  const loc = { apt: "KAAA", rwy: "36", freq: 110.3, lat: 39.52, lon: -104.8, t: 0, w: 4, thr: [39.49, -104.8, 5000], gs: [3, 50] };
+  const ils = { name: "ILS RWY 36", legs: ["FIXAA", "RW36"], missed: [], alt: {}, faf: "FIXAA", map: "RW36", rw: [39.49, -104.8, 5000], rwy: "36", freq: "110.30", cifp: "I36", trans: ["VECTORS"], transLegs: {}, reversal: [] };
+  n.setNavData({ points: near, procedures: { KAAA: { APR: [ils], ARR: [], DEP: [] } }, airways: [], localizers: [loc], obstacles: [], map: box, region: "USA", cycle: "2026-12-24" });
+  A(!n.waypoint("KCDW") && n.waypoint("KAAA"), "the host's places, and none of the made-up ones");
+  n.setNavSource({ point: id => all.find(p => p.id === id), starting: (t, k) => all.filter(p => p.id.startsWith(t) && (!k || p.kind === k)), named: t => all.filter(p => p.name.startsWith(t)) });
+  A(n.waypoint("KBBB") && !n.waypoint("KZZZ"), "what isn't near is asked for");
+  n.setFlightPlan(["KAAA", "AB" + M, "KBBB"]); n.setNavData({ points: near }); A(s.fpl.length === 3 && n.waypoint("AB" + M).lat === 30 && n.waypoint("AB").lat === 39.6, "a flight plan means the places it was made with");
+  n.key("FPL"); n.type("A"); n.type("B"); n.key("ENT"); A(s.wpe && s.wpe.dup && s.wpe.dup.l.length === 2 && s.wpe.dup.l[0].id === "AB", "one identifier, two places: which one, nearest first");
+  n.knob("FMS", 1); n.key("ENT"); A(!s.wpe && s.fpl.filter(x => x === "AB" + M).length === 2 && !s.fpl.includes("AB"), "and only the one chosen goes in " + JSON.stringify(s.fpl));
+  s.nav[0].a = 110.3; n.setState({ lat: 39.4, lon: -104.8, hdg: 352, trk: 352, cdiSource: "VOR1", altTrue: 5000 + 50 + 0.09 * 60 * 6076 * Math.tan(3 * Math.PI / 180), alt: 6750 }); n.drawPFD(ctx2d());
+  A(true, "drawn far from Caldwell"); n.destroy();
+}
+
 // A host's own letters: here every character is one made-up 3 x 2 block.
 {
   const drawn = [];

@@ -254,6 +254,25 @@ export interface G1000Options {
   deriveTrack?: boolean;
 }
 
+export interface NavData {
+  points?: object[];
+  procedures?: Record<string, object>;
+  airways?: object[];
+  mora?: { lat: number; lon: number; rows: (number | null)[][] };
+  localizers?: { apt: string; rwy: string; freq: number; lat: number; lon: number; t: number; w: number; thr: [number, number, number] | null; gs: [number, number] | null }[];
+  /** [lat * 10000, lon * 10000, ft above the ground, ft above the sea, lit], one after another, the lowest top first. */
+  obstacles?: ArrayLike<number>;
+  map?: { meta: { bbox: number[] }; geo: object; airspace: object[]; wide?: object };
+  /** For the AUX - System Status page. */
+  region?: string;
+  cycle?: string;
+}
+export interface NavSource {
+  point(id: string): object | undefined;
+  starting(text: string, kind?: string): object[];
+  named?(text: string, by: { city: boolean; airport: boolean }): object[];
+}
+
 export interface G1000Instance {
   readonly version: string;
   /**
@@ -280,6 +299,14 @@ export interface G1000Instance {
    * names the missing field if a config is incomplete.
    */
   setAircraft(aircraft: AircraftId | AircraftConfig | (string & {})): boolean;
+  /**
+   * Nav data of your own, at any time: what is given replaces what was there.
+   * The flight plan, loaded procedures and user waypoints stay. Shapes as in
+   * app/data-faa.js and app/data-map.js; see docs/embedding.md.
+   */
+  setNavData(data: NavData): void;
+  /** Asked for what isn't in the data: an id, an identifier being typed, a name. */
+  setNavSource(source: NavSource | null): void;
   /** A copy of an airplane's config, or null. */
   aircraft(id: AircraftId | (string & {})): AircraftConfig | null;
   softkey(unit: "PFD" | "MFD", index: number): void;

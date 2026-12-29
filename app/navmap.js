@@ -55,10 +55,10 @@ function drawAltArc(c,x,y,scale){ const nm=altArcNm(); if(!(nm*scale>1))return; 
 let _awyEnds=null;
 function awyBox(aw){ _awyEnds??=new Map(); let b=_awyEnds.get(aw); if(!b)_awyEnds.set(aw,b=ringBox(aw.p)); return b; }
 const airwaysShown=nm=>{const m=mfdSoftInit(),r=mapCfg().airways;return m.layers.AIRWAYS?["L","H"].filter(k=>(m.airwy===3?k==="H":m.airwy===2?k==="L":true)&&nm<=(k==="L"?r.low:r.high)):[];};
-function drawAirways(c,cx,cy,scale,rot,[mx,my,mw,mh],nm){ if(typeof FAA_AIRWAYS==="undefined")return[]; const kinds=airwaysShown(nm),m=S.mfd; if(!kinds.length)return[];
+function drawAirways(c,cx,cy,scale,rot,[mx,my,mw,mh],nm){ const kinds=airwaysShown(nm),m=S.mfd; if(!kinds.length)return[];
  const vb=viewBox(cx,cy,scale,mx,my,mw,mh,m.panX,m.panY),P=(o,a)=>projLL(o,a,cx,cy,scale,rot,m.panX,m.panY),names=[],marks=new Map();
  for(const k of kinds){ c.strokeStyle=k==="H"?"#00B000":"#8E9496";c.lineWidth=1.5;c.beginPath();
-  for(const aw of FAA_AIRWAYS){ if(aw.cls!==k)continue; const b=awyBox(aw); if(b[2]<vb[0]||b[0]>vb[2]||b[3]<vb[1]||b[1]>vb[3])continue;
+  for(const aw of navAirways()){ if(aw.cls!==k)continue; const b=awyBox(aw); if(b[2]<vb[0]||b[0]>vb[2]||b[3]<vb[1]||b[1]>vb[3])continue;
    let was=null,best=null; for(let i=0;i<aw.p.length;i+=2){ const q=P(aw.p[i],aw.p[i+1]); was?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1]);
     if(was){const x=(q[0]+was[0])/2,y=(q[1]+was[1])/2,d=Math.hypot(q[0]-was[0],q[1]-was[1]);if(x>mx+24&&x<mx+mw-24&&y>my+40&&y<my+mh-34&&(!best||d>best[2]))best=[x,y,d];} was=q;
     if(q[0]>mx&&q[0]<mx+mw&&q[1]>my&&q[1]<my+mh)marks.set(aw.f[i/2],[q[0],q[1],aw.p[i+1],aw.p[i]]); }
@@ -71,9 +71,9 @@ function drawAirways(c,cx,cy,scale,rot,[mx,my,mw,mh],nm){ if(typeof FAA_AIRWAYS=
 
 /* --- The pointer [guide p. 144-148, Fig 5-10 to 5-13] --- */
 // The airspace under it: TFRs, then the smallest first
-function ptrAirspaces(at){ if(typeof MAP_DATA==="undefined")return[]; const nm=RANGE_STEPS[S.mfd.rangeIdx],out=[];
+function ptrAirspaces(at){ if(!navMap())return[]; const nm=RANGE_STEPS[S.mfd.rangeIdx],out=[];
  for(const t of wxTfrs(nm)){const b=ringBox(t.r);if(ringContains(t.r,at.lat,at.lon))out.push({a:{name:"TFR: "+t.id,cls:"TFR",tfr:t},ar:t,size:(b[2]-b[0])*(b[3]-b[1])});}
- for(const a of MAP_DATA.airspace)if(airspaceVisible(a.cls,nm))for(const ar of a.areas){const b=ringBox(ar.r);if(at.lon>=b[0]&&at.lon<=b[2]&&at.lat>=b[1]&&at.lat<=b[3]&&ringContains(ar.r,at.lat,at.lon)){out.push({a,ar,size:(b[2]-b[0])*(b[3]-b[1])});break;}}
+ for(const a of navMap().airspace)if(airspaceVisible(a.cls,nm))for(const ar of a.areas){const b=ringBox(ar.r);if(at.lon>=b[0]&&at.lon<=b[2]&&at.lat>=b[1]&&at.lat<=b[3]&&ringContains(ar.r,at.lat,at.lon)){out.push({a,ar,size:(b[2]-b[0])*(b[3]-b[1])});break;}}
  return out.sort((p,q)=>!!q.a.tfr-!!p.a.tfr||p.size-q.size); }
 const arspcTitle=a=>a.tfr?a.name:arspcName(a).replace(/ MOA$/,""),arspcKind=a=>a.cls==="M"?"(MIL)":"("+(ARSPC_KIND[a.cls]||"OTHER")+")"; // the agency isn't in the data
 const ptrAlt=(ft,agl)=>ft==null?"_____":ft>=99999?"Unlimited":ft<=0?"Surface":U.alt(ft)+(agl?" agl":" msl");
@@ -179,9 +179,9 @@ function drawProfPath(c,x,y,scale){ const cfg=mapCfg(),len=profLen(); if(!cfg.pr
 /* --- Past the detailed map: North America at 50m --- */
 // The Navigation Map and the inset have a declutter level, the weather page has none [guide p. 156]
 const mapDecl=()=>!mapPan&&S.mfd.page==="WX"?0:S.declutterLevel;
-const wideOutlines=vb=>{const b=MAP_DATA.meta.bbox;return MAP_DATA.wide&&(vb[0]<b[0]||vb[1]<b[1]||vb[2]>b[2]||vb[3]>b[3])?MAP_DATA.wide:null;};
+const wideOutlines=vb=>{const b=navMap().meta.bbox;return navMap().wide&&(vb[0]<b[0]||vb[1]<b[1]||vb[2]>b[2]||vb[3]>b[3])?navMap().wide:null;};
 // Draws outside the detailed map, a pixel under its edge
-function beyondMap(c,m,v,draw){ const[a,b,e,d]=MAP_DATA.meta.bbox,k=1/60/v[2]; c.save();c.beginPath();c.rect(...m);traceRing(c,[a+k,d-k,e-k,d-k,e-k,b+k,a+k,b+k],...v,true);c.clip("evenodd");draw();c.restore(); }
+function beyondMap(c,m,v,draw){ const[a,b,e,d]=navMap().meta.bbox,k=1/60/v[2]; c.save();c.beginPath();c.rect(...m);traceRing(c,[a+k,d-k,e-k,d-k,e-k,b+k,a+k,b+k],...v,true);c.clip("evenodd");draw();c.restore(); }
 // A lake that is still big on the map stays past the River/Lake range: the Great Lakes on 800 NM [guide p. 292; I]
 const _lakeNm2=new WeakMap();
 function wideLake(r,nm){ return mapItemVisible(mapCfg().land.riverLake,nm)||lakeNm2(r)*(686/nm)**2>=400; }

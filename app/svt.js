@@ -153,8 +153,8 @@ const svtGlide=(p,at)=>{const[alt,deg]=p.gp||[(at.elev||(p.rw||[])[2]||0)+50,3];
 function svtRoute(){ const lab=cdiLabel(),sel=S.altBug;
  if(!navSignal(lab))return[];
  if(lab.startsWith("LOC")){const l=locOf(lab);if(!l)return[];
-  const slope=l.ils&&!failOn("gs"+(navIdx(lab)+1))?svtGlide(l.p,l.at):null; // level at the selected altitude, then down the glideslope
-  return[{a:destPt(l.at,l.crs+180,18),b:l.at,col:C.grn,final:true,alt:nm=>slope?Math.min(sel,slope(nm)):sel}];}
+  const end=l.thr||l.at,slope=l.ils&&!failOn("gs"+(navIdx(lab)+1))?svtGlide(l.p,end):null; // level at the selected altitude, then down the glideslope
+  return[{a:destPt(end,l.crs+180,18),b:end,col:C.grn,final:true,alt:nm=>slope?Math.min(sel,slope(nm)):sel}];}
  if(lab!=="GPS")return[];
  const b0=activeDest(),L=aprLoaded(),to=legTo(),out=[]; if(!b0)return out;
  const rows=S.vnv.active?vnvPath().filter(r=>r.ok):[],tan=Math.tan(vnvFpa()*RAD)*6076,down=rows.length&&sel<S.alt-100&&rows[0].set<S.alt-100,top=down?S.alt:sel;
@@ -197,7 +197,7 @@ function svtDrawBoxes(c,cam){ const boxes=svtBoxes();
 // --- Runways, airport signs, obstacles, traffic [guide p. 496-499] ---
 const svtApts=()=>{const o={lat:S.lat,lon:S.lon},key=Math.round(S.lat*20)+","+Math.round(S.lon*20); // looked up again every 3 NM or so
  if(svt.aptKey!==key){svt.aptKey=key;svt.apts=WPTS.filter(w=>w.kind==="APT"&&distNm(o,w)<20);
-  svt.obs=[];if(typeof OBSTACLES!=="undefined")for(let i=0;i<OBSTACLES.length;i+=5){const p={lat:OBSTACLES[i]/1e4,lon:OBSTACLES[i+1]/1e4,agl:OBSTACLES[i+2],top:OBSTACLES[i+3],lit:!!OBSTACLES[i+4]};if(Math.abs(p.lat-S.lat)<.25&&Math.abs(p.lon-S.lon)<.33)svt.obs.push(p);}}
+  svt.obs=[];for(let O=navObstacles(),i=0;i<O.length;i+=5){const p={lat:O[i]/1e4,lon:O[i+1]/1e4,agl:O[i+2],top:O[i+3],lit:!!O[i+4]};if(Math.abs(p.lat-S.lat)<.25&&Math.abs(p.lon-S.lon)<.33)svt.obs.push(p);}}
  return svt.apts;};
 // Only runways with both ends in the data are drawn [guide p. 497]
 function svtRunway(c,cam,r,apr){ const[a,la1,lo1,e1,b,la2,lo2,e2,wd]=r,p1={lat:la1,lon:lo1},p2={lat:la2,lon:lo2},mid={lat:(la1+la2)/2,lon:(lo1+lo2)/2},nm=distNm(cam,mid);
