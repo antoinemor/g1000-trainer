@@ -1676,7 +1676,7 @@ function aptRangeNm(p){return APT_CLASS_RANGE[aptSizeClass(p)];}
 /* ---- Map Setup + Auto Zoom [guide p. 140-168, Tables 5-1 to 5-4; Fig 6-34, 6-107, 6-154] ----
    Seven groups. An Aviation or Land item has a text size and the largest range it is shown at;
    the ones the guide shows without a size have none here. Items with no data in the bundle are
-   left out, not faked: LOCAL ROAD, RAILROAD, SAFETAXI, TFR. Airport size class is aptSizeClass()
+   left out, not faked: LOCAL ROAD, RAILROAD, SAFETAXI. Airport size class is aptSizeClass()
    above (Table 5-2). The TEXT sizes in pixels are not in the guide [U]: relative only. */
 const MAP_GROUPS=["MAP","WEATHER","TRAFFIC","AVIATION","AIRWAYS","LAND","PROFILE"];
 const MAP_TEXT_SIZES=["NONE","SMALL","MED","LRG"];
@@ -1689,7 +1689,7 @@ const MAP_AVIATION_ITEMS=[
  ["NDB WAYPOINT","ndbWpt",15,30,"MED"],["VOR WAYPOINT","vorWpt",150,300,"MED"],
  ["CLASS B/TMA","classB",200,500],["CLASS C/TCA","classC",200,500],
  ["CLASS D","classD",150,300],["RESTRICTED","restricted",200,500],
- ["MOA (MILITARY)","moa",200,500],["OTHER/ADIZ","otherAirspace",200,500]];
+ ["MOA (MILITARY)","moa",200,500],["OTHER/ADIZ","otherAirspace",200,500],["TFR","tfr",500,2000]];
 const MAP_LAND_ITEMS=[
  ["LAT/LON","latLon",0,2000,"SMALL"],["FREEWAY","freeway",300,800],["NATIONAL HWY","nationalHwy",30,80],
  ["LOCAL HWY","localHwy",15,30],["LARGE CITY","largeCity",800,1500,"MED"],

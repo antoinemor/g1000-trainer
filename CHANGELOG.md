@@ -12,6 +12,9 @@ no synthetic vision (svt false). demoMode "YOKE": with the autopilot off,
 a pilot who flies the command bars by hand, or holds the heading and
 altitude the airplane was left at.
 
+TFRs, AIREPs, icing and turbulence, from a server of the host's own:
+fetchWeather({ server }). Without one they are N/A, as before.
+
 ## 0.12.1 — 2026-12-28
 
 Mixture EGT lag curve.

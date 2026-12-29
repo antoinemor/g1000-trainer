@@ -56,6 +56,16 @@ a.setState({ cdiSource: "VOR1" }); a.knob("CRS", 5);
 A(a.state.crs === 205, "CRS knob sets the VOR course");
 a.setState({ cdiSource: "GPS" });
 
+// Weather from a server of the host's own.
+{
+  const asked = [], was = globalThis.fetch, w = createG1000();
+  globalThis.fetch = u => { asked.push(String(u)); return Promise.reject(new Error("no fetch in test")); };
+  await w.fetchWeather(); A(!asked.some(u => /product=/.test(u)), "without a server, nothing is asked of one");
+  await w.fetchWeather({ server: "/api/wx" }); await w.fetchWeather();
+  A(asked.filter(u => u === "/api/wx?product=tfr").length === 2 && asked.filter(u => u === "/api/wx?product=airep").length === 2, "the host's server, asked each time");
+  w.destroy(); globalThis.fetch = was;
+}
+
 // A host's own letters: here every character is one made-up 3 x 2 block.
 {
   const drawn = [];

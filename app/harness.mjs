@@ -1393,6 +1393,7 @@ console.log("ALL PASS (FAA data)");
    grid.push({lat:la,lon:lo,ft:(la-40)*6000+(lo+75)*3000});
   const cont=api.wxFrzContours(grid);
   A(cont.some(c=>c.ft===6000&&c.pts.length>1),"FRZ contour marching squares "+JSON.stringify(cont));}
+ let fmsWx=9e6;
  {const nowIso=new Date().toISOString();
   const R=(body,ok=true)=>({ok,status:ok?200:500,
     json:async()=>typeof body==="string"?JSON.parse(body):body,
@@ -1472,6 +1473,31 @@ console.log("ALL PASS (FAA data)");
   A(WX.sigair.filter(x=>x.hz==="IFR").length===1&&W.wxCellAt("CLD TOP",teb)>=0&&WX.ltng.length===1,"IFR, clouds, one place with lightning");
   A(api.wxAgeMin("NEXRAD")>=4&&api.wxAgeMin("NEXRAD")<6,"live NEXRAD age from frame");
   A(W.wxAgeText("NEXRAD")[0]==="5m"&&W.wxAgeText("COUNTY")[0]==="N/A"&&W.wxAgeText("TURB")[0]==="N/A","ages "+W.wxAgeText("NEXRAD"));
+  // what only a host's own server has: TFRs, AIREPs, icing and turbulence
+  {const asked=[],grid={west:-80,north:44,dx:1,dy:1,w:10,h:8},at=Date.now()-34*60e3,row=(...r)=>r,far=[[45,-100],[45,-99],[44,-99]],m=S.mfd,page=m.page,rng=m.rangeIdx,decl=S.declutterLevel,ptr=m.ptr;
+   const ICE=row(0,33, 1,1, 2,1, 11,1, 0,44),near=[[41.2,-74.6],[41.2,-74],[40.6,-74],[40.6,-74.6]];
+   global.fetch=async u=>{const q=new URL(u,"http://host").searchParams;asked.push(u);if(q.get("alt")==="6000")return R("busy",false);
+    return R({tfr:{at:Date.now(),areas:[{id:"ZNY 6/0001",type:"Search/Rescue Effort",floor:{ft:0,agl:true},ceiling:{ft:3000,agl:true},poly:near},{id:"ZMP 6/0002",type:"VIP",floor:{ft:1000,agl:false},ceiling:{ft:99999,agl:false},poly:far}]},
+     airep:{at:Date.now(),reports:[{lat:S.lat,lon:S.lon,at,fl:33000,aircraft:"AAL2433",report:"ARP AAL2433 3729N 7127W 1512 F330 TB SMOOTH"}]},
+     icing:{at,grid,runs:ICE},turbulence:{at,grid,runs:[4,80]}}[q.get("product")]);};
+   m.page="WX";W.wxSet("ICNG",true,"9000");
+   A(!asked.length&&W.wxNA("ICNG")&&W.wxNA("TFR")&&W.wxNA("AIREP")&&!W.wxTfrs(20).length,"without a server they are N/A, and nothing is asked");
+   W.wxFrom("/api/wx");await api.wxFetchLive(["TFR","AIREP","ICNG","TURB"]);
+   A(asked.join()==="/api/wx?product=tfr,/api/wx?product=airep,/api/wx?product=icing&alt=9000","only the altitude shown is asked for "+asked.join());
+   A(W.wxAgeText("ICNG")[0]==="34m"&&!W.wxNA("AIREP")&&!W.wxExpired("TFR"),"live, with the age of their making "+W.wxAgeText("ICNG"));
+   const g=WX.levels.ICNG9000.g;A(g.v.length===80&&[33,34,35,36].map(i=>g.v[i]).join()==="1,2,11,0","cells from runs");
+   const lut=W.wxLut("ICNG");A(lut[3]===lut[11]&&lut[1]!==lut[2]&&lut[8]===0&&lut[0]===0&&W.wxLut("TURB")[4]===0xFF1A1AFF,"severities in their colors, droplets over them");
+   await W.wxFetchLevel("ICNG");A(asked.length===3,"an altitude just read isn't read again");
+   W.wxSet("ICNG",true,"6000");await new Promise(r=>setTimeout(r,5));A(asked.length===4&&W.wxNA("ICNG"),"another altitude is asked for when chosen, and N/A if it fails: not the last one's picture");
+   W.wxSet("TURB",true,"21000");await new Promise(r=>setTimeout(r,5));A(!W.wxOn("ICNG")&&W.wxIsLive("TURB")&&asked.at(-1).endsWith("product=turbulence&alt=21000"),"turbulence instead of icing");
+   m.rangeIdx=api.RANGE_STEPS.indexOf(100);S.declutterLevel=0;m.panX=m.panY=0;m.ptr=[0,0];W.wxSet("TURB",false);S.declutterLevel=2;A(W.wxTfrs(100).length===2,"the weather page has no clutter levels");S.declutterLevel=0;m.page="NAVMAP";
+   A(W.wxTfrs(100).length===2&&W.wxTfrs(500).length===2&&!W.wxTfrs(800).length,"TFRs to their own range, 500 NM");
+   S.declutterLevel=2;A(!W.wxTfrs(100).length,"and to DCLTR-1");S.declutterLevel=0;
+   for(const pg of["NAVMAP","WX","FPL","NRSTAPT"]){m.page=pg;const cb=rafCb;rafCb=null;if(cb)cb(fmsWx+=2000);} A(true,"drawn on every map");
+   m.page="WX";m.ptrOn=true;const as=globalThis.navTest.ptrAirspaces({lat:41,lon:-74.3})[0];A(as&&as.a.tfr&&as.ar.c===3000&&as.ar.cAgl&&as.a.name==="TFR: ZNY 6/0001","the pointer finds a TFR, and its height above the ground");
+   W.wxSet("AIREP",true);const pk=W.wxPick({lat:S.lat,lon:S.lon},["AIREP"],100);A(pk&&pk.kind==="AIREP"&&/^AIREP - Alt: 33000FT - Age: 00:3[45]$/.test(pk.lines[0]),"an AIREP under the pointer "+JSON.stringify(pk&&pk.lines));
+   m.wxInfo={kind:"AIREP",item:pk.item,at:0};const l=W.wxInfoLines();A(l.includes("AIRCRAFT: AAL2433")&&l.includes("ORIGINAL AIREP TEXT:")&&l.join(" ").includes("TB SMOOTH"),"its text "+l.join("|"));{const cb=rafCb;rafCb=null;if(cb)cb(fmsWx+=2000);}
+   m.wxInfo=null;W.wxSet("AIREP",false);W.wxFrom(null);WX.tfrs=[];WX.aireps=[];WX.levels={};delete WX.live.TFR;delete WX.live.AIREP;m.ptrOn=false;Object.assign(m,{page,rangeIdx:rng,ptr});S.declutterLevel=decl;}
   delete global.fetch;delete WX.pixels;}
  for(const pg of["WX","FPL","WPTAPT","NRSTAPT","XM","TRIP"]){S.mfd.page=pg;
   S.mfd.fplView=pg==="FPL"?"WIDE":"NARROW";
