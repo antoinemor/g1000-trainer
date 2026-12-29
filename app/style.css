@@ -31,6 +31,14 @@ header button,header select,.hbtn{background:#2a2a2a;color:#eee;border:1px solid
  box-shadow:0 2px 3px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.25)}
 .skey:active,.skey.pressed{transform:translateY(1px);background:linear-gradient(#8a8a8a,#555);outline:2px solid #7fd4ff;outline-offset:-2px}
 .skey .tri{display:inline-block;font-size:17px;line-height:41px;transform:scale(1.7,.72);pointer-events:none}
+/* Joystick pan triangles around RANGE/PAN: printed white triangles on the
+   bezel, not buttons — transparent, no border (default button chrome made
+   them white squares). Hit area stays 24x24 for pointer/keyboard. */
+.joy{background:transparent;border:0;padding:0;color:#eee;font-size:15px;line-height:24px;
+ cursor:pointer;text-align:center}
+.joy:hover{color:#fff;text-shadow:0 0 6px rgba(255,255,255,.8)}
+.joy:active{color:#7fd4ff}
+.joy:focus-visible{outline:2px solid #7fd4ff;outline-offset:-2px;border-radius:4px}
 /* clip-path makes the hit area the knob disc, not its square box:
    corners outside the artwork knob must not turn it or steal clicks
    from neighbouring labels/keys. */

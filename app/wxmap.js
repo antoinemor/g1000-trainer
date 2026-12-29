@@ -19,7 +19,7 @@ const WX_FIRST={SFC:"CURRENT",WIND:"SFC",ICNG:"1000",TURB:"21000"};
 const wxOn=k=>{const m=mfdSoftInit();return WX_SEL[k]?m[WX_SEL[k]]!=="OFF":!!m.wxProd[k];};
 // What can't be shown together goes off [guide p. 299, 302, 304, 317, 318]
 const WX_AGAINST={NEXRAD:["ECHO TOP","ICNG","TURB"],"ECHO TOP":["NEXRAD","CLD TOP","ICNG","TURB"],"CLD TOP":["ECHO TOP","ICNG","TURB"],ICNG:["NEXRAD","ECHO TOP","CLD TOP","TURB"],TURB:["NEXRAD","ECHO TOP","CLD TOP","ICNG"]};
-function wxSet(k,on,val){ const m=mfdSoftInit(),s=WX_SEL[k]; if(s){if(val&&val!=="OFF")m.wxLast[k]=val;m[s]=on?m.wxLast[k]:"OFF";}else m.wxProd[k]=on; if(on)for(const o of WX_AGAINST[k]||[])wxSet(o,false); }
+function wxSet(k,on,val){ const m=mfdSoftInit(),s=WX_SEL[k]; if(s){if(val&&val!=="OFF")m.wxLast[k]=val;m[s]=on?m.wxLast[k]:"OFF";if(on)wxAskLevel(k);}else m.wxProd[k]=on; if(on)for(const o of WX_AGAINST[k]||[])wxSet(o,false); }
 const wxKeyProd=lb=>{const p=WX_PRODS.find(p=>p[1]===lb);return p&&!WX_SEL[p[0]]?p[0]:null;};
 // The products selected for a map, whether there is anything to show or not
 function wxProducts(page=S.mfd.page){ const m=mfdSoftInit(),L=m.layers,c=mapCfg(),nm=RANGE_STEPS[m.rangeIdx]||20; if(page==="WX")return WX_PRODS.map(p=>p[0]).filter(k=>wxOn(k)&&nm<=(m.wxRng[k]??2000));
@@ -38,16 +38,21 @@ function wxNoData(c,x,y,w,h,v){ const g=(MAP_DATA.wide||MAP_DATA.meta).bbox,at=(
 /* --- Coverage: under roads, borders and names --- */
 const _wxPic=new Map(),wxRgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
 let _wxLut=null;
-function wxLut(prod){ _wxLut??={}; return _wxLut[prod]??=(()=>{const t=new Uint32Array(256),set=(i,h)=>{const[r,g,b]=wxRgb(h);t[i]=(255<<24|b<<16|g<<8|r)>>>0;}; if(prod==="NEXRAD")WX_RADAR.forEach((h,i)=>set(i+1,h)); else for(let k=1;k<100;k++)set(k,WX_TOPS[Math.min(14,Math.floor(k/5))]); set(WX_NC,WX_NOCOV);return t;})(); }
+function wxLut(prod){ _wxLut??={}; return _wxLut[prod]??=(()=>{const t=new Uint32Array(256),set=(i,h)=>{const[r,g,b]=wxRgb(h);t[i]=(255<<24|b<<16|g<<8|r)>>>0;}; if(prod==="NEXRAD")WX_RADAR.forEach((h,i)=>set(i+1,h)); else if(WX_LEVEL[prod])(prod==="ICNG"?WX_ICE:WX_TURB).forEach((h,i)=>{set(i+1,h);if(prod==="ICNG")set(i+9,h);}); else for(let k=1;k<100;k++)set(k,WX_TOPS[Math.min(14,Math.floor(k/5))]); set(WX_NC,WX_NOCOV);return t;})(); }
 function wxPicture(prod,g){ let p=_wxPic.get(g); if(p)return p; if(typeof ImageData==="undefined")return null; const t=wxLut(prod),px=new Uint32Array(g.v.length); for(let i=0;i<px.length;i++)px[i]=t[g.v[i]];
  p=document.createElement("canvas");p.width=g.w;p.height=g.h;p.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(px.buffer),g.w,g.h),0,0); if(_wxPic.size>7)_wxPic.delete(_wxPic.keys().next().value); _wxPic.set(g,p);return p; }
+// Large droplets, 8 and more in a cell of icing: magenta dots over its color [guide Fig 6-42 of the DA40's, 6-43]
+const _wxDots=new WeakMap();
+function wxDots(c){ let p=_wxDots.get(c); if(p===undefined){ p=null; if(c.createPattern&&typeof DOMMatrix!=="undefined"){const t=document.createElement("canvas");t.width=16;t.height=28;const x=t.getContext("2d");x.fillStyle=C.mag;x.fillRect(0,0,8,6);x.fillRect(8,14,8,6);p=c.createPattern(t,"repeat");p&&p.setTransform(new DOMMatrix([.25,0,0,.25,0,0]));} _wxDots.set(c,p); } return p; }
+function wxSld(c,g,vb,k){ const x0=clamp(Math.floor((vb[0]-g.west)/g.dx),0,g.w),x1=clamp(Math.ceil((vb[2]-g.west)/g.dx),0,g.w),y0=clamp(Math.floor((g.north-vb[3])/g.dy),0,g.h),y1=clamp(Math.ceil((g.north-vb[1])/g.dy),0,g.h),fill=wxDots(c); if(!fill)return;
+ c.save();c.transform(...k);c.beginPath(); for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++){if(g.v[y*g.w+x]<8)continue;const a=x;while(x<x1&&g.v[y*g.w+x]>=8)x++;c.rect(a,y,x-a,1);} c.restore();c.fillStyle=fill;c.fill(); }
 // The fine cells where they cover the map, else those of the whole country
 const wxGridFor=(prod,vb)=>{const G=wxCells(prod);return G.find(g=>vb[0]>=g.west&&vb[2]<=g.west+g.w*g.dx&&vb[3]<=g.north&&vb[1]>=g.north-g.h*g.dy)||G[G.length-1];};
 function drawWxCoverage(c,[mx,my,mw,mh],[cx,cy,scale,rot,px,py],prods){ const vb=viewBox(cx,cy,scale,mx,my,mw,mh,px,py);
- for(const prod of["CLD TOP","ECHO TOP","NEXRAD"]){ if(!prods.includes(prod)||wxExpired(prod))continue; const g=wxGridFor(prod,vb),im=wxPicture(prod,g); if(!im)continue;
+ for(const prod of["CLD TOP","ECHO TOP","NEXRAD","ICNG","TURB"]){ if(!prods.includes(prod)||wxExpired(prod))continue; const g=WX_LEVEL[prod]?wxLiveRec(prod).g:wxGridFor(prod,vb),im=wxPicture(prod,g); if(!im)continue;
   const at=(x,y)=>projLL(g.west+x*g.dx,g.north-y*g.dy,cx,cy,scale,rot,px,py),o=at(0,0),r=at(g.w,0),d=at(0,g.h); // the map is linear in both, so three corners do
   if(prod==="NEXRAD"||prod==="ECHO TOP"){c.fillStyle=WX_NOCOV;c.beginPath();c.rect(mx-2,my-2,mw+4,mh+4);const e=at(g.w,g.h);c.moveTo(...o);c.lineTo(...d);c.lineTo(...e);c.lineTo(...r);c.closePath();c.fill("evenodd");c.strokeStyle=WX_NOCOV;c.lineWidth=2;c.stroke();} // beyond the cells: no coverage
-  c.save();c.beginPath();c.rect(mx,my,mw,mh);c.clip();c.imageSmoothingEnabled=false;c.transform((r[0]-o[0])/g.w,(r[1]-o[1])/g.w,(d[0]-o[0])/g.h,(d[1]-o[1])/g.h,o[0],o[1]);c.drawImage(im,0,0);c.restore(); } }
+  const k=[(r[0]-o[0])/g.w,(r[1]-o[1])/g.w,(d[0]-o[0])/g.h,(d[1]-o[1])/g.h,o[0],o[1]]; c.save();c.beginPath();c.rect(mx,my,mw,mh);c.clip();c.save();c.imageSmoothingEnabled=false;c.transform(...k);c.drawImage(im,0,0);c.restore();if(prod==="ICNG")wxSld(c,g,vb,k);c.restore(); } }
 
 /* --- Symbols --- */
 const wxPath=(c,pts)=>{c.beginPath();pts.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));};
@@ -106,6 +111,7 @@ function drawWxOverlay(c,cx,cy,scale,rot,clip,prods,picked){ const on=wxLive(pro
  if(has("LTNG"))for(const p of WX.ltng){const q=P(p.lat,p.lon);if(IN(q))wxPlus(c,...q);}
  if(has("CELL MOV"))for(const s of WX.cells){const q=P(s.lat,s.lon);if(IN(q))wxCellSym(c,...q,s.dir-rot,s.kt,15,scale);}
  if(has("COUNTY"))for(const s of WX.county){const q=P(s.lat,s.lon);if(IN(q))WX_COUNTY[s.kind](c,...q);}
+ if(has("AIREP"))for(const s of WX.aireps){const q=P(s.lat,s.lon);if(IN(q))wxSquare(c,...q,"#00D000");}
  if(has("PIREP"))for(const s of WX.pireps){const q=P(s.lat,s.lon);if(IN(q))wxSquare(c,...q,s.urgent?"#FFE000":"#0060FF");}
  if(has("METAR"))for(const w of WPTS){const id=w.id,m=wxMetar(id);if(w.kind!=="APT"||!m||!mapItemVisible(mapSymbolItem(w),nm)&&!S.fpl.includes(id))continue;const q=P(w.lat,w.lon);if(IN(q,0))drawWptFlag(c,...q,m.cat);}
  if(picked&&picked.lat!=null){const q=P(picked.lat,picked.lon);inkLine(c,C.w,2,()=>c.arc(...q,11,0,7));} }
@@ -113,7 +119,7 @@ function smallHalo(c,s,x,y){ const n=s.slice(0,-2),w=txtW(c,n,14),u=txtW(c,"FT",
 
 /* --- What the pointer is on [guide p. 303, 305, 308, 315, 319] --- */
 function wxPick(at,prods,nm){ const on=wxLive(prods),R=11*nm/686,near=(l,r=R)=>{let b=null,d=r;for(const s of l){const e=distNm(at,s);if(e<d){d=e;b=s;}}return b;},has=k=>on.includes(k);
- if(has("PIREP")){const s=near(WX.pireps);if(s){const a=Math.floor((Date.now()-s.at)/6e4);return{kind:"PIREP",item:s,lat:s.lat,lon:s.lon,lines:["PIREP - Alt: "+(s.fl==null?"_____":s.fl)+"FT - Age: "+two(Math.floor(a/60))+":"+two(a%60),'(Press "ENT" for more information)']};}}
+ for(const[k,l]of[["PIREP",WX.pireps],["AIREP",WX.aireps]])if(has(k)){const s=near(l);if(s){const a=Math.floor((Date.now()-s.at)/6e4);return{kind:k,item:s,lat:s.lat,lon:s.lon,lines:[k+" - Alt: "+(s.fl==null?"_____":s.fl)+"FT - Age: "+two(Math.floor(a/60))+":"+two(a%60),'(Press "ENT" for more information)']};}}
  if(has("COUNTY")){const s=near(WX.county,R*1.5);if(s)return{lat:s.lat,lon:s.lon,lines:["COUNTY WARNING",{TSTORM:"SEVERE T-STORM",TORNADO:"TORNADO",FLOOD:"FLOOD"}[s.kind]+" IN "+s.where]};}
  if(has("SIG/AIR")){const l=WX.sigair.filter(s=>ringContains(s.poly.flatMap(p=>[p[1],p[0]]),at.lat,at.lon));if(l.length){const s=l[0];return{kind:"SIG",item:l,lines:[s.kind==="SIGMET"?"SIGMET":"AIRMET - "+{ICE:"ICING",TURB:"TURBULENCE",IFR:"IFR",MTN:"MTN OBSCR",WIND:"SURFACE WINDS"}[s.hz],'(Press "ENT" for more information)']};}}
  for(const[k,n]of[["ECHO TOP","ECHO TOP"],["CLD TOP","CLOUD TOP"]])if(has(k)){const v=wxCellAt(k,at);if(v&&v!==WX_NC)return{lines:[n+": "+(v>=70?"70000":Math.floor(v/5)*5000)+" FT"]};}
@@ -122,11 +128,12 @@ const wxPicked=()=>S.mfd.page==="WX"&&ptrOn()?wxPick(ptrSpot().at,wxProducts("WX
 // ENT on one opens it in the INFORMATION window [guide Fig 6-22, 6-46]
 function wxInfoOpen(){ const p=wxPicked(); if(!p||!p.kind)return false; S.mfd.wxInfo={kind:p.kind,item:p.item,at:0};return true; }
 function wxInfoLines(){ const{kind,item}=S.mfd.wxInfo; if(kind==="SIG")return item.flatMap((s,i)=>[...i?[""]:[],...s.kind==="SIGMET"?["SIGMET"]:["AIRMET"],...wrapLines((s.text||s.id||"").replace(/\s+/g," ").toUpperCase(),25)]);
+ if(kind==="AIREP"){const t=new Date(item.at).toISOString();return["TIME: "+t.slice(11,16)+"UTC","ALTITUDE: "+(item.fl==null?"_____":item.fl)+"FT","AIRCRAFT: "+(item.aircraft||"UNKNOWN"),"","ORIGINAL AIREP TEXT:",...wrapLines(item.report||"",25)];}
  const raw=item.report||"",f=k=>(new RegExp("/"+k+"\\s*([^/]*)").exec(raw)||[])[1]?.trim(),tm=f("TM"),ta=/^(M|-)?(\d+)/.exec(f("TA")||""); return[...tm?["TIME: "+tm.slice(0,2)+":"+tm.slice(2,4)+"UTC"]:[],"ALTITUDE: "+(item.fl==null?"_____":item.fl)+"FT",...ta?["TEMPERATURE: "+(ta[1]?"-":"")+ +ta[2]+"°C"]:[],"AIRCRAFT: "+(item.aircraft||"UNKNOWN"),...f("RM")?wrapLines("REMARKS: "+f("RM"),25):[],"","ORIGINAL PIREP TEXT:",...raw.split(/\s*(?=\/[A-Z]{2}\b)/).flatMap(l=>wrapLines(l.trim(),25))]; }
 const wxInfoMax=()=>Math.max(0,wxInfoLines().length-(S.mfd.wxInfo.kind==="SIG"?29:21));
 function drawWxInfo(c){ const I=S.mfd.wxInfo,L=wxInfoLines(),sig=I.kind==="SIG"; c.save();c.translate(728,56);raised(c,0,0,296,686);txt(c,"INFORMATION",148,20,14,C.w,"c"); let y=48;
  if(!sig){setupBox(c,18,45,262,62,"LOCATION");posText(I.item).forEach((s,i)=>txt(c,s,25,66+19*i,17,C.cyn));setupBox(c,18,129,262,45,"AGE");const a=Math.floor((Date.now()-I.item.at)/6e4);txt(c,two(Math.floor(a/60))+":"+two(a%60),25,152,17,C.cyn);y=193;}
- const n=sig?29:21,h=19*n+16;setupBox(c,18,y,262,h,sig?"SIGMET / AIRMET":"PIREPS");I.at=clamp(I.at,0,wxInfoMax()); L.slice(I.at,I.at+n).forEach((s,i)=>{const Y=y+22+19*i,lit=sig&&!i;if(lit)rect(c,22,Y-9.5,244,19,C.cyn);const m=/^((?:TIME|ALTITUDE|TEMPERATURE): .*?)(UTC|FT|C)$/.exec(s);txt(c,m?m[1]:s,25,Y,17,lit?C.blk:C.cyn);if(m)txt(c,m[2],25+txtW(c,m[1],17),Y+1.5,14,C.cyn);});
+ const n=sig?29:21,h=19*n+16;setupBox(c,18,y,262,h,sig?"SIGMET / AIRMET":I.kind+"S");I.at=clamp(I.at,0,wxInfoMax()); L.slice(I.at,I.at+n).forEach((s,i)=>{const Y=y+22+19*i,lit=sig&&!i;if(lit)rect(c,22,Y-9.5,244,19,C.cyn);const m=/^((?:TIME|ALTITUDE|TEMPERATURE): .*?)(UTC|FT|C)$/.exec(s);txt(c,m?m[1]:s,25,Y,17,lit?C.blk:C.cyn);if(m)txt(c,m[2],25+txtW(c,m[1],17),Y+1.5,14,C.cyn);});
  winScroll(c,y+14,y+h-10,I.at,n,L.length,274);txt(c,'Press the "ENT" key to return',148,632,14,C.w,"c");txt(c,"to the base page",148,657,14,C.w,"c");c.restore(); }
 
 /* --- The boxes at the upper right: each product's icon and age [guide Fig 6-2] --- */
@@ -184,11 +191,15 @@ function drawWxLegend(c){ const m=mfdSoftInit(),P=wxProducts(); m.wxLegAt=clamp(
 const WX_GROUPS=["PRODUCT GROUP 1","PRODUCT GROUP 2"];
 function wxSetupRows(row,list,rng,group){ const m=mfdSoftInit(),one=k=>({...list([false,true],v=>v?"On":"Off",()=>wxOn(k),v=>wxSet(k,v)),def:false}),range=k=>({...rng(m.wxRng,k,2000),def:2000});
  for(const[k,,name]of WX_PRODS.slice(...group===WX_GROUPS[1]?[11]:[0,11])){ m.wxRng[k]??=2000; row(name,one(k),range(k)); if(k==="SFC")row("SFC TIME",wxPickOf(list,k,WX_TIMES,"time")); else if(WX_ALTS[k])row({WIND:"WND ALF ALT",ICNG:"ICNG ALT",TURB:"TURB ALT"}[k],wxPickOf(list,k,WX_ALTS[k])); } }
-function wxPickOf(list,k,opts){ const m=mfdSoftInit(); return{...list(opts,v=>v==="SFC"?"SURFACE":/^\d+$/.test(v)?v+"FT":v,()=>m.wxLast[k],v=>{m.wxLast[k]=v;if(wxOn(k))m[WX_SEL[k]]=v;}),sub:"RNG",def:WX_FIRST[k]}; }
+function wxPickOf(list,k,opts){ const m=mfdSoftInit(); return{...list(opts,v=>v==="SFC"?"SURFACE":/^\d+$/.test(v)?v+"FT":v,()=>m.wxLast[k],v=>{m.wxLast[k]=v;if(wxOn(k)){m[WX_SEL[k]]=v;wxAskLevel(k);}}),sub:"RNG",def:WX_FIRST[k]}; }
 // MENU in the window: the field the cursor is on, or the whole group, as it was [guide p. 295]
 function wxRestore(all){ const F=mapSetupFields(); for(const f of all?F.slice(1):[F[mapCfg().cursor]])if(f&&"def"in f)f.set(f.def); }
 
 /* --- Page parts --- */
-// "TFR N/A" at the upper left wherever TFRs can be shown [guide p. 320, Fig 5-56]: no source has them for a web page
-function drawTfrBox(c,x,y){ mapBox(c,x+1,y+1,72,23);txt(c,"TFR N/A",x+37,y+13,14,C.w,"c"); }
-if(typeof globalThis!=="undefined")globalThis.wxTest={WX_DBZ_COL,WX_TOP_COL,wxLegendOn,wxInsetProducts,wxPicture,drawWxCoverage,drawWxInfo,wxNoData,wxProducts,wxSet,wxOn,wxPick,wxAgeText,wxAgeRows,wxLegendTall,wxInfoLines,wxCells,wxCellAt,wxRadarFill,wxTopFill,wxCloudKft,wxCovered,wxGrid,wxGridFor,wxDbzOf,wxTopOf,wxRadarCell,wxHazard,wxSky,wxFiner,wxFrzContours,WX_RADAR,WX_LEGENDS,WX_PRODS,WX_ICONS,drawWxOverlay,drawWxAges,drawWxLegend,wxNA,wxExpired,wxCityDay,wxMetar};
+/* --- TFRs [guide p. 320; the DA40's p. 308-310, 190-00592-07]: on every map, up to their own range and to DCLTR-1.
+   Their color is from Fig 6-49 there, brighter than its print --- */
+const WX_TFR="#FFC000",wxTfrs=nm=>mapDecl()<=1&&mapItemVisible(mapCfg().aviation.tfr,nm)&&!wxExpired("TFR")?WX.tfrs:[];
+function drawTfrs(c,cx,cy,scale,rot,nm,panX=S.mfd.panX,panY=S.mfd.panY){ for(const t of wxTfrs(nm))inkLine(c,WX_TFR,2.4,()=>traceRing(c,t.r,cx,cy,scale,rot,panX,panY,true)); }
+// "TFR N/A" at the upper left wherever they can be shown, when there are none to go by [guide p. 320, Fig 5-56]
+function drawTfrBox(c,x,y){ if(!wxExpired("TFR"))return; mapBox(c,x+1,y+1,72,23);txt(c,"TFR N/A",x+37,y+13,14,C.w,"c"); }
+if(typeof globalThis!=="undefined")globalThis.wxTest={wxFrom,wxTfrs,wxFetchLevel,wxLut,wxInfoOpen,wxIsLive,WX_DBZ_COL,WX_TOP_COL,wxLegendOn,wxInsetProducts,wxPicture,drawWxCoverage,drawWxInfo,wxNoData,wxProducts,wxSet,wxOn,wxPick,wxAgeText,wxAgeRows,wxLegendTall,wxInfoLines,wxCells,wxCellAt,wxRadarFill,wxTopFill,wxCloudKft,wxCovered,wxGrid,wxGridFor,wxDbzOf,wxTopOf,wxRadarCell,wxHazard,wxSky,wxFiner,wxFrzContours,WX_RADAR,WX_LEGENDS,WX_PRODS,WX_ICONS,drawWxOverlay,drawWxAges,drawWxLegend,wxNA,wxExpired,wxCityDay,wxMetar};

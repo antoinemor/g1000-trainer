@@ -56,6 +56,67 @@ a.setState({ cdiSource: "VOR1" }); a.knob("CRS", 5);
 A(a.state.crs === 205, "CRS knob sets the VOR course");
 a.setState({ cdiSource: "GPS" });
 
+// Weather from a server of the host's own.
+{
+  const asked = [], was = globalThis.fetch, w = createG1000();
+  globalThis.fetch = u => { asked.push(String(u)); return Promise.reject(new Error("no fetch in test")); };
+  await w.fetchWeather(); A(!asked.some(u => /product=/.test(u)), "without a server, nothing is asked of one");
+  await w.fetchWeather({ server: "/api/wx" }); await w.fetchWeather();
+  A(asked.filter(u => u === "/api/wx?product=tfr").length === 2 && asked.filter(u => u === "/api/wx?product=airep").length === 2, "the host's server, asked each time");
+  // One source fails: it alone is asked again, a minute later, and twice at most.
+  const timers = [], set = globalThis.setTimeout, x = createG1000(); asked.length = 0;
+  globalThis.setTimeout = (f, ms, ...r) => ms === 70e3 ? timers.push(f) : set(f, ms, ...r);
+  globalThis.fetch = async u => { asked.push(String(u)); if (/product=tfr/.test(u)) return { ok: true, json: async () => ({ at: Date.now(), areas: [] }) }; throw new Error("busy"); };
+  const hub = globalThis.fetch; globalThis.fetch = async u => { asked.push(String(u)); if (/nhc|cyclone/i.test(u)) return { ok: true, json: async () => ({ activeStorms: [], features: [] }), text: async () => "" }; throw new Error("busy"); };
+  A(await x.fetchWeather(null) && !timers.length && !asked.some(u => /product=/.test(u)), "without a server each call asks once"); globalThis.fetch = hub; x.destroy();
+  A(await w.fetchWeather() && timers.length === 1, "one source is enough, and the others are asked again later");
+  asked.length = 0; timers[0](); await new Promise(r => set(r, 50));
+  A(asked.length && !asked.some(u => /product=tfr/.test(u)) && timers.length === 2, "only what failed");
+  timers[1](); await new Promise(r => set(r, 50)); A(timers.length === 2, "twice, no more");
+  globalThis.setTimeout = set; w.destroy(); globalThis.fetch = was;
+}
+
+// The example weather server, without a network: made-up records.
+{
+  const from = "../examples/weather-server/", { areas } = await import(from + "tfr.js"), { reports } = await import(from + "airep.js"), { runs, fields, gather, turbulenceLevel } = await import(from + "dafs.js"), { GET } = await import(from + "wx.js");
+  const at = (la, lo) => `<Avx><geoLat>${la}</geoLat><geoLong>${lo}</geoLong></Avx>`, now = Date.UTC(2026, 11, 29, 12);
+  const xml = `<codeFacility>ZNY</codeFacility><dateIndexYear>2026</dateIndexYear><noSeqNo>0001</noSeqNo><dateEffective>2026-12-29T00:00:00</dateEffective><dateExpire>2026-12-30T00:00:00</dateExpire><TfrNot><TFRAreaGroup><codeDistVerUpper>ALT</codeDistVerUpper><valDistVerUpper>999</valDistVerUpper><uomDistVerUpper>FL</uomDistVerUpper><codeDistVerLower>HEI</codeDistVerLower><valDistVerLower>0</valDistVerLower><uomDistVerLower>FT</uomDistVerLower><abdMergedArea>${at("41.0N", "074.5W")}${at("41.0N", "074.0W")}${at("40.5N", "074.0W")}</abdMergedArea></TFRAreaGroup></TfrNot>`;
+  const [t] = areas(xml, now, "VIP");
+  A(t.id === "ZNY 6/0001" && t.floor.agl && t.ceiling.ft === 99999 && t.poly[0].join() === "41,-74.5" && !areas(xml, now + 864e5).length, "example server: a TFR in effect, and none once it is over");
+  A(reports([{ pirepType: "AIREP", lat: 40, lon: -74, obsTime: now / 1000, fltLvl: 330 }, { pirepType: "PIREP", lat: 40, lon: -74, obsTime: now / 1000 }], now).map(r => r.fl).join() === "33000", "example server: AIREPs only, in feet");
+  A(runs([0, 0, 2, 2, 2, 0]).join() === "0,2,2,3,0,1" && gather({ values: [0.1, 0.4, NaN] }, [0, 0, 1], turbulenceLevel, { w: 2, h: 1 }).join() === "3,0" && fields("1:0:d=1:EDPARM:3048 m above mean sea level:\n2:500:d=1:EDPARM:3353 m")[0].to === 499, "example server: the worst in a cell, and runs of them");
+  A((await GET({ url: "/?product=icing&alt=9001" })).status === 400, "example server: only what the unit asks for");
+}
+
+// FPL closes to the page it was opened from, by way of PROC too.
+{
+  const k = createG1000(), pages = (...keys) => keys.map(x => { k.key(x); return k.state.mfd.page; }).join();
+  A(pages("FPL", "FPL") === "FPL,NAVMAP", "FPL again closes the flight plan");
+  A(pages("PROC", "FPL", "FPL") === "PROC,FPL,NAVMAP" && pages("FPL", "PROC", "FPL", "FPL") === "FPL,PROC,FPL,NAVMAP", "after PROC as well");
+  k.setState({ mfd: { ...k.state.mfd, page: "TRIP" } }); A(pages("PROC", "FPL", "FPL") === "PROC,FPL,TRIP", "and to another page than the map"); k.destroy();
+}
+
+// An empty flight plan takes what was loaded with it.
+{
+  const k = createG1000({ flightPlan: ["KCDW", "TUGGZ", "KTEB"] }), s = k.state;
+  Object.assign(s.proc, { active: true, vtf: true }); s.proc.loaded.APR = { apt: "KTEB", name: "ILS RWY 19", faf: "TUGGZ", start: 1, mapIdx: 2, missed: [] };
+  Object.assign(s, { directTo: "TUGGZ", hold: { fix: "TUGGZ", active: true }, holds: [{ fix: "TUGGZ" }] });
+  k.setFlightPlan([]);
+  A(!s.fpl.length && !s.proc.loaded.APR && !s.proc.active && !s.proc.vtf && !s.directTo && !s.hold && !s.holds.length, "an empty flight plan: no approach, Direct-To or hold either");
+  k.setFlightPlan(["KCDW", "KTEB"]); A(s.fpl.join() === "KCDW,KTEB" && !s.proc.loaded.APR, "nor in the next one"); k.destroy();
+}
+
+// Big circles on a map are chords: iPadOS Safari draws a lone arc's outline outside the clip.
+{
+  let path = [], big = 0, chords = 0;
+  const c = new Proxy(ctx2d(), { get: (t, k) => k in t ? t[k] : (...v) => { if (k === "beginPath") path = []; else if (/^(arc|moveTo|lineTo|rect)$/.test(k)) path.push([k, ...v]);
+    else if (k === "stroke") { if (path.length === 1 && path[0][0] === "arc" && path[0][3] > 25) big++; if (path.length > 180 && path.slice(1).every(p => p[0] === "lineTo")) chords++; } } });
+  const k = createG1000(), s = k.state;
+  k.setState({ lat: 40.9, lon: -74.3, alt: 2500, altBug: 4000, vs: 500, gs: 110 }); k.drawMFD(c); s.mfd.mapCfg.fuelRng.on = s.mfd.mapCfg.altArc = true; s.engine.ff = 10; chords = big = 0;
+  s.mfd.rangeIdx = 16; s.mfd.range = 20; k.drawMFD(c);
+  A(chords >= 4 && !big, "VOR roses, fuel rings and the altitude arc are chords: " + [chords, big]); k.destroy();
+}
+
 // A host's own letters: here every character is one made-up 3 x 2 block.
 {
   const drawn = [];

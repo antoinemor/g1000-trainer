@@ -41,14 +41,14 @@ function drawRangeRing(c,x,y,r){ const mag=S.setup.navAngle!=="TRUE",at=d=>(d+(m
 // the last of it; yellow when only the reserve is left
 function fuelRings(){ const e=S.engine,ff=failOn("gea")||failOn("ff")?0:e.ff,fob=e.galRem??e.fuelL+e.fuelR; if(!(ff>.1)||failOn("gea")||!(S.gs>30))return null;
  const h=Math.max(fob,0)/ff,rsv=mapCfg().fuelRng.rsv/60; return{total:h*S.gs,rsv:h>rsv?(h-rsv)*S.gs:null,min:Math.floor(Math.max(h-rsv,0)*60)}; }
-function drawFuelRings(c,x,y,scale){ const f=fuelRings(); if(!f)return; const ring=(nm,col,dash)=>{c.setLineDash(dash||[]);inkLine(c,col,2.5,()=>c.arc(x,y,nm*scale,0,7));c.setLineDash([]);};
+function drawFuelRings(c,x,y,scale){ const f=fuelRings(); if(!f)return; const ring=(nm,col,dash)=>{c.setLineDash(dash||[]);inkLine(c,col,2.5,()=>circlePath(c,x,y,nm*scale));c.setLineDash([]);};
  ring(f.total,f.rsv==null?C.yel:C.grn); if(f.rsv==null)return; ring(f.rsv,C.grn,[10,7]);
  const s=two(Math.floor(f.min/60))+"h "+two(f.min%60)+"m",w=txtW(c,s,14)+8,ty=y-f.rsv*scale;rect(c,x-w/2,ty-10,w,20,C.blk);txt(c,s,x,ty,14,C.grn,"c"); }
 // Where the selected altitude will be reached, when climbing or descending to it [guide p. 165]
 function altArcNm(){ const d=S.altBug-S.alt; return Math.abs(S.vs)<100||Math.abs(d)<50||d*S.vs<0||!(S.gs>30)?null:d/S.vs/60*S.gs; } // the smallest rate is [I]
 // Some 70 pixels from end to end in Fig 5-30; that it stays so at any distance is [I]
 const altArcHalf=r=>Math.min(Math.PI/6,36/r);
-function drawAltArc(c,x,y,scale){ const nm=altArcNm(); if(!(nm*scale>1))return; const a=mapAng(S.trk),r=nm*scale,h=altArcHalf(r); inkLine(c,C.cyn,3,()=>c.arc(x,y,r,a-h,a+h)); }
+function drawAltArc(c,x,y,scale){ const nm=altArcNm(); if(!(nm*scale>1))return; const a=mapAng(S.trk),r=nm*scale,h=altArcHalf(r); inkLine(c,C.cyn,3,()=>circlePath(c,x,y,r,a-h,a+h)); }
 
 /* --- Airways [guide p. 158-160, Fig 5-26] --- */
 // Low ones gray, high ones green on top of them. Their fixes and navaids show whatever the detail level
@@ -70,13 +70,14 @@ function drawAirways(c,cx,cy,scale,rot,[mx,my,mw,mh],nm){ if(typeof FAA_AIRWAYS=
  return boxes.map(([x,y,w])=>[x-w/2,y-9,x+w/2,y+9]); }
 
 /* --- The pointer [guide p. 144-148, Fig 5-10 to 5-13] --- */
-// The airspace under it, the smallest first
+// The airspace under it: TFRs, then the smallest first
 function ptrAirspaces(at){ if(typeof MAP_DATA==="undefined")return[]; const nm=RANGE_STEPS[S.mfd.rangeIdx],out=[];
+ for(const t of wxTfrs(nm)){const b=ringBox(t.r);if(ringContains(t.r,at.lat,at.lon))out.push({a:{name:"TFR: "+t.id,cls:"TFR",tfr:t},ar:t,size:(b[2]-b[0])*(b[3]-b[1])});}
  for(const a of MAP_DATA.airspace)if(airspaceVisible(a.cls,nm))for(const ar of a.areas){const b=ringBox(ar.r);if(at.lon>=b[0]&&at.lon<=b[2]&&at.lat>=b[1]&&at.lat<=b[3]&&ringContains(ar.r,at.lat,at.lon)){out.push({a,ar,size:(b[2]-b[0])*(b[3]-b[1])});break;}}
- return out.sort((p,q)=>p.size-q.size); }
-const arspcTitle=a=>arspcName(a).replace(/ MOA$/,""),arspcKind=a=>a.cls==="M"?"(MIL)":"("+(ARSPC_KIND[a.cls]||"OTHER")+")"; // the agency isn't in the data
-const ptrAlt=ft=>ft==null?"_____":ft>=99999?"Unlimited":ft<=0?"Surface":U.alt(ft)+" msl";
-function smallUnits(c,s,x,y,col,al){ const m=/^([\d.]+)((?:FT|M) msl|FT|NM|KM|M)$/.exec(s); if(!m)return txt(c,s,x,y,17,col,al); if(al==="r")x-=txtW(c,m[1],17)+txtW(c,m[2],14); txt(c,m[1],x,y,17,col);txt(c,m[2],x+txtW(c,m[1],17),y+1.5,14,col); }
+ return out.sort((p,q)=>!!q.a.tfr-!!p.a.tfr||p.size-q.size); }
+const arspcTitle=a=>a.tfr?a.name:arspcName(a).replace(/ MOA$/,""),arspcKind=a=>a.cls==="M"?"(MIL)":"("+(ARSPC_KIND[a.cls]||"OTHER")+")"; // the agency isn't in the data
+const ptrAlt=(ft,agl)=>ft==null?"_____":ft>=99999?"Unlimited":ft<=0?"Surface":U.alt(ft)+(agl?" agl":" msl");
+function smallUnits(c,s,x,y,col,al){ const m=/^([\d.]+)((?:FT|M) (?:msl|agl)|FT|NM|KM|M)$/.exec(s); if(!m)return txt(c,s,x,y,17,col,al); if(al==="r")x-=txtW(c,m[1],17)+txtW(c,m[2],14); txt(c,m[1],x,y,17,col);txt(c,m[2],x+txtW(c,m[1],17),y+1.5,14,col); }
 function ptrElev(at,on){ const g=topoReady()&&svtIn(at)?svtGround(at):on&&on.elev; return g==null?"_____FT":U.alt(Math.round(g)); }
 const ptrDist=nm=>{const km=S.setup.disSpd==="KM/KPH",v=nm*(km?1.852:1);return(v<100?v.toFixed(1):Math.round(v))+(km?"KM":"NM");};
 const ptrFrom=()=>S.mfd.measure||{lat:S.lat,lon:S.lon};
@@ -85,10 +86,10 @@ function drawPtrBox(c,x,y,w){ const{at,on}=ptrSpot(),from=ptrFrom(),h=PTR_BOX_H,
  if(S.mfd.measure)txt(c,"MEASURE POINTER",x+8,y+17,17,C.w); else if(on){txt(c,on.id,x+8,y+17,17,C.cyn);drawMapSymbol(c,on,x+24+txtW(c,on.id,17),y+17,.9);} else txt(c,"MAP POINTER",x+8,y+17,17,C.w);
  smallUnits(c,ptrDist(nm),x+8,y+42,C.cyn);txt(c,brg,x+92,y+42,17,C.cyn);txt(c,"ELEV",x+150,y+42,17,C.w);smallUnits(c,ptrElev(at,on),x+290,y+42,C.cyn,"r");
  if(pk)pk.lines.forEach((s,i)=>txt(c,s,x+308,y+17+25*i,17,C.cyn));
- if(as){const r=x+w-160;txt(c,fitText(c,arspcTitle(as.a),265),x+308,y+17,17,C.cyn);txt(c,arspcKind(as.a),x+308,y+42,17,C.cyn);smallUnits(c,ptrAlt(as.ar.c),r,y+17,C.cyn,"r");LN(c,r-104,y+29.5,r,y+29.5,C.cyn,1);smallUnits(c,ptrAlt(as.ar.f),r,y+42,C.cyn,"r");}
+ if(as){const r=x+w-160;txt(c,fitText(c,as.a.tfr?"TFR: "+as.a.tfr.type:arspcTitle(as.a),265),x+308,y+17,17,C.cyn);if(!as.a.tfr)txt(c,arspcKind(as.a),x+308,y+42,17,C.cyn);smallUnits(c,ptrAlt(as.ar.c,as.ar.cAgl),r,y+17,C.cyn,"r");LN(c,r-104,y+29.5,r,y+29.5,C.cyn,1);smallUnits(c,ptrAlt(as.ar.f,as.ar.fAgl),r,y+42,C.cyn,"r");}
  posText(at).forEach((s,i)=>txt(c,s,x+w-144,y+17+25*i,17,C.cyn)); }
 const fitText=(c,s,w)=>{while(s.length>1&&txtW(c,s,17)>w)s=s.slice(0,-1);return s;};
-function drawPtrAirspace(c,cx,cy,scale,rot){ const as=ptrAirspaces(ptrSpot().at)[0]; if(!as)return; const col=(AIRSPACE_STYLE[as.a.cls]||AIRSPACE_STYLE.U).col===AIR_MAG?"#CD00CD":"#87CEFF";
+function drawPtrAirspace(c,cx,cy,scale,rot){ const as=ptrAirspaces(ptrSpot().at)[0]; if(!as)return; const col=as.a.tfr?WX_TFR:(AIRSPACE_STYLE[as.a.cls]||AIRSPACE_STYLE.U).col===AIR_MAG?"#CD00CD":"#87CEFF";
  for(const[k,w]of[[C.blk,7],[col,5]]){c.strokeStyle=k;c.lineWidth=w;c.beginPath();traceRing(c,as.ar.r,cx,cy,scale,rot,S.mfd.panX,S.mfd.panY,true);c.stroke();} }
 function drawPointer(c,cx,cy,scale,rot){ const m=S.mfd,x=cx+m.ptr[0],y=cy+m.ptr[1],{on}=ptrSpot();
  if(on){const[u,v]=proj(on,cx,cy,scale,rot),w=txtW(c,on.id,17)+8;inkLine(c,C.w,2,()=>c.arc(u,v,14,0,7));rect(c,u+17,v-31,w,21,"#1D2020",C.w);txt(c,on.id,u+21,v-20,17,C.w);}
@@ -101,8 +102,10 @@ function measureStart(){ const m=S.mfd; if(!ptrOn())ptrToggle(); m.ptr=[0,0];m.p
 function ptrAsk(){ const l=ptrAirspaces(ptrSpot().at); if(!l.length||ptrSpot().on)return false; S.mfd.menu={items:["Review Airspaces","Create User Waypoint"],idx:0,disabled:[]}; S.mfd.arspcAt=l; return true; }
 function drawAirspaceInfo(c){ const l=S.mfd.arspc.list,at=S.mfd.arspc.at,{a,ar}=l[at]; c.save();c.translate(728,56);raised(c,0,0,296,686);txt(c,"INFORMATION",148,24,14,C.w,"c");
  const n=l.length;setupBox(c,18,48,258,34+27*n+118,"AIRSPACE"); l.forEach((q,i)=>{const y=70+27*i,on=i===at;if(on)rect(c,23,y-10,248,20,C.cyn);txt(c,(i+1)+" "+fitText(c,arspcTitle(q.a),220),25,y,17,on?C.blk:C.cyn);});
- const y=84+27*n;LN(c,19,y-14,275,y-14,C.w,1);txt(c,fitText(c,arspcTitle(a),245),25,y+4,17,C.cyn);txt(c,"CLASSIFICATION:",25,y+31,14,C.w);txt(c,arspcKind(a),268,y+31,17,C.cyn,"r");
- txt(c,"MAXIMUM:",25,y+56,14,C.w);smallUnits(c,ptrAlt(ar.c),268,y+56,C.cyn,"r");txt(c,"MINIMUM:",25,y+81,14,C.w);smallUnits(c,ptrAlt(ar.f),268,y+81,C.cyn,"r");
+ const y=84+27*n;LN(c,19,y-14,275,y-14,C.w,1);
+ if(a.tfr)[["TYPE: ",a.tfr.type],["MAXIMUM: ",ptrAlt(ar.c,ar.cAgl)],["MINIMUM: ",ptrAlt(ar.f,ar.fAgl)]].forEach(([k,v],i)=>{const w=txtW(c,k,17);txt(c,k,25,y+4+25*i,17,C.cyn);smallUnits(c,fitText(c,v,245-w),25+w,y+4+25*i,C.cyn);}); // [Fig 6-50 there]
+ else{txt(c,fitText(c,arspcTitle(a),245),25,y+4,17,C.cyn);txt(c,"CLASSIFICATION:",25,y+31,14,C.w);txt(c,arspcKind(a),268,y+31,17,C.cyn,"r");
+ txt(c,"MAXIMUM:",25,y+56,14,C.w);smallUnits(c,ptrAlt(ar.c),268,y+56,C.cyn,"r");txt(c,"MINIMUM:",25,y+81,14,C.w);smallUnits(c,ptrAlt(ar.f),268,y+81,C.cyn,"r");}
  txt(c,'Press the "ENT" key to return',148,626,14,C.w,"c");txt(c,"to the base page",148,652,14,C.w,"c");c.restore(); }
 
 /* --- Map Setup window [guide Fig 5-5, 5-19, 5-20, 5-26, 6-34, 6-107, 6-123, 6-154] --- */
