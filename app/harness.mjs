@@ -98,6 +98,18 @@ A(Math.abs(api.drumOffset(113.4)-0.4)<1e-9,"drum offset fractional");
  A(show(api.altDrum(-40))===" |  | 20@1 40@0 60@-1 80@-2","altimeter -40: grows downwards");
  A(show(api.iasDrum(119.5))==="1@0 | 1@-0.5 2@0.5 | 8@-1.5 9@-0.5 0@0.5 1@1.5","airspeed 119.5: tens roll with the ones");
  A(show(api.iasDrum(62))===" | 6@0 | 1@-1 2@0 3@1 4@2","airspeed 62: no leading zero");}
+// ASI digit colour follows the trend bar actually drawn (host-measured
+// iasTrend), not the wall-clock estimator: amber only when the drawn
+// 6-second trend crosses Vne [guide]. 182T Vne 178.
+{const keepIas=S.ias,keepMeas=S.measured,keepPaused=S.paused;S.paused=true;let ft=2000;const frame=()=>{globalThis.__glyphColorLog=[];
+   const cb=rafCb;rafCb=null;if(cb)cb(ft+=1000);const l=globalThis.__glyphColorLog;
+   globalThis.__glyphColorLog=null;return l.filter(([, ,sz,x])=>sz===25&&x<=223).map(e=>e[1]);};
+ S.ias=165;S.measured={iasTrend:3}; // drawn trend 165+18=183 crosses Vne
+ A(frame().includes("#FFBF00"),"ASI digits amber when drawn trend crosses Vne");
+ S.measured={iasTrend:0}; // drawn trend flat: digits white, whatever estimator says
+ const cols=frame();
+ A(cols.length>0&&!cols.includes("#FFBF00"),"ASI digits white when drawn trend does not cross Vne");
+ S.ias=keepIas;S.measured=keepMeas;S.paused=keepPaused;}
 S.fpl=["KCDW","DOWDY","KTEB"];S.fplCursor=1;
 A(api.fplMove===undefined,"FPL reorder removed (not a G1000 function)");
 A(api.fplAdd("KMMU")===true&&S.fpl.includes("KMMU"),"FPL insert");
