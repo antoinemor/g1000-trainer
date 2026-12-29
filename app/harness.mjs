@@ -1287,7 +1287,27 @@ console.log("ALL PASS");
  near(fly("182T",1,hold(80)).vs,924,50,"182T climb at Vy FPM");
  A(fly("172S",0,hold(68)).vs<-500,"172S glides down with the power off");
  api.setAircraft("172S"); resetSim(); S.throttle=0.64; step(400); A(Math.abs(S.engine.rpm-2400)<20&&Math.abs(S.engine.ff-9)<0.3,"172S 64%: 2400 RPM, 9.0 GPH rpm="+Math.round(S.engine.rpm));
- api.setAircraft("182T"); resetSim(); S.throttle=0.79; step(400); A(Math.abs(S.engine.man-24)<0.3&&Math.abs(S.engine.ff-13.6)<0.3,"182T 79%: 24 IN, 13.6 GPH man="+S.engine.man.toFixed(1));
+ api.setAircraft("182T"); resetSim(); S.throttle=0.79; step(400); A(Math.abs(S.engine.man-23.6)<0.3&&Math.abs(S.engine.ff-13.6)<0.3,"182T 79% at 2500 ft: table 24 IN at 2000 ft lapses to 23.6, 13.6 GPH man="+S.engine.man.toFixed(1));
+ // Manifold pressure lapses with altitude/baro/temperature: ambient
+ // is the baro setting lapsed at the ISA rate with the OAT scale
+ // height; MP scales from the table value, capped below ambient.
+ {const amb=api.ambientPressure;
+  A(Math.abs(amb(0,29.92,15)-29.92)<0.01&&Math.abs(amb(10000,29.92,null)-20.58)<0.05,
+    "ambient: 29.92 at sea level, 20.58 ISA at 10000 ft, got "+amb(10000,29.92,null).toFixed(2));
+  A(amb(2500,29.02,12)<amb(2500,29.92,12)-0.8,"low baro setting lowers ambient at the same altitude");
+  A(amb(10000,29.92,20)>amb(10000,29.92,null)&&amb(10000,29.92,null)>amb(10000,29.92,-20),
+    "warm air lapses slower, cold faster: "+[20,null,-20].map(o=>amb(10000,29.92,o).toFixed(1)).join("/"));
+  let prev=1e9,mono=true; for(let a=0;a<=15000;a+=1000){const v=amb(a,29.92,null);if(v>=prev)mono=false;prev=v;}
+  A(mono,"ambient falls monotonically with altitude");
+  for(const ac of["DA40","182T"]){ api.setAircraft(ac); resetSim(); S.throttle=1;
+   const at=(alt,baro,oat)=>{api.setBaro(baro);S.alt=S.altTrue=alt;S.oat=oat;S.altBug=alt;step(40);return S.engine.man;}; // setBaro then restore indicated alt: a different air mass, not a knob turn
+   const sl=at(0,29.92,15),hi=at(10000,29.92,-5),part=(()=>{S.throttle=0.65;return at(10000,29.92,-5);})();
+   S.throttle=1; const lowBaro=at(10000,29.02,-5),cold=at(10000,29.92,-25),warm=at(10000,29.92,15);
+   A(sl>28.5&&sl<29.92,ac+" WOT sea level just under ambient man="+sl.toFixed(1));
+   A(hi>19&&hi<20.58,ac+" WOT 10000 ft capped under ambient 20.6, ~1 inHg/1000 ft lost man="+hi.toFixed(1));
+   A(part<hi-2,ac+" part throttle at altitude lower still man="+part.toFixed(1));
+   A(lowBaro<hi-0.4&&cold<hi&&warm>hi,ac+" MP follows baro/temperature at altitude "+[lowBaro,cold,hi,warm].map(v=>v.toFixed(1)).join("/")); }
+  api.setAircraft("182T"); resetSim(); }
  // The demo pilot climbs no slower than Vy, whatever the ALT bug asks.
  for(const ac of["172S","182T"]){ api.setAircraft(ac); resetSim(); api.setAltBug(9000); let slow=999; for(let i=0;i<9600;i++){api.stepSim(1/40);slow=Math.min(slow,S.ias);}
   A(slow>S.refs.vy-4&&S.alt>3300,ac+" demo climb keeps its speed, slowest "+slow.toFixed(0)+" alt="+Math.round(S.alt)); }
