@@ -150,13 +150,20 @@ function drawNavStatus(c,d,dis,brg){
    else{rect(c,x,12,18,5,C.mag);poly(c,[[x+18,8],[x+25,14.5],[x+18,21]],C.mag);}
    x+=Math.ceil(w)+7;}}
  // "TOD within 1 minute" annunciates here, in place of DIS/BRG [guide 5.1]
- {const m=vnvPrompt();if(m){txt(c,m,651,14,17,C.mag,"c");return;}} // and "BOD within 1 minute" [guide Fig 5-139]
+ {const m=vnvPrompt();if(m){rect(c,546,4,211,20,C.w);txt(c,m,651.5,14.5,17,C.blk,"c");return;}} // and "BOD within 1 minute" [guide Fig 5-139]
  const v=d?U.dis(dis).replace(/NM|KM/,""):"__._",u=km?"KM":"NM",w=txtW(c,v,20);
  txt(c,"DIS",549,17,14,C.w);txt(c,v,586,14,20,C.mag);txt(c,u,586+Math.ceil(w)+1,17,14,C.mag);
  txt(c,"BRG",669,17,14,C.w);txt(c,d?ang3(dispAngle(brg)):"___°",702,14,20,C.mag);}
 // Frequency Transfer Arrow: one per side, beside the tuning box [guide p101, Fig 4-1]
 function transferArrow(c,x,y){rect(c,x-7,y-1,14,2,C.cyn);
  for(const d of[-1,1])poly(c,[[x+d*9,y],[x+d*4,y-5],[x+d*4,y+5]],C.cyn);}
+// VPTH flashes for the last minute before the path, until the descent is acknowledged [guide p. 451]
+function vpthFlashing(){const a=S.afcs,c=vnvCalc();return a.pitchArmed==="VPTH"&&!vnvAcked()&&["ALT","ALTS"].includes(a.pitchCoupled)&&!!c&&c.timeToTod>0&&c.timeToTod<=1/60;}
+// The armed pitch modes: the altitude to be captured, then VPTH, or /V behind GP or GS. In
+// altitude hold there is none to capture yet [guide Fig 7-10, 7-13, 7-14, p. 475-476]
+function pitchArmedShown(){const a=S.afcs,m=a.pitchCoupled,on=S.vnv.on,next=m==="ALTV"&&on&&S.vnv.active&&vnvPath().some(r=>r.set!=null&&r.i>on.i),v=a.pitchArmed==="VPTH"||next;
+ return[a.pitchArmed!=="VPTH"?a.pitchArmed||a.pitchArmedV:m==="ALTS"||m==="ALTV"?"ALT":m==="ALT"?"":a.pitchArmedV,v?a.pitchArmed2?a.pitchArmed2+"/V":"VPTH":a.pitchArmed2].filter(Boolean);}
+if(typeof globalThis!=="undefined")Object.assign(globalThis,{vpthFlashing,pitchArmedShown});
 function drawTopBar(c,unit,title){
  // Radio geometry extracted: NAV standby left (boxed, right-anchor x116),
  // active right (x217); COM active left (x853), standby right (boxed, x977);
@@ -218,14 +225,11 @@ function drawTopBar(c,unit,title){
     poly(c,[[x,41-9*d],[x+5.5,41-3.5*d],[x+1.5,41-3.5*d],[x+1.5,41+9*d],[x-1.5,41+9*d],[x-1.5,41-3.5*d],[x-5.5,41-3.5*d]],C.grn);}}
   // Armed pitch modes, white: VPTH ("/V" when GP/GS is concurrently
   // armed), the ALTV/ALTS capture under it, then GP/GS [guide 7.3].
-  // White VPTH flashes inside 1 min of the path until the descent is
-  // acknowledged [guide 7.3].
-  {const vc=vnvCalc(),ackFlash=a.pitchArmed==="VPTH"&&!S.vnv.ack
-     &&["ALT","ALTS"].includes(a.pitchCoupled)&&vc&&vc.timeToTod<=1/60;
-   const armed=[a.pitchArmed==="VPTH"&&a.pitchArmed2?"/V":a.pitchArmed,
-     a.pitchArmedV,a.pitchArmed2].filter(Boolean);
+  {const ackFlash=vpthFlashing();
+   const armed=pitchArmedShown();
    let x=640; armed.forEach((m,i)=>{
-    if(!(i===0&&ackFlash&&Math.floor(S.time*2)%2))txt(c,m,x,41,20,C.w);
+    const inv=ackFlash&&/V$|^VPTH$/.test(m)&&Math.floor(S.time*2)%2===0; // black on white [guide Fig 7-11]
+    if(inv)rect(c,x-2,31,txtW(c,m,20)+4,21,C.w);txt(c,m,x,41,20,inv?C.blk:C.w);
     x+=txtW(c,m,20)+10;});}
   // AFCS failure: PTCH/ROLL red boxed; both = AFCS [App A]
   {const f=[failOn("afcsPitch")&&"PTCH",failOn("afcsRoll")&&"ROLL"].filter(Boolean);
@@ -351,6 +355,8 @@ function rollDigits(c,digits,size,right,y,lineH,x,top,w,h,col=C.w){
  c.save();c.beginPath();c.rect(x,top,w,h);c.clip();
  for(const[t,at]of digits)txt(c,t,right,y-at*lineH,size,col,"r");c.restore();}
 //==TAPES==
+// VNV chevron: open, its point at x on the left [guide Fig 2-11, 5-137, 7-11]
+function chevron(c,x,y,w){c.save();c.lineJoin="miter";for(const[col,lw]of[[C.blk,6],[C.mag,3.5]]){c.strokeStyle=col;c.lineWidth=lw;c.beginPath();c.moveTo(x+w,y-11.5);c.lineTo(x,y);c.lineTo(x+w,y+11.5);c.stroke();}c.restore();}
 // Tape bug: a cyan block from x to x+w, notched on the side the pointer comes
 // from (d=1 left, -1 right), so the pointer's tip sits in it [guide Fig 2-1, 7-8, 7-9].
 function tapeBug(c,x,y,w,h,d,n,tip){const a=d>0?x:x+w,b=d>0?x+w:x;
@@ -474,6 +480,12 @@ function drawTapes(c){
   if(S.afcs.pitchCoupled==="VS"&&S.afcs.vsRef!=null){const v=S.afcs.vsRef,by=v<0?385.5:44.5;
    tapeBug(c,811.5,clamp(228-v*0.06952,82,374),7,9,-1,5,812.5);
    rect(c,809.5,by,55,26,C.boxBg,C.w);txt(c,String(v),837.5,by+13,17,C.cyn,"c");}
+  // VNV [guide 2.2, Fig 2-11, 2-31, 5-137]: the target altitude beside the selected one, and the
+  // required vertical speed on the scale, under the pointer. From "TOD within 1 minute" until the
+  // Table 2-2 removal criteria.
+  const vi=vnvIndications();
+  if(vi.target){rect(c,809.5,15,55,27,C.boxBg,C.w);txt(c,String(S.vnv.alt),837,28.5,17,C.mag,"c");}
+  if(vi.rvsi)chevron(c,813,clamp(228-vi.vc.vsReq*0.06952,82,374),12.5);
   // VSI pointer tag (id30 redrawn) x811 w67 h24, pointed left.
   // One long tag out to x878 with or without digits in it [guide Fig 2-1
   // and 2-11 show it empty].
@@ -487,14 +499,6 @@ function drawTapes(c){
   if(Math.abs(S.vs)>=100){const vsTxt=String(Math.round(S.vs/50)*50),vw=txtW(c,vsTxt,17);
    rect(c,875-vw-4,py-10,vw+7,20,C.blk);
    txt(c,vsTxt,875,py,17,C.w,"r");}
-  // VNV indications [guide 2.2, Fig 2-11/2-31]: magenta VNV Target
-  // Altitude above the VSI and Required Vertical Speed chevron on it,
-  // from "TOD within 1 minute" until the Table 2-2 removal criteria.
-  const vi=vnvIndications();
-  if(vi.target){rect(c,809.5,44.5,55,26,C.boxBg,C.w);
-   txt(c,String(S.vnv.alt),837.5,57.5,17,C.mag,"c");}
-  if(vi.rvsi){const ry=clamp(228-vi.vc.vsReq*0.06952,82,374);
-   poly(c,[[795,ry-9],[809,ry],[795,ry+9],[800,ry]],C.mag);} // RVSI chevron
   // GS/GP/VDI scale only when a vertical regime applies [guide 2-9]:
   // GS = localizer received, heading within 107 degrees of the course
   // [guide p. 56]; GP = GPS approach w/ vertical guidance loaded;
@@ -506,10 +510,10 @@ function drawTapes(c){
    if(vd||showVdi)LN(c,680,228.5,703,228.5,C.w,1);
    for(const dy of vd||showVdi?[-86.8,-43.4,43.4,86.8]:[-86.8,86.8]){ // hollow dots, two is full scale [guide Fig 2-11]
     c.beginPath();c.arc(691.5,228.5+dy,3,0,7);c.lineWidth=1.5;c.strokeStyle=C.w;c.stroke();}
-   if(showVdi){ // VDI magenta chevron, full scale 1000 ft [guide Fig 2-11]
+   if(showVdi){ // full scale 1000 ft [guide Fig 2-11]
     rect(c,679,97,24,24,C.boxBg,C.w);txt(c,"V",691,109,17,C.mag,"c");
     const gy=228.5+clamp(vi.vc.vdev/1000,-1,1)*86.8;
-    poly(c,[[683,gy-9],[700,gy],[683,gy+9],[688,gy]],C.mag);}
+    chevron(c,683,gy,17.5);}
    else{ // NO GS takes the place of the diamond and the inner dots; the G stays [photo of a unit].
     rect(c,679,97,24,24,C.boxBg,C.w);txt(c,"G",691,109,17,loc?"#00FF00":C.mag,"c");
     if(vd){const gy=228.5+clamp(vd.dev,-1,1)*86.8; // dev + = above the path: diamond below centre [guide p. 56]
@@ -803,7 +807,7 @@ function pfdSoftLabels(){ let labs=[...(PFD_SOFT[S.pfdSoft]||PFD_SOFT[0])];
  if(S.pfdSoft===1)labs[1]=declutterLabel();
  if(S.pfdSoft===2&&svtFitted())labs[0]="SYN VIS"; // an option [guide Fig 8-2]
  return labs; }
-if(typeof globalThis!=="undefined")Object.assign(globalThis,{PFD_SOFT,drawTapes,softState});
+if(typeof globalThis!=="undefined")Object.assign(globalThis,{PFD_SOFT,drawTapes,drawTopBar,softState});
 // Selected = black on gray, not selected = white, dim = not available only [guide p. 17, 515]
 function softState(unit,lb){
  if(unit==="PFD"){
