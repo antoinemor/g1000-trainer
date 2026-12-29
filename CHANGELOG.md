@@ -2,6 +2,11 @@
 
 ## Next
 
+Manifold pressure lapses with altitude, baro setting and temperature:
+ambient pressure is the baro setting lapsed at the ISA rate with the OAT
+scale height, MP scales from the handbook table and is capped below
+ambient, so wide-open throttle at 10000 ft reads about 20 inHg, not 29.
+
 TFRs, AIREPs, icing and turbulence, from a server of the host's own:
 `fetchWeather({ server })`. Off by default: without one they are N/A and
 nothing more is asked for, as before. `examples/weather-server` is one that

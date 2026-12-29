@@ -1082,7 +1082,7 @@ const SIM0 = () => ({
   engOilF: 169, engOilPsi: 58, engCht: 348, engEgt: 1350,
   fuelUsed: 7.6, fuelL: 24.8, fuelR: 23.6,
   hdgBug: 355, altSel: 4500, vsSel: 0, flcIas: 110, navXtk: 0,
-  crs: 355, baroIn: 29.92, rangeNm: 7.5, vol: 0.6,
+  crs: 355, baroIn: 29.92, oatC: 13, rangeNm: 7.5, vol: 0.6, // OAT as displayed (13C)
   lat: 38.8308, lon: -94.8915, // KIXD demo position (capture)
   posE: 0, posN: 0, mapPan: false, panE: 0, panN: 0,
   windDir: 270, windKt: 0,
@@ -1796,13 +1796,22 @@ function simEngine() {
   // fills captured gaps.
   const af = PERSP.airframes[perspAirframe], e = af.eis, m = S.sim;
   if (!m.running || e.pwr === null) return e;
-  const amb = 29.92 * Math.exp(-m.alt / 27000);
+  // Ambient pressure: baro setting lapsed to altitude at the ISA
+  // rate, OAT setting the scale height (warm lapses slower, cold
+  // faster) -- same hydrostatic model as the legacy shell.
+  const L = 0.0019812, T = clamp(m.oatC ?? 15 - L * m.alt, -60, 50) + 273.15;
+  const amb = clamp(m.baroIn ?? 29.92, 28, 31) *
+    Math.pow(T / (T + L * clamp(m.alt, -1000, 20000)), 5.25588);
   const rem = Math.max(0, m.fuelL + m.fuelR);
   return { ...e,
     pwr: Math.round(clamp(m.power * 100, 0, 100)),
     rpm: Math.round(m.engStopped ? (m.ias > 35 ? Math.min(900, m.ias * 6) : 0)
       : 1000 + m.power * (perspEng().rpmMax - 1000)),
-    man: +Math.min(amb + 0.3, 9 + m.power * (amb - 9) + Math.min(1, m.ias / 150)).toFixed(1),
+    // MP scales with ambient (idle ~9 inHg at sea level), capped at
+    // ambient minus induction loss [U] plus a trace of ram rise:
+    // wide-open throttle at altitude never makes sea-level MP.
+    man: +Math.min(amb - 0.7 + Math.min(0.3, m.ias / 500),
+      9 * amb / 29.92 + m.power * (amb - 0.7 - 9 * amb / 29.92)).toFixed(1),
     ff: +m.ff.toFixed(1),
     used: +m.fuelUsed.toFixed(1), rem: +rem.toFixed(1),
     fuelL: +m.fuelL.toFixed(1), fuelR: +m.fuelR.toFixed(1),

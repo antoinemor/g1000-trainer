@@ -847,6 +847,32 @@ function leanChts(){ const m=clamp(S.egtMix??S.mixture??1,0,1),mp=LEAN_PEAK_MIX[
 // peak/rough/cutoff all arrive at leaner lever positions: the
 // POHs' lean-above-5000-ft class of instruction.
 const engModel=()=>acft().engineModel||{hp:180,cht:[240,200],mixPeak:0.68,mixRough:0.42,mixCutoff:0.22,mixLag:[1.2,4]};
+// Ambient pressure (inHg) at the airplane: the baro setting is the
+// sea-level pressure, lapsed to the indicated altitude at the ISA
+// rate (1.98 C/1000 ft), with the actual OAT setting the scale
+// height -- warm air lapses slower (more pressure left at altitude),
+// cold air faster. Hydrostatic ISA: p = baro*(T/T0)^(g/RL), T the
+// OAT in kelvin, T0 that temperature lapsed back down to sea level.
+// At 29.92 and ISA OAT this is the standard atmosphere (20.6 inHg
+// at 10000 ft); a low baro setting lowers it everywhere.
+function ambientPressure(altFt=S.alt,baro=S.baro,oatC=S.oat){
+ const alt=clamp(altFt??0,-1000,20000),L=0.0019812,
+  oat=oatC==null?15-L*alt:clamp(oatC,-60,50),T=oat+273.15;
+ return clamp(baro??29.92,28,31)*Math.pow(T/(T+L*alt),5.25588); }
+// Manifold pressure from the handbook table value (taken at
+// engineModel.mpRefAlt, standard day): at a fixed throttle the
+// pressure ratio across the throttle plate is roughly constant, so
+// MP scales with ambient -- about 1 inHg/1000 ft at wide-open
+// throttle, less at part throttle, and a low baro setting or cold
+// air takes it down further. Capped at ambient minus the induction
+// loss (mpLoss [U]), plus a trace of ram rise with airspeed: a
+// normally-aspirated engine never makes sea-level MP at altitude,
+// however far the lever is pushed.
+function manifoldPressure(tableMan){
+ const c=engModel(),amb=ambientPressure(),
+  ref=ambientPressure(c.mpRefAlt??0,29.92,null),
+  ram=Math.min(0.3,Math.max(0,S.ias||0)/500)*clamp(S.throttle??0,0,1);
+ return Math.min(tableMan*amb/ref,amb-(c.mpLoss??1)+ram); }
 // Mixture lag: the lever does not act at once. Fuel metering /
 // combustion follows it with a first-order lag (mixLag[0] s), and
 // the EGT probes lag that again (mixLag[1] s), so a quick pull
@@ -972,8 +998,8 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
   S.engine.rpm=(eng.mix.stopped?windmill:
    hasLever("prop")?Math.min(propRpmSel(),1000+eng.power*3200)
     :lvl.rpm*Math.sqrt(Math.max(eng.mix.power,0.02)))*tri*roughJit;
-  if(lvl.man!=null){ const amb=29.92*Math.exp(-Math.max(0,S.altTrue)/27000);
-   S.engine.man=(eng.mix.stopped?amb:lvl.man)*tri*roughJit; }
+  if(lvl.man!=null){ // stopped/windmilling: manifold fills to ambient
+   S.engine.man=(eng.mix.stopped?ambientPressure():manifoldPressure(lvl.man))*tri*roughJit; }
   S.engine.ff=eng.mix.stopped?0:lvl.ff*triF*eng.mix.ff*Math.sqrt(propPowerFactor());
   S.engine.power=eng.power; S.engine.rough=eng.mix.rough;
   S.engine.oilP=clamp(75*clamp(S.engine.rpm/2200,0,1)*triT,0,120);
