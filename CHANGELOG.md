@@ -2,6 +2,11 @@
 
 ## Next
 
+Nav data from a host can carry its localizers too: setNavData({ localizers })
+takes the place of the bundled region's, [] is none at all, and the shapes
+of setNavData, setNavSource and setTerrain are spelled out in
+docs/embedding.md and in the types.
+
 Manifold pressure lapses with altitude, baro setting and temperature:
 ambient pressure is the baro setting lapsed at the ISA rate with the OAT
 scale height, MP scales from the handbook table and is capped below
@@ -23,12 +28,47 @@ nothing more is asked for, as before. `examples/weather-server` is one that
 works, without dependencies, and `build-demo.mjs --weather-server=URL` builds
 a trainer page that reads it.
 
+An approach is previewed to its end: the altitude after the runway, the
+missed approach and its hold.
+
+Reversionary mode works: the display that is left is the PFD, its keys and
+knobs too, with ENGINE for the strip. The Inset Map is at the lower right,
+the temperature under the true airspeed, and the radios of a lost display
+are crossed out.
+
+Approaches lose SBAS as in the airplane: LNAV, no glidepath, NO GP, and
+APR DWNGRADE in the Alerts Window. The minimums are a click of the ALT knob;
+the timer and a steep turn ahead have their messages; a departure is terminal
+to its end, and the hold symbol shows the side.
+
 VNAV as the guide flies it. Descents and their step-downs are captured,
 with nothing to acknowledge inside 5 minutes or on later steps; ALTV also
 from VS, FLC and PIT; ALTS and ALTV round out, without VPTH taking the
 airplane back. Open chevrons, the target altitude beside the selected one
 and kept while held, the armed modes in the guide's order. None in dead
 reckoning.
+
+Nav data from a host, for anywhere, not only around Caldwell: setNavData()
+puts it in place of the bundled region at any time, and setNavSource()
+answers for places that aren't near. Places that share an identifier are told
+apart, and the nearest VOR on a frequency is the one received, up to 130 NM.
+Without either call nothing changes.
+
+Terrain from a host, for anywhere, not only around Caldwell: setTerrain()
+takes heights and water around the airplane, again as it flies on, for
+synthetic vision, topography and the terrain alerts. Without it nothing
+changes.
+
+The flight director holds what it is asked. FLC keeps its airspeed and never
+leaves the Selected Altitude behind; HDG turns the way the bug went; ROL and
+PIT hold an attitude, set with CWS by hand too. GPS captures under one dot,
+another VOR arms again, banks stay within standard rate, and APR on a VOR is
+VAPP. A VOR flown outbound has its needle.
+
+Localizers are where the FAA has them, with their own course, width and
+glide slope. They were worked out from the approach, which failed where the
+missed approach point isn't at the runway: KLGA LOC 31, KAVP ILS and LOC 04,
+KDXR LOC 08, KPHL ILS and LOC 26.
 
 FPL pressed again closes the flight plan to the page before, also after
 PROC. VOR roses, fuel rings and the altitude arc stay inside their map on

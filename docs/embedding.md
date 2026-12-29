@@ -33,8 +33,9 @@ Entry points:
 
 Bundled data covers roughly −80…−68.6° lon, 37.7…44.4° lat (FAA
 CIFP/NASR + Natural Earth, public domain, static cycle — may be
-stale). Outside that region use `/core` plus your own waypoints; the
-PFD works anywhere.
+stale). Outside that region use `/core` plus your own waypoints, or
+[nav data of your own](#nav-data-of-your-own-optional); the PFD works
+anywhere.
 
 ## Quick start
 
@@ -142,6 +143,8 @@ its `width`/`height` before mounting, to a whole multiple of
   ids or `{id, lat, lon, name?, kind?, elev?, freq?}` objects.
   `addWaypoints(list)` registers more; `waypoint(id)` gives a copy of a
   known one, or null.
+- `setNavData(data)` and `setNavSource(source)` — optional: nav data of
+  your own in place of the bundled region (below).
 - `setAircraft(idOrConfig)` changes airplane; `aircraft(id)` gives a copy
   of an airplane's config.
 - Controls, if your host builds its own bezel:
@@ -204,6 +207,7 @@ its `width`/`height` before mounting, to a whole multiple of
   Returns the chart airport ids.
 - `registerTerrain(terrainModule)` — enable synthetic vision (below).
   Returns `Promise<boolean>`.
+- `setTerrain(terrain)` — optional: terrain of your own instead (below).
 - `fetchWeather({ server })` — opt-in live weather, returns
   `Promise<boolean>` (see Licensing). Until called, weather is
   labelled SAMPLE data. Call it again to refresh, every ten minutes
@@ -289,6 +293,150 @@ import * as terrain from "g1000-trainer/terrain";
 await g.registerTerrain(terrain);  // or pass { terrain } to createG1000
 ```
 
+### Nav data of your own (optional)
+
+Without these two calls you have the bundled data. `setNavData()` puts
+yours in its place, at any time and again as the airplane flies on. What
+you leave out stays as it was, and there is no call that puts the
+bundled data back: a new instance is the reset.
+
+```js
+g.setNavData({
+  points,      // [{ id, lat, lon, name, kind: "APT" | "VOR" | "NDB" | "FIX", freq, city, ... }]
+  procedures,  // { KDEN: { APR: [...], ARR: [...], DEP: [...] } }
+  airways,     // [{ id: "V4", cls: "L" | "H", f: [ids], p: [lon, lat, ...] }]
+  mora,        // { lat, lon, rows }: Grid MORA in hundreds of feet
+  obstacles,   // [lat * 10000, lon * 10000, ft AGL, ft MSL, lit, ...], lowest top first
+  localizers,  // [{ apt, rwy, freq, lat, lon, t, w, thr, gs }]
+  map,         // { meta: { bbox }, geo, airspace, wide }
+  region: "MOUNTAIN USA", cycle: "2026-12-24",  // of these points, on AUX - System Status
+});
+g.setNavSource({
+  point: id => byId.get(id),
+  starting: (text, kind) => all.filter(p => p.id.startsWith(text) && (!kind || p.kind === kind)),
+  named: (text, { city, airport }) => all.filter(p => (city ? p.city : p.name)?.toUpperCase().startsWith(text)),
+});
+```
+
+The shapes are those of `app/data-faa.js`, `app/data-map.js` and
+`app/data-obstacles.js`, and `index.d.ts` spells them out (`NavPoint`,
+`NavApproach`, `NavLocalizer`, `NavMap`, and the rest). In short:
+
+- A point needs `id`, `lat`, `lon`. `kind` defaults to `"FIX"`, `name`
+  to the identifier. An airport's `freq` is its tower or CTAF as a
+  string (`"119.8"`), a VOR's or NDB's a number (`108.4`, `335`); a
+  fix's is `null`. `city` (`"CALDWELL NJ"`) is what facility searches
+  by city read. Airports may carry `elev` (ft), `rwy` (the longest,
+  `"04/22 4552FT"`), `rwys` (each runway: `[id, length ft, width ft,
+  surface, lights, [lat, lon], [lat, lon]]`, the two ends), `freqs`
+  (`[["Tower", "119.8"], ...]`) and `towered`; VORs `sub`
+  (`"VOR/DME"`), NDBs `cls`. Anything else is kept and ignored.
+- An approach is `{ name, legs, missed, alt, faf, map, crs, rw, trans,
+  transLegs, rwy, freq, cifp, ... }`: `legs` are point ids in order to
+  the missed approach point, `alt` the altitude restriction by fix
+  (`["+", 3000]`, `["B", 4000, 3000]` between), `rw` the threshold
+  `[lat, lon, elevation ft]`, `freq` the primary frequency as a string,
+  `cifp` the CIFP identifier (`"I06-Y"`, `"L31"`) whose first letter
+  tells an ILS from a localizer-only approach. Holds, glidepath
+  (`gp: [ft at the threshold, degrees]`), SBAS level and channel are in
+  the types. An arrival or departure is `{ name, legs, rwys, trans,
+  transLegs, alt, cifp }`, `legs` the part every runway shares and
+  `rwys` each runway's own part by `"RW24"` and the like.
+- An airway's `p` is lon, lat of each fix in `f`, in order. A fix that
+  is not among the points is made from its place there.
+- `mora.lat`/`mora.lon` are the south-west corner, in degrees;
+  `rows` run north from it, each west to east, in hundreds of feet,
+  `null` where there is none.
+- `obstacles` is flat, five numbers each, the lowest top first.
+- A localizer is where the antenna is (`lat`, `lon`, usually beyond
+  the far end), `t` its course inbound in degrees true, `w` the width
+  of the course in degrees (full-scale deflection is half of it),
+  `thr` the threshold `[lat, lon, elevation ft]` and `gs` the glide
+  slope `[angle degrees, height ft over the threshold]`, or `null`
+  for a localizer alone. `rwy` is spelled as the approach spells it
+  (`"6"`, `"22R"`). Given, they take the place of the bundled
+  region's; `[]` is none at all. Left out, the bundled ones stay and
+  are received only within 18 NM. Without a record of its own, a
+  localizer is worked out from its approach, which fails where the
+  missed approach point is not at the runway.
+- A map's `meta.bbox` is `[west, south, east, north]`. `geo.land`,
+  `lakes`, `urban` and `states` are rings and lines of
+  `[lon, lat, ...]`; `rivers` and `roads` are `{ n, p }` with a rank
+  or class, `cities` `{ n, pop, lat, lon }`. `airspace` is
+  `[{ id, name, cls, areas: [{ f, c, r }] }]`, floor and ceiling in
+  feet and the outline as a ring. `wide` is the coarser map for the
+  far ranges: `{ bbox, land, lakes, borders, states }`.
+
+And in use:
+
+- Give the points around the airplane, some 300 NM of them: every picture
+  goes through them all. `setNavSource()` answers for the rest, so a flight
+  plan can cross the country and any identifier can be entered: `point` by
+  id, `starting` for an identifier being entered, `named` for a facility or
+  city name in capitals. Only `point` is needed. They are asked while
+  drawing, so look things up, don't fetch. What they answer with is kept.
+  `setNavSource(null)` is nowhere to ask.
+- The source has no procedures: give the destination's in `procedures`,
+  however far it is.
+- The flight plan, what is loaded and the pilot's own waypoints stay, and
+  so do places in use that the new data no longer has. A new instance has
+  a plan around Caldwell: `setFlightPlan([])` first.
+- Every place needs an `id` of its own. Where several share an identifier,
+  one has the plain letters and the others end in one or more U+2060, which
+  is never drawn or measured: `"AB"`, `"AB\u2060"`, `"AB\u2060\u2060"`.
+  Airways, procedures and flight plans name them the same way, marks and
+  all, and so does a source's `point`. Entering the identifier asks which
+  one, nearest first.
+- With data or a source of yours, the nearest VOR on a frequency is the one
+  received, up to 130 NM.
+- Variation is yours too: `setState({ magvar })`, east positive. A
+  localizer's `t` is true; the needle shows it magnetic by that variation.
+- Data of the wrong shape throws a `TypeError` naming what is wrong:
+  a point without `id`, `lat` or `lon`, obstacles not in fives, a
+  localizer without its antenna, course or width, a map without its
+  bbox, geo lists or airspace.
+
+### Terrain of your own (optional)
+
+`g1000-trainer/terrain` is about 100 NM around Caldwell. `setTerrain()`
+takes yours in its place, at once, for synthetic vision, the maps'
+topography, Profile View and the terrain alerts. Call it again with the next
+piece as the airplane flies on:
+
+```js
+g.setTerrain(null);  // the first is on its way: nothing is said to be missing
+g.setTerrain({
+  north: 41, west: -106.5, step: 0.0025,  // edges, and the side of a cell, in degrees
+  cols: 1200, rows: 800,
+  h,         // Int16Array: ft MSL at the middle of each cell, from the north west, row by row
+  wet,       // Uint8Array: 255 where a cell is water, else 0
+  // and, if you have them:
+  shores,    // [{ b: [west, south, east, north], sea: [ring], lakes: [ring] }], a ring [lon, lat, ...]
+  wide,      // { north, west, step, cols, rows, h }: coarser and wider, for the far ranges
+  runways,   // { KDEN: [["08", lat, lon, ft, "26", lat, lon, ft, width in ft]] }
+  region: "MOUNTAIN USA",  // on AUX - System Status
+});
+```
+
+- `h` and `wet` have a value for every cell, `cols * rows` of them,
+  row by row from the north-west corner; a cell's height is at its
+  middle. The grid's south edge is `north - rows * step`, its east
+  `west + cols * step`. `wide` is a grid of the same shape without
+  `wet`. Wrong sizes throw a `TypeError`.
+- Synthetic vision looks some 60 NM ahead. Where the terrain ends the unit
+  says TER N/A. A device's WebGL limits `cols` and `rows`, to 4,096 on some.
+- `setTerrain(null)` is "on its way", not a reset: what there is stays
+  while the airplane is over it, and where it is not, nothing is said
+  to be missing while the next piece comes.
+- It is one way. Once terrain of yours is given, `registerTerrain()`
+  cannot put the module's back, whether it is called before or after;
+  a new instance is the reset.
+- Runways are drawn, and alerts held back near them, for airports that are
+  among the waypoints: `addWaypoints()` with `kind: "APT"`. Without
+  runways, a landing gives terrain alerts.
+- The maps draw it over their land, which `core` doesn't have.
+- The arrays are not copied: don't reuse one you have given.
+
 ### Troubleshooting
 
 - **Blank/black panel** — `render()` was never called after mounting
@@ -297,7 +445,7 @@ await g.registerTerrain(terrain);  // or pass { terrain } to createG1000
   1024×768; keep the native backing store and scale with CSS.
 - **Empty MFD map** — you are outside the bundled data region
   (see entry points above); the PFD still works, and `/core` plus
-  your own waypoints is the intended route there.
+  your own waypoints, or `setNavData()`, is the intended route there.
 - **Wrong CDI** — deviation follows the active leg; check
   `activeLeg` and that leg coordinates are decimal degrees.
 

@@ -12,11 +12,12 @@ const C={skyHi:"#004CFF",skyLo:"#4C66E5",gnd:"#54360A",w:"#FFFFFF",blk:"#000000"
  wing:"#FCFC03",tapeBg:"rgba(64,64,64,0.431)",boxBg:"rgba(0,0,0,0.8)"};
 // txt: y = centre of cap ink, size = prototype pix height (cap ~0.9*size).
 // Bitmap glyph renderer (font.js, own-drawn atlas, extracted metrics).
-function txt(c,s,x,y,size,col,align,bold){ // the harness reads the page
+const unmarked=s=>typeof s==="string"&&s.includes(MARK)?s.replaceAll(MARK,""):s; // places of one identifier look alike (MARK in state.js)
+function txt(c,s,x,y,size,col,align,bold){ s=unmarked(s); // the harness reads the page
  if(typeof globalThis!=="undefined"&&globalThis.__glyphLog)globalThis.__glyphLog.push(String(s));
  if(typeof globalThis!=="undefined"&&globalThis.__glyphColorLog)globalThis.__glyphColorLog.push([String(s),col,size,x,y]);
  glyphText(c,s,x,y,size,col,align,bold); }
-function txtW(c,s,size){ return glyphTextWidth(s,size); }
+function txtW(c,s,size){ return glyphTextWidth(unmarked(s),size); }
 function rect(c,x,y,w,h,fill,stroke){if(fill){c.fillStyle=fill;c.fillRect(x,y,w,h);}
  if(stroke){c.strokeStyle=stroke;c.lineWidth=1;c.strokeRect(x+.5,y+.5,w-1,h-1);}}
 function LN(c,x1,y1,x2,y2,col,w){c.strokeStyle=col;c.lineWidth=w||2;c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke();}
@@ -149,7 +150,8 @@ function drawNavStatus(c,d,dis,brg){
   for(const p of parts){const[t,pix]=p,w=wide(p);
    if(pix)txt(c,t,x,pix===20?14:17,pix,C.mag);
    else if(t==="vtf")txt(c,t,x,15,17,C.mag);
-   else if(t==="HOLD"){c.strokeStyle=C.mag;c.lineWidth=2;c.beginPath();c.arc(x+8,14,7,Math.PI/2,Math.PI*1.5);c.lineTo(x+26,7);c.arc(x+26,14,7,-Math.PI/2,Math.PI/2);c.closePath();c.stroke();}
+   else if(t==="HOLD"){const s=S.hold.turn==="LEFT"?-1:1,y=14-6*s; // the inbound line with its fix, the turns below it to the right, above it to the left [guide p. 139]
+    LN(c,x,y,x+34,y,C.mag,2);c.beginPath();c.moveTo(x+8,y);c.quadraticCurveTo(x+1,y+6*s,x+8,y+12*s);c.lineTo(x+26,y+12*s);c.quadraticCurveTo(x+33,y+6*s,x+26,y);c.stroke();c.fillStyle=C.blk;c.beginPath();c.arc(x+25,y,2.5,0,7);c.fill();c.stroke();}
    else if(t==="DTO")directTo(c,x,14.5,C.mag);
    else{rect(c,x,12,18,5,C.mag);poly(c,[[x+18,8],[x+25,14.5],[x+18,21]],C.mag);}
    x+=Math.ceil(w)+7;}}
@@ -168,7 +170,8 @@ function vpthFlashing(){const a=S.afcs,c=vnvCalc();return a.pitchArmed==="VPTH"&
 // altitude hold there is none to capture yet [guide Fig 7-10, 7-13, 7-14, p. 475-476]
 function pitchArmedShown(){const a=S.afcs,m=a.pitchCoupled,on=S.vnv.on,next=m==="ALTV"&&on&&S.vnv.active&&vnvPath().some(r=>r.set!=null&&r.i>on.i),v=a.pitchArmed==="VPTH"||next;
  return[a.pitchArmed!=="VPTH"?a.pitchArmed||a.pitchArmedV:m==="ALTS"||m==="ALTV"?"ALT":m==="ALT"?"":a.pitchArmedV,v?a.pitchArmed2?a.pitchArmed2+"/V":"VPTH":a.pitchArmed2].filter(Boolean);}
-if(typeof globalThis!=="undefined")Object.assign(globalThis,{vpthFlashing,pitchArmedShown});
+const fdBarsShown=()=>S.pitch<=30&&S.pitch>=-20&&Math.abs(S.roll)<=65; // [guide p. 443]
+if(typeof globalThis!=="undefined")Object.assign(globalThis,{fdBarsShown,rollModeText,vpthFlashing,pitchArmedShown});
 function drawTopBar(c,unit,title){
  // Radio geometry extracted: NAV standby left (boxed, right-anchor x116),
  // active right (x217); COM active left (x853), standby right (boxed, x977);
@@ -182,11 +185,11 @@ function drawTopBar(c,unit,title){
  const navSel=S.navSel||(S.cdiSource==="GPS"?0:navIdx(S.cdiSource)+1), // CDI source, none on GPS [guide p113]
        tuneNav=S.tuneNav||(S.tune.startsWith("NAV")?S.tune:"NAV1"),
        tuneCom=S.tuneCom||(S.tune.startsWith("COM")?S.tune:"COM1");
- const dead=k=>[1,2].map(i=>failOn("gia"+i)||failOn(k+i)),nd=dead("nav"),cd=dead("com"); // no frequencies either [guide p. 592]
+ const dead=k=>[1,2].map(i=>failOn("gia"+i)||failOn(k+i)||unitLost(i)),nd=dead("nav"),cd=dead("com"); // no frequencies either [guide p. 592]
  for(let i=0;i<2;i++){const y=i?39:15,ly=i?42:18,acol=navSel===i+1?C.grn:C.w;
   txt(c,"NAV"+(i+1),5,ly,14,C.w);if(nd[i])continue;txt(c,f(S.nav[i].s,2),116,y,20,C.w,"r");
   txt(c,f(S.nav[i].a,2),217,y,20,acol,"r");
-  const idn=WPTS.find(w=>w.kind==="VOR"&&Math.abs(w.freq-S.nav[i].a)<0.005&&distNm(S,w)<130); // no VOR is received farther [AIM 1-1-8]
+  const idn=vorOn(S.nav[i].a,130); // no VOR is received farther [AIM 1-1-8]
   if(idn)txt(c,idn.id,220,ly,14,acol);}
  if(known(S.nav)&&!nd[tuneNav==="NAV1"?0:1]){rect(c,42,tuneNav==="NAV1"?4:28,76,24,null,C.cyn);transferArrow(c,128,tuneNav==="NAV1"?16:40);}
  nd.forEach((x,i)=>x&&redX(c,3,i?30:3,257,23));
@@ -211,7 +214,7 @@ function drawTopBar(c,unit,title){
   // pitch ref right x626 + small unit, armed x640/x703 white. Centre y41.
   LN(c,389.5,27,389.5,56,C.w,1);LN(c,480.5,27,480.5,56,C.w,1);
   const a=S.afcs;
-  const ann=m=>m.replace(/^(VOR|LOC)[12]$/,"$1"); // no suffix [guide Table 7-3]
+  const ann=rollModeText;
   if(a.rollArmed)txt(c,ann(a.rollArmed),270,41,20,C.w);
   // Lost mode: black on yellow in its field, flashing [guide Fig 7-4]
   const lost=(m,x)=>{if(Math.floor(S.time*2)%2)return;const w=txtW(c,m,20)+6;rect(c,x-w/2,31,w,21,C.yel);txt(c,m,x,41,20,C.blk,"c");};
@@ -219,7 +222,7 @@ function drawTopBar(c,unit,title){
   const active=(m,x,auto)=>{const on=m===auto&&Math.floor(S.time*2)%2===0,w=txtW(c,m,20)+4;
    if(on)rect(c,x-w/2,31,w,21,C.grn);txt(c,m,x,41,20,on?C.blk:C.grn,"c");};
   if(a.rollLost)lost(ann(a.rollLost),358);else if(a.rollCoupled)active(ann(a.rollCoupled),358,a.rollAuto);
-  if(a.cws)txt(c,"CWS",395,41,20,C.w); // white CWS replaces AP while held [guide sec.7]
+  if(a.cws&&a.ap)txt(c,"CWS",395,41,20,C.w); // white CWS replaces AP while held [guide sec.7]
   else if(a.ap)txt(c,"AP",395,41,20,C.grn);
   else if(apAlert()&&Math.floor(S.time*2)%2===0){const auto=apAlert()==="auto"; // black on yellow, or white on red [guide Fig 7-28, 7-29]; empty with the flight director alone [Fig 7-40]
    rect(c,393,31,txtW(c,"AP",20)+4,21,auto?C.red:C.yel);txt(c,"AP",395,41,20,auto?C.w:C.blk);}
@@ -333,7 +336,7 @@ function drawAttitude(c){
  // apex midpoint (460,228). No horizontal translation.
  if(drawWings(c,cx,hor)){
   const fd=fdCommands(),fq=quadAt(IM.fd,SYMBOL_QUAD);
-  if(S.afcs.fd){const perr=clamp(fd.pitchCmd-S.pitch,-15,15),
+  if(S.afcs.fd&&fdBarsShown()){const perr=clamp(fd.pitchCmd-S.pitch,-15,15),
     rerr=clamp(fd.rollCmd-S.roll,-20,20),
     fdy=-389.24*Math.tan(perr*Math.PI/180);
    if(S.pfd.fdFormat==="XPOINTR"){ // cross-pointer: vertical+horizontal bars [guide]
@@ -520,10 +523,10 @@ function drawTapes(c){
   // GS/GP/VDI scale only when a vertical regime applies [guide 2-9]:
   // GS = localizer received, heading within 107 degrees of the course
   // [guide p. 56]; GP = GPS approach w/ vertical guidance loaded;
-  // V = VNV, two dots 1000 ft [guide p. 56]. "NO GP" is not modelled.
+  // V = VNV, two dots 1000 ft [guide p. 56].
   const vd=vertDev(),lab=cdiLabel(),loc=lab.startsWith("LOC");
-  const showVdi=vi.vdi&&!vd;
-  if(loc&&measured("vertical")===undefined?navSignal(lab)&&Math.abs(angDiff(S.crs,S.hdg))<=107:vd||showVdi){
+  const showVdi=vi.vdi&&!vd,none=!vd&&noGp();
+  if(loc&&measured("vertical")===undefined?navSignal(lab)&&Math.abs(angDiff(S.crs,S.hdg))<=107:vd||showVdi||none){
    rect(c,680,120,23,217,"rgba(64,64,64,0.43)",C.w);
    if(vd||showVdi)LN(c,680,228.5,703,228.5,C.w,1);
    for(const dy of vd||showVdi?[-86.8,-43.4,43.4,86.8]:[-86.8,86.8]){ // hollow dots, two is full scale [guide Fig 2-11]
@@ -536,7 +539,7 @@ function drawTapes(c){
     rect(c,679,97,24,24,C.boxBg,C.w);txt(c,"G",691,109,17,loc?"#00FF00":C.mag,"c");
     if(vd){const gy=228.5+clamp(vd.dev,-1,1)*86.8; // dev + = above the path: diamond below centre [guide p. 56]
      texQuad(c,tinted("diamond",vd.kind==="GP"?"#FF00FF":"#00FF00"),691.5-8.625,gy-10.85,17.25,21.7);}
-    else for(const[l,dy]of[["N",-46],["O",-22],["G",22],["S",46]])txt(c,l,691.5,228.5+dy,17,C.w,"c");}
+    else for(const[l,dy]of[["N",-46],["O",-22],["G",22],[loc?"S":"P",46]])txt(c,l,691.5,228.5+dy,17,C.w,"c");}
   }
  })();
 }
@@ -650,7 +653,7 @@ function drawHSI(c){
   c.save();c.translate(cx,cy);c.rotate((bearing-S.hdg)*Math.PI/180);
   hsiQuad(c,im,-0.15*r,-0.85*r,0.30*r,0.30*r,0,0,64,92.16);
   hsiQuad(c,im,-0.15*r,0.55*r,0.30*r,0.30*r,0,419.84,64,92.16);c.restore();};
- const brgTarget=src=>src==="GPS"?noPos()?null:dest:src==="NAV1"?navStation(0):src==="NAV2"?navStation(1):src==="ADF"?wpt("GW"):null;
+ const brgTarget=src=>src==="GPS"?noPos()?null:dest:src==="NAV1"?navLost(1)?null:navStation(0):src==="NAV2"?navLost(2)?null:navStation(1):src==="ADF"?wpt("GW"):null;
  if(!hf)[0,1].forEach(i=>{const t=brgTarget(S.brgSrc[i]); if(t)brgPtr(brgTo({lat:S.lat,lon:S.lon},t),i+1,S.brgSrc[i]==="GPS"?gpsCol(C.cyn):C.cyn);}); // bearing ptrs removed, heading invalid [guide]
  // Turn-rate arc vector (source vector) + ticks + rate bar
  c.fillStyle="rgba(64,64,64,0.43)";c.beginPath();
@@ -726,9 +729,9 @@ function drawHSI(c){
  [0,1].forEach(i=>{const src=S.brgSrc[i],t=brgTarget(src); if(src==="OFF")return; brgTag(i?1:-1);
   const x=i?681.1:238.9,al=i?"r":undefined;
   if(src==="ADF"&&t){txt(c,t.freq.toFixed(1),x,650.1,17,C.cyn,al);txt(c,src,x,670.3,17,C.w,al);return;} // frequency only [guide Fig 2-18]
-  if(src.startsWith("NAV")&&isLocFreq(S.nav[+src[3]-1].a)){txt(c,"ILS",x,650.1,17,C.cyn,al);txt(c,src,x,670.3,17,C.w,al);return;} // [guide Fig 2-2]
+  if(src.startsWith("NAV")&&!navLost(+src[3])&&isLocFreq(S.nav[+src[3]-1].a)){txt(c,"ILS",x,650.1,17,C.cyn,al);txt(c,src,x,670.3,17,C.w,al);return;} // [guide Fig 2-2]
   if(!t){txt(c,"NO DATA",x,630.6,17,C.w,al);txt(c,src,x,670.3,17,C.w,al);
-   if(src.startsWith("NAV"))txt(c,S.nav[+src[3]-1].a.toFixed(2),x,650.1,17,C.cyn,al);return;}
+   if(src.startsWith("NAV")&&!navLost(+src[3]))txt(c,S.nav[+src[3]-1].a.toFixed(2),x,650.1,17,C.cyn,al);return;}
   {const v=distNm({lat:S.lat,lon:S.lon},t).toFixed(1),n=Math.ceil(txtW(c,"NM",12)),k=src==="GPS"?gpsCol(C.w):C.w;txt(c,v,i?x-n-1:x,630.6,17,k,al);txt(c,"NM",i?x:x+Math.ceil(txtW(c,v,17))+1,633,12,k,al);}
   txt(c,t.id,x,650.1,17,C.cyn,al);txt(c,src,x,670.3,17,C.w,al);});
  if(S.pfd.dme)drawDmeWindow(c);
@@ -748,7 +751,7 @@ function brgLegend(c,side){
    distance, dashes without a station. */
 function drawDmeWindow(c){
  const dw=S.pfd.dmeWin||{src:"NAV1"},hold=dw.src==="HOLD",f=hold?dw.held??S.nav[0].a:S.nav[dw.src==="NAV2"?1:0].a;
- const t=WPTS.find(w=>w.kind==="VOR"&&Math.abs(w.freq-f)<0.005),nm=t?distNm({lat:S.lat,lon:S.lon},t):null;
+ const t=vorOn(f),nm=t?distNm({lat:S.lat,lon:S.lon},t):null;
  const d=nm==null?"-.--":nm.toFixed(nm<100?1:0),arc=S.pfd.hsiFormat==="ARC",[x,y,p,dy]=arc?[613,494,14,16]:[236,534,17,19.5];
  if(arc)rect(c,x,y,62,68,C.blk,C.w);
  else{c.beginPath();c.moveTo(x,y);c.lineTo(291.5,y);c.arc(461,521,170,Math.atan2(13,-169.5),Math.atan2(92.5,-142.6),true);c.lineTo(x,613.5);c.closePath();
@@ -814,7 +817,10 @@ const PFD_SOFT=[ // oracle-verified Dec 20 2026
 ["","","","","","METERS","","IN","HPA","","BACK","ALERTS"],
 ["","","","","","360 HSI","ARC HSI","","","","BACK","ALERTS"],
 ["PATHWAY","SYN TERR","HRZN HDG","APTSIGNS","","","","","","","BACK","ALERTS"]]; // [guide Fig 8-2]
-function pfdSoftLabels(){ let labs=[...(PFD_SOFT[S.pfdSoft]||PFD_SOFT[0])];
+// With one display left softkey 1 is ENGINE, and its level the MFD's [guide Fig 3-2, 8-112]
+const eisKeys=()=>reversion()&&!!S.pfd.eisKeys&&!!S.mfd.eis&&!acft().eisFull;
+function pfdSoftLabels(){ if(eisKeys())return[...mfdSoftLabels().slice(0,11),alertKey()];
+ let labs=[...(PFD_SOFT[S.pfdSoft]||PFD_SOFT[0])]; if(S.pfdSoft===0&&reversion()&&!acft().eisFull)labs[0]="ENGINE";
  if(S.pfdSoft===0&&(obsLabel()==="SUSP"||(S.hold&&S.hold.active)))labs=labs.map(l=>l==="OBS"?"SUSP":l);
  labs[11]=alertKey(); // until acknowledged, then ALERTS again [guide p. 73, 575, 590]
  if(S.pfdSoft===1&&S.pfd.insetLayers.TRAFFIC)labs[3]="TRFC-"+S.pfd.insetLayers.TRAFFIC; // [guide Fig 1-16]
@@ -824,6 +830,7 @@ function pfdSoftLabels(){ let labs=[...(PFD_SOFT[S.pfdSoft]||PFD_SOFT[0])];
 if(typeof globalThis!=="undefined")Object.assign(globalThis,{PFD_SOFT,drawTapes,drawTopBar,softState});
 // Selected = black on gray, not selected = white, dim = not available only [guide p. 17, 515]
 function softState(unit,lb){
+ if(unit==="PFD"&&eisKeys()&&lb!==alertKey())return mfdSoftState(lb);
  if(unit==="PFD"){
   if(lb==="SUSP")return "sel";
   if(lb==="OBS")return (cdiLabel()!=="GPS"||!activeDest())?"dim":S.obs?"sel":"";
@@ -1087,11 +1094,11 @@ function drawPFD(c){
  drawTerAnn(c);
  if(S.trafficTa&&(S.time-S.trafficTaAt>5||Math.floor(S.time*2)%2===0)){ // flashes for 5 s [guide p. 413, Fig 6-159]
   rect(c,248,34,76,22,C.yel);txt(c,"TRAFFIC",286,45,17,C.blk,"c");}
- if(S.pfd.inset)atLastPos(()=>drawInsetMap(c,11,435,220,220));
+ {const b=S.pfd.inset&&insetBox();if(b)atLastPos(()=>drawInsetMap(c,...b));}
  // Discrete bottom boxes field y662 h24 — no full-width strip
- rect(c,0,662,87,24,C.blk,C.w);
- if(failOn("adc")||failOn("oat")){txt(c,"OAT",43.5,674,14,C.yel,"c");redX(c,0,662,87,24);}
- else txt(c,"OAT "+U.temp(S.oat),3,674,14,C.w);
+ {const[x,y]=reversion()?[153,446]:[0,662];rect(c,x,y,87,24,C.blk,C.w); // under the true airspeed with one display left [guide p. 69]
+  if(failOn("adc")||failOn("oat")){txt(c,"OAT",x+43.5,y+12,14,C.yel,"c");redX(c,x,y,87,24);}
+  else txt(c,"OAT "+U.temp(S.oat),x+3,y+12,14,C.w);}
  drawXpdrBox(c);drawTimeBox(c);
  // Annunciation Window, right of the vertical speed: warnings red, cautions yellow, a
  // white line under the ones not acknowledged [guide p. 589, Fig A-1]. Grows up from y410 [E audit-pfd]
@@ -1121,6 +1128,10 @@ function drawPFD(c){
  drawSoftkeys(c,pfdSoftLabels(),"PFD");
  if((failOn("mfdDisplay")||S.displayBackup)&&typeof drawEIS==="function")drawEIS(c); // composite [App A; DISPLAY BACKUP manual reversionary]
  dimScreen(c,S.backlight["PFD DSPL"]);}
+// The Inset Map: at the lower left; with one display left at the lower right, where the engine strip does not
+// cover it, unless a window is open there [guide p. 137, Fig 2-28, 8-112; under a window I]
+function insetBox(){ return!reversion()?[11,435,220,220]:pfdWindow()||fmsWin("PFD")?null:[714,440,303,219]; }
+if(typeof globalThis!=="undefined")globalThis.insetBox=insetBox;
 function drawMiniMap(c,x,y,w,h){drawInsetMap(c,x,y,w,h);}
 // Map range: the distance from top to bottom [guide p. 142], in feet below 1 NM.
 function mapRangeText(nm){return nm<1?[Math.round(nm*6076/100)*100,"FT"]:[nm,"NM"];}

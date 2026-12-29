@@ -88,6 +88,7 @@ export function createG1000(options = {}) {
       const i = WPTS.findIndex(x => x.id === w.id);
       if (i >= 0) WPTS[i] = rec; else WPTS.push(rec);
     }
+    _apts = null;
     return WPTS.length;
   }
 
@@ -142,6 +143,22 @@ export function createG1000(options = {}) {
     addWaypoints,
     // A copy of a known waypoint, to see whether it is the one you mean.
     waypoint: id => { const w = wpt(id); return w ? { ...w } : null; },
+    // A host's own nav data, at any time, in place of the bundled region; and
+    // where to ask for a place that isn't in it (docs/embedding.md).
+    setNavData(data) {
+      const d = data || {}, bad = why => { throw new TypeError("setNavData: " + why); };
+      if (d.points && !d.points.every(p => p && p.id && Number.isFinite(p.lat) && Number.isFinite(p.lon))) bad("each point needs {id, lat, lon}");
+      if (d.obstacles && d.obstacles.length % 5) bad("obstacles need five numbers each");
+      if (d.localizers && !d.localizers.every(l => l && l.apt && l.rwy && Number.isFinite(l.freq) && Number.isFinite(l.lat) && Number.isFinite(l.lon) && Number.isFinite(l.t) && l.w > 0))
+        bad("each localizer needs {apt, rwy, freq, lat, lon, t, w}: the antenna, its true course and the width of it in degrees");
+      if (d.map && !(d.map.meta && d.map.meta.bbox && d.map.airspace && ["land", "lakes", "urban", "rivers", "states", "roads", "cities"].every(k => d.map.geo && d.map.geo[k])))
+        bad("a map needs {meta: {bbox}, geo: {land, lakes, urban, rivers, states, roads, cities}, airspace}, a list empty if there are none");
+      setNavData(d);
+    },
+    setNavSource(source) {
+      if (source && typeof source.point !== "function") throw new TypeError("setNavSource: needs {point(id)}");
+      NAVD.source = source || null;
+    },
     // One of the built-in airplanes by id, or your own config with an id.
     setAircraft(aircraft) {
       if (typeof aircraft === "string") return setAircraft(aircraft);
@@ -179,6 +196,16 @@ export function createG1000(options = {}) {
       const d = data && data.default ? data.default : data;
       if (!d || !d.TERRAIN) throw new TypeError("registerTerrain: pass the g1000-trainer/terrain module");
       return svtLoad(d.TERRAIN).then(() => svt.state === "ready");
+    },
+    // A host's own terrain around the airplane, again as it flies on (docs/embedding.md)
+    setTerrain(data) {
+      const grid = (g, need) => { if (!(g && g.h instanceof Int16Array && g.cols > 1 && g.rows > 1 && g.h.length === g.cols * g.rows && g.step > 0 && Number.isFinite(g.north) && Number.isFinite(g.west)))
+        throw new TypeError("setTerrain: " + need + " {north, west, step, cols, rows, h}, h an Int16Array with a height for each cell"); };
+      if (data) {
+        grid(data, "needs"); if (data.wide) grid(data.wide, "wide needs");
+        if (!(data.wet instanceof Uint8Array && data.wet.length === data.h.length)) throw new TypeError("setTerrain: wet must be a Uint8Array, 0 or 255 for each cell");
+      }
+      svtSet(data || null);
     },
     // Opt-in live weather. Hosted free tiers (RainViewer, Open-Meteo)
     // are non-commercial/educational — see NOTICE before enabling in a

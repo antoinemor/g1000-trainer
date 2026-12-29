@@ -117,6 +117,45 @@ a.setState({ cdiSource: "GPS" });
   A(chords >= 4 && !big, "VOR roses, fuel rings and the altitude arc are chords: " + [chords, big]); k.destroy();
 }
 
+// Nav data of a host's own, around Denver: made up here, two of its places share an identifier.
+{
+  const { createG1000: core } = await import("../dist/core.js"), M = "\u2060";
+  const P = (id, kind, lat, lon, more = {}) => ({ id, name: id.replace(M, "") + " " + kind, city: "TOWN", kind, lat, lon, ...more });
+  const near = [P("KAAA", "APT", 39.5, -104.8, { freq: "118.3", elev: 5000, rwy: "18/36 8000FT" }), P("AB", "NDB", 39.6, -104.7, { freq: 350 }),
+    P("FAA", "VOR", 40.6, -104.6, { freq: 114.7 }), P("DVV", "VOR", 39.8, -104.6, { freq: 114.7 }), P("FIXAA", "FIX", 39.7, -104.8)];
+  const all = [...near, P("AB" + M, "NDB", 30, -90, { freq: 350 }), P("KBBB", "APT", 30.1, -90.1, { freq: "119.1", elev: 10 })];
+  const map = { meta: { bbox: [-110, 35, -99, 44] }, geo: { land: [], lakes: [], urban: [], rivers: [], states: [], roads: [], cities: [] }, airspace: [] };
+  const data = { points: near, procedures: { KAAA: { APR: [], ARR: [], DEP: [] } }, airways: [{ id: "V1", cls: "L", f: ["DVV", "AWYFX"], p: [-104.6, 39.8, -104.2, 39.9] }],
+    mora: { lat: 39, lon: -105, rows: [[143]] }, obstacles: [395100, -1048000, 300, 5300, 1], map, region: "MOUNTAIN USA", cycle: "2026-12-24" };
+  const source = { point: id => all.find(p => p.id === id), starting: (t, k) => all.filter(p => p.id.startsWith(t) && (!k || p.kind === k)), named: t => all.filter(p => p.name.startsWith(t)) };
+  for (const [entry, make] of [["index", createG1000], ["core", core]]) {
+    const n = make({ aircraft: "182T" }), s = n.state, draw = () => { n.drawPFD(ctx2d()); n.drawMFD(ctx2d()); };
+    n.setFlightPlan([]); n.setState({ lat: 39.55, lon: -104.8, magvar: 8 }); n.setNavData(data); draw();
+    A(!n.waypoint("KCDW") && n.waypoint("KAAA") && n.waypoint("AWYFX"), entry + ": the host's places in place of the bundled ones");
+    A(!n.waypoint("KBBB"), entry + ": what isn't near is not known by itself"); n.setNavSource(source);
+    A(n.waypoint("KBBB") && !n.waypoint("KZZZ"), entry + ": and is asked for with a source");
+    n.setFlightPlan(["KAAA", "AB" + M, "KBBB"]); n.setNavData({ points: near }); draw(); n.step(0.1);
+    A(s.fpl.length === 3 && n.waypoint("AB" + M).lat === 30 && n.waypoint("AB").lat === 39.6, entry + ": a flight plan out of the data means the places it was made with");
+    n.setNavSource(null); n.setNavData({ points: near }); A(n.waypoint("KBBB") && n.waypoint("AB" + M), entry + ": they stay while in use, without a source too");
+    n.setFlightPlan(["KAAA", "AWYFX"]); n.setNavData({ airways: [] }); A(n.waypoint("AWYFX"), entry + ": an airway's fix as well"); n.setNavSource(source);
+    n.key("D→"); for (const outer of [false, false, true, false, false]) n.knob("FMS", 1, { outer }); draw(); A(s.wpe && s.wpe.text === "AB", entry + ": an identifier entered with the knobs");
+    n.key("ENT"); draw(); A(s.wpe && s.wpe.dup && s.wpe.dup.l.map(w => w.lat).join() === "39.6,30", entry + ": two places have it, the nearest first");
+    n.knob("FMS", 1); n.key("ENT"); A(!s.wpe && s.dtoWin.id === "AB" + M, entry + ": the one chosen is the one meant"); draw(); n.destroy();
+  }
+  // How far the needle is from the course to a VOR tells which of the two is received. Whole pictures are compared, so the PFD's clock stands still
+  const Now = Date; globalThis.Date = class extends Now { constructor(...a) { super(...(a.length ? a : [0])); } static now() { return 0; } };
+  const v = core(), s = v.state, cdi = (lat, lon) => { v.setState({ lat, lon }); const d = []; v.drawPFD(new Proxy(ctx2d(), { get: (t, k) => k in t ? t[k] : (...a) => { d.push(k + a.filter(x => typeof x === "number").map(x => x.toFixed(2))); } })); return d.join(); };
+  v.setFlightPlan([]); v.setNavData(data); s.nav[0].a = 114.7; v.setState({ cdiSource: "VOR1", crs: 0 }); const two = [cdi(39.5, -104.65), cdi(40.9, -104.65)], one = id => { v.setNavData({ points: near.filter(p => p.id !== id) }); };
+  one("FAA"); A(cdi(39.5, -104.65) === two[0], "two VORs on a frequency: the nearest is received"); one("DVV"); A(cdi(40.9, -104.65) === two[1] && cdi(39.5, -104.65) !== two[0], "and the other one near it");
+  const gone = cdi(37.5, -104.65); v.setNavData({ points: [near[0]] }); A(cdi(37.5, -104.65) === gone, "none from farther than 130 NM"); v.destroy(); globalThis.Date = Now;
+  const w = createG1000(), said = f => { try { f(); return ""; } catch (e) { return e instanceof TypeError ? e.message : "?"; } };
+  A(/lat, lon/.test(said(() => w.setNavData({ points: [{ id: "X" }] }))) && /five/.test(said(() => w.setNavData({ obstacles: [1, 2] }))) && /bbox/.test(said(() => w.setNavData({ map: { meta: {} } }))) && /point/.test(said(() => w.setNavSource({}))), "nav data of the wrong shape is refused");
+  A(/localizer/.test(said(() => w.setNavData({ localizers: [{ apt: "KAAA", rwy: "18", freq: 110.3 }] }))), "and a localizer without its antenna, course and width");
+  w.setNavData({ localizers: [{ apt: "KAAA", rwy: "18", freq: 110.3, lat: 39.49, lon: -104.8, t: 180, w: 5, thr: [39.51, -104.8, 5000], gs: [3, 50] }] });
+  A(true, "a host's localizer is taken");
+  A(w.waypoint("KCDW").elev === 172 && w.waypoint("KCDW").city === "CALDWELL NJ" && !w.waypoint("KAAA"), "a page that gives none keeps the bundled data"); w.destroy();
+}
+
 // A host's own letters: here every character is one made-up 3 x 2 block.
 {
   const drawn = [];
@@ -644,6 +683,30 @@ A(true, "render with charts registered");
 A(await a.registerTerrain(await import("../dist/terrain.js")) === true, "terrain registers");
 a.state.pfd.svt.terr = true; a.render(); a.state.pfd.svt.terr = false;
 A(true, "SYN TERR without WebGL: the plain attitude");
+// Terrain of a host's own, made up here: level ground, two degrees square, around the airplane and then elsewhere.
+{
+  const terrain = await import("../dist/terrain.js"), n = 80, flat = (north, west, ft, more) => ({ north, west, step: 2 / n, cols: n, rows: n, h: new Int16Array(n * n).fill(ft), wet: new Uint8Array(n * n), ...more });
+  const x = createG1000({ aircraft: "172S" }), s = x.state, fly = () => { for (let i = 0; i < 30; i++) x.step(0.05); x.drawPFD(ctx2d()); x.drawMFD(ctx2d()); return s.terAlert; };
+  const vis = g => { g.state.pfdSoft = 0; const l = []; for (const page of [null, "PFD"]) { if (page) g.softkey("PFD", g.softkeyLabels("PFD").indexOf(page)); l.push(...g.softkeyLabels("PFD")); } g.softkey("PFD", g.softkeyLabels("PFD").indexOf("BACK")); return l.includes("SYN VIS"); };
+  A(!vis(x) && !fly(), "a page that gives no terrain has no SYN VIS on the 172S, as before");
+  x.setFlightPlan([]); x.setState({ lat: 39.5, lon: -105.2, alt: 9500, gs: 120, trk: 90, hdg: 90, vs: 0, magvar: 8 });
+  x.setTerrain(null); A(!fly() && s.mfd.terPop !== true, "null: drawn while it is on its way, no alert");
+  x.setTerrain(flat(40, -106, 9000)); A(vis(x) && fly() && s.terAlert.kind === "TERRAIN", "SYN VIS, and a terrain alert 500 ft over ground of 9,000 ft");
+  x.setTerrain(null); A(fly(), "null again: what there is stays while the airplane is over it");
+  x.setTerrain(flat(40, -106, 100)); A(!fly(), "no alert over the low ground that takes its place");
+  x.setState({ lat: 30.5, lon: -95, alt: 9500, altTrue: 9500 }); A(!fly(), "none where the terrain has ended");
+  x.setTerrain(flat(31, -96, 9000)); A(fly(), "and one again over the next region");
+  x.setState({ lat: 39.5, lon: -105.2, alt: 9500, altTrue: 9500 }); x.setTerrain(null); A(!fly(), "null somewhere else: the alert goes with the last region");
+  x.addWaypoints([{ id: "KAAA", kind: "APT", lat: 39.5, lon: -105.2, elev: 9000 }]); x.setState({ lat: 39.5, lon: -105.25, alt: 9150, altTrue: 9150, gs: 90, vs: 0 });
+  x.setTerrain(flat(40, -106, 9000)); const without = !!fly(); x.setState({ lat: 39.5, lon: -105.202, alt: 9100, altTrue: 9100 });
+  x.setTerrain(flat(40, -106, 9000, { runways: { KAAA: [["09", 39.5, -105.21, 9000, "27", 39.5, -105.18, 9000, 100]] } })); A(without && !fly(), "none over a runway of the host's");
+  const said = d => { try { x.setTerrain(d); return ""; } catch (e) { return e instanceof TypeError ? e.message : "?"; } }, ok = flat(40, -106, 100);
+  A(/each cell/.test(said({ ...ok, h: new Int16Array(3) })) && /each cell/.test(said({ ...ok, wet: new Uint8Array(3) })) && /Int16Array/.test(said({ ...ok, h: [...ok.h] })) && /^setTerrain: wide/.test(said({ ...ok, wide: { ...ok, rows: 2 } })), "arrays of the wrong size or kind are refused");
+  const low = async g => { const known = await g.registerTerrain(terrain); g.setState({ lat: 41, lon: -74.4, alt: 700, altTrue: 700, gs: 120, trk: 0, hdg: 0, vs: 0, terInh: false }); for (let i = 0; i < 30; i++) g.step(0.05); return known && !!g.state.terAlert; };
+  A(await low(createG1000({ aircraft: "172S" })) && !(await low(x)), "the host's stays if the module comes after"); x.destroy();
+  const y = createG1000({ aircraft: "172S" }), coming = y.registerTerrain(terrain); y.setTerrain(flat(41.5, -75, 9000)); await coming;
+  y.setState({ lat: 40.9, lon: -74.3, alt: 9500, gs: 120, vs: 0 }); for (let i = 0; i < 30; i++) y.step(0.05); A(y.state.terAlert, "or while the module is unpacked"); y.destroy();
+}
 // No signal: no deviation bar or TO/FROM; NO DATA in the bearing windows [guide p57-62].
 {
   const drawn = [];

@@ -14,7 +14,7 @@ export interface Waypoint {
   /** APT | VOR | NDB | FIX | USER (default FIX) */
   kind?: string;
   elev?: number;
-  freq?: string | number;
+  freq?: string | number | null;
   [key: string]: unknown;
 }
 
@@ -262,6 +262,231 @@ export interface G1000Options {
   deriveTrack?: boolean;
 }
 
+/** A place in nav data of your own. Only id, lat and lon are required;
+ * the rest are read where they are given, as in app/data-faa.js. */
+export interface NavPoint extends Waypoint {
+  /** "APT" | "VOR" | "NDB" | "FIX" (default "FIX"). */
+  kind?: "APT" | "VOR" | "NDB" | "FIX" | (string & {});
+  /** Display name; the identifier without its U+2060 marks by default. */
+  name?: string;
+  /** "CALDWELL NJ": facility searches by city read it. */
+  city?: string;
+  /** APT: tower/CTAF as a string ("119.8"); VOR/NDB: a number (108.4, 335). */
+  freq?: string | number | null;
+  /** APT: field elevation, ft. */
+  elev?: number;
+  /** APT: longest runway, "04/22 4552FT". */
+  rwy?: string;
+  /** APT: every runway: [id, length ft, width ft, surface, lights, [lat, lon] of one end, [lat, lon] of the other]. */
+  rwys?: [string, number, number, string, string, [number, number], [number, number]][];
+  /** APT: [service, frequency] pairs, e.g. ["Tower", "119.8"]. */
+  freqs?: [string, string][];
+  towered?: boolean;
+  /** VOR: "VOR/DME" and the like; NDB: its class. */
+  sub?: string;
+  cls?: string;
+  /** Magnetic variation at the place, as published: "13W". Display only;
+   * the airplane's is setState({ magvar }). */
+  var?: string;
+  [key: string]: unknown;
+}
+/** An altitude restriction at a fix: [description, ft] or, between,
+ * [description, upper ft, lower ft]. The description is the ARINC 424
+ * one: "" at, "+" at or above, "-" at or below, "B" between, and the
+ * glideslope-intercept variants. */
+export type NavAltRestriction = [string, number] | [string, number, number];
+export interface NavHold {
+  fix: string;
+  /** Inbound course, degrees magnetic. */
+  course: number;
+  turn: "LEFT" | "RIGHT";
+  mode: "TIME" | "DIST";
+  /** Minutes in TIME, NM in DIST. */
+  len: number;
+  /** ARINC 424 path terminator of the hold leg, e.g. "HM". */
+  type?: string;
+}
+/** One approach. legs are point ids (with U+2060 marks where they have
+ * them), in order, to the missed approach point. */
+export interface NavApproach {
+  name: string;
+  legs: string[];
+  missed?: string[];
+  /** Altitude restriction by fix id. */
+  alt?: Record<string, NavAltRestriction>;
+  /** The final approach fix, and the missed approach point. */
+  faf?: string;
+  map?: string;
+  /** Final course, degrees magnetic. */
+  crs?: number;
+  /** Climb to [ft] on [course] before the first missed fix. */
+  climb?: [number, number];
+  missedAlt?: Record<string, NavAltRestriction>;
+  /** The runway threshold: [lat, lon, elevation ft]. */
+  rw?: [number, number, number];
+  /** Transition names ("VECTORS" among them), and the legs of each. */
+  trans?: string[];
+  transLegs?: Record<string, string[]>;
+  /** Altitude restrictions by transition, then by fix. */
+  transAlt?: Record<string, Record<string, NavAltRestriction>>;
+  /** Runway id as the localizer record spells it: "6", "22R". */
+  rwy?: string;
+  /** The primary frequency, as a string: "111.75". */
+  freq?: string;
+  /** CIFP procedure identifier, e.g. "I06-Y", "L31", "R22R": its first
+   * letter is what tells an ILS from a localizer-only approach. */
+  cifp?: string;
+  /** The missed-approach hold, and every published hold on it. */
+  hold?: NavHold;
+  holds?: NavHold[];
+  /** Glidepath: [altitude ft at the threshold crossing, angle degrees]. */
+  gp?: [number, number];
+  /** Fixes a course reversal is flown at. */
+  reversal?: string[];
+  /** Best GPS service level: "LPV" | "LP" | "L/VNAV" | "LNAV". */
+  level?: string;
+  /** Initial approach fix by transition, where it is not the fix the
+   * transition is named after. */
+  iaf?: Record<string, string>;
+  /** SBAS channel and reference path identifier: ["42622", "W04A"]. */
+  ch?: [string, string];
+  [key: string]: unknown;
+}
+/** One arrival or departure. legs is the part every runway shares. */
+export interface NavArrivalDeparture {
+  name: string;
+  legs: string[];
+  /** Legs of each runway's own part, by "RW24" and the like. */
+  rwys?: Record<string, string[]>;
+  trans?: string[];
+  transLegs?: Record<string, string[]>;
+  alt?: Record<string, NavAltRestriction>;
+  cifp?: string;
+  [key: string]: unknown;
+}
+/** A localizer where it is, as in FAA_LOCS in app/data-faa.js. Without
+ * one, a localizer is worked out from its approach, which fails where
+ * the missed approach point is not at the runway. */
+export interface NavLocalizer {
+  apt: string;
+  /** "6", "22R": as the approach's rwy spells it. */
+  rwy: string;
+  freq: number;
+  /** The antenna: beyond the far end of the runway, usually. */
+  lat: number;
+  lon: number;
+  /** The course inbound, degrees true. The needle shows it magnetic,
+   * by the airplane's variation. */
+  t: number;
+  /** The width of the course, degrees: full-scale deflection is half. */
+  w: number;
+  /** The threshold: [lat, lon, elevation ft], or null. */
+  thr?: [number, number, number] | null;
+  /** Glide slope: [angle degrees, height ft over the threshold], or
+   * null for a localizer alone. Needs thr. */
+  gs?: [number, number] | null;
+}
+/** A ring or a line: lon, lat, lon, lat... */
+export type NavRing = number[];
+export interface NavMap {
+  meta: {
+    /** West, south, east, north. */
+    bbox: [number, number, number, number];
+    [key: string]: unknown;
+  };
+  geo: {
+    land: NavRing[];
+    lakes: NavRing[];
+    urban: NavRing[];
+    rivers: { n: string; r: number; p: NavRing }[];
+    states: NavRing[];
+    roads: { n: string; c: string; t: number; p: NavRing }[];
+    cities: { n: string; pop: number; lat: number; lon: number }[];
+  };
+  airspace: {
+    id: string;
+    name: string;
+    /** "B" | "C" | "D" and the like. */
+    cls: string;
+    /** f: floor ft, c: ceiling ft, r: the outline as a ring. */
+    areas: { f: number; c: number; r: NavRing }[];
+  }[];
+  /** Coarser and wider, for the far ranges. */
+  wide?: {
+    bbox: [number, number, number, number];
+    land: NavRing[];
+    lakes: NavRing[];
+    borders: NavRing[];
+    states: NavRing[];
+  };
+}
+/** Shapes as in app/data-faa.js, app/data-map.js and app/data-obstacles.js.
+ * What is left out stays as it was; there is no call that puts the
+ * bundled data back, short of a new instance. */
+export interface NavData {
+  /** Every place has an id of its own; those that share an identifier
+   * end in one or more U+2060: "AB", "AB\u2060", "AB\u2060\u2060". The
+   * marks are never drawn, and airways, procedures and flight plans
+   * name the places with them. */
+  points?: NavPoint[];
+  /** By airport id. The destination's, however far it is: a NavSource
+   * has no procedures. */
+  procedures?: Record<string, { APR?: NavApproach[]; ARR?: NavArrivalDeparture[]; DEP?: NavArrivalDeparture[] }>;
+  /** f: the fixes' ids; p: lon, lat of each, in the same order. A fix
+   * that is not among the points is made from its place in p. */
+  airways?: { id: string; cls: "L" | "H"; f: string[]; p: number[] }[];
+  /** Grid MORA in hundreds of feet, by degree from the south west:
+   * lat and lon are that corner, rows run north, each west to east.
+   * null where there is none. */
+  mora?: { lat: number; lon: number; rows: (number | null)[][] };
+  /** Five numbers each: lat * 10000, lon * 10000, ft AGL, ft MSL, lit
+   * (0 or 1); the lowest top first. */
+  obstacles?: ArrayLike<number>;
+  /** In place of the bundled region's localizers. [] is none at all:
+   * then a localizer is only what its approach says. Left out, the
+   * bundled ones stay, and are received only within 18 NM. */
+  localizers?: NavLocalizer[];
+  map?: NavMap;
+  /** What AUX - System Status calls these points, and their cycle. */
+  region?: string;
+  cycle?: string;
+}
+/** Asked while drawing, for places that aren't in the data: look things
+ * up, don't fetch. The points it answers with are kept. */
+export interface NavSource {
+  /** By id, U+2060 marks and all; null or undefined for none. */
+  point(id: string): NavPoint | null | undefined;
+  /** Those whose identifier begins that way, marks included. kind is
+   * "APT" | "VOR" | "NDB" | "FIX" where the search is by kind. */
+  starting?(text: string, kind?: string): NavPoint[];
+  /** Those whose facility name, or city, begins that way, in capitals. */
+  named?(text: string, by: { city: boolean; airport: boolean }): NavPoint[];
+}
+
+/** Elevations on a grid, row by row from the north west corner. */
+export interface TerrainGrid {
+  /** Its north and west edges, and the side of a cell, in degrees. */
+  north: number;
+  west: number;
+  step: number;
+  cols: number;
+  rows: number;
+  /** Feet above the sea, at the middle of each cell. */
+  h: Int16Array;
+}
+export interface TerrainData extends TerrainGrid {
+  /** 255 where a cell is water, else 0. */
+  wet: Uint8Array;
+  /** The water's outlines for the maps, in tiles of any size: rings of lon, lat, lon, lat... b: west, south, east, north. */
+  shores?: { b: [number, number, number, number]; sea: number[][]; lakes: number[][] }[];
+  /** Coarser and wider, for the maps' far ranges. */
+  wide?: TerrainGrid;
+  /** By airport: both ends, and the width in feet. */
+  runways?: Record<string, [id: string, lat: number, lon: number, ft: number, id: string, lat: number, lon: number, ft: number, width: number][]>;
+  /** What AUX - System Status calls it. */
+  region?: string;
+}
+
 export interface G1000Instance {
   readonly version: string;
   /**
@@ -282,6 +507,14 @@ export interface G1000Instance {
   /** A copy of a known waypoint, or null. */
   waypoint(id: string): Waypoint | null;
   addWaypoints(list: Waypoint[]): number;
+  /**
+   * Optional: nav data of your own in place of the bundled region, at any
+   * time. The flight plan, what is loaded and user waypoints stay. Throws a
+   * TypeError for data of the wrong shape. See docs/embedding.md.
+   */
+  setNavData(data: NavData): void;
+  /** Optional: where to ask for a place that isn't in the data; null for nowhere. */
+  setNavSource(source: NavSource | null): void;
   /**
    * Change airplane: its reference speeds, engine gauges, fuel and
    * performance. False if the id is unknown; throws a TypeError that
@@ -329,6 +562,15 @@ export interface G1000Instance {
   registerCharts(chartsModule: unknown): string[];
   /** Pass the g1000-trainer/terrain module, for synthetic vision (SYN VIS). */
   registerTerrain(terrainModule: unknown): Promise<boolean>;
+  /**
+   * Optional: terrain of your own around the airplane in place of the
+   * module's, again as it flies on. null: it is on its way, and what
+   * there is stays while the airplane is over it. One way: once yours
+   * is given, registerTerrain() cannot put the module's back, and
+   * null is not a reset; a new instance is. Throws a TypeError if an
+   * array's size is wrong. See docs/embedding.md.
+   */
+  setTerrain(terrain: TerrainData | null): void;
   /**
    * Opt-in live weather fetch. Hosted free tiers are
    * non-commercial/educational — see NOTICE. Default is SAMPLE data.
