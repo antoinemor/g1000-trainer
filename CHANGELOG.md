@@ -2,6 +2,11 @@
 
 ## Next
 
+The 182 cowl flaps answer the keyboard and the wheel: ;/' , wheel and
+arrow-key steps move one detent each instead of snapping straight back
+to the current eighth, so the CHTs respond (about 40 °F cooler fully
+open in cruise, most of it within a minute).
+
 Nav data from a host can carry its localizers too: setNavData({ localizers })
 takes the place of the bundled region's, [] is none at all, and the shapes
 of setNavData, setNavSource and setTerrain are spelled out in

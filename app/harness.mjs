@@ -4157,8 +4157,18 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  const chtClosed=S.engine.cht,ffRich=S.engine.ff;
  api.setLever("cowlFlaps",0.53);
  A(S.cowlFlaps===0.5,"cowl flap detents snap to eighths: "+S.cowlFlaps);
+ // Discrete steps move one detent each: ;/' keys and wheel-sized
+ // steps used to snap straight back to the current eighth, so the
+ // lever (and the CHTs) never answered them at all.
+ S.cowlFlaps=0; keydown("'"); A(S.cowlFlaps===0.125,"' key opens cowl one detent: "+S.cowlFlaps);
+ keydown(";"); A(S.cowlFlaps===0,"; key closes cowl one detent: "+S.cowlFlaps);
+ api.stepLever("cowlFlaps",0.02); api.stepLever("cowlFlaps",0.02);
+ A(S.cowlFlaps===0.25,"wheel steps open cowl a detent each: "+S.cowlFlaps);
+ api.stepLever("cowlFlaps",-0.02); A(S.cowlFlaps===0.125,"wheel step closes cowl a detent: "+S.cowlFlaps);
  api.setLever("cowlFlaps",1);
- for(let i=0;i<2400;i++)api.stepSim(1/40);
+ for(let i=0;i<400;i++)api.stepSim(1/40); // 10 s: already answering
+ A(S.engine.cht<chtClosed-8,"182 cowl open: CHT answering within 10 s "+Math.round(chtClosed)+"->"+Math.round(S.engine.cht));
+ for(let i=0;i<2000;i++)api.stepSim(1/40);
  A(S.engine.cht<chtClosed-30,"182 cowl flaps open cool CHT "+Math.round(chtClosed)+"->"+Math.round(S.engine.cht));
  api.setLever("mixture",0);
  for(let i=0;i<400;i++)api.stepSim(1/40); // mixture lag: engine stops as metering catches up
