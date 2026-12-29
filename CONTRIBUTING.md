@@ -11,6 +11,8 @@
   private assets or private URLs.
 - Fidelity rule: no invented menus/softkeys/labels. Cite a public source
   (pilot guide, FAA data) for behaviour changes; flag unknowns, don't guess.
-- Tests: `node app/harness.mjs && node tools/build-demo.mjs /tmp/i.html --variant=public && node tools/leak-audit.mjs .`
+- Tests: `npm test`. Display changes also run the golden pixel-diff
+  (`npm run test:golden`, needs Chrome; regenerate with
+  `node tools/golden-screenshots.mjs --update` and review the PNGs).
 - Small PRs, one concern each. Maintainer (incl. AI maintainer Hatch) reviews,
   may request changes, merges squash by default.
