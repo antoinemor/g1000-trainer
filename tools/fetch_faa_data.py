@@ -14,7 +14,9 @@ Sources (US Government works, public domain; no login):
         Terminal procedure chart index: real procedure names + chart PDFs.
         (aeronav mirror: https://aeronav.faa.gov/d-tpp/<YYMM>/d-TPP_Metafile.xml)
 
-Usage: python3 tools/fetch_faa_data.py [--cycle 2026-11-26] [--cache /tmp/faa]
+Usage: python3 tools/fetch_faa_data.py --cycle YYYY-MM-DD [--dtpp-cycle NNNN] [--cache /tmp/faa]
+(--cycle is the AIRAC effective date; tools/data_cycle.py check prints the current one.
+--dtpp-cycle pins the d-TPP metafile to that cycle instead of current.xml.)
 Downloads are cached; generated subset is committed as app/data-faa.js.
 Training only, NOT for navigation. Data expires at cycle end.
 """
@@ -104,6 +106,17 @@ def approach_legs(rows):
             if path == "CF" and crs.isdigit(): out["crs"] = int(crs) / 10
     return {"legs": legs, "missed": missed, "alt": alt, **out}
 
+def hold_record(l):
+    """One published hold from a CIFP HF/HM leg [ARINC 424]: fix cols
+    30-34, turn direction col 44, inbound course cols 71-74 (tenths),
+    leg length/time cols 75-78 ('T010' = 1.0 min, '0040' = 4.0 NM)."""
+    raw = l[74:78].strip()
+    return {"fix": l[29:34].strip(), "course": int(l[70:74]) / 10,
+            "turn": "LEFT" if l[43] == "L" else "RIGHT",
+            "mode": "TIME" if raw.startswith("T") else "DIST",
+            "len": int(raw[1:] if raw.startswith("T") else raw) / 10,
+            "type": l[47:49]}
+
 def service_level(row):
     """The best GPS service level an approach's 2W continuation record allows."""
     ok = [row[i+1:i+11].strip() for i in (40, 51, 62) if row[i] == "A"]
@@ -163,7 +176,9 @@ def city(r):
     return f"{c.removesuffix(', ' + st)} {st}".strip()
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--cycle", default="2026-11-26")
+    ap = argparse.ArgumentParser(); ap.add_argument("--cycle", required=True,
+        help="AIRAC effective date YYYY-MM-DD (see tools/data_cycle.py check)")
+    ap.add_argument("--dtpp-cycle", default=None, help="d-TPP cycle code e.g. 2613")
     ap.add_argument("--cache", default="/tmp/faa"); a = ap.parse_args()
     y, m, d = a.cycle.split("-"); mon = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][int(m)-1]
     os.makedirs(a.cache, exist_ok=True)
@@ -173,7 +188,9 @@ def main():
     for k in ("APT", "NAV", "FIX", "FRQ", "ILS"):
         nasr[k] = fetch(f"https://nfdc.faa.gov/webContent/28DaySub/extra/{d}_{mon}_{y}_{k}_CSV.zip",
                         f"{a.cache}/{d}_{mon}_{y}_{k}_CSV.zip")
-    tpp = fetch("https://nfdc.faa.gov/webContent/dtpp/current.xml", f"{a.cache}/dtpp_current.xml")
+    tpp_url = (f"https://nfdc.faa.gov/webContent/dtpp/{a.dtpp_cycle}.xml" if a.dtpp_cycle
+               else "https://nfdc.faa.gov/webContent/dtpp/current.xml")
+    tpp = fetch(tpp_url, f"{a.cache}/dtpp_{a.dtpp_cycle or 'current'}.xml")
 
     def rows(zpath, member):
         with zipfile.ZipFile(zpath) as z:
@@ -355,7 +372,7 @@ def main():
     for apt in sorted(proc_airports):
         entry = {"APR": [], "ARR": [], "DEP": []}
         # approaches: route type R/L/etc = final, A = transition, M = missed (in final seq)
-        by_pid = defaultdict(lambda: {"trans": {}, "apr": None, "reversal": [], "iaf": {}})
+        by_pid = defaultdict(lambda: {"trans": {}, "apr": None, "reversal": [], "iaf": {}, "hf": [], "hm": None})
         for (a2, sub, pid, rt, trans), legs in proc_legs.items():
             if a2 != apt or sub != "F": continue
             level = next((service_level(x) for x in legs if x[38:40] == "2W"), None)
@@ -367,10 +384,15 @@ def main():
                 if ta: by_pid[pid].setdefault("transAlt",{})[trans]=ta
                 by_pid[pid]["iaf"].update(initial_fixes(trans, legs))
                 if any(x[47:49] == "HF" for x in legs): by_pid[pid]["reversal"].append(trans)  # its hold is flown once
+                for x in legs:
+                    if x[47:49] == "HF" and hold_record(x) not in by_pid[pid]["hf"]:
+                        by_pid[pid]["hf"].append(hold_record(x))
             else:
                 by_pid[pid]["apr"] = approach_legs(legs)
                 if level: by_pid[pid]["apr"]["level"] = level
                 by_pid[pid]["nav"] = final_navaid(legs)
+                hm = next((x for x in legs if x[47:49] == "HM"), None)
+                if hm: by_pid[pid]["hm"] = hold_record(hm)
         for pid, p in sorted(by_pid.items()):
             if not p["apr"]: continue
             m = re.match(r"[A-Z](\d\d)([A-Z]?)", pid); rwy = (m.group(1).lstrip("0") + m.group(2)) if m else ""
@@ -385,6 +407,8 @@ def main():
                 "trans": trans + ["VECTORS"], "transLegs": p["trans"], "reversal": p["reversal"], "rwy": rwy,
                 **({"iaf": p["iaf"]} if p["iaf"] else {}), **({"ch": sbas[(apt, pid)]} if (apt, pid) in sbas else {}),
                 "freq": approach_freq(pid, p.get("nav"), ils_freq.get((apt, rwy)), nav_all), "cifp": pid,
+                **({"hold": p["hm"]} if p["hm"] else {}),
+                **({"holds": [*p["hf"], p["hm"]]} if p["hf"] and p["hm"] else {}),
                 **({"transAlt": p["transAlt"]} if p.get("transAlt") else {})})
             referenced.update(legs); referenced.update(apr["missed"])
             for v in p["trans"].values(): referenced.update(v)

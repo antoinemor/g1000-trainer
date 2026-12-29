@@ -1335,8 +1335,8 @@ console.log("ALL PASS");
  S.mfd.cursorOn=false;
  console.log("ALL PASS (interactivity)");
 }
-// --- FAA data (CIFP/NASR/d-TPP cycle 2026-11-26) ---
-A(typeof FAA_META!=="undefined"&&FAA_META.cycle==="2026-11-26","FAA cycle "+FAA_META.cycle);
+// --- FAA data (CIFP/NASR/d-TPP; cycle rolls via data-update workflow) ---
+A(typeof FAA_META!=="undefined"&&/^\d{4}-\d{2}-\d{2}$/.test(FAA_META.cycle),"FAA cycle "+FAA_META.cycle);
 A(FAA_META.counts.approaches>250&&FAA_META.counts.points>1500,"FAA counts "+JSON.stringify(FAA_META.counts));
 A(api.procList("KCDW","APR").map(p=>p.name).join("|")==="LOC RWY 22|RNAV (GPS) RWY 04|RNAV (GPS) RWY 10|RNAV (GPS) RWY 22","KCDW real approaches");
 {const f=(apt,re)=>api.procList(apt,"APR").filter(p=>re.test(p.name)).map(p=>p.freq).join();
@@ -1492,7 +1492,7 @@ console.log("ALL PASS (FAA data)");
  A(true,"WX/FPL-wide/WPT/NRST/XM/TRIP render with weather");}
 console.log("ALL PASS (weather)");
 // --- FAA d-TPP charts (KCDW/KTEB/KHPN embedded) ---
-{A(typeof CHART_META!=="undefined"&&CHART_META.cycle==="2612","chart cycle "+CHART_META.cycle);
+{A(typeof CHART_META!=="undefined"&&/^\d{4}$/.test(CHART_META.cycle),"chart cycle "+CHART_META.cycle);
  A(CHARTS.KCDW.some(c=>c.name==="LOC RWY 22")&&CHARTS.KCDW.some(c=>c.name==="AIRPORT DIAGRAM"),
    "KCDW LOC 22 + airport diagram plates");
  A(CHARTS.KCDW.filter(c=>c.tab==="APR").length===4,"KCDW 4 approach plates");
