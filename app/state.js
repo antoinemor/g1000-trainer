@@ -135,7 +135,7 @@ const SERVICE=u=>[u+" SERVICE - "+u+" needs service. Return unit for repair."],I
 const FAIL_DEFS={ahrs:SERVICE("AHRS1"),magnetometer:[],adc:[],oat:[],
  gia1:["GIA1 SERVICE - GIA1 needs service. Return the unit for repair."],gia2:["GIA2 SERVICE - GIA2 needs service. Return the unit for repair."],
  com1:SERVICE("COM1"),com2:SERVICE("COM2"),nav1:SERVICE("NAV1"),nav2:SERVICE("NAV2"),
- gs1:INOP("G/S1"),gs2:INOP("G/S2"),gps1:INOP("GPS1"),gps2:INOP("GPS2"),xpdr:INOP("XPDR1"),
+ gs1:INOP("G/S1"),gs2:INOP("G/S2"),gps1:INOP("GPS1"),gps2:INOP("GPS2"),sbas:[],xpdr:INOP("XPDR1"),
  gea:[],oilP:[],oilT:[],cht:[],egt:[],ff:[],rpm:[],man:[],fuelL:[],fuelR:[],vac:[],volts:[],amps:[],
  afcsPitch:[],afcsRoll:[],pfdDisplay:[],mfdDisplay:[]}; // GPS1 FAIL: DA40 guide p. 553
 for(let i=1;i<=6;i++)FAIL_DEFS["cht"+i]=FAIL_DEFS["egt"+i]=[]; // per-cylinder probes [guide sec.3]
@@ -161,7 +161,8 @@ const gpsOk=i=>!failOn("gps"+i)&&!failOn("gia"+i),gpsLost=()=>!gpsOk(1)&&!gpsOk(
 const drOn=()=>gpsLost()&&S.gps.dr,noPos=()=>gpsLost()&&!S.gps.dr;
 const gpsNav=()=>!gpsLost()||S.gps.dr&&S.time-S.gps.at<DR_CDI;
 const integOk=()=>!gpsLost()&&S.time>=S.gps.okAt&&S.time-S.gps.okAt<5; // [guide Table 2-3]
-function gpsStep(){ const g=S.gps,lost=gpsLost(),here=()=>{g.lat=S.lat;g.lon=S.lon;};
+function gpsStep(){ {const L=aprLoaded();if(L&&!L.down&&!sbasUp()&&onApproach()&&legTo()>fafIdx())L.down=true;}
+ const g=S.gps,lost=gpsLost(),here=()=>{g.lat=S.lat;g.lon=S.lon;};
  const can=()=>flightPhase(aprLoaded())==="ENR"&&!(failOn("adc")&&(failOn("ahrs")||failOn("magnetometer")));
  if(lost&&!g.lost){Object.assign(g,{lost:true,at:S.time,dr:can()});here();}
  else if(lost&&g.dr&&!can()){g.dr=false;here();}
@@ -243,8 +244,10 @@ const altMeters=()=>metersOn()?{sel:S.altBug==null?null:Math.round(S.altBug*0.30
 // ALT knob: thousands and hundreds of feet, or 500 and 50 m [guide p. 9]. From an
 // altitude that isn't a multiple of the small step, the next one that is [I].
 function altKnob(d,outer){ const ft=metersOn()?1/0.3048:1,step=metersOn()?50:100,n=S.altBug/ft/step;
- const from=d>0?Math.floor(n+.01):Math.ceil(n-.01);
- return setAltBug((from+d*(outer?10:1))*step*ft); }
+ const from=d>0?Math.floor(n+.01):Math.ceil(n-.01),to=(from+d*(outer?10:1))*step*ft;
+ // The minimums set are a click of the small knob too, when they are no full hundred [guide p. 53; how: a pilot of the airplane]
+ const m=!outer&&S.refs.minsMode!=="OFF"?minsAlt():null;
+ return setAltBug(m!=null&&(m-S.altBug)*d>0.5&&(to-m)*d>0.5?m:to); }
 if(typeof globalThis!=="undefined")globalThis.altMeters=altMeters;globalThis.altKnob=altKnob;
 const DEMO_MODES=["MANUAL","TRK FPL","TRK FPL+V"];
 function setDemoMode(m){ if(!DEMO_MODES.includes(m))return false;
@@ -401,7 +404,7 @@ function vertDev(){ const m=measured("vertical"); if(m!==undefined)return m&&m.k
  if(!navSignal(lab))return null;
  const loc=lab.startsWith("LOC")&&locOf(lab);
  if(loc)return loc.ils&&!failOn("gs"+(navIdx(lab)+1))&&distNm({lat:S.lat,lon:S.lon},loc.at)<=15?{kind:"GS",dev:pathDev(loc.p,loc.at)}:null; // a localizer alone has none
- if(lab==="GPS"&&L&&["LPV","L/VNAV","LNAV+V"].includes(L.service)&&onApproach()&&!S.proc.susp)return {kind:"GP",dev:pathDev(L.p||{},wpt(S.fpl[L.mapIdx]))};
+ if(lab==="GPS"&&L&&["LPV","L/VNAV","LNAV+V"].includes(aprService(L))&&onApproach()&&!S.proc.susp)return {kind:"GP",dev:pathDev(L.p||{},wpt(S.fpl[L.mapIdx]))};
  return null; }
 // VOR, LOC and back course: toward the needle, at 45 degrees to the course at most
 const navSteer=bc=>clamp(angDiff(S.crs+(bc?180:0)+clamp((bc?-1:1)*cdiDev()*45,-45,45),S.trk)*0.8,-25,25);
@@ -472,7 +475,7 @@ function afcsPress(k){ const a=S.afcs;
   if(a.pitchArmed2||a.rollArmed&&a.apr){a.rollArmed=a.pitchArmed2="";a.apr=false;
    if(["GS","GP"].includes(a.pitchCoupled))a.pitchCoupled="PIT";} // second press disarms [guide p. 465]
   else if(lab==="GPS"){ if(L&&L.service&&navSignal("GPS")){a.apr=true;
-   if(a.rollCoupled!=="GPS")a.rollArmed="GPS"; if(["LPV","L/VNAV","LNAV+V"].includes(L.service))a.pitchArmed2="GP";} // GP only with vertical guidance and valid GPS
+   if(a.rollCoupled!=="GPS")a.rollArmed="GPS"; if(["LPV","L/VNAV","LNAV+V"].includes(aprService(L)))a.pitchArmed2="GP";} // GP only with vertical guidance and valid GPS
    else if(navSignal(lab)){a.apr=true; if(a.rollCoupled!==lab)a.rollArmed=lab;} }
   else if(navSignal(lab)){a.apr=true; if(a.rollCoupled!==lab)a.rollArmed=lab;
    const o=lab.startsWith("LOC")&&locOf(lab);
@@ -662,7 +665,7 @@ function afcsCapture(){ const a=S.afcs;
  if(a.pitchArmed2==="GS"){const m=/^LOC([12])$/.exec(a.rollCoupled)||
    /^LOC([12])$/.exec(a.rollArmed)||/^LOC([12])$/.exec(lab);
   if(m&&failOn("gs"+m[1]))a.pitchArmed2="";}
- if(a.pitchArmed2==="GP"&&!gpsNav())a.pitchArmed2="";
+ if(a.pitchArmed2==="GP"&&(!gpsNav()||aprDown(aprLoaded())))a.pitchArmed2="";
  // Roll capture gates [guide behaviour; LOC factor E gains-afcs]:
  // GPS roll-steering captures on XTK (DTO leg origin = aircraft, XTK~0,
  // so NAV after DTO captures immediately and turns to DTK — Guy bug was
@@ -799,10 +802,10 @@ function nextLeg(i){ const L=aprLoaded();
 function flightPhase(L){ const own={lat:S.lat,lon:S.lon},i=legTo(),{DEP,ARR}=S.proc.loaded,d=activeDest();
  const final=L&&finalCourse(),along=a=>Math.abs(angDiff(a,final));
  if(L&&S.proc.missedActive){ if(along(dtkLeg())>5)S.proc.turned=true; return S.proc.turned?"TERM":"MAPR"; } // until it leaves the final approach course
- if(L&&L.service&&onApproach()&&(i>fafIdx()||distNm(own,d)<=2&&along(S.trk)<45&&along(brgTo(own,d))<45))return L.service;
+ if(L&&L.service&&onApproach()&&(i>fafIdx()||distNm(own,d)<=2&&along(S.trk)<45&&along(brgTo(own,d))<45))return aprService(L);
  if(DEP&&i===1&&DEP.len>1)return "DPRT";
  const near=(id,nm)=>{const w=wpt(id);return !!w&&distNm(own,w)<=nm;};
- return near(L?L.apt:S.fpl[S.fpl.length-1],31)||near(S.fpl[0],30)||DEP&&i>0&&i<DEP.len||ARR&&i>=ARR.start+(S.directTo?0:1)?"TERM":"ENR"; } // direct to an arrival's first fix too [guide p. 267]
+ return near(L?L.apt:S.fpl[S.fpl.length-1],31)||near(S.fpl[0],30)||DEP&&i>0&&i<DEP.start+DEP.len||ARR&&i>=ARR.start+(S.directTo?0:1)?"TERM":"ENR"; } // direct to an arrival's first fix too [guide p. 267]
 
 // --- Propeller lever (blue): selects governed RPM on constant-speed
 // types. The governor holds the selected RPM while the throttle can
@@ -991,7 +994,7 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
   leanStep();
   if(S.xpdr.ident>0)S.xpdr.ident-=h;
   if(S.timer.running){S.timer.elapsed+=S.timer.mode==="DOWN"?-h:h;
-   if(S.timer.mode==="DOWN"&&S.timer.elapsed<0){S.timer.mode="UP";S.timer.elapsed=-S.timer.elapsed;}} // countdown through zero counts up [guide p.41]
+   if(S.timer.mode==="DOWN"&&S.timer.elapsed<0){S.timer.expired=true;S.timer.mode="UP";S.timer.elapsed=-S.timer.elapsed;}} // countdown through zero counts up [guide p.41]
   {const t=S.mfd.trip,u=S.mfd.util,d=S.gs*h/3600;t.odo+=d;t.tripOdo+=d;t.tripTime+=h;
    if(S.gs>t.maxGs)t.maxGs=S.gs; // Utility trip statistics [guide p.42]
    if(u.flightCrit==="PWR-ON"||S.gs>30)u.timer+=h; // IN-AIR: from lift-off (GS>30 proxy)
@@ -1256,7 +1259,15 @@ function procLegs(p,trans,kind){ if(!p)return[]; let legs=[...p.legs];
  return legs; }
 // The GPS service level of the FAA's file [guide Table 2-1]; an LNAV approach with a
 // published descent angle is an LNAV+V [I]. None: not approved for GPS.
-function procService(p){ return p.level==="LNAV"&&p.gp?"LNAV+V":p.level||(/^(RNAV|GPS)/.test(p.name)?"LNAV":null); }
+const procLevel=p=>p.level==="LNAV"&&p.gp?"LNAV+V":p.level||(/^(RNAV|GPS)/.test(p.name)?"LNAV":null);
+// Without SBAS there is LNAV only, whatever is published [guide p. 56, 599, 627]. An approach downgraded past
+// its FAF stays so until it is loaded again [I]
+const sbasUp=()=>!failOn("sbas")&&!(S.mfd.sbas&&!S.mfd.sbas[2]),needsSbas=v=>["LPV","LP","L/VNAV","LNAV+V"].includes(v);
+const procService=p=>{const v=procLevel(p);return needsSbas(v)&&!sbasUp()?"LNAV":v;};
+const aprDown=L=>!!L&&needsSbas(L.service)&&(!!L.down||!sbasUp()),aprService=L=>L&&(aprDown(L)?"LNAV":L.service);
+// NO GP in place of the glidepath, once past the FAF [guide p. 56]
+const noGp=()=>{const L=aprLoaded();return cdiLabel()==="GPS"&&aprDown(L)&&L.service!=="LP"&&onApproach()&&!S.proc.susp&&legTo()>fafIdx();};
+globalThis.noGp=noGp;
 // Approach = separate region BELOW destination in the FPL [guide]: enroute
 // portion stays, header + transition/approach legs + missed legs appended.
 // Loading a new approach replaces the old region. LOAD does not navigate it;
@@ -1304,7 +1315,7 @@ function procApply(kind,apt,p,trans,activate,rwy){
  S.proc.loaded.APR={apt,name:p.name,trans:trans||null,legs,all:legs,alt:{},missed,p,rwy:p.rwy||null,
   freq:/^[HPR]/.test(p.cifp||"")?null:p.freq||null, // RNAV rows of a runway with an ILS carry its frequency
   start,mapIdx:start+legs.length-1,missedStart:start+legs.length,
-  faf:p.faf||legs[legs.length-2],service:procService(p),hold:p.hold||null,
+  faf:p.faf||legs[legs.length-2],service:procLevel(p),hold:p.hold||null,
   reversal:(p.reversal||[]).includes(trans)?p.holds.find(h=>h.type==="HF"&&legs.includes(h.fix))||null:null,reversed:false};
  S.proc.active=false; S.proc.susp=false; S.proc.vtf=false; S.proc.missedActive=false;
  procTune();
@@ -1416,7 +1427,7 @@ const holdTime=m=>String(Math.floor(m)).padStart(2,"0")+":"+String(Math.round(m%
 // [guide Fig 5-66 to 5-73, 5-88, 5-102], and an empty row to add to at the end.
 // The names the unit lists: "RNAV 22GPS LPV", "TIFTO2" [guide Fig 5-94, 5-98]
 const procShort=p=>S.proc.kind==="APR"?aprShort(p,procService(p)):p.cifp||p.name;
-const procTitle=(kind,L)=>kind==="APR"?L.apt+"-"+aprShort(L.p||L,L.service):kind==="DEP"?[L.apt+"-"+L.rwy,L.cifp,L.trans||L.legs[L.legs.length-1]].join("."):[L.apt+"-"+(L.trans||L.legs[0]),L.cifp,L.rwy].join(".");
+const procTitle=(kind,L)=>kind==="APR"?L.apt+"-"+aprShort(L.p||L,aprService(L)):kind==="DEP"?[L.apt+"-"+L.rwy,L.cifp,L.trans||L.legs[L.legs.length-1]].join("."):[L.apt+"-"+(L.trans||L.legs[0]),L.cifp,L.rwy].join(".");
 const aprTitle=L=>"Approach - "+procTitle("APR",L);
 // "RNAV 35RGPS LPV" [guide Fig 5-98]; a letter goes before the runway, as in the chart's title [I]
 const aprShort=(p,service)=>{const[k,r]=aprParts(p),[rwy,v]=r.split(" ");return k+" "+(v?v+" ":"")+rwy+(k==="RNAV"?"GPS":"")+(service?" "+service:"");};
@@ -1581,7 +1592,14 @@ function wpeEnt(){ if(S.wpe.tab!=null&&S.wpe.row<0){wpeTurn(1,true);return true;
  if(u==="DTO"){const same=S.dtoWin.id===w.id;Object.assign(S.dtoWin,{id:w.id,stage:"activate",...same?{}:{idx:null,crs:null}});return true;}
  return fplAdd(w.id,S.fplCursor); } // in front of the highlighted one, which stays highlighted [guide p. 201]
 // "Turn right to 262\u00b0 in 7 seconds" from 10 s before the turn, "Next DTK" for a small one [guide p. 263, 595]
-function turnPrompt(){ const h=holdFor(legTo());
+// Status box, "Arriving at waypoint": at the distance set, for 10 seconds [I]; with the alert off some 10 seconds before the last one [guide p. 37]
+function arriving(){ if(S.setup.arvAlert==="ON")return S.arvAt!=null&&S.time-S.arvAt<10;
+ const w=wayAhead(),d=activeDest(); return w.length>1&&d&&!noPos()&&w[w.length-1].id===d.id&&d.kind!=="ALT"&&S.gs>20&&distNm(S,d)/S.gs*3600<=10; }
+// A turn that takes more than 25 degrees of bank to stay on the course, 15 seconds ahead [guide p. 603; the 25 I]
+function steepAhead(){ const i=legTo(),w=i>0&&!S.proc.vtf&&planPt(i),b=w&&planPt(i+1),L=aprLoaded(); if(!w||!b||S.gs<30||noPos()||S.cdiSource!=="GPS"||S.obs||L&&i===L.mapIdx||[w,b].some(q=>q.kind==="ALT")||holdFor(i)||S.hold&&S.hold.active)return false;
+ const inb=S.directTo?brgTo(S,w):brgTo(w,planPt(i-1))+180,t=Math.abs(angDiff(brgTo(w,b),inb)),r=S.gs*S.gs/(11.26*Math.tan(25*Math.PI/180))/6076,lead=r*Math.tan(Math.min(t,170)/2*Math.PI/180);
+ if(t<150&&lead<=distNm(w,b)*.5)return false; const arc=turnAhead(),left=arc?arc.left:distNm(S,w); return left/S.gs*3600<=15; }
+function turnPrompt(){ if(arriving())return "Arriving at waypoint"; const h=holdFor(legTo());
  // The entry the unit recommends, in the Navigation Status Box before the
  // fix is crossed [G1000 Pilot's Training Guide, Procedures]; how long
  // before is not stated [U: a minute out, by groundspeed].
@@ -1918,7 +1936,7 @@ function timerPrompt(){const T=S.timer;return T.running?"STOP?":T.elapsed!==(T.p
 // countdown's time [I]; a starting time can then be entered for UP as well [guide p. 41-42].
 function timerDir(mode){const T=S.timer;if(T.running||mode===T.mode)return;
  T.mode=mode;if(mode==="UP")T.elapsed=T.preset=0;}
-function timerEnt(){const T=S.timer,p=timerPrompt();T.running=p==="START?";
+function timerEnt(){const T=S.timer,p=timerPrompt();T.expired=false;T.running=p==="START?";
  if(p==="RESET?"){if(T.mode!=="DOWN")T.preset=0;T.elapsed=T.preset||0;}}
 function dispAngle(a){return Math.round(wrap360(a+(S.setup.navAngle==="TRUE"?S.magvar:0)))||360;}
 // Headings, courses and bearings always have three digits [DA42NG guide 190-00962-04 p. 239: "hdg 008°"]
@@ -1933,7 +1951,7 @@ const U={
  press:inhg=>S.setup.pressure==="HPA"?Math.round(inhg*33.8639)+"HPA":inhg.toFixed(2)+"IN",
 };
 // --- Vertical navigation [guide p. 230-235, 271-280] ---
-const vertGuided=L=>["LPV","L/VNAV","LNAV+V"].includes(L.service)||/^ILS/.test((L.p||{}).name||L.name||"");
+const vertGuided=L=>["LPV","L/VNAV","LNAV+V"].includes(aprService(L))||/^ILS/.test((L.p||{}).name||L.name||"");
 // The altitude designated for guidance at a waypoint: the one entered, else the one published
 // on the approach before its FAF; the FAF's only by hand, without vertical guidance [guide p. 233]
 function vnvAlt(i){ const L=aprLoaded(),set=S.mfd.legAlt[i]; if(typeof set==="number")return set;
@@ -2179,7 +2197,9 @@ function checkAlerts(ddis){_alertT+=1/40;if(_alertT<1)return;_alertT=0;
  if(S.ptkFail&&S.time-S.ptkFail.at<60)msgs.push(S.ptkFail.msg);
  if(S.pfd.svt.terr&&svt.state==="ready"&&!svtIn(S))msgs.push("SVT - SVT DISABLED: Out of available terrain region."); // [guide app. A]
  {const L=aprLoaded(),w=wayAhead(),to=w.length>1&&(L&&wpt(L.apt)||w[w.length-1]); // the direct-to waypoint or the last of the plan, within the distance set [guide p. 37]
-  if(S.setup.arvAlert==="ON"&&to&&!noPos()&&distNm(S,to)<=parseFloat(S.setup.arvDist)/(S.setup.disSpd==="KM/KPH"?1.852:1))msgs.push("WPT ARRIVAL - Arriving at waypoint - ["+to.id+"]");}
+  const near=S.setup.arvAlert==="ON"&&to&&!noPos()&&distNm(S,to)<=parseFloat(S.setup.arvDist)/(S.setup.disSpd==="KM/KPH"?1.852:1);
+  if(near)msgs.push("WPT ARRIVAL - Arriving at waypoint - ["+to.id+"]"); S.arvAt=near?S.arvAt??S.time:null;}
+ if(S.timer.expired)msgs.push("TIMER EXPIRD - Timer has expired."); if(steepAhead())msgs.push("STEEP TURN - Steep turn ahead."); if(aprDown(aprLoaded()))msgs.push("APR DWNGRADE - Approach downgraded.");
  if([S.hold,...S.holds].some(h=>holdExpired(h)))msgs.push("HOLD EXPIRED - Holding EFC time expired."); // [guide app. A]
  {const w=S.vnv.active&&(vnvCalc()||{}).why;if(w)msgs.push("VNV - Unavailable. Excessive "+w+".");
   else if(S.vnv.active&&ptkOn()&&S.fpl.some((id,i)=>i>=legTo()&&vnvAlt(i)!=null))msgs.push("VNV - Unavailable. Parallel course selected.");} // [guide p. 603-604]

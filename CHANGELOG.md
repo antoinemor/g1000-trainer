@@ -8,6 +8,11 @@ nothing more is asked for, as before. `examples/weather-server` is one that
 works, without dependencies, and `build-demo.mjs --weather-server=URL` builds
 a trainer page that reads it.
 
+Approaches lose SBAS as in the airplane: LNAV, no glidepath, NO GP, and
+APR DWNGRADE in the Alerts Window. The minimums are a click of the ALT knob;
+the timer and a steep turn ahead have their messages; a departure is terminal
+to its end, and the hold symbol shows the side.
+
 VNAV as the guide flies it. Descents and their step-downs are captured,
 with nothing to acknowledge inside 5 minutes or on later steps; ALTV also
 from VS, FLC and PIT; ALTS and ALTV round out, without VPTH taking the

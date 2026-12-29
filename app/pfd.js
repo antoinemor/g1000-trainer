@@ -148,7 +148,8 @@ function drawNavStatus(c,d,dis,brg){
   for(const p of parts){const[t,pix]=p,w=wide(p);
    if(pix)txt(c,t,x,pix===20?14:17,pix,C.mag);
    else if(t==="vtf")txt(c,t,x,15,17,C.mag);
-   else if(t==="HOLD"){c.strokeStyle=C.mag;c.lineWidth=2;c.beginPath();c.arc(x+8,14,7,Math.PI/2,Math.PI*1.5);c.lineTo(x+26,7);c.arc(x+26,14,7,-Math.PI/2,Math.PI/2);c.closePath();c.stroke();}
+   else if(t==="HOLD"){const s=S.hold.turn==="LEFT"?-1:1,y=14-6*s; // the inbound line with its fix, the turns below it to the right, above it to the left [guide p. 139]
+    LN(c,x,y,x+34,y,C.mag,2);c.beginPath();c.moveTo(x+8,y);c.quadraticCurveTo(x+1,y+6*s,x+8,y+12*s);c.lineTo(x+26,y+12*s);c.quadraticCurveTo(x+33,y+6*s,x+26,y);c.stroke();c.fillStyle=C.blk;c.beginPath();c.arc(x+25,y,2.5,0,7);c.fill();c.stroke();}
    else if(t==="DTO")directTo(c,x,14.5,C.mag);
    else{rect(c,x,12,18,5,C.mag);poly(c,[[x+18,8],[x+25,14.5],[x+18,21]],C.mag);}
    x+=Math.ceil(w)+7;}}
@@ -515,10 +516,10 @@ function drawTapes(c){
   // GS/GP/VDI scale only when a vertical regime applies [guide 2-9]:
   // GS = localizer received, heading within 107 degrees of the course
   // [guide p. 56]; GP = GPS approach w/ vertical guidance loaded;
-  // V = VNV, two dots 1000 ft [guide p. 56]. "NO GP" is not modelled.
+  // V = VNV, two dots 1000 ft [guide p. 56].
   const vd=vertDev(),lab=cdiLabel(),loc=lab.startsWith("LOC");
-  const showVdi=vi.vdi&&!vd;
-  if(loc&&measured("vertical")===undefined?navSignal(lab)&&Math.abs(angDiff(S.crs,S.hdg))<=107:vd||showVdi){
+  const showVdi=vi.vdi&&!vd,none=!vd&&noGp();
+  if(loc&&measured("vertical")===undefined?navSignal(lab)&&Math.abs(angDiff(S.crs,S.hdg))<=107:vd||showVdi||none){
    rect(c,680,120,23,217,"rgba(64,64,64,0.43)",C.w);
    if(vd||showVdi)LN(c,680,228.5,703,228.5,C.w,1);
    for(const dy of vd||showVdi?[-86.8,-43.4,43.4,86.8]:[-86.8,86.8]){ // hollow dots, two is full scale [guide Fig 2-11]
@@ -531,7 +532,7 @@ function drawTapes(c){
     rect(c,679,97,24,24,C.boxBg,C.w);txt(c,"G",691,109,17,loc?"#00FF00":C.mag,"c");
     if(vd){const gy=228.5+clamp(vd.dev,-1,1)*86.8; // dev + = above the path: diamond below centre [guide p. 56]
      texQuad(c,tinted("diamond",vd.kind==="GP"?"#FF00FF":"#00FF00"),691.5-8.625,gy-10.85,17.25,21.7);}
-    else for(const[l,dy]of[["N",-46],["O",-22],["G",22],["S",46]])txt(c,l,691.5,228.5+dy,17,C.w,"c");}
+    else for(const[l,dy]of[["N",-46],["O",-22],["G",22],[loc?"S":"P",46]])txt(c,l,691.5,228.5+dy,17,C.w,"c");}
   }
  })();
 }
