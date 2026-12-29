@@ -14,6 +14,7 @@ const C={skyHi:"#004CFF",skyLo:"#4C66E5",gnd:"#54360A",w:"#FFFFFF",blk:"#000000"
 // Bitmap glyph renderer (font.js, own-drawn atlas, extracted metrics).
 function txt(c,s,x,y,size,col,align,bold){ // the harness reads the page
  if(typeof globalThis!=="undefined"&&globalThis.__glyphLog)globalThis.__glyphLog.push(String(s));
+ if(typeof globalThis!=="undefined"&&globalThis.__glyphColorLog)globalThis.__glyphColorLog.push([String(s),col,size,x,y]);
  glyphText(c,s,x,y,size,col,align,bold); }
 function txtW(c,s,size){ return glyphTextWidth(s,size); }
 function rect(c,x,y,w,h,fill,stroke){if(fill){c.fillStyle=fill;c.fillRect(x,y,w,h);}
@@ -395,19 +396,23 @@ function drawTapes(c){
   c.restore();
   // Speed trend [E audit tapes #32]: magenta x240-245 outside right border,
   // white outline, centre -> y(ias+6*accel), gated ias>20.
+  let accel=_iasAccel;
   {const now=(typeof performance!=="undefined"?performance.now():0)/1000;
    if(_prevIas!=null&&now-_prevT>0.1&&now-_prevT<2){
     const inst=(S.ias-_prevIas)/(now-_prevT);
     _iasAccel+=(inst-_iasAccel)*Math.min(1,(now-_prevT)*2);
     _prevIas=S.ias;_prevT=now;}
    else if(_prevIas==null){_prevIas=S.ias;_prevT=now;}
-   const accel=measured("iasTrend")??_iasAccel;
+   accel=measured("iasTrend")??_iasAccel;
    if(S.ias>20&&Math.abs(accel)>0.15){
     const ty=clamp(yv(S.ias+6*accel),59,398);
     rect(c,240,Math.min(cyT,ty),5,Math.abs(ty-cyT),C.mag,C.w);}}
   // Readout window: x158-227 y208-249, taller (y195-262) over the ones,
   // tip (237,228.5) [guide Fig 2-1, 2-3].
-  const vne=yellow[1],iasCol=S.ias>=vne?C.red:(S.ias+6*_iasAccel>=vne?"#FFBF00":C.w); // red at Vne, amber trend crossing [guide]
+  // Digit colour from the same accel the trend bar draws: host-measured
+  // trend and the wall-clock estimator can diverge (yellow digits under a
+  // trend that visibly doesn't cross Vne).
+  const vne=yellow[1],iasCol=S.ias>=vne?C.red:(S.ias+6*accel>=vne?"#FFBF00":C.w); // red at Vne, amber trend crossing [guide]
   poly(c,[[158,208],[205,208],[205,195],[227,195],[227,cyT-7],[237,cyT],[227,cyT+7],[227,262],[205,262],[205,249],[158,249]],S.ias>=vne?C.red:C.blk);
   {const d=iasDrum(S.ias);
    rollDigits(c,d.hundreds,25,189,cyT,30,159,209,30,39,iasCol===C.red?C.w:iasCol);
