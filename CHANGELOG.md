@@ -2,11 +2,29 @@
 
 ## Next
 
+Manifold pressure lapses with altitude, baro setting and temperature:
+ambient pressure is the baro setting lapsed at the ISA rate with the OAT
+scale height, MP scales from the handbook table and is capped below
+ambient, so wide-open throttle at 10000 ft reads about 20 inHg, not 29.
+
 TFRs, AIREPs, icing and turbulence, from a server of the host's own:
 `fetchWeather({ server })`. Off by default: without one they are N/A and
 nothing more is asked for, as before. `examples/weather-server` is one that
 works, without dependencies, and `build-demo.mjs --weather-server=URL` builds
 a trainer page that reads it.
+
+An approach is previewed to its end: the altitude after the runway, the
+missed approach and its hold.
+
+Reversionary mode works: the display that is left is the PFD, its keys and
+knobs too, with ENGINE for the strip. The Inset Map is at the lower right,
+the temperature under the true airspeed, and the radios of a lost display
+are crossed out.
+
+Approaches lose SBAS as in the airplane: LNAV, no glidepath, NO GP, and
+APR DWNGRADE in the Alerts Window. The minimums are a click of the ALT knob;
+the timer and a steep turn ahead have their messages; a departure is terminal
+to its end, and the hold symbol shows the side.
 
 VNAV as the guide flies it. Descents and their step-downs are captured,
 with nothing to acknowledge inside 5 minutes or on later steps; ALTV also
@@ -20,6 +38,16 @@ leaves the Selected Altitude behind; HDG turns the way the bug went; ROL and
 PIT hold an attitude, set with CWS by hand too. GPS captures under one dot,
 another VOR arms again, banks stay within standard rate, and APR on a VOR is
 VAPP. A VOR flown outbound has its needle.
+
+Localizers are where the FAA has them, with their own course, width and
+glide slope. They were worked out from the approach, which failed where the
+missed approach point isn't at the runway: KLGA LOC 31, KAVP ILS and LOC 04,
+KDXR LOC 08, KPHL ILS and LOC 26.
+
+FPL pressed again closes the flight plan to the page before, also after
+PROC. VOR roses, fuel rings and the altitude arc stay inside their map on
+an iPad. An empty `setFlightPlan([])` also clears the loaded procedures,
+Direct-To and holds.
 
 ## 0.13.0 — 2026-12-29
 
