@@ -2,6 +2,18 @@
 
 ## Next
 
+- US-wide data tiles for hosted shells: `fetch_faa_data.py --us`
+  (whole-US dataset, duplicate identifiers kept and U+2060-marked,
+  procedure/airway references resolved to the nearest point of a
+  name), `--us` modes for map/obstacles, per-airport charts
+  (`fetch_charts.py --out-dir`), USGS terrain tiles
+  (`fetch_terrain.py --tiles`), `tools/build_tiles.py` emitting the
+  immutable per-cycle tile tree + sha256 manifest, and a `tiles` job
+  in the data-update workflow that uploads to Cloudflare R2 and flips
+  `manifest-latest.json` last — or builds and reports when the R2
+  secrets do not exist yet. Design and maintainer setup:
+  `docs/us-data.md`. The library still fetches nothing.
+
 Nav data from a host can carry its localizers too: setNavData({ localizers })
 takes the place of the bundled region's, [] is none at all, and the shapes
 of setNavData, setNavSource and setTerrain are spelled out in

@@ -306,13 +306,63 @@ def near(lat, lon):
     return 2 * 3440 * math.asin(math.sqrt(h)) <= RADIUS_NM
 
 
-def runways(path):
+def elevations_box(cache, north, west, step, cols, rows):
+    """elevations() for an arbitrary box (US tiles), 400-cell parts."""
+    grid = array.array("f", bytes(4 * cols * rows))
+    part = 400
+    for r0 in range(0, rows, part):
+        for c0 in range(0, cols, part):
+            w, n = west + c0 * step, north - r0 * step
+            cw, ch = min(part, cols - c0), min(part, rows - r0)
+            box = f"{w:.4f},{n - ch * step:.4f},{w + cw * step:.4f},{n:.4f}"
+            name = f"3dep-t-{north:g}-{west:g}-{r0}-{c0}.tif"
+            got_w, got_h, vals = tiff(fetch(URL.format(box, cw, ch),
+                                            os.path.join(cache, name)))
+            for y in range(min(ch, got_h)):
+                to = (r0 + y) * cols + c0
+                grid[to:to + min(cw, got_w)] = array.array(
+                    "f", (0 if v < -400 or v != v else v
+                          for v in vals[y * got_w:(y + 1) * got_w][:cw]))
+    return grid
+
+
+def terrain_tile(cache, cifp, west, south, out_dir):
+    """One 2-degree tile: <west>_<south>.bin (Int16LE ft + wet bytes)
+    and .json meta, the setTerrain shape (docs/us-data.md). No shores:
+    the map tiles draw the coast; SVT/topo use h+wet."""
+    global COLS, ROWS
+    step, cols, rows = STEP, int(2 / STEP), int(2 / STEP)
+    north = south + 2
+    g = elevations_box(cache, north, west, step, cols, rows)
+    COLS, ROWS = cols, rows  # water() reads the module grid size
+    wet = water(g)
+    rwy = {}
+    if cifp:
+        for apt, ends in runways(cifp, box=(west, south, west + 2, north)).items():
+            rwy[apt] = ends
+    h = array.array("h", (max(-32768, min(32767, round(v * 3.28084))) for v in g))
+    if struct.pack("<h", 1) != struct.pack("=h", 1):
+        h.byteswap()
+    os.makedirs(out_dir, exist_ok=True)
+    stem = os.path.join(out_dir, f"{west}_{south}")
+    with open(stem + ".bin", "wb") as f:
+        f.write(h.tobytes())
+        f.write(bytes(255 if w else 0 for w in wet))
+    meta = {"north": north, "south": south, "west": west, "step": step, "cols": cols,
+            "rows": rows, "runways": rwy, "region": "UNITED STATES",
+            "source": "USGS 3DEP, FAA CIFP (public domain)"}
+    with open(stem + ".json", "w") as f:
+        json.dump(meta, f, separators=(",", ":"))
+    print(stem, "wet", sum(wet), "runways", sum(map(len, rwy.values())))
+
+
+def runways(path, box=None):
     """Both ends of each runway [ARINC 424-18 4.1.10], paired by their numbers."""
     ends, out = {}, {}
     for x in open(path, encoding="latin-1"):
         if x[:6] == "SUSAP " and x[12] == "G" and x[21] in "01" and x[15:17].isdigit() and latlon(x[32:51]):
             at = latlon(x[32:51])
-            if near(*at):
+            if (box and box[0] <= at[1] < box[2] and box[1] <= at[0] < box[3]) or (not box and near(*at)):
                 ends.setdefault(x[6:10].strip(), {})[x[15:18].strip()] = (*at, int(x[66:71]), int(x[77:80]))
     for apt, r in sorted(ends.items()):
         for a in sorted(r):
@@ -326,10 +376,22 @@ def runways(path):
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
-    ap.add_argument("--cifp", required=True)
+    ap.add_argument("--cifp")
     ap.add_argument("--cache", default="/tmp/faa")
+    ap.add_argument("--tiles", help="file of 'west south' lines: US terrain tiles")
+    ap.add_argument("--out-dir", help="tile output dir (with --tiles)")
     a = ap.parse_args()
     os.makedirs(a.cache, exist_ok=True)
+    if a.tiles:
+        if not a.out_dir: raise SystemExit("--tiles needs --out-dir")
+        for line in open(a.tiles):
+            if not line.strip(): continue
+            west, south = (int(v) for v in line.split())
+            if os.path.exists(os.path.join(a.out_dir, f"{west}_{south}.bin")):
+                print("have", west, south); continue
+            terrain_tile(a.cache, a.cifp, west, south, a.out_dir)
+        raise SystemExit(0)
+    if not a.cifp: raise SystemExit("--cifp required for the bundled grid")
     g = elevations(a.cache)
     wet, rwy = water(g), runways(a.cifp)
     d = {"source": "USGS 3DEP, FAA CIFP (public domain)", "north": NORTH, "west": WEST, "step": STEP,
