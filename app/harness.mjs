@@ -4220,6 +4220,15 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
   S.mixture=1; for(let i=0;i<800;i++)api.stepSim(1/40); }
  console.log("ALL PASS (engine quadrant levers + cowl flaps)");}
 
+// --- The approach preview: past the runway to the altitude, the missed approach and its hold [guide Fig 5-74, 5-98] ---
+{const bad=[],were=api.WPTS.length;let n=0,holds=0;for(const[ap,e]of Object.entries(api.PROCDB))for(const p of e.APR||[]){n++;const r=globalThis.aprPreview?.(ap,p,(p.trans||[])[0]||"VECTORS");if(!r){bad.push(ap+" "+p.name);continue;}
+  const ids=r.pts.map(q=>q&&q.id),want=[...p.climb?[p.climb[0]+"FT"]:[],...(p.missed||[]).filter(id=>api.wpt(id))],i=ids.indexOf(p.map);
+  if(i<0||want.join()!==ids.slice(i+1).join()||r.pts.some(q=>!q||q.lat==null))bad.push(ap+" "+p.name+" "+ids);
+  if(p.hold&&api.wpt(p.hold.fix)){if(r.hold&&r.hold.fix===p.hold.fix)holds++;else bad.push(ap+" "+p.name+" hold");}}
+ A(!bad.length&&n>250&&holds>250,n+" approaches previewed to the end, "+holds+" with their hold "+bad.slice(0,3).join(" | "));
+ const p=api.PROCDB.KMMU.APR.find(q=>/RNAV.*05/.test(q.name)),r=globalThis.aprPreview?.("KMMU",p,"VECTORS")||{pts:[]},k=r.pts.findIndex(q=>q.kind==="ALT"),a=r.pts[k-1],b=r.pts[k];
+ A(k>0&&Math.abs(api.angDiff(api.brgTo(a,b),p.climb[1]))<1&&api.distNm(a,b)>=.5&&api.distNm(a,b)<=5,"KMMU 05: "+(b&&b.id)+" "+(b?Math.round(api.brgTo(a,b))+" "+api.distNm(a,b).toFixed(1)+" NM":"none"));A(api.WPTS.length===were,"nothing is added to the waypoints by looking");console.log("ALL PASS (approach preview)");}
+
 // --- Reversionary mode: the display that is left is the PFD, keys too [guide p. 14-15, 69, 81, 585] ---
 {const keep=JSON.parse(JSON.stringify({pfd:S.pfd,mfd:S.mfd,mfdSoft:S.mfdSoft,pfdSoft:S.pfdSoft,nav:S.nav,cdiSource:S.cdiSource})),labs=()=>api.pfdSoftLabels(),key=l=>{const i=labs().indexOf(l);A(i>=0,"softkey "+l+" is there");api.onSoftkey("MFD",i);return i;},off=()=>{for(const n of["pfdDisplay","mfdDisplay"])if(S.fail[n])api.setFail(n,false);S.displayBackup=false;S.pfdSoft=0;S.pfdPanel=null;S.pfdMenu=null;S.pfd.setup=null;};
  api.setMfdPage("NAVMAP");S.mfdSoft=0;S.pfd.inset=true;
