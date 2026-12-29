@@ -497,7 +497,7 @@ function drawTapes(c){
   // required vertical speed on the scale, under the pointer. From "TOD within 1 minute" until the
   // Table 2-2 removal criteria.
   const vi=vnvIndications();
-  if(vi.target){rect(c,809.5,15,55,27,C.boxBg,C.w);txt(c,String(S.vnv.alt),837,28.5,17,C.mag,"c");}
+  if(vi.target){rect(c,809.5,15,55,27,C.boxBg,C.w);txt(c,String(vi.alt),837,28.5,17,C.mag,"c");}
   if(vi.rvsi)chevron(c,813,clamp(228-vi.vc.vsReq*0.06952,82,374),12.5);
   // VSI pointer tag (id30 redrawn) x811 w67 h24, pointed left.
   // One long tag out to x878 with or without digits in it [guide Fig 2-1
