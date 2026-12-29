@@ -427,7 +427,7 @@ function vertDev(){ const m=measured("vertical"); if(m!==undefined)return m&&m.k
  if(lab==="GPS"&&L&&["LPV","L/VNAV","LNAV+V"].includes(aprService(L))&&onApproach()&&!S.proc.susp)return {kind:"GP",dev:pathDev(L.p||{},wpt(S.fpl[L.mapIdx]))};
  return null; }
 // VOR, LOC and back course: toward the needle, at 45 degrees to the course at most
-const navSteer=bc=>clamp(angDiff(S.crs+(bc?180:0)+clamp((bc?-1:1)*cdiDev()*45,-45,45),S.trk)*0.8,-25,25);
+const navSteer=bc=>clamp(angDiff(S.crs+(bc?180:0)+clamp((bc?-1:1)*cdiDev()*(S.afcs.apr&&/^VOR/.test(S.afcs.rollCoupled)?90:45),-45,45),S.trk)*0.8,-25,25); // VAPP is closer than VOR [guide p. 464]; twice, as flown [I]
 const rollModeText=m=>m.replace(/^(LOC)[12]$/,"$1").replace(/^VOR[12]$/,S.afcs.apr?"VAPP":"VOR"); // no suffix [guide Table 7-3]
 // 22 degrees at most, 10 once tracking a VOR or localizer, and no more than a standard rate turn takes [guide Table 7-3];
 // tracking: under one dot and within 10 degrees of the course [I]
@@ -814,8 +814,8 @@ function turnAhead(){ const i=legTo(),a=activeDest(),b=i>=0&&planPt(i+1),L=aprLo
 function legSteerRoll(){ return gpsSteerRoll(); }
 // The demo pilot climbs no slower than Vy: the pitch that holds the speed at
 // this power, and more only while there is speed to trade.
-function climbPitch(){ const vy=acft().speeds.vy,vyTas=vy*(1+S.altTrue/45000);
- return Math.asin(clamp((levelFlight(S.throttle).tas-vyTas)/climbCost(),-0.2,0.5))*180/Math.PI+(S.ias-vy)*0.4; }
+function climbPitch(){ const vy=acft().speeds.vy,vyTas=vy/Math.sqrt(Math.max(densityRatio(),0.2));
+ return Math.asin(clamp((engineState().tas-vyTas)/climbCost(),-0.2,0.5))*180/Math.PI+(S.ias-vy)*0.4; }
 function demoCommands(fd){ const d=demoTrack(fd);
  if(S.afcs.pitchCoupled==="GA")return{...d,pitchCmd:fd.pitchCmd}; // demo pilot flies the GA pitch-up, not the demo altitude [guide sec.7]
  return{...d,pitchCmd:Math.min(d.pitchCmd,climbPitch())}; }
@@ -905,7 +905,7 @@ function leanChts(){ const m=clamp(S.egtMix??S.mixture??1,0,1),mp=LEAN_PEAK_MIX[
 // At altitude the same lever position is richer (less air), so
 // peak/rough/cutoff all arrive at leaner lever positions: the
 // POHs' lean-above-5000-ft class of instruction.
-const engModel=()=>acft().engineModel||{hp:180,cht:[240,200],mixPeak:0.68,mixRough:0.42,mixCutoff:0.22,mixLag:[1.2,4]};
+const engModel=()=>acft().engineModel||{hp:180,cht:[240,200],mixPeak:0.68,mixRough:0.42,mixCutoff:0.22,mixLag:[1.2,2]};
 // Ambient pressure (inHg) at the airplane: the baro setting is the
 // sea-level pressure, lapsed to the indicated altitude at the ISA
 // rate (1.98 C/1000 ft), with the actual OAT setting the scale
@@ -932,6 +932,28 @@ function manifoldPressure(tableMan){
   ref=ambientPressure(c.mpRefAlt??0,29.92,null),
   ram=Math.min(0.3,Math.max(0,S.ias||0)/500)*clamp(S.throttle??0,0,1);
  return Math.min(tableMan*amb/ref,amb-(c.mpLoss??1)+ram); }
+// Density ratio sigma: ambient pressure over standard, corrected
+// for the actual OAT (warm air is thinner at the same pressure).
+// This is what the engine breathes and what the wing feels, so
+// power, TAS and IAS all lapse/gain with it together. A low baro
+// setting or a warm day lowers sigma at the same indicated
+// altitude; cold air raises it.
+function densityRatio(altFt=S.alt,baro=S.baro,oatC=S.oat){
+ const alt=clamp(altFt??0,-1000,20000),L=0.0019812,
+  oat=oatC==null?15-L*alt:clamp(oatC,-60,50);
+ return ambientPressure(alt,baro,oat)/29.92*288.15/(oat+273.15); }
+// Wide-open-throttle power available, as a fraction of rated: a
+// normally-aspirated engine lapses roughly with density ratio,
+// less steeply than sigma itself because exhaust back-pressure
+// and friction fall too (Gagg-Ferrar form (sigma-k)/(1-k)).
+// lapseK is calibrated per type [U] to the handbook cruise rows
+// at altitude: 172S fig. 5-8 (77% at 8000 ft, 72% at 10000 ft,
+// 2700 RPM), 182T fig. 5-9 (72% at 8000 ft / 21 inHg, 69% at
+// 10000 ft / 20 inHg, 2400 RPM), DA40 AFM/spec cruise (75% at
+// 6000 ft). No throttle position makes more than this.
+function powerAvailable(sigma=densityRatio()){
+ const k=engModel().lapseK??0.117;
+ return clamp((sigma-k)/(1-k),0,1); }
 // Mixture lag: the lever does not act at once. Fuel metering /
 // combustion follows it with a first-order lag (mixLag[0] s), and
 // the EGT probes lag that again (mixLag[1] s), so a quick pull
@@ -967,12 +989,32 @@ function mixModel(){ const c=engModel(),r=mixRichness(),pk=c.mixPeak;
 const propPowerFactor=()=>{ if(!hasLever("prop"))return 1;
  const[lo,hi]=acft().propRpm,def=lo+(acft().propDefault??1)*(hi-lo);
  return clamp(propRpmSel()/def,0.6,1.1); };
-// Effective fraction of rated power and the level TAS the POH
-// table gives for it (cowl flaps: small drag penalty [U]).
-function engineState(){ const mix=mixModel();
- const power=clamp(S.throttle*mix.power*propPowerFactor(),0,1);
- const tas=levelFlight(power).tas*(acft().cowlFlaps?1-0.02*clamp(S.cowlFlaps??0,0,1):1);
- return{mix,power,tas,hp:power*engModel().hp}; }
+// Effective fraction of rated power and the level TAS for it.
+// S.throttle is the lever, not the power: at the table's reference
+// altitude (engineModel.perfRefAlt) lever fraction and power
+// fraction agree, and above it the same lever makes less power --
+// part-throttle power scales with density ratio from the
+// reference, so opening the lever further holds MP/power until
+// the wide-open-throttle cap (powerAvailable) is reached, past
+// which no lever position helps. TAS comes from the POH table at
+// the achieved power, corrected for the thinner air above the
+// reference altitude: the same power goes faster true, which is
+// why WOT TAS is roughly flat to ~8000 ft in the handbooks while
+// power and fuel flow fall (182T fig. 5-9: 139 KTAS at both 8000
+// and 10000 ft; 172S fig. 5-8: 124 at 8000, 123 at 10000). The
+// 0.28 exponent is synthetic [U], between the parasite-drag cube
+// root and the induced-drag pull the other way. Cowl flaps: small
+// drag penalty [U].
+function engineState(){ const mix=mixModel(),c=engModel(),
+ sigma=densityRatio(),avail=powerAvailable(sigma),
+ sigmaRef=densityRatio(c.perfRefAlt??c.mpRefAlt??0,29.92,null),
+ ratio=clamp(sigma/sigmaRef,0,1),
+ base=Math.min(clamp(S.throttle??0,0,1)*ratio,avail),
+ power=clamp(base*propPowerFactor()*mix.power,0,1),
+ tasCorr=sigma<sigmaRef?Math.pow(sigmaRef/sigma,0.28):1,
+ tas=levelFlight(power).tas*tasCorr*
+  (acft().cowlFlaps?1-0.02*clamp(S.cowlFlaps??0,0,1):1);
+ return{mix,power,tas,hp:power*c.hp,avail,sigma,base}; }
 // Entering assist (DA40: the LEAN softkey itself [sec.3.3]; Cessna:
 // ASSIST on the LEAN strip [sec.3.2]) seeks the hottest cylinder and
 // clears any peaks; leaving it removes the markers and delta-peak.
@@ -983,8 +1025,12 @@ function leanReset(on){ const e=S.engine;e.assist=!!on;
   e.cyl=ok.indexOf(Math.max(...ok)); } }
 // Peak detection: a cylinder has peaked when, the mixture having
 // been leaned past where its EGT was highest, its EGT has fallen
-// clear of that maximum [I: the 8 F / lever-travel gates keep the
-// gauge wobble from inventing a peak]. The recorded peak is not
+// clear of that maximum [I: the 3 F / lever-travel gates keep the
+// gauge wobble from inventing a peak; larger gates made delta-peak
+// really slow to appear -- leaning just past peak, the indicated
+// mixture approaches its setting on the lag's exponential tail, so
+// an 8 F fall took 18-23 s to register and a smaller pull never
+// registered at all]. The recorded peak is not
 // updated if the temperature later exceeds it [Cessna sec.3.2], so
 // enriching back through peak reads delta-peak through zero. DA40
 // marks every cylinder and tags 1st/Last [sec.3.3]; the Cessna
@@ -994,7 +1040,7 @@ function leanStep(){ const e=S.engine;if(!e.assist)return;
  egts.forEach((v,i)=>{ if(e.peaks[i]!=null||failOn("gea")||failOn("egt")||failOn("egt"+(i+1)))return;
   if(!acft().eisFull&&e.peakOrder.length)return; // Cessna: first peak only
   if(v>(e.leanMax[i]??-1e9)){e.leanMax[i]=v;e.leanMaxMix[i]=m;}
-  else if(m<(e.leanMaxMix[i]??1)-0.015&&v<=e.leanMax[i]-8){
+  else if(m<(e.leanMaxMix[i]??1)-0.01&&v<=e.leanMax[i]-3){
    e.peaks[i]=e.leanMax[i];e.peakOrder.push(i);e.cyl=i;e.leanPeak=e.peaks[i];} }); }
 let _acc=0,_wob=0;
 function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
@@ -1028,7 +1074,7 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
   // Drag such that a climb costs this airplane the speed its handbook says.
   const tasAccel=clamp(19.07*((lvl.tas-S.tas)/climbCost()-Math.sin(S.pitch*Math.PI/180))+turb,-20,5);
   S.tas=clamp(S.tas+tasAccel*h,0,240);
-  S.ias=clamp(S.tas/(1+S.altTrue/45000),0,220);
+  S.ias=clamp(S.tas*Math.sqrt(Math.max(eng.sigma,0.2)),0,220); // IAS = TAS x sqrt(sigma)
   S.vs=Math.sin(S.pitch*Math.PI/180)*S.tas*101.27
     +(S.tas>40?90*Math.sin(S.time*0.8)+40*Math.sin(S.time*2.1):0) // turbulence wander
     -Math.max(0,stall-S.tas)*30; // stall sink: never frozen mid-air at TAS 0
@@ -1054,12 +1100,20 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
   // running shakes RPM/MP. Oil pressure follows RPM.
   const windmill=S.ias>35?Math.min(900,S.ias*7):0;
   const roughJit=eng.mix.rough?1+0.03*wave:1;
+  // Fixed-pitch RPM: the prop load thins with density, so RPM
+  // holds up at altitude for the same power (172S fig. 5-8 still
+  // turns 2700 at 8000 ft WOT) -- table RPM at base/sigma [U].
   S.engine.rpm=(eng.mix.stopped?windmill:
    hasLever("prop")?Math.min(propRpmSel(),1000+eng.power*3200)
-    :lvl.rpm*Math.sqrt(Math.max(eng.mix.power,0.02)))*tri*roughJit;
+    :levelFlight(clamp(eng.base/Math.max(eng.sigma,0.2),0,1)).rpm*
+     Math.sqrt(Math.max(eng.mix.power,0.02)))*tri*roughJit;
   if(lvl.man!=null){ // stopped/windmilling: manifold fills to ambient
    S.engine.man=(eng.mix.stopped?ambientPressure():manifoldPressure(lvl.man))*tri*roughJit; }
-  S.engine.ff=eng.mix.stopped?0:lvl.ff*triF*eng.mix.ff*Math.sqrt(propPowerFactor());
+  // Fuel flow follows the achieved (pre-mixture) power, so it
+  // lapses with altitude at a fixed lever and comes back when
+  // the lever is opened to compensate; leaning then cuts it
+  // further through mix.ff, as before.
+  S.engine.ff=eng.mix.stopped?0:levelFlight(eng.base).ff*triF*eng.mix.ff*Math.sqrt(propPowerFactor());
   S.engine.power=eng.power; S.engine.rough=eng.mix.rough;
   S.engine.oilP=clamp(75*clamp(S.engine.rpm/2200,0,1)*triT,0,120);
   S.engine.oilT+=( (eng.mix.stopped?110:150+65*eng.power)-S.engine.oilT)*Math.min(1,h/60);

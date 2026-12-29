@@ -77,7 +77,7 @@ const PERSP = {
     // (condensed bold); softkey cap ~9px. OFL stack + 0.84 horiz scale.
     font: { stack: "'Arial Narrow','Noto Sans Condensed',Arial,sans-serif", xScale: 0.84, weight: 700 }, softBg: "#191919", bezel: "#343434", svtLocked: false },
   airframes: {
-    SR20: { cyl: 4, fuelGal: 56, eng:{hp:200,cht:[245,185],ffMax:16,mixPeak:0.68,mixRough:0.42,mixCutoff:0.22,mixLag:[1.2,4],rpmMax:2700}, // IO-360
+    SR20: { cyl: 4, fuelGal: 56, eng:{hp:200,cht:[245,185],ffMax:16,mixPeak:0.68,mixRough:0.42,mixCutoff:0.22,mixLag:[1.2,2],rpmMax:2700,lapseK:0.20}, // IO-360
       fuelScaleMax: 25, tit: false, captured: true,
       ffBand: "cyan-lop",
       eis: { pwr: 67, rpm: 2300, man: 25.1, ff: 10.0, used: 7.6, oilF: 169,
@@ -94,7 +94,7 @@ const PERSP = {
     // and Alt1/Alt2+Batt1 / Ess+M1+M2 presence are INFERRED from
     // the shared SR22/SR22T strip figure. Engine softkey sublevel
     // is an inferred candidate (= SR22T row).
-    SR22: { cyl: 6, fuelGal: 92, eng:{hp:310,cht:[250,190],ffMax:28,mixPeak:0.68,mixRough:0.40,mixCutoff:0.20,mixLag:[1.6,5],rpmMax:2500}, // IO-550, internal only: display stays "?"
+    SR22: { cyl: 6, fuelGal: 92, eng:{hp:310,cht:[250,190],ffMax:28,mixPeak:0.68,mixRough:0.40,mixCutoff:0.20,mixLag:[1.6,2.5],rpmMax:2500,lapseK:0.17}, // IO-550, internal only: display stays "?"
       fuelGalInferred: true, fuelScaleMax: 40,
       tit: false, captured: false, ffBand: "black-rop-lop",
       eis: { pwr: null, rpm: null, man: null, ff: null, used: null,
@@ -102,7 +102,7 @@ const PERSP = {
              egt: null, alt1: null, alt2: null, m1: null, m2: null,
              tks: null, o2: null },
       v: null },
-    SR22T: { cyl: 6, fuelGal: 92, eng:{hp:315,cht:[255,195],ffMax:32,mixPeak:0.68,mixRough:0.40,mixCutoff:0.20,mixLag:[1.6,5],rpmMax:2500}, // TSIO-550 turbo
+    SR22T: { cyl: 6, fuelGal: 92, eng:{hp:315,cht:[255,195],ffMax:32,mixPeak:0.68,mixRough:0.40,mixCutoff:0.20,mixLag:[1.6,2.5],rpmMax:2500,turbo:true}, // TSIO-550 turbo
       fuelScaleMax: 40, tit: true, captured: true,
       ffBand: "cyan-lop",
       eis: { pwr: 44, rpm: null, man: null, ff: null, used: null, oilF: null,
@@ -1244,9 +1244,9 @@ function seedFuel(remGal) {
   m.fuelL = +(rem * 0.51).toFixed(2); m.fuelR = +(rem - m.fuelL).toFixed(2);
 }
 function simAirData(m) {
-  // TAS from IAS + density altitude proxy; GS/track = air vector
+  // TAS from IAS + density ratio; GS/track = air vector
   // (heading x TAS) + wind vector (FROM windDir).
-  m.tas = m.onGround ? m.ias : m.ias * Math.exp(m.alt / 60000);
+  m.tas = m.onGround ? m.ias : m.ias / Math.sqrt(Math.max(perspDensityRatio(m), 0.2)); // TAS = IAS / sqrt(sigma)
   if (m.onGround) { m.gs = m.ias; m.trk = m.hdg; return m; }
   const hr = m.hdg * D2R, wr = (m.windDir + 180) * D2R;
   const ve = Math.sin(hr) * m.tas + Math.sin(wr) * m.windKt;
@@ -1393,6 +1393,35 @@ function perspMixModel() { const c = perspEng(), m = S.sim;
     chtDelta: 28 * Math.exp(-(((r - pk - 0.03) / 0.16) ** 2)) - 14 }; }
 const perspMixFf = () => perspMixModel().ff;
 const perspMixPower = () => perspMixModel().power;
+// Density ratio and wide-open-throttle power available, same
+// model as the legacy shell: sigma from ambient pressure and
+// OAT, avail = (sigma-k)/(1-k) (Gagg-Ferrar form, k synthetic
+// [U] calibrated to the SR20 POH cruise table: 72% at 8000 ft,
+// 21.6 inHg, 2700 RPM, 152 KTAS, 11.9 GPH). The turbo SR22T
+// holds rated power through the demo altitude band [U]; SR22
+// lapses internally only -- its displayed numerics stay "?".
+function perspAmbient(m = S.sim) {
+  const L = 0.0019812, T = clamp(m.oatC ?? 15 - L * m.alt, -60, 50) + 273.15;
+  return clamp(m.baroIn ?? 29.92, 28, 31) *
+    Math.pow(T / (T + L * clamp(m.alt, -1000, 20000)), 5.25588);
+}
+function perspDensityRatio(m = S.sim) {
+  const L = 0.0019812, oat = clamp(m.oatC ?? 15 - L * m.alt, -60, 50);
+  return perspAmbient(m) / 29.92 * 288.15 / (oat + 273.15);
+}
+function perspPowerAvail(m = S.sim) {
+  const c = perspEng();
+  if (c.turbo) return 1;
+  const k = c.lapseK ?? 0.117;
+  return clamp((perspDensityRatio(m) - k) / (1 - k), 0, 1);
+}
+// Achieved power for a lever position: part-throttle power
+// scales with density ratio, so opening the lever holds power
+// until the WOT cap; past that, no lever position helps.
+const perspPowerTarget = (m = S.sim) => perspEng().turbo
+  ? clamp(m.throttle, 0, 1) // turbo holds MP, so lever means power
+  : Math.min(clamp(m.throttle, 0, 1) * clamp(perspDensityRatio(m), 0, 1),
+      perspPowerAvail(m));
 function perspSetTrim(deg) {
   S.sim.trimPitch = clamp(deg, -6, 8); perspRender();
   return S.sim.trimPitch;
@@ -1431,7 +1460,7 @@ const SCENARIOS = {
     ias: 0, pitch: 0, roll: 0, throttle: 1, trimPitch: 1,
     yokePitch: 0.38, windDir: 350, windKt: 8, fuelRem: null, afcs: {} },
   cruise: { label: "Cruise", onGround: false, alt: 4500, ias: 118,
-    pitch: 0, roll: 0, throttle: 0.67, trimPitch: 0,
+    pitch: 0, roll: 0, throttle: 0.76, trimPitch: 0, // lever opened past the sea-level position to hold cruise power at 4500 ft
     windDir: 270, windKt: 15, fuelRem: null,
     afcs: { ap: true, fd: true, lat: "HDG", vert: "ALT" } },
   approach: { label: "Approach", onGround: false, alt: 2500, ias: 85,
@@ -1457,11 +1486,12 @@ function perspScenario(name) {
     hdgBug: 355, crs: 355, altSel: sc.altSel || 4500,
     vsSel: sc.vsSel || 0, onGround: sc.onGround, alt: sc.alt,
     ias: sc.ias, pitch: sc.pitch, roll: sc.roll, vs: 0,
-    throttle: sc.throttle, power: sc.throttle,
+    throttle: sc.throttle, power: 0,
     trimPitch: sc.trimPitch || 0, yokeRoll: sc.yokeRoll || 0,
     yokePitch: sc.yokePitch || 0, rudder: sc.rudder || 0,
     windDir: sc.windDir, windKt: sc.windKt });
-  m.ff = perspEng().ffMax * Math.pow(m.power, 1.2) * perspMixFf();
+  m.power = perspPowerTarget(m) * perspMixPower();
+  m.ff = perspEng().ffMax * m.power * perspMixFf();
   seedFuel(sc.fuelRem === null ? undefined : sc.fuelRem);
   S.afcs = Object.assign({ ap: false, fd: false, lat: null, vert: null,
     armed: null, vertArmed: null }, sc.afcs);
@@ -1503,18 +1533,18 @@ function perspSimStep(dt) {
   // lever, EGT indication behind that (mixLag s, synthetic [U]).
   // A quick pull therefore moves FF/power/EGT slowly, on an
   // exponential curve, not in a step.
-  { const [tf, te] = perspEng().mixLag || [1.2, 4], lever = clamp(m.mixture ?? 1, 0, 1);
+  { const [tf, te] = perspEng().mixLag || [1.2, 2], lever = clamp(m.mixture ?? 1, 0, 1);
     if (m.mixEff == null) m.mixEff = lever;
     if (m.egtMix == null) m.egtMix = m.mixEff;
     m.mixEff += (lever - m.mixEff) * (1 - Math.exp(-dt / tf));
     m.egtMix += (m.mixEff - m.egtMix) * (1 - Math.exp(-dt / te)); }
   // Engine spool lag: power chases the lever (tau ~1.4s up,
   // 0.9s down); fuel flow/temps lag behind power.
-  const pTgt = fuelRem > 0 ? m.throttle * perspMixPower() : 0;
+  const pTgt = fuelRem > 0 ? perspPowerTarget(m) * perspMixPower() : 0;
   const tau = pTgt > m.power ? 1.4 : 0.9;
   m.power += (pTgt - m.power) * (1 - Math.exp(-dt / tau));
   const mixM = perspMixModel();
-  const ffTgt = fuelRem > 0 && !mixM.stopped ? perspEng().ffMax * Math.pow(m.power, 1.2) * mixM.ff : 0;
+  const ffTgt = fuelRem > 0 && !mixM.stopped ? perspEng().ffMax * m.power * mixM.ff : 0; // FF lapses with achieved power
   m.ff += (ffTgt - m.ff) * (1 - Math.exp(-dt / 0.6));
   const burn = Math.min(fuelRem, m.ff * dt / 3600);
   if (burn > 0) { // drain the fuller tank first (demo selector)
@@ -1680,7 +1710,7 @@ function perspSimStep(dt) {
       (m.ias > 1 ? 0.35 : 0);
     if (m.throttle < 0.1 && m.ias > 0) accel -= 2.2; // braking
   } else {
-    const thrust = m.power * 4.2 * Math.exp(-m.alt / 45000);
+    const thrust = m.power * 4.2; // m.power already lapses with density; drag is on IAS, so WOT TAS stays roughly flat as in the POH
     const drag = 0.00015 * m.ias * m.ias +
       6500 * m.loadFactor * m.loadFactor / Math.max(m.ias * m.ias, 900);
     accel = thrust - drag - 19.06 * Math.sin(gammaRad);
@@ -1799,19 +1829,24 @@ function simEngine() {
   // Ambient pressure: baro setting lapsed to altitude at the ISA
   // rate, OAT setting the scale height (warm lapses slower, cold
   // faster) -- same hydrostatic model as the legacy shell.
-  const L = 0.0019812, T = clamp(m.oatC ?? 15 - L * m.alt, -60, 50) + 273.15;
-  const amb = clamp(m.baroIn ?? 29.92, 28, 31) *
-    Math.pow(T / (T + L * clamp(m.alt, -1000, 20000)), 5.25588);
+  const amb = perspAmbient(m);
   const rem = Math.max(0, m.fuelL + m.fuelR);
   return { ...e,
     pwr: Math.round(clamp(m.power * 100, 0, 100)),
+    // RPM is governed with the throttle lever (Cirrus single
+    // lever), so WOT still turns max RPM at altitude even though
+    // the power it makes has lapsed.
     rpm: Math.round(m.engStopped ? (m.ias > 35 ? Math.min(900, m.ias * 6) : 0)
-      : 1000 + m.power * (perspEng().rpmMax - 1000)),
+      : 1000 + clamp(m.throttle, 0, 1) * (perspEng().rpmMax - 1000)),
     // MP scales with ambient (idle ~9 inHg at sea level), capped at
     // ambient minus induction loss [U] plus a trace of ram rise:
     // wide-open throttle at altitude never makes sea-level MP.
-    man: +Math.min(amb - 0.7 + Math.min(0.3, m.ias / 500),
-      9 * amb / 29.92 + m.power * (amb - 0.7 - 9 * amb / 29.92)).toFixed(1),
+    // MP follows the lever, not the lapsed power: opening the
+    // throttle to hold power at altitude raises MP toward the
+    // ambient cap, which is the whole point of the lever.
+    man: +(m.engStopped ? amb : Math.min(amb - 0.7 + Math.min(0.3, m.ias / 500),
+      9 * amb / 29.92 + clamp(m.throttle, 0, 1) *
+        (amb - 0.7 - 9 * amb / 29.92))).toFixed(1),
     ff: +m.ff.toFixed(1),
     used: +m.fuelUsed.toFixed(1), rem: +rem.toFixed(1),
     fuelL: +m.fuelL.toFixed(1), fuelR: +m.fuelR.toFixed(1),
@@ -7105,6 +7140,7 @@ if (typeof globalThis !== "undefined") globalThis.__PERSP = {
   perspBezelKey, perspPressGMC, perspPressGCU, perspExpireSublevel,
   perspSimStart, perspSimStop, perspSimStep, PERSP_SIM_RATES, perspSetSimRate, perspStepSimRate, get perspSimRate() { return perspSimRate; }, perspKnob, perspKnobPush,
   perspScenario, perspYokeInput, perspSetThrottle, perspSetMixture, perspSetTrim,
+  perspDensityRatio, perspPowerAvail, perspPowerTarget, perspAmbient,
   perspSetWind, perspMapPan, simAnnunciations, afcsAnnunciations, popupLayout, mapOffsetPx, stdBank,
   hsiVariant, afcsClamp, advanceFit, perspOpenEngine,
   SIM_CAND, SCENARIOS, SIM0, simEngine, PAGE_DEFS,
