@@ -4220,6 +4220,22 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
   S.mixture=1; for(let i=0;i<800;i++)api.stepSim(1/40); }
  console.log("ALL PASS (engine quadrant levers + cowl flaps)");}
 
+// --- Reversionary mode: the display that is left is the PFD, keys too [guide p. 14-15, 69, 81, 585] ---
+{const keep=JSON.parse(JSON.stringify({pfd:S.pfd,mfd:S.mfd,mfdSoft:S.mfdSoft,pfdSoft:S.pfdSoft,nav:S.nav,cdiSource:S.cdiSource})),labs=()=>api.pfdSoftLabels(),key=l=>{const i=labs().indexOf(l);A(i>=0,"softkey "+l+" is there");api.onSoftkey("MFD",i);return i;},off=()=>{for(const n of["pfdDisplay","mfdDisplay"])if(S.fail[n])api.setFail(n,false);S.displayBackup=false;S.pfdSoft=0;S.pfdPanel=null;S.pfdMenu=null;S.pfd.setup=null;};
+ api.setMfdPage("NAVMAP");S.mfdSoft=0;S.pfd.inset=true;
+ for(const[name,on]of[["DISPLAY BACKUP",()=>{S.displayBackup=true;}],["PFD failed",()=>api.setFail("pfdDisplay",true)]]){off();on();
+  A(labs()[0]==="ENGINE"&&labs()[1]==="INSET",name+": softkey 1 is ENGINE, 2 INSET");key("PFD");A(S.pfdSoft===2,name+": MFD softkey 4 is PFD "+S.pfdSoft);key("BACK");A(S.pfdSoft===0,"and BACK");
+  api.rightKey("MENU",false);A(S.pfdPanel==="SETUP"||!!S.pfd.setup,name+": MENU is the PFD's");A(!S.mfd.menu,"not the map's");api.rightKey("CLR",false);S.pfd.setup=null;S.pfdPanel=null;S.pfdMenu=null;
+  key("ENGINE");A(labs().slice(0,3).join()==="ENGINE,LEAN,SYSTEM"&&/ALERT|ADVIS|CAUT|WARN/.test(labs()[11]),"ENGINE level "+labs().join("|"));key("LEAN");A(S.mfd.eis==="LEAN","LEAN on the strip");key("SYSTEM");A(S.mfd.eis==="SYSTEM","SYSTEM on the strip");key("BACK");A(labs()[0]==="ENGINE"&&labs()[3]==="PFD","BACK to the PFD's own");
+  const p=S.mfd.page,r=S.pfd.insetRangeIdx;KNOBS.find(k=>k.unit==="mfdUnit"&&/^RANGE/.test(k.label)).turn(1,"inner");A(S.pfd.insetRangeIdx===r+1&&S.mfd.page===p,name+": RANGE is the inset's");
+  key("TMR/REF");const m=S.refs.field;KNOBS.find(k=>k.unit==="mfdUnit"&&/^FMS/.test(k.label)).turn(1,"outer");A(S.pfdPanel==="TMR"&&S.mfd.page===p&&S.refs.field!==m,"the FMS Knob works the PFD window, the page stays");key("TMR/REF");}
+ off();A(labs()[0]==="","normal again: no ENGINE on the PFD");
+ // The radios of the display lost [guide p. 15, Fig 3-2]
+ {S.nav[0].a=S.nav[1].a=115.7;const sig=()=>[1,2].map(i=>+api.navSignal("VOR"+i)).join("");Object.assign(S,api.destPt(api.wpt("SAX"),90,8));S.displayBackup=true;const b=sig();off();api.setFail("pfdDisplay",true);const p=sig();off();api.setFail("mfdDisplay",true);const m=sig();off();A(b==="11"&&p==="01"&&m==="10","NAV with DISPLAY BACKUP "+b+", PFD lost "+p+", MFD lost "+m);}
+ // The inset map at the lower right, the temperature under the true airspeed
+ {const box=()=>globalThis.insetBox?.();const n=box();S.displayBackup=true;const r=box();S.pfdPanel="TMR";const w=box();off();A(w===null,"a PFD window takes its place");A(n&&n[0]<20&&r&&r[0]>700&&r[0]+r[2]<=1024,"inset at "+n+", then "+r);}
+ off();S.mfdSoft=keep.mfdSoft;S.pfdSoft=keep.pfdSoft;S.nav=keep.nav;S.cdiSource=keep.cdiSource;Object.assign(S.pfd,keep.pfd);Object.assign(S.mfd,{eis:keep.mfd.eis??null,menu:null,page:keep.mfd.page});console.log("ALL PASS (reversionary mode)");}
+
 // --- Flying the approach: SBAS, the minimums on the ALT knob, status box and messages ---
 {const a=S.afcs,keep=JSON.parse(JSON.stringify({afcs:S.afcs,lat:S.lat,lon:S.lon,hdg:S.hdg,trk:S.trk,alt:S.alt,altTrue:S.altTrue,vs:S.vs,pitch:S.pitch,roll:S.roll,tas:S.tas,ias:S.ias,gs:S.gs,throttle:S.throttle,windSpd:S.windSpd,cdiSource:S.cdiSource,crs:S.crs,altBug:S.altBug,demoAlt:S.demoAlt,refs:S.refs,timer:S.timer,setup:S.setup}));
  const fly=s=>{for(let i=0;i<s*40;i++)api.stepSim(1/40);},has=t=>S.alerts.some(m=>m.startsWith(t)),apr=(ap,re)=>api.PROCDB[ap].APR.find(p=>re.test(p.name)),texts=()=>{const got=[];globalThis.__onTxt=t=>got.push(t);try{api.drawPFD?.();}catch(e){}globalThis.__onTxt=null;return got;};

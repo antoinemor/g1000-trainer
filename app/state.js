@@ -157,6 +157,10 @@ function failAlerts(){ const out=FAIL_NAMES.filter(failOn).flatMap(n=>FAIL_DEFS[
 // neither airspeed nor heading [App. A figure], there is no position.
 // The reckoned position is the airplane's own: the wind here does not change [I].
 const DR_CDI=1200; // s
+// One display left, or the red button: it is the PFD, with the engine strip [guide p. 14-15]. What the lost
+// display's own unit gives goes with it: NAV1 and COM1 with the PFD, NAV2 and COM2 with the MFD [p. 15, Fig 3-2]
+const reversion=()=>!!(S.displayBackup||failOn("pfdDisplay")||failOn("mfdDisplay")),unitLost=i=>failOn(i===1?"pfdDisplay":"mfdDisplay"),
+ navLost=i=>failOn("gia"+i)||failOn("nav"+i)||unitLost(i);
 const gpsOk=i=>!failOn("gps"+i)&&!failOn("gia"+i),gpsLost=()=>!gpsOk(1)&&!gpsOk(2);
 const drOn=()=>gpsLost()&&S.gps.dr,noPos=()=>gpsLost()&&!S.gps.dr;
 const gpsNav=()=>!gpsLost()||S.gps.dr&&S.time-S.gps.at<DR_CDI;
@@ -392,7 +396,7 @@ function navSignal(lab=cdiLabel()){
  if(lab==="GPS")return !!activeDest()&&gpsNav();
  if(lab==="BC")lab=cdiLabel();
  const i=navIdx(lab);
- if(failOn("gia"+(i+1))||failOn("nav"+(i+1)))return false;
+ if(navLost(i+1))return false;
  return lab.startsWith("LOC")?!!locOf(lab):!!navStation(i); }
 // Vertical deviation is NOT lateral CDI: GS from an ILS, GP from a GPS approach
 // with vertical guidance, once the final approach course is active [guide p. 280].
@@ -658,7 +662,7 @@ function afcsCapture(){ const a=S.afcs;
  // LOC/VOR/GPS arm with an invalid source, GS arm with that receiver's
  // GS failed, GP arm with GPS invalid.
  const armedDead=a.rollArmed==="GPS"?!gpsNav():/^(LOC|VOR)[12]$/.test(a.rollArmed)&&
-   (failOn("gia"+a.rollArmed[3])||failOn("nav"+a.rollArmed[3]));
+   navLost(+a.rollArmed[3]);
   // (a NAV arm merely awaiting a signal stays armed [guide p443])
  if(armedDead){
   a.rollArmed="";if(a.pitchArmed2==="GS")a.pitchArmed2="";a.apr=false;}
@@ -2005,7 +2009,7 @@ function alongPlan(nm){ let a={lat:S.lat,lon:S.lon},d=0; for(const r of vnvPath(
 // The one that gives the descent: chosen, or the next that can be used. While descending to
 // one, that one until near its altitude, though its waypoint is behind; leveling off there, the next one if any [I]
 // With one display left only a direct-to has vertical guidance [guide p. 231, 453]
-const oneDisplay=()=>S.displayBackup||failOn("pfdDisplay")||failOn("mfdDisplay");
+const oneDisplay=reversion;
 function vnvTarget(P=vnvPath()){ const on=S.vnv.on; if(oneDisplay()&&!S.directTo&&!S.vnv.set)return null;
  const next=P.find(r=>r.ok)||null;
  if(on&&on.i>=0&&on.i<legTo()&&S.fpl[on.i]===on.id&&["VPTH","ALTV"].includes(S.afcs.pitchCoupled)&&on.set<S.alt+250&&!(S.afcs.pitchCoupled==="ALTV"&&next))return{...on,behind:true};
