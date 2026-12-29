@@ -159,14 +159,15 @@ const svtGlide=(p,at)=>{const[alt,deg]=p.gp||[(at.elev||(p.rw||[])[2]||0)+50,3];
 function svtRoute(){ const lab=cdiLabel(),sel=S.altBug;
  if(!navSignal(lab))return[];
  if(lab.startsWith("LOC")){const l=locOf(lab);if(!l)return[];
-  const slope=l.ils&&!failOn("gs"+(navIdx(lab)+1))?svtGlide(l.p,l.at):null; // level at the selected altitude, then down the glideslope
-  return[{a:destPt(l.at,l.crs+180,18),b:l.at,col:C.grn,final:true,alt:nm=>slope?Math.min(sel,slope(nm)):sel}];}
+  const on=l.thr?distNm(l.at,l.thr):0,end=on?destPt(l.at,l.crs+180,on):l.at, // abeam the threshold: the antenna is at the far end
+   slope=l.ils&&!failOn("gs"+(navIdx(lab)+1))?svtGlide(l.p,l.thr||l.at):null; // level at the selected altitude, then down the glideslope
+  return[{a:destPt(l.at,l.crs+180,18+on),b:end,col:C.grn,final:true,alt:nm=>slope?Math.min(sel,slope(nm)):sel}];}
  if(lab!=="GPS")return[];
  const b0=activeDest(),L=aprLoaded(),to=legTo(),out=[]; if(!b0)return out;
  const rows=S.vnv.active?vnvPath().filter(r=>r.ok):[],tan=Math.tan(vnvFpa()*RAD)*6076,down=rows.length&&sel<S.alt-100&&rows[0].set<S.alt-100,top=down?S.alt:sel;
  // Down only on a programmed descent, with a lower altitude selected; otherwise level at the higher of the two
  const plan=x=>{let from=top;for(const r of rows){if(x<=r.at)return Math.min(from,r.set+(r.at-x)*tan);from=r.set;}return rows.length?from:0;};
- const own={lat:S.lat,lon:S.lon},slope=L&&vertGuided(L)&&["LPV","L/VNAV","LNAV+V"].includes(L.service)&&wpt(S.fpl[L.mapIdx])?svtGlide(L.p||{},wpt(S.fpl[L.mapIdx])):null;
+ const own={lat:S.lat,lon:S.lon},slope=L&&vertGuided(L)&&["LPV","L/VNAV","LNAV+V"].includes(aprService(L))&&wpt(S.fpl[L.mapIdx])?svtGlide(L.p||{},wpt(S.fpl[L.mapIdx])):null;
  let gone=distNm(own,b0),a=legFrom()||(S.directTo?S.dtoFrom:null)||own;
  const last=to<0||obsLabel()||S.hold&&S.hold.active?to:L&&!S.proc.missedActive?L.mapIdx:S.fpl.length-1;
  for(let i=to,b=b0;b;){ if(b.kind==="ALT"&&!(L&&i>L.mapIdx))break; // a heading to an altitude isn't shown

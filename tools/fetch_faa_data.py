@@ -4,7 +4,8 @@
 Sources (US Government works, public domain; no login):
   CIFP  https://aeronav.faa.gov/Upload_313-d/cifp/CIFP_<YYMMDD>.zip
         ARINC 424-18: airports/runways/terminal+enroute fixes/navaids,
-        SID (PD) / STAR (PE) / approach (PF) legs, transitions, missed.
+        SID (PD) / STAR (PE) / approach (PF) legs, transitions, missed,
+        localizers with their glide slopes (PI).
   NASR  https://nfdc.faa.gov/webContent/28DaySub/extra/<DD_Mon_YYYY>_<APT|NAV|FIX|FRQ|ILS>_CSV.zip
         Airport names/elev/towered, tower/CTAF freq, navaid freq, ILS
         localizer freq. City, fuel, FSS, sectional, variation, pattern
@@ -18,6 +19,8 @@ Usage: python3 tools/fetch_faa_data.py --cycle YYYY-MM-DD [--dtpp-cycle NNNN] [-
 (--cycle is the AIRAC effective date; tools/data_cycle.py check prints the current one.
 --dtpp-cycle pins the d-TPP metafile to that cycle instead of current.xml.)
 Downloads are cached; generated subset is committed as app/data-faa.js.
+--localizers writes FAA_LOCS alone into the file there is, from the CIFP of
+the cycle that file has, and leaves the rest of it as it was.
 Training only, NOT for navigation. Data expires at cycle end.
 """
 import argparse, csv, io, json, math, os, re, sys, urllib.request, zipfile
@@ -132,6 +135,55 @@ def sbas_channel(first, more):
     """An approach's channel number and ID, from its path point records."""
     return [more[56:61].strip(), first[32:36].strip()]
 
+def read_thresholds(cifp):
+    """{(airport, "RW22"): [lat, lon, elevation]} from the runway records (PG)."""
+    out = {}
+    for l in cifp:
+        if l[0:1] != "S" or l[4:5] != "P" or l[12:13] != "G": continue
+        ll = latlon(l[32:51].strip())
+        if ll: out[(l[6:10].strip(), l[13:18].strip())] = [round(ll[0], 6), round(ll[1], 6), int(l[66:71])]
+    return out
+
+def localizers(cifp, airports, thresholds):
+    """The localizers of `airports`, from their own records (PI) [ARINC 424-18 4.1.11]:
+    where the antenna is, its true course (the record's is magnetic, by the station's own
+    declination), the width of the course in degrees, the threshold, and the glide slope's
+    angle and height over the threshold."""
+    out = []
+    for l in cifp:
+        if l[0:1] != "S" or l[4:5] != "P" or l[12:13] != "I" or l[21] not in "01" or l[6:10].strip() not in airports: continue
+        apt, rw, ll, freq, crs, var = l[6:10].strip(), l[27:32].strip(), latlon(l[32:51].strip()), l[22:27], l[51:55], l[90:95]
+        if not ll or not freq.isdigit() or not crs.isdigit() or not re.match(r"[EW]\d{4}$", var): continue
+        thr, angle, over, width = thresholds.get((apt, rw)), l[87:90], l[95:97], l[83:87]
+        out.append({"apt": apt, "rwy": rw[2:].lstrip("0"), "freq": int(freq) / 100, "lat": round(ll[0], 6), "lon": round(ll[1], 6),
+                    "t": round((int(crs) + int(var[1:]) * (1 if var[0] == "E" else -1)) / 10 % 360, 1),
+                    "w": int(width) / 100 if width.isdigit() and int(width) else 5, "thr": thr,
+                    "gs": [int(angle) / 100, int(over) if over.isdigit() else 50] if thr and angle.isdigit() and int(angle) else None})
+    return sorted(out, key=lambda x: (x["apt"], x["rwy"]))
+
+def locs_line(locs):
+    return "const FAA_LOCS=" + json.dumps(locs, separators=(",", ":")) + ";\n"
+
+def add_localizers(path, cache):
+    """FAA_LOCS in the data file there is, for its airports and from its own cycle."""
+    os.makedirs(cache, exist_ok=True)
+    with open(path, encoding="utf-8") as f: src = f.read()
+    line = lambda name: json.loads(re.search(rf"^const {name}=(?:globalThis\.{name}=)?(.*);$", src, re.M)[1])
+    y, m, d = line("FAA_META")["cycle"].split("-")
+    cifp = read_cifp(fetch_cifp(y, m, d, cache))
+    locs = localizers(cifp, {w["id"] for w in line("FAA_WPTS") if w["kind"] == "APT"}, read_thresholds(cifp))
+    src = re.sub(r"^const FAA_LOCS=.*\n", "", src, flags=re.M)
+    src = re.sub(r"^const FAA_MORA=.*\n", lambda x: x[0] + locs_line(locs), src, flags=re.M)
+    with open(path, "w", encoding="utf-8") as f: f.write(src)
+    print(len(locs), "localizers, cycle", "-".join((y, m, d)))
+
+def fetch_cifp(y, m, d, cache):
+    return fetch(f"https://aeronav.faa.gov/Upload_313-d/cifp/CIFP_{y[2:]}{m}{d}.zip", f"{cache}/CIFP_{y[2:]}{m}{d}.zip")
+
+def read_cifp(path):
+    with zipfile.ZipFile(path) as z:
+        return z.read("FAACIFP18").decode("ascii", "replace").splitlines()
+
 def fixes_of(rows):
     out = []
     for x in rows:
@@ -176,14 +228,15 @@ def city(r):
     return f"{c.removesuffix(', ' + st)} {st}".strip()
 
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--cycle", required=True,
+    ap = argparse.ArgumentParser(); ap.add_argument("--cycle", required="--localizers" not in sys.argv,
         help="AIRAC effective date YYYY-MM-DD (see tools/data_cycle.py check)")
     ap.add_argument("--dtpp-cycle", default=None, help="d-TPP cycle code e.g. 2613")
-    ap.add_argument("--cache", default="/tmp/faa"); a = ap.parse_args()
+    ap.add_argument("--cache", default="/tmp/faa"); ap.add_argument("--localizers", action="store_true"); a = ap.parse_args()
+    out = os.path.join(os.path.dirname(__file__), "..", "app", "data-faa.js")
+    if a.localizers: return add_localizers(out, a.cache)
     y, m, d = a.cycle.split("-"); mon = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][int(m)-1]
     os.makedirs(a.cache, exist_ok=True)
-    cifp_zip = fetch(f"https://aeronav.faa.gov/Upload_313-d/cifp/CIFP_{y[2:]}{m}{d}.zip",
-                     f"{a.cache}/CIFP_{y[2:]}{m}{d}.zip")
+    cifp_zip = fetch_cifp(y, m, d, a.cache)
     nasr = {}
     for k in ("APT", "NAV", "FIX", "FRQ", "ILS"):
         nasr[k] = fetch(f"https://nfdc.faa.gov/webContent/28DaySub/extra/{d}_{mon}_{y}_{k}_CSV.zip",
@@ -306,10 +359,9 @@ def main():
             fix_names[fid] = (round(lat, 6), round(lon, 6))
 
     # --- CIFP: terminal fixes, procedures ---
-    with zipfile.ZipFile(cifp_zip) as z:
-        cifp = z.read("FAACIFP18").decode("ascii", "replace").splitlines()
+    cifp = read_cifp(cifp_zip)
     proc_airports = {k for k, v in airports.items() if dist_nm(v["lat"], v["lon"]) <= PROC_NM}
-    term_fix, enr_fix, thresholds, proc_legs = {}, {}, {}, defaultdict(list)
+    term_fix, enr_fix, thresholds, proc_legs = {}, {}, read_thresholds(cifp), defaultdict(list)
     path_points, sbas = {}, {}
     for l in cifp:
         if len(l) < 40 or l[0] != "S": continue
@@ -330,9 +382,6 @@ def main():
             key = (l[6:10].strip(), l[13:19].strip())
             if l[26] == "1": path_points[key] = l
             elif key in path_points: sbas[key] = sbas_channel(path_points[key], l)
-        elif l[4] == "P" and l[12] == "G":  # runway threshold
-            ll = latlon(l[32:51].strip())
-            if ll: thresholds[(l[6:10].strip(), l[13:18].strip())] = [round(ll[0], 6), round(ll[1], 6), int(l[66:71])]
 
     # --- d-TPP real names ---
     tpp_names = defaultdict(list)
@@ -528,7 +577,6 @@ def main():
                        "stars": sum(len(e["ARR"]) for e in procdb.values()),
                        "sids": sum(len(e["DEP"]) for e in procdb.values())},
             "unresolvedLegs": bad[:20]}
-    out = os.path.join(os.path.dirname(__file__), "..", "app", "data-faa.js")
     with open(out, "w") as f:
         f.write("// GENERATED by tools/fetch_faa_data.py — FAA CIFP/NASR/d-TPP public-domain data,\n")
         f.write(f"// cycle {a.cycle}, KCDW-region subset. Training only, NOT for navigation.\n")
@@ -537,6 +585,7 @@ def main():
         f.write("const FAA_PROCDB=" + json.dumps(procdb, separators=(",", ":")) + ";\n")
         f.write("const FAA_AIRWAYS=" + json.dumps(airways, separators=(",", ":")) + ";\n")
         f.write("const FAA_MORA=" + json.dumps(mora, separators=(",", ":")) + ";\n")
+        f.write(locs_line(localizers(cifp, airports, thresholds)))
         f.write("""// Replace synthetic DB in place (same const bindings; synthetic = fallback).
 if(FAA_WPTS.length>50&&Object.keys(FAA_PROCDB).length>5){
   const _usr=WPTS.filter(w=>w.kind==="USER");

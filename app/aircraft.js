@@ -35,7 +35,10 @@
 //   corrections, mixture lever positions of peak EGT / roughness /
 //   cutoff (engine stops there, well before the lever reaches 0),
 //   mixLag [fuel s, EGT s] first-order time constants between the
-//   lever and the engine / EGT indication. Thresholds and time
+//   lever and the engine / EGT indication. mpRefAlt is the altitude
+//   the performance table's manifold pressures were taken at;
+//   mpLoss is the wide-open-throttle induction loss below ambient
+//   (inHg, synthetic [U]). Thresholds and time
 //   constants are synthetic [U]: handbooks describe roughness,
 //   idle cutoff and leaning qualitatively, not as lever fractions
 //   or seconds.
@@ -121,7 +124,7 @@ const AIRCRAFT={
    ENGINE:[["man",75],["rpm",205],["ff",304],["cht",363],["oilT",422],["oilP",480],["ampsBar",539],["voltsBar",598],["fuel",647]],
    LEAN:[["man",75],["rpm",205],["ffRow",275],["egtGraph",300,405],["egtRow",436],["peakRow",459],["chtGraph",486,575],["chtRow",605]],
    SYSTEM:[["man",75],["rpm",205],["oilPRow",275],["oilTRow",305],["remRow",365],["usedRow",395],["endurRow",425],["rangeRow",455],["fuel",525],["voltsRow",600],["ampsRow",630]]},
-  engineModel:{hp:180,cht:[235,205],chtLimit:500,mixPeak:0.68,mixRough:0.42,mixCutoff:0.22,mixLag:[1.2,4]}, // IO-360; CHT cont. 150-400, fast cruise <=435, max 500 [AFM 4A.3.10]
+  engineModel:{hp:180,cht:[235,205],chtLimit:500,mixPeak:0.68,mixRough:0.42,mixCutoff:0.22,mixLag:[1.2,4],mpRefAlt:0,mpLoss:0.9}, // IO-360; CHT cont. 150-400, fast cruise <=435, max 500 [AFM 4A.3.10]
   performance:{ // AFM 5.3.2 best-economy FF/MP at MSL; TAS from 5.3.9 example + Diamond specs [U]
    power:[[0,10,1000,1.5,10],
     [0.45,105,2200,6.3,20.2],[0.55,118,2200,7.2,22.4],
@@ -153,7 +156,7 @@ const AIRCRAFT={
    ENGINE:[["man",68],["rpm",180],["ff",270],["oilP",318],["oilT",366],["cht",414],["egt",462],["fuel",509],["electrical",564],["volts",610],["amps",665]],
    LEAN:[["man",68],["rpm",180],["ffRow",242],["egtGraph",270,375],["egtRow",405],["peakRow",427],["chtGraph",457,545],["chtRow",575],["fuel",641,"plain"]],
    SYSTEM:[["man",68],["rpm",180],["oilPRow",243],["oilTRow",273],["hoursRow",303],["vac",360],["fuelCalc",373],["ffRow",396],["usedRow",426],["remRow",456],["fuel",509],["electrical",564],["volts",610],["amps",665]]},
-  engineModel:{hp:235,cht:[245,225],chtLimit:500,mixPeak:0.68,mixRough:0.40,mixCutoff:0.20,cowlCool:45,mixLag:[1.5,5]}, // IO-540; cowl flaps cool ~45F open [U]
+  engineModel:{hp:235,cht:[245,225],chtLimit:500,mixPeak:0.68,mixRough:0.40,mixCutoff:0.20,cowlCool:45,mixLag:[1.5,5],mpRefAlt:2000,mpLoss:1.0}, // IO-540; cowl flaps cool ~45F open [U]
   performance:{ // fig. 5-9 sheet 3: 2000 ft, 2400 RPM, standard temperature
    power:[[0,9,1000,2,10], // idle [U]: comes down about 9:1 at best glide
     [0.60,122,2400,10.7,20],[0.65,126,2400,11.4,21],[0.69,131,2400,12.1,22],

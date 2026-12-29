@@ -88,6 +88,35 @@ a.setState({ cdiSource: "GPS" });
   A((await GET({ url: "/?product=icing&alt=9001" })).status === 400, "example server: only what the unit asks for");
 }
 
+// FPL closes to the page it was opened from, by way of PROC too.
+{
+  const k = createG1000(), pages = (...keys) => keys.map(x => { k.key(x); return k.state.mfd.page; }).join();
+  A(pages("FPL", "FPL") === "FPL,NAVMAP", "FPL again closes the flight plan");
+  A(pages("PROC", "FPL", "FPL") === "PROC,FPL,NAVMAP" && pages("FPL", "PROC", "FPL", "FPL") === "FPL,PROC,FPL,NAVMAP", "after PROC as well");
+  k.setState({ mfd: { ...k.state.mfd, page: "TRIP" } }); A(pages("PROC", "FPL", "FPL") === "PROC,FPL,TRIP", "and to another page than the map"); k.destroy();
+}
+
+// An empty flight plan takes what was loaded with it.
+{
+  const k = createG1000({ flightPlan: ["KCDW", "TUGGZ", "KTEB"] }), s = k.state;
+  Object.assign(s.proc, { active: true, vtf: true }); s.proc.loaded.APR = { apt: "KTEB", name: "ILS RWY 19", faf: "TUGGZ", start: 1, mapIdx: 2, missed: [] };
+  Object.assign(s, { directTo: "TUGGZ", hold: { fix: "TUGGZ", active: true }, holds: [{ fix: "TUGGZ" }] });
+  k.setFlightPlan([]);
+  A(!s.fpl.length && !s.proc.loaded.APR && !s.proc.active && !s.proc.vtf && !s.directTo && !s.hold && !s.holds.length, "an empty flight plan: no approach, Direct-To or hold either");
+  k.setFlightPlan(["KCDW", "KTEB"]); A(s.fpl.join() === "KCDW,KTEB" && !s.proc.loaded.APR, "nor in the next one"); k.destroy();
+}
+
+// Big circles on a map are chords: iPadOS Safari draws a lone arc's outline outside the clip.
+{
+  let path = [], big = 0, chords = 0;
+  const c = new Proxy(ctx2d(), { get: (t, k) => k in t ? t[k] : (...v) => { if (k === "beginPath") path = []; else if (/^(arc|moveTo|lineTo|rect)$/.test(k)) path.push([k, ...v]);
+    else if (k === "stroke") { if (path.length === 1 && path[0][0] === "arc" && path[0][3] > 25) big++; if (path.length > 180 && path.slice(1).every(p => p[0] === "lineTo")) chords++; } } });
+  const k = createG1000(), s = k.state;
+  k.setState({ lat: 40.9, lon: -74.3, alt: 2500, altBug: 4000, vs: 500, gs: 110 }); k.drawMFD(c); s.mfd.mapCfg.fuelRng.on = s.mfd.mapCfg.altArc = true; s.engine.ff = 10; chords = big = 0;
+  s.mfd.rangeIdx = 16; s.mfd.range = 20; k.drawMFD(c);
+  A(chords >= 4 && !big, "VOR roses, fuel rings and the altitude arc are chords: " + [chords, big]); k.destroy();
+}
+
 // A host's own letters: here every character is one made-up 3 x 2 block.
 {
   const drawn = [];
