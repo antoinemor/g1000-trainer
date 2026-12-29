@@ -31,6 +31,7 @@ export function createG1000(options = {}) {
   // ---- package API (closure over the inlined sources) ----
   let pkgPfd = null, pkgMfd = null; // {canvas, ctx, created}
   let pkgRaf = null, pkgLastT = null, pkgDestroyed = false;
+  let pkgWxTimer;
 
   function pkgMount(el, which) {
     if (!el || typeof el !== "object") throw new TypeError("mount" + which + ": element or canvas required");
@@ -237,7 +238,20 @@ export function createG1000(options = {}) {
     // commercial product. Default state is labelled SAMPLE data.
     // server: the host's own address for what no page can read: TFRs,
     // AIREPs, icing and turbulence (docs/embedding.md).
-    fetchWeather: ({ server } = {}) => { if (server !== undefined) wxFrom(server); return wxFetchLive(); },
+    // A source that failed is asked again after a minute, twice: some
+    // count requests by the minute, and two screens can share an address.
+    fetchWeather: ({ server } = {}) => {
+      if (server !== undefined) wxFrom(server);
+      clearTimeout(pkgWxTimer);
+      const again = (ok, left) => {
+        if (ok && left && WX.failed.length && !pkgDestroyed) {
+          pkgWxTimer = setTimeout(() => wxFetchLive(WX.failed).then(() => again(true, left - 1)), 70e3);
+          if (pkgWxTimer.unref) pkgWxTimer.unref(); // Node: don't wait for it
+        }
+        return ok;
+      };
+      return wxFetchLive().then(ok => again(ok, 2));
+    },
     start(opts = {}) {
       if (pkgRaf != null || typeof requestAnimationFrame === "undefined") return false;
       const sim = opts.sim !== false;
