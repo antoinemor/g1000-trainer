@@ -299,7 +299,8 @@ export interface G1000Instance {
    *  engaged, release (false) to re-engage at the new reference. */
   cws(held: boolean): boolean;
   /** AP DISC red yoke switch: disconnect the autopilot; press again
-   *  during the yellow AP flash to silence the disconnect alert. */
+   *  to end the flashing AP, which is yellow for 5 seconds, or red until
+   *  then if it disconnected by itself. True if either did something. */
   apDisc(): boolean;
   /** Fail/restore a component; AHRS/ADC/AFCS failures disconnect the AP. */
   fail(name: FailureName, on?: boolean): boolean;

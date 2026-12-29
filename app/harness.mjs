@@ -2889,6 +2889,28 @@ console.log("ALL PASS (NRST/TMR)");
    af.rollCoupled==="HDG"&&af.pitchCoupled==="ALT","AP DISC disconnects, flash, FD/modes stay");
  A(api.apDiscPress()===true&&af.apDiscUntil===0,"AP DISC again mutes disconnect alert");
  A(api.apDiscPress()===false,"AP DISC with AP off and no alert does nothing");
+ // --- What a disconnect looks like [guide p. 468, Fig 7-28, 7-29; AFMS 190-00492-10 p. 7-5]
+ {const box=()=>{const boxes=[],c=new Proxy({createLinearGradient:()=>({addColorStop(){}}),createRadialGradient:()=>({addColorStop(){}}),
+    fillRect(x,y,w,h){if(h>18&&h<26&&w<90)boxes.push([this.fillStyle,x,y]);}},{get:(t,k)=>k in t?t[k]:()=>{},set:(t,k,v)=>{t[k]=v;return true;}});
+   const log=globalThis.__glyphLog=[];globalThis.drawTopBar(c,"PFD");globalThis.__glyphLog=null;
+   const at=boxes.find(([,x,y])=>x>385&&x<400&&y===31),flag=boxes.find(([,x,y])=>x===250&&y===67);
+   return{box:at?at[0]:"",ap:log.includes("AP"),fd:log.includes("FD"),flag:flag?flag[0]:"",words:["AFCS","PTCH","ROLL"].filter(w=>log.includes(w)).join()};};
+  const flash=sec=>{const out=[];for(let i=0;i<sec*4;i++){S.time+=.25;const b=box();out.push(b.box||(b.ap?"AP":""));if(b.fd)out.push("FD");}return [...new Set(out)].join("|");};
+  const YEL="#FFFF00",RED="#FF0000",on=()=>{for(const n of api.FAIL_NAMES)if(S.fail[n])api.setFail(n,false);S.time=Math.ceil(S.time);Object.assign(af,{ap:true,fd:true,cws:false,rollCoupled:"HDG",pitchCoupled:"ALT",rollArmed:"",pitchArmed:"ALTS",apDiscUntil:0,apAuto:false});};
+  on();A(box().ap&&!box().box,"AP plain green while engaged");
+  for(const[n,off]of[["AP DISC",()=>api.apDiscPress()],["AP key",()=>api.afcsPress("AP")],["GA",()=>api.gaPress()]]){on();off();
+   A(flash(4.5).split("|").sort().join()===["",YEL].join(),n+": black AP on yellow, flashing, nothing between: "+flash(0));S.time+=1;
+   A(flash(2)===""&&af.fd,n+": blank after 5 seconds, the flight director still on");}
+  for(const n of["ahrs","adc","gia1","gia2","afcsPitch","pfdDisplay"]){on();api.setFail(n,true);if(n==="pfdDisplay")S.displayBackup=false;
+   if(n!=="pfdDisplay")A(flash(30).split("|").sort().join()===["",RED].join(),n+": white AP on red, flashing on: "+flash(1));
+   A(api.apDiscPress()===true&&api.apDiscPress()===false&&(n==="pfdDisplay"||flash(3)===""),n+": until AP DISC acknowledges it");}
+  on();api.setFail("adc",true);api.setFail("adc",false);A(flash(8).includes(RED),"also once what failed is back");api.afcsPress("AP");A(af.ap&&box().ap&&!box().box,"engaged again: green, no alert left");
+  on();api.apDiscPress();S.time+=6;api.setFail("ahrs",true);A(flash(3)===""&&api.apDiscPress()===false,"a failure with the autopilot off disconnects nothing");
+  on();api.cwsPress(true);api.setFail("ahrs",true);A(!af.cws&&flash(2).includes(RED),"also while CWS is held");
+  // AFCS status annunciation, above the airspeed and attitude: one at a time [guide p. 483, Table 7-5]
+  on();A(box().flag==="","no AFCS flag to begin with");
+  for(const[names,w]of[[["afcsRoll"],"ROLL"],[["afcsPitch"],"PTCH"],[["afcsPitch","afcsRoll"],"AFCS"]]){on();names.forEach(n=>api.setFail(n,true));const b=box();A(b.flag===RED&&b.words===w,w+" white on red at the upper left: "+JSON.stringify(b));}
+  on();Object.assign(af,{ap:false,apDiscUntil:0,apAuto:false});}
  // CWS: no-op with AP off; hold hand-flies, release sets new ALT ref
  A(api.cwsPress(true)===false&&af.cws===false,"CWS does nothing with AP off");
  af.ap=true;af.altRef=5000;S.alt=5123;S.pitch=3;S.roll=10;
