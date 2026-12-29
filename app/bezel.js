@@ -255,7 +255,7 @@ function buildUnit(unit,isPFD){
    ck.onclick=()=>{if(!held)swapFreq(S.tuneCom||"COM1");};}}
  // Left knob is HDG on BOTH units (identical GDU bezels, guide Fig 1-3;
  // CRS is the right CRS/BARO inner disc). Guy Dec 20: MFD was mislabelled CRS.
- makeKnob(unit,102,366,86,"HDG — click pushes HDG SYNC",d=>{S.hdgBug=wrap360(S.hdgBug+d);},()=>{S.hdgBug=Math.round(S.hdg);},0,{shape:"notches"});
+ makeKnob(unit,102,366,86,"HDG — click pushes HDG SYNC",hdgBugBy,()=>{S.hdgBug=Math.round(S.hdg);},0,{shape:"notches"});
  // ALT knob (55,678) is in the shared frame artwork on both units
  makeKnob(unit,102,848,86,"ALT — outer ring thousands, inner disc hundreds [guide]",
   (d,outer)=>altKnob(d,outer),()=>{},58);

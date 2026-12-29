@@ -98,7 +98,7 @@ const S={
  wpe:null,awy:null,recent:[],fmsUnit:"MFD",dtoWin:null,fmsAsk:null,airways:[],hold:null,holds:[],obsLeg:null,fmsChapter:0, // FMS outer=chapter inner=cursor
  nrstTab:"APT", // APT VOR NDB FIX FREQ
  declutterLevel:1, // default DCLTR-1: wide-range map readable (Guy video). declutter: 0=No,1,2,3 [guide Table 5-3], DCLTR softkey cycles
- afcs:{fd:true,ap:false,yd:false,rollCoupled:"ROL",rollLost:"",rollLostAt:0,pitchLost:"",pitchLostAt:0,rollAuto:"",rollAutoAt:0,pitchAuto:"",pitchAutoAt:0,rollArmed:"",pitchCoupled:"PIT",pitchArmed:"ALTS",pitchArmedV:"",pitchArmed2:"",vsRef:0,altRef:3000,apDiscUntil:0,apAuto:false,cws:false}, // GFC700 kept per Guy; no WINGS mode exists
+ afcs:{fd:true,ap:false,yd:false,rollCoupled:"ROL",rollRef:0,rollWas:"",pitWas:"",hdgWay:null,hdgSeen:360,rollLost:"",rollLostAt:0,pitchLost:"",pitchLostAt:0,rollAuto:"",rollAutoAt:0,pitchAuto:"",pitchAutoAt:0,rollArmed:"",pitchCoupled:"PIT",pitchArmed:"ALTS",pitchArmedV:"",pitchArmed2:"",vsRef:0,altRef:3000,apDiscUntil:0,apAuto:false,cws:false}, // GFC700 kept per Guy; no WINGS mode exists
  pfdSoft:0,mfdSoft:0,pfd:{windMode:1,inset:true,fdFormat:"SNGL",hsiFormat:"360",altUnit:"IN",insetRangeIdx:14,insetLayers:{TRAFFIC:false,TOPO:true,TERRAIN:false,STRMSCP:false,NEXRAD:false,"XM LTNG":false},nrstWindow:false,fplWindow:false,procWindow:false,fplCursorOn:true,insetPan:false,insetPanX:0,insetPanY:0,svt:{terr:false,path:false,hrzn:true,signs:true}},
  mfd:{page:"NAVMAP",prevPage:"NAVMAP",range:20,rangeIdx:16,orient:"N-UP",panX:0,panY:0,ptr:[0,0],fplPtr:false,cursorOn:false,menu:null,info:null,chart:false,
   layers:{TRAFFIC:false,TOPO:true,TERRAIN:false,AIRWAYS:false,STRMSCP:false,NEXRAD:false,"XM LTNG":false,RADAR:false},
@@ -341,7 +341,7 @@ function locOf(lab){ const f=S.nav[navIdx(lab)].a,L=aprLoaded(),own={lat:S.lat,l
  const near=all.map(x=>({...x,crs:crs(x),nm:distNm(own,x.thr||x.at),off:Math.abs(angDiff(brgTo(own,x.at),crs(x)))})).filter(x=>x.nm<=18).sort((a,b)=>(a.off>90)-(b.off>90)||a.nm-b.nm||b.ils-a.ils);
  return near[0]||null; }
 function cdiCycle(){ const o=["GPS","VOR1","VOR2"],a=S.afcs; // LOC1 is not a cycle stop: it annunciates on VOR1 when ILS freq tuned
- if(/^(GPS|VOR|LOC|BC)/.test(a.rollCoupled)){a.rollCoupled="ROL";if(["GS","GP"].includes(a.pitchCoupled))a.pitchCoupled="PIT";} // changed by hand: roll hold [guide p. 462, 465]
+ if(/^(GPS|VOR|LOC|BC)/.test(a.rollCoupled)){a.rollCoupled="ROL";a.rollLevel=true;if(["GS","GP"].includes(a.pitchCoupled))a.pitchCoupled="PIT";} // changed by hand: roll hold, wings level [guide p. 460, 462, 465]
  a.rollArmed=a.pitchArmed2="";
  setCdi(o[(o.indexOf(S.cdiSource==="LOC1"?"VOR1":S.cdiSource)+1)%3]); return cdiLabel(); }
 // S.crs is what the course pointer shows: the DTK with GPS, the Selected
@@ -391,8 +391,8 @@ function cdiDev(){ const m=measured("cdi"); if(m!==undefined)return m??0; const 
   return clamp(-xtk/(d*Math.tan((loc.half||2.5)*Math.PI/180)),-1.25,1.25); } // half its own course width, else 2.5 degrees [E/I]
  const t=navStation(navIdx(lab)); if(!t)return 0;
  const b=brgTo({lat:S.lat,lon:S.lon},t);
- const fs=lab.startsWith("LOC")?2.5:10; // degrees full-scale [guide approx]
- return clamp(angDiff(b,S.crs)/fs,-1.25,1.25); }
+ const fs=lab.startsWith("LOC")?2.5:10,to=angDiff(b,S.crs); // degrees full-scale [guide approx]
+ return clamp((Math.abs(to)<=90?to:-angDiff(b+180,S.crs))/fs,-1.25,1.25); } // beyond the station: off the radial flown out
 // Valid deviation data for a source [guide p62, p462]: a tuned VOR or localizer,
 // or a GPS waypoint.
 function navSignal(lab=cdiLabel()){
@@ -416,14 +416,42 @@ function vertDev(){ const m=measured("vertical"); if(m!==undefined)return m&&m.k
  return null; }
 // VOR, LOC and back course: toward the needle, at 45 degrees to the course at most
 const navSteer=bc=>clamp(angDiff(S.crs+(bc?180:0)+clamp((bc?-1:1)*cdiDev()*45,-45,45),S.trk)*0.8,-25,25);
+const rollModeText=m=>m.replace(/^(LOC)[12]$/,"$1").replace(/^VOR[12]$/,S.afcs.apr?"VAPP":"VOR"); // no suffix [guide Table 7-3]
+// 22 degrees at most, 10 once tracking a VOR or localizer, and no more than a standard rate turn takes [guide Table 7-3];
+// tracking: under one dot and within 10 degrees of the course [I]
+const stdBank=()=>Math.atan(Math.max(S.tas,60)*0.51444*3*Math.PI/180/9.81)*180/Math.PI;
+const turnBank=()=>Math.min(15,stdBank()*0.9); // turns at a waypoint [guide p. 629], with some to spare
+function bankLimit(){ const m=S.afcs.rollCoupled,nav=/^(VOR|LOC|BC)/.test(m);
+ if(nav&&Math.abs(cdiDev())<0.5&&Math.abs(angDiff(S.crs+(m==="BC"?180:0),S.trk))<10)return Math.min(10,stdBank());
+ return nav||m==="HDG"||m==="GPS"?Math.min(22,stdBank()):25; }
+// HDG: how far still to turn, the way the bug was moved, past 180 too; more than 340 reverses [guide p. 461].
+// A bug moved before HDG was pressed: the short way [U]
+function hdgToGo(){ const short=angDiff(S.hdgBug,S.hdg),w=S.afcs.hdgWay; if(w==null)return short;
+ const t=short+360*Math.round((w-short)/360); return Math.abs(t)>340?short:t; }
+function hdgBugBy(d){ const a=S.afcs; hdgWayStep(); const way=a.hdgWay==null?null:a.hdgWay+d; S.hdgBug=wrap360(S.hdgBug+d); a.hdgWay=way; a.hdgSeen=S.hdgBug; }
+function hdgWayStep(){ const a=S.afcs;
+ if(a.rollCoupled!=="HDG")a.hdgWay=null;
+ else{ if(a.hdgWay==null)a.hdgWay=angDiff(S.hdgBug,S.hdg); else if(S.hdgBug!==a.hdgSeen)a.hdgWay+=angDiff(S.hdgBug,a.hdgSeen); a.hdgWay=hdgToGo(); }
+ a.hdgSeen=S.hdgBug; }
+// ROL and PIT: the attitude there was when the mode began; ROL wings level under 6 degrees, 22 at most [guide p. 445, Table 7-4]
+function fdRefs(){ const a=S.afcs,roll=a.fd?a.rollCoupled:"",pit=a.fd?a.pitchCoupled:"";
+ if(roll==="ROL"&&(a.rollWas!=="ROL"||a.cws))a.rollRef=a.rollLost||a.rollLevel||Math.abs(S.roll)<6?0:clamp(S.roll,-22,22);
+ a.rollLevel=false;
+ if(pit==="PIT"&&a.pitWas!=="PIT")a.pitRef=clamp(S.pitch,-15,20); // [guide Table 7-2]
+ a.rollWas=roll; a.pitWas=pit; }
+// FLC: the pitch that holds the reference at this power, corrected by what is missing. Level until power or
+// reference ask for more, and never away from the Selected Altitude [guide p. 449; gain I]
+function flcPitch(){ const want=S.iasBug*(1+S.altTrue/45000),hold=Math.asin(clamp((engineState().tas-want)/climbCost(),-0.2,0.25))*180/Math.PI,p=hold+(S.ias-S.iasBug)*0.4,up=S.altBug>=S.alt;
+ return clamp(p,up?0:-11.5,up?12.5:0); }
 function fdCommands(){ const m=measured("fd"); if(m)return m; let rollCmd=0,pitchCmd=S.pitch; const a=S.afcs;
- if(a.rollCoupled==="HDG") rollCmd=clamp(angDiff(S.hdgBug,S.hdg)*0.8,-22,22);
+ if(a.rollCoupled==="HDG") rollCmd=hdgToGo()*0.8;
  else if(["GPS","VOR1","VOR2","LOC1","LOC2","BC"].includes(a.rollCoupled))
   // steer toward the needle: dev + (course right) => right bank
   rollCmd=a.rollCoupled==="GPS"?gpsSteerRoll():
    navSteer(a.rollCoupled==="BC");
- else if(a.rollCoupled==="ROL") rollCmd=Math.abs(S.roll)<6?0:clamp(S.roll,-22,22); // ROL: level <6, hold 6-22 [guide]
+ else if(a.rollCoupled==="ROL") rollCmd=a.rollRef??0;
  else if(a.rollCoupled==="GA") rollCmd=0; // GA: wings level [guide sec.7]
+ {const m=bankLimit();rollCmd=clamp(rollCmd,-m,m);}
  // ALTV rounds out from the path, 12 seconds of it: 50 ft and level at the waypoint [guide p. 475; the 12 s I]
  // ALTS the same, from the rate it was captured at, and ALT what is left of it
  const toAlt=(down,up)=>{const v=clamp(5*(a.altRef-S.alt),-down,up);return clamp(Math.atan2(v/101.27,Math.max(S.tas,30))*180/Math.PI+(v-S.vs)*0.002,-11.5,12.5);};
@@ -431,7 +459,7 @@ function fdCommands(){ const m=measured("fd"); if(m)return m; let rollCmd=0,pitc
  else if(a.pitchCoupled==="ALTS")pitchCmd=toAlt(a.altRate||500,a.altRate||500);
  else if(a.pitchCoupled==="ALT")pitchCmd=toAlt(500,500);
  else if(a.pitchCoupled==="VS") pitchCmd=clamp(Math.atan2(a.vsRef/101.27,Math.max(S.tas,30))*180/Math.PI+(a.vsRef-S.vs)*0.002,-11.5,12.5);
- else if(a.pitchCoupled==="FLC") pitchCmd=clamp(2+(S.ias-S.iasBug)*0.15,-11.5,12.5); // FLC ref = IAS bug
+ else if(a.pitchCoupled==="FLC") pitchCmd=flcPitch();
  else if(a.pitchCoupled==="VPTH"){const vc=vnvCalc();
   // Track the path: FPA vertical speed plus a deviation correction,
   // capped at the 500 fpm re-establish rate the guide quotes for a
@@ -447,16 +475,19 @@ function fdCommands(){ const m=measured("fd"); if(m)return m; let rollCmd=0,pitc
   if(!["GS","GP","VPTH"].includes(a.pitchCoupled))pitchCmd=S.pitch;
   if(a.rollCoupled==="ROL")rollCmd=S.roll; }
  if(a.rollLost)rollCmd=0; // signal lost: wings level [guide p443]
- return{pitchCmd:clamp(pitchCmd,-20,20),rollCmd:clamp(rollCmd,-25,25)}; }
+ return{pitchCmd:clamp(pitchCmd,-15,20),rollCmd:clamp(rollCmd,-25,25)}; }
 // GFC700 AFCS [guide]. No WINGS mode. HDG toggles HDG/ROL. NAV/APR arm
 // without disturbing the coupled roll mode; capture is continuous in
 // stepSim (deviation + intercept criteria), not on keypress.
-function afcsPress(k){ const a=S.afcs;
+function afcsPress(k){ fdRefs(); afcsKey(k); fdRefs(); hdgWayStep(); }
+function afcsKey(k){ const a=S.afcs;
  // Inoperative FD/AP cannot be resurrected from the bezel [sec.7.1/AFMS];
  // air-data pitch keys are dead with the ADC, HDG with heading invalid.
  if(fdInop()&&["FD","HDG","NAV","APR","BC","ALT","VS","FLC","VNV","UP","DN"].includes(k))return;
  if(failOn("adc")&&["ALT","VS","FLC"].includes(k))return;
  if((failOn("magnetometer")||failOn("ahrs"))&&k==="HDG")return;
+ // The key turns the flight director on, if there is something for it to fly [guide Table 7-1]
+ if(!a.fd&&(["NAV","APR"].includes(k)&&!navSignal(cdiLabel())||k==="BC"&&!(cdiLabel().startsWith("LOC")&&navSignal(cdiLabel()))||k==="VNV"&&!(S.vnv.active&&vnvConstraint())))return;
  if(["HDG","NAV","APR","BC","ALT","VS","FLC","VNV"].includes(k)&&!a.fd){a.fd=true;
   if(!a.rollCoupled)a.rollCoupled="ROL"; if(!a.pitchCoupled)a.pitchCoupled="PIT";} // mode key activates FD [guide]
  if(["HDG","NAV","APR","BC","FD"].includes(k))a.rollAuto="";
@@ -582,15 +613,16 @@ const apAlert=()=>{const a=S.afcs;return a.ap?"":a.apAuto?"auto":a.apDiscUntil&&
 // New references on release in PIT/ROL/ALT/VS/FLC; HDG/NAV/APR/BC
 // and VPTH/GS/GP return to the previous reference [guide sec.7].
 function cwsPress(held){ const a=S.afcs;
- if(held){ if(!a.ap||a.cws)return false; a.cws=true; return true; }
+ // By hand too: it turns the flight director on, and the bars follow the airplane while it is held [guide p. 440, Table 7-1]
+ if(held){ if(a.cws||fdInop())return false; if(!a.fd)Object.assign(a,{fd:true,rollCoupled:"ROL",pitchCoupled:"PIT"}); a.cws=true; fdRefs(); return true; }
  if(!a.cws)return false; a.cws=false;
  if(a.pitchCoupled==="GA"){ a.pitchCoupled="PIT"; a.pitRef=S.pitch;
   if(a.rollCoupled==="GA")a.rollCoupled="ROL"; } // modifying GA attitude reverts to Pitch/Roll Hold
- else if(a.pitchCoupled==="PIT")a.pitRef=S.pitch;
+ else if(a.pitchCoupled==="PIT")a.pitRef=clamp(S.pitch,-15,20);
  else if(a.pitchCoupled==="ALT")a.altRef=S.demoAlt=Math.round(S.alt/10)*10;
  else if(a.pitchCoupled==="VS")a.vsRef=clamp(Math.round(S.vs/100)*100,-2000,1500);
  else if(a.pitchCoupled==="FLC")S.iasBug=clamp(Math.round(S.ias),80,200);
- armAlts(); return true; }
+ fdRefs(); armAlts(); return true; }
 // --- GMA 1347 audio panel [guide sec.4]. Keys are the panel labels.
 // COM3 MIC/COM3/COM 1/2/TEL/AUX are fitted but not used in Cessna
 // Nav III aircraft, and PA only on 182T/(T)182T/(J)182T/206H/(T)206H
@@ -648,6 +680,10 @@ function afcsCapture(){ const a=S.afcs;
  // at the switch): GPS keeps steering until LOC capture, GS stays armed
  // [guide pp. 372, 375, 462]. Any other source change reverts as below.
  const gpsToLoc=a.rollCoupled==="GPS"&&a.rollArmed===lab&&lab.startsWith("LOC");
+ // Another VOR tuned while tracking one: wings level, VOR armed for the new one [guide p. 462]
+ {const f=/^VOR/.test(a.rollCoupled)?S.nav[navIdx(a.rollCoupled)].a:null;
+  if(f!=null&&a.vorOn!=null&&f!==a.vorOn&&a.rollCoupled===lab&&navSignal(lab)){a.rollArmed=a.rollCoupled;a.rollCoupled="ROL";a.rollLevel=true;a.vorOn=null;}
+  else a.vorOn=f;}
  if(/^(GPS|VOR|LOC)/.test(a.rollCoupled)&&a.rollCoupled!==lab&&!gpsToLoc){
   a.rollLost=a.rollCoupled;a.rollLostAt=S.time;a.rollCoupled="ROL";
   if(["GS","GP"].includes(a.pitchCoupled))a.pitchCoupled="PIT"; a.pitchArmed2="";}
@@ -682,7 +718,7 @@ function afcsCapture(){ const a=S.afcs;
  if(a.rollArmed&&live&&navSignal(a.rollArmed)){ const dev=Math.abs(cdiDev()),bc=a.rollArmed==="BC";
   const off=Math.abs(angDiff(src==="GPS"?dtkLeg():S.crs+(bc?180:0),S.trk));
   // Less than one dot, half the scale [guide p. 462]; no localizer beyond 105 degrees [p. 465]
-  if(src==="GPS"?Math.abs(xtkNm())<=Math.max(1.0,cdiFullScale())||dev<0.5:dev<0.5&&off<(src.startsWith("LOC")?105:120)){ autoRoll(a.rollArmed); a.rollArmed=""; } }
+  if(src==="GPS"?dev<0.5:dev<0.5&&off<(src.startsWith("LOC")?105:120)){ autoRoll(a.rollArmed); a.rollArmed=""; } }
  if(a.pitchArmed2){ const v=vertDev();
   if(v&&v.kind===a.pitchArmed2&&Math.abs(v.dev)<0.5&&Math.abs(cdiDev())<1&&a.rollCoupled===cdiLabel()){
    autoPitch(a.pitchArmed2); a.pitchArmed2=""; } }
@@ -754,13 +790,13 @@ function gpsSteerRoll(){ const d=activeDest(); if(!d)return 0;
 // its course, and how far (NM) and how long (s) until it begins.
 // The turn at w from a to b, by the airplane's speed: where it begins and its points [guide Table 5-7]
 function turnArc(a,w,b){ const inb=brgTo(w,a)+180,t=angDiff(brgTo(w,b),inb),k=Math.tan(Math.min(Math.abs(t),120)/2*Math.PI/180); if(Math.abs(t)<3||Math.abs(t)>150)return null;
- const v=Math.max(S.gs,60),lead=Math.min(v*v/(11.26*Math.tan(15*Math.PI/180))/6076*k,distNm(a,w)*.45,distNm(w,b)*.45),r=lead/Math.tan(Math.abs(t)/2*Math.PI/180),s=t>0?1:-1;
+ const v=Math.max(S.gs,60),lead=Math.min(v*v/(11.26*Math.tan(turnBank()*Math.PI/180))/6076*k,distNm(a,w)*.45,distNm(w,b)*.45),r=lead/Math.tan(Math.abs(t)/2*Math.PI/180),s=t>0?1:-1;
  const mid=destPt(destPt(w,inb+180,lead),inb+90*s,r),n=2*Math.max(1,Math.ceil(Math.abs(t)/16)),pts=[]; for(let i=0;i<=n;i++)pts.push(destPt(mid,inb-90*s+t*i/n,r));
  return{lead,pts}; }
 function turnAhead(){ const i=legTo(),a=activeDest(),b=i>=0&&planPt(i+1),L=aprLoaded();
  if(!a||!b||S.obs||S.proc.susp||holdFor(i)||L&&i>=L.mapIdx&&(i===L.mapIdx||a.kind==="ALT")||distNm(a,b)<0.1)return null;
  const own={lat:S.lat,lon:S.lon},inb=dtkLeg(),crs=brgTo(a,b),turn=angDiff(crs,inb);
- const r=S.gs*S.gs/(11.26*Math.tan(15*Math.PI/180))/6076,lead=Math.min(r*Math.tan(Math.min(Math.abs(turn),120)/2*Math.PI/180),distNm(a,b)/2);
+ const r=S.gs*S.gs/(11.26*Math.tan(turnBank()*Math.PI/180))/6076,lead=Math.min(r*Math.tan(Math.min(Math.abs(turn),120)/2*Math.PI/180),distNm(a,b)/2);
  const left=distNm(own,a)*Math.cos(angDiff(brgTo(own,a),inb)*Math.PI/180)-lead;
  return{next:b,crs,turn,left,secs:S.gs>20?left/S.gs*3600:Infinity}; }
 function legSteerRoll(){ return gpsSteerRoll(); }
@@ -957,7 +993,7 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
   if(S.hdgBug!==_hdgBugSeen){S.demoHdg=S.hdgBug;_hdgBugSeen=S.hdgBug;} // HDG bug -> demo heading [E]
   if(S.altBug!==_altBugSeen){S.demoAlt=S.altBug;_altBugSeen=S.altBug;} // ALT bug -> demo altitude, like HDG bug: knob climbs/descends no-input demo (tapes live)
   if(S.paused)continue; S.time+=h;
-  const fd=fdCommands(); const a=S.afcs;
+  hdgWayStep(); fdRefs(); const fd=fdCommands(); const a=S.afcs;
   if(S.ias>=30||S.gs>=30){ if(a.ap&&!a.cws){ S.pitch+=(clamp(fd.pitchCmd,-40,40)-S.pitch)*Math.min(1,3*h); S.roll+=(clamp(fd.rollCmd,-60,60)-S.roll)*Math.min(1,3*h); }
    else if(S.ail||S.ele){ // manual body rates 30deg/s [E]; ail+ = right bank, ele+ = nose up
     S.roll=clamp(S.roll+S.ail*30*h,-60,60); S.pitch=clamp(S.pitch+S.ele*30*h,-25,25);
