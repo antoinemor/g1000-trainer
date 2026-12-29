@@ -98,7 +98,7 @@ const S={
  wpe:null,awy:null,recent:[],fmsUnit:"MFD",dtoWin:null,fmsAsk:null,airways:[],hold:null,holds:[],obsLeg:null,fmsChapter:0, // FMS outer=chapter inner=cursor
  nrstTab:"APT", // APT VOR NDB FIX FREQ
  declutterLevel:1, // default DCLTR-1: wide-range map readable (Guy video). declutter: 0=No,1,2,3 [guide Table 5-3], DCLTR softkey cycles
- afcs:{fd:true,ap:false,yd:false,rollCoupled:"ROL",rollLost:"",rollLostAt:0,pitchLost:"",pitchLostAt:0,rollAuto:"",rollAutoAt:0,pitchAuto:"",pitchAutoAt:0,rollArmed:"",pitchCoupled:"PIT",pitchArmed:"ALTS",pitchArmedV:"",pitchArmed2:"",vsRef:0,altRef:3000,apDiscUntil:0,cws:false}, // GFC700 kept per Guy; no WINGS mode exists
+ afcs:{fd:true,ap:false,yd:false,rollCoupled:"ROL",rollLost:"",rollLostAt:0,pitchLost:"",pitchLostAt:0,rollAuto:"",rollAutoAt:0,pitchAuto:"",pitchAutoAt:0,rollArmed:"",pitchCoupled:"PIT",pitchArmed:"ALTS",pitchArmedV:"",pitchArmed2:"",vsRef:0,altRef:3000,apDiscUntil:0,apAuto:false,cws:false}, // GFC700 kept per Guy; no WINGS mode exists
  pfdSoft:0,mfdSoft:0,pfd:{windMode:1,inset:true,fdFormat:"SNGL",hsiFormat:"360",altUnit:"IN",insetRangeIdx:14,insetLayers:{TRAFFIC:false,TOPO:true,TERRAIN:false,STRMSCP:false,NEXRAD:false,"XM LTNG":false},nrstWindow:false,fplWindow:false,procWindow:false,fplCursorOn:true,insetPan:false,insetPanX:0,insetPanY:0,svt:{terr:false,path:false,hrzn:true,signs:true}},
  mfd:{page:"NAVMAP",prevPage:"NAVMAP",range:20,rangeIdx:16,orient:"N-UP",panX:0,panY:0,ptr:[0,0],fplPtr:false,cursorOn:false,menu:null,info:null,chart:false,
   layers:{TRAFFIC:false,TOPO:true,TERRAIN:false,AIRWAYS:false,STRMSCP:false,NEXRAD:false,"XM LTNG":false,RADAR:false},
@@ -166,8 +166,7 @@ function setFail(name,on){
   " ("+FAIL_NAMES.join(" ")+")");
  S.fail=S.fail||{}; S.fail[name]=!!on;
  const a=S.afcs;
- if(on&&AP_INOP.includes(name)&&a.ap){
-  a.ap=false;a.apDiscUntil=S.time+5;} // AP disconnect, yellow AP flash
+ if(on&&AP_INOP.includes(name)&&a.ap)apOff(true);
  if(on&&["ahrs","gia1","gia2","afcsPitch","afcsRoll"].includes(name))a.yd=false;
  if(on&&FD_INOP.includes(name)){ // no FD: mode annunciations go with it,
   a.fd=false;a.rollCoupled=a.pitchCoupled="";a.rollArmed=a.pitchArmed2="";
@@ -423,7 +422,7 @@ function afcsPress(k){ const a=S.afcs;
  else if(k==="AP"){ // engage refused while AP inoperative, and after an
   // MFD loss it cannot be re-engaged [AFMS]; disconnect always works
   if(!a.ap&&(apInop()||failOn("mfdDisplay")))return;
-  const was=a.ap; a.ap=!a.ap; if(was&&!a.ap)a.apDiscUntil=S.time+5; if(a.ap){a.fd=true;a.apDiscUntil=0; // defaults ROL/PIT when no mode selected [guide]
+  if(a.ap)apOff(false); else{a.ap=a.fd=true;a.apDiscUntil=0;a.apAuto=false; // defaults ROL/PIT when no mode selected [guide]
    if(!a.rollCoupled)a.rollCoupled="ROL"; if(!a.pitchCoupled)a.pitchCoupled="PIT";} }
  // YD: manual only, never auto-engaged with AP [flagged: club 182T has no
  // YD/KAP140 per DECISIONS, but Guy kept GFC700 scope, so YD stays manual]
@@ -506,8 +505,8 @@ function noseAdjust(d){ const a=S.afcs;
 // Controls]: GA switch (panel above throttle), CWS button and red
 // AP DISC switch (pilot control wheel). Not GDU bezel keys.
 function gaPress(){ const a=S.afcs,wasAp=a.ap;
- a.fd=true; a.ap=false; a.cws=false;
- if(wasAp)a.apDiscUntil=S.time+5; // AP annunciation flashes yellow 5 s [guide p481]
+ if(wasAp)apOff(false); // [guide p481]
+ a.fd=true; a.cws=false;
  a.rollCoupled="GA"; a.pitchCoupled="GA"; // wings level, 7-degree pitch-up, both fields annunciate GA
  S.throttle=Math.max(S.throttle,0.85); // no autothrottle on the real unit: the demo pilot adds climb power, else GA at approach power descends [trainer]
  a.rollArmed=""; a.pitchArmed2=""; a.apr=false; // armed modes cancelled; ALTS re-arms below
@@ -524,9 +523,14 @@ function gaPress(){ const a=S.afcs,wasAp=a.ap;
   // activates, but there is no FD to annunciate GA/GA [sec.7.1/AFMS]
  armAlts(); return true; }
 function apDiscPress(){ const a=S.afcs;
- if(a.ap){ a.ap=false; a.cws=false; a.apDiscUntil=S.time+5; return true; }
- if(a.apDiscUntil&&S.time<a.apDiscUntil){ a.apDiscUntil=0; return true; } // press again mutes the disconnect alert [guide]
+ if(a.ap){ apOff(false); return true; }
+ if(apAlert()){ a.apDiscUntil=0; a.apAuto=false; return true; } // acknowledged [guide p. 468]
  return false; }
+// The autopilot goes off, by hand or by itself: AP flashes yellow for 5 seconds,
+// or red until AP DISC is pressed [guide p. 468; AFMS 190-00492-10 p. 7-5]. The
+// flight director is left as it is.
+function apOff(auto){ const a=S.afcs; a.ap=a.cws=false; a.apAuto=auto; a.apDiscUntil=S.time+5; }
+const apAlert=()=>{const a=S.afcs;return a.ap?"":a.apAuto?"auto":a.apDiscUntil&&S.time<a.apDiscUntil?"manual":"";};
 // CWS is momentary: hold to hand-fly with the AP still engaged
 // (servos released, white CWS replaces AP), release to re-engage.
 // New references on release in PIT/ROL/ALT/VS/FLC; HDG/NAV/APR/BC
