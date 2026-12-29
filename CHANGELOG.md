@@ -2,6 +2,11 @@
 
 ## Next
 
+Nav data from a host can carry its localizers too: setNavData({ localizers })
+takes the place of the bundled region's, [] is none at all, and the shapes
+of setNavData, setNavSource and setTerrain are spelled out in
+docs/embedding.md and in the types.
+
 Manifold pressure lapses with altitude, baro setting and temperature:
 ambient pressure is the baro setting lapsed at the ISA rate with the OAT
 scale height, MP scales from the handbook table and is capped below

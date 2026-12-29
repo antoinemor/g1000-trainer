@@ -57,7 +57,7 @@ const PROCDB={
        ARR:[{name:"VALRE ARRIVAL",legs:["SBJ","VALRE","KEWR"],trans:["SBJ","VALRE"],rwy:"04L"}],
        DEP:[{name:"EWR DEPARTURE",legs:["KEWR","VALRE","SBJ"],trans:["SBJ","COL"],rwy:"22R"}]}};
 // Nav data from a host, in place of the bundled region (setNavData), and where to ask for what isn't in it (setNavSource)
-const NAVD={points:false,airways:null,mora:null,map:null,obstacles:null,region:null,cycle:null,source:null};
+const NAVD={points:false,airways:null,mora:null,map:null,obstacles:null,localizers:null,region:null,cycle:null,source:null};
 const hostNav=()=>NAVD.points||!!NAVD.source;
 const navAirways=()=>NAVD.airways||(typeof FAA_AIRWAYS==="undefined"?[]:FAA_AIRWAYS),navMora=()=>NAVD.mora||(typeof FAA_MORA==="undefined"?null:FAA_MORA),
  navMap=()=>NAVD.map||(typeof MAP_DATA==="undefined"?null:MAP_DATA),navObstacles=()=>NAVD.obstacles||(typeof OBSTACLES==="undefined"?[]:OBSTACLES);
@@ -342,7 +342,8 @@ function cdiLabel(){ if(S.cdiSource==="GPS")return "GPS";
 let _locs=null;
 function locOf(lab){ const f=S.nav[navIdx(lab)].a,L=aprLoaded(),own={lat:S.lat,lon:S.lon},key=x=>(+x).toFixed(2);
  if(!_locs){_locs={};const has=new Set(),add=(f,x)=>(_locs[key(f)]||=[]).push(x);
-  if(typeof FAA_LOCS!=="undefined")for(const x of FAA_LOCS){has.add(x.apt+x.rwy);const[lat,lon,elev]=x.thr||[];
+  const locs=NAVD.localizers||(typeof FAA_LOCS==="undefined"?[]:FAA_LOCS); // a host's, in place of the bundled region's
+  for(const x of locs){has.add(x.apt+x.rwy);const[lat,lon,elev]=x.thr||[];
    add(x.freq,{apt:x.apt,rwy:x.rwy,at:{lat:x.lat,lon:x.lon},thr:x.thr&&{lat,lon,elev},p:x.gs?{gp:[elev+x.gs[1],x.gs[0]]}:{},ils:!!x.gs,t:x.t,half:x.w/2});}
   for(const[apt,e]of Object.entries(PROCDB))for(const p of e.APR||[])if(p.freq&&p.rw&&/^[IL]/.test(p.cifp)&&!has.has(apt+p.rwy)){
    const at={lat:p.rw[0],lon:p.rw[1],elev:p.rw[2]},faf=wpt(p.faf);add(p.freq,{apt,rwy:p.rwy,p,at,ils:/^I/.test(p.cifp),t:(faf?brgTo(faf,at):p.crs||0)+S.magvar});}}
@@ -2359,5 +2360,6 @@ function setNavData(d){ const page=WPT_KIND[S.mfd.page]&&wptSel();
   Object.assign(NAVD,{points:true,region:d.region||null,cycle:d.cycle||null}); }
  if(d.procedures){for(const k of Object.keys(PROCDB))delete PROCDB[k];Object.assign(PROCDB,d.procedures);}
  for(const k of ["airways","mora","map","obstacles"])if(d[k])NAVD[k]=d[k];
+ if(d.localizers)NAVD.localizers=d.localizers; // [] too: none of the host's, and none of the bundled region's either
  _locs=_airwayFixes=_arspc=_apts=svt.aptKey=null; for(const w of used)if(!wpt(w.id))WPTS.push(w);
  if(page)S.wptCursor=Math.max(wptRows(S.mfd.page).findIndex(w=>w.id===page.id),0); }
