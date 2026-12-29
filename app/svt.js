@@ -30,7 +30,6 @@ const svtIn=p=>{const d=svt.db;return !!d&&p.lat<d.north-.02&&p.lat>d.north-d.ro
 function svtGround(p){ const d=svt.db,x=clamp((p.lon-d.west)/d.step-.5,0,d.cols-1.001),y=clamp((d.north-p.lat)/d.step-.5,0,d.rows-1.001),
  i=Math.floor(y)*d.cols+Math.floor(x),u=x%1,v=y%1,h=d.h;
  return (h[i]*(1-u)+h[i+1]*u)*(1-v)+(h[i+d.cols]*(1-u)+h[i+d.cols+1]*u)*v; }
-const gpsLost=()=>failOn("gps1")&&failOn("gps2");
 // Why SVT can't be shown; "" when it can [guide troubleshooting: attitude, heading, position, databases]
 function svtWhy(){ return svt.state!=="ready"?"DATA":failOn("ahrs")?"ATTITUDE":hdgFail()?"HEADING":gpsLost()?"GPS":!svtIn(S)?"REGION":svtGl()?"":"DISPLAY"; }
 const svtFull=()=>S.pfd.svt.terr&&!svtWhy();

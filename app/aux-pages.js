@@ -132,17 +132,17 @@ function drawUtility(c){ const u=S.mfd.util,t=S.mfd.trip,T=S.timer,e=S.mfd.editi
 // Synthetic: satellite, azimuth, elevation, strength 0-1, and u used, r ready, f found, x excluded [guide p. 26]. The last three are WAAS's
 const GPS_SATS=[[1,350,8,.05,"f"],[2,32,14,.13,"f"],[4,58,41,.62,"u"],[5,96,30,.55,"u"],[7,121,22,.38,"u"],[9,150,55,.71,"u"],[11,171,17,.34,"x"],[14,204,48,.66,"u"],[16,232,12,.27,"f"],[20,251,33,.58,"u"],[22,287,66,.82,"u"],[27,318,25,.44,"r"],[131,222,37,.52,"r"],[133,245,58,.76,"u"],[135,262,20,.41,"u"]];
 const sbasSt=()=>mfdSoftInit().sbas??=[true,true,true]; // EGNOS, MSAS, WAAS [guide Fig 5-108]
-const sbasOk=()=>sbasSt()[2]&&!failOn("gps"+mfdSoftInit().gpsRx); // over here only WAAS is received
+const sbasOk=()=>sbasSt()[2]&&gpsOk(mfdSoftInit().gpsRx); // over here only WAAS is received
 const raimDate=d=>clockStrings(d).date,raimTime=()=>{const m=mfdSoftInit();return m.raim.time||auxClock(auxMinutes()).split("|")[0];};
 function raimSet(k,v){ const m=mfdSoftInit(); m.raim[k]=v; m.raimState="COMPUTE RAIM?"; m.raimCur=["wpt","time","date"].indexOf(k)+1; return true; }
-const raimText=()=>{const m=mfdSoftInit();return m.raimState!=="COMPUTE"?m.raimState:S.time-m.raimAt<3?"COMPUTING AVAILABILITY":failOn("gps"+m.gpsRx)?"RAIM NOT AVAILABLE":"RAIM AVAILABLE";}; // how long it takes [I]
+const raimText=()=>{const m=mfdSoftInit();return m.raimState!=="COMPUTE"?m.raimState:S.time-m.raimAt<3?"COMPUTING AVAILABILITY":!gpsOk(m.gpsRx)?"RAIM NOT AVAILABLE":"RAIM AVAILABLE";}; // how long it takes [I]
 function gpsTurn(d,outer){ const m=mfdSoftInit(); if(outer){if(m.gpsView==="RAIM")m.raimCur=clamp(m.raimCur+d,0,3);else m.sbasCur=clamp(m.sbasCur+d,0,2);return;} if(m.gpsView!=="RAIM")return;
  if(m.raimCur===0)wpeOpen("MFD",d,"RAIM");
  else if(m.raimCur===1)numOpen("MFD","raim","00.60",m.raim.time||two(Math.floor(auxMinutes()/60))+":"+two(Math.floor(auxMinutes()%60)),(v,s)=>{if(+s.slice(0,2)<24)raimSet("time",s);});
  else if(m.raimCur===2)S.mfd.editing={key:"raim",value:new Date(+(m.editing?m.editing.value:m.raim.date||new Date())+d*864e5)}; } // a day at a time [I]
 function gpsEnt(){ const m=mfdSoftInit(),e=S.mfd.editing; S.mfd.editing=false; if(m.gpsView!=="RAIM"){if(S.mfd.cursorOn)sbasSt()[m.sbasCur]=!sbasSt()[m.sbasCur];return;} // a box checked or not [guide p. 28]
  if(e)raimSet("date",e.value); else if(m.raimCur<3)m.raimCur++; else Object.assign(m,{raimState:"COMPUTE",raimAt:S.time}); }
-function drawGPS(c){ const m=mfdSoftInit(),rx=m.gpsRx,bad=failOn("gps"+rx),diff=sbasOk(),sb=sbasSt(),cx=153,cy=192,fill={u:C.grn,r:C.cyn};
+function drawGPS(c){ const m=mfdSoftInit(),rx=m.gpsRx,bad=!gpsOk(rx),diff=sbasOk(),sb=sbasSt(),cx=153,cy=192,fill={u:C.grn,r:C.cyn};
  const sats=GPS_SATS.map(([n,az,el,s,k])=>[n,az,el,bad||n>100&&!sb[2]?0:s,bad||n>100&&!sb[2]?"f":k]);
  gbox(c,26,25,256,334,"CONSTELLATION");rect(c,191,26,90,24,"#202020","#A0A0A0");txt(c,"NORTH UP",236,38,17,C.w,"c");
  for(const r of[117,64,12]){c.beginPath();c.arc(cx,cy,r,0,7);c.strokeStyle="#A0A0A0";c.lineWidth=1;c.stroke();}

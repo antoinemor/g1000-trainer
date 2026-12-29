@@ -2168,7 +2168,7 @@ console.log("ALL PASS (NRST/TMR)");
  // both GPS: ILS guidance is not GPS. Engine/XPDR/COM likewise.)
  for(const n of ["com1","com2","nav2","gs2","gps1","gps2","xpdr","gea","oilP","cht3","egt2","fuelL","oat","magnetometer"])
   ilsFail([n],t=>A(a().ap&&a().fd&&a().rollCoupled==="LOC1"&&a().pitchCoupled==="GS"&&
-   api.cdiLabel()==="LOC1"&&api.navSignal()&&api.vertDev()?.kind==="GS"&&S.alerts.length,
+   api.cdiLabel()==="LOC1"&&api.navSignal()&&api.vertDev()?.kind==="GS"&&!!S.alerts.length===!["gea","oilP","cht3","egt2","fuelL","oat"].includes(n), // a gauge has its red X only
    "FAILCASCADE ILS "+t+" at FAF: LOC+GS continue, alert "+S.alerts.join(";")));
  ilsFail(["gps1","gps2"],t=>A(a().ap&&a().rollCoupled==="LOC1"&&a().pitchCoupled==="GS",
   "FAILCASCADE ILS both GPS at FAF: LOC+GS continue"));
@@ -2534,6 +2534,7 @@ console.log("ALL PASS (NRST/TMR)");
 
 // --- Oracle Dec 20 2026 ---
 {const A2=A;
+ A2(api.pfdSoftLabels()[11]==="CAUTION","hours later the tanks are empty: LOW FUEL");S.engine.fuelL=S.engine.fuelR=30;
  S.pfdSoft=0;S.alerts=[];S.alertsNew=false;A2(api.pfdSoftLabels()[11]==="ALERTS","ALERTS softkey");
  api.setAlerts(["TEST"]);A2(api.pfdSoftLabels()[11]==="ADVISORY","a new message: ADVISORY [guide p. 590]");S.pfdPanel=null;api.onSoftkey("PFD",11);A2(api.pfdSoftLabels()[11]==="ALERTS"&&S.pfdPanel==="ALERTS","pressed: ALERTS again, its window open");api.onSoftkey("PFD",11);S.alerts=[];
  S.alerts=["A","B","C","D","E"];S.pfd.alertIdx=0;for(let i=0;i<4;i++)api.alertsTurn(1);A2(S.pfd.alertIdx===2,"FMS knob scrolls the Alerts Window to the last message");S.alerts=[];S.pfd.alertIdx=0;
@@ -2793,31 +2794,31 @@ console.log("ALL PASS (NRST/TMR)");
  S.mfd.page="NAVMAP";
  // Failure modes core [App A]
  {const apWas=S.afcs.ap;S.afcs.ap=true;api.setFail("ahrs",true);
-  A2(S.fail.ahrs&&!S.afcs.ap&&S.alerts.includes("ATTITUDE FAIL")&&S.alerts.includes("HDG"),"AHRS fail disconnects AP + ATTITUDE FAIL/HDG alerts");
+  A2(S.fail.ahrs&&!S.afcs.ap&&S.alerts.some(m=>m.startsWith("AHRS1 SERVICE")),"AHRS fail disconnects AP + AHRS1 SERVICE");
   api.setFail("ahrs",false);api.setFail("adc",true);
-  A2(["AIRSPEED FAIL","ALTITUDE FAIL","VERT SPEED FAIL"].every(m=>S.alerts.includes(m)),"ADC fail alerts");
+  A2(S.alerts.some(m=>m.startsWith("AHRS1 TAS")),"ADC: AHRS1 TAS");
   api.setFail("adc",false);api.setFail("magnetometer",true);
-  A2(S.alerts.includes("HDG"),"magnetometer HDG alert");api.setFail("magnetometer",false);
+  A2(S.alerts.some(m=>m.startsWith("HDG FAULT")),"magnetometer HDG FAULT");api.setFail("magnetometer",false);
   let threw=false;try{api.setFail("nope",true);}catch(e){threw=e instanceof TypeError;}
   A2(threw,"setFail unknown name throws");S.afcs.ap=apWas;}
  {api.setFail("gia1",true);A2(!api.navSignal||true,"gia1 set");
-  A2(S.alerts.includes("GIA1 FAILURE"),"GIA1 alert");api.setFail("gia1",false);
-  api.setFail("gps1",true);A2(S.alerts.includes("GPS1 FAIL"),"GPS1 advisory");
-  api.setFail("gps2",true);A2(S.alerts.includes("GPS2 FAIL"),"GPS2 advisory");
+  A2(S.alerts.some(m=>m.startsWith("GIA1 SERVICE")),"GIA1 alert");api.setFail("gia1",false);
+  api.setFail("gps1",true);A2(S.alerts.some(m=>m.startsWith("GPS1 FAIL")),"GPS1 advisory");
+  api.setFail("gps2",true);A2(S.alerts.some(m=>m.startsWith("GPS2 FAIL")),"GPS2 advisory");
   api.setFail("gps1",false);api.setFail("gps2",false);
   S.afcs.ap=true;api.setFail("afcsPitch",true);
   A2(!S.afcs.ap&&!S.afcs.fd,"AFCS pitch fail disconnects AP/FD");
   api.setFail("afcsPitch",false);}
  for(const id of["172S","182T","DA40"]){api.setAircraft(id);
   api.setFail("gea",true);api.setFail("oilP",true);
-  A2(S.alerts.includes("GEA FAILURE"),id+" GEA alert");
+  A2(S.fail.gea&&!S.alerts.length,id+" GEA: red X's, no message");
   api.setFail("gea",false);api.setFail("oilP",false);}
  api.setAircraft("182T");
  {api.setFail("oilP",true);A2(api.eisReadings().oilP===null,"failed sensor readout removed (null, no pointer)");
   api.setFail("oilP",false);api.setFail("cht6",true);api.setFail("egt1",true);
   const r=api.eisReadings();
   A2(r.chts[5]===null&&r.chts[0]!=null&&r.egts[0]===null&&r.egts[1]!=null,"per-cylinder cht6/egt1 fail individually");
-  A2(S.alerts.includes("CHT6 FAILURE")&&S.alerts.includes("EGT1 FAILURE"),"per-cylinder alerts");
+  A2(!S.alerts.length,"a probe has its red X only");
   api.setFail("cht6",false);api.setFail("egt1",false);
   api.setFail("fuelL",true);const fl=api.eisReadings();
   A2(fl.fuelL===null&&fl.fuelR!=null&&fl.galRem!=null,"fuelL fail: L gone, R + totalizer remain");

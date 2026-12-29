@@ -5,6 +5,7 @@ import { spawnSync } from "child_process";
 
 const steps = [
   ["node", ["app/harness.mjs"]],
+  ["node", ["app/test-failures.mjs"]], // failures and annunciations as the guides show them
   ["node", ["tools/test-fuzz.mjs"]], // seeded input fuzz + 1h endurance (4h: --endurance-hours=4)
   ["node", ["tools/build-demo.mjs", "/tmp/g1000-demo-test.html", "--variant=public"]],
   ["node", ["tools/test-perspective.mjs"]],
