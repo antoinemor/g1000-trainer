@@ -204,9 +204,10 @@ its `width`/`height` before mounting, to a whole multiple of
   Returns the chart airport ids.
 - `registerTerrain(terrainModule)` — enable synthetic vision (below).
   Returns `Promise<boolean>`.
-- `fetchWeather()` — opt-in live weather, returns
+- `fetchWeather({ server })` — opt-in live weather, returns
   `Promise<boolean>` (see Licensing). Until called, weather is
-  labelled SAMPLE data.
+  labelled SAMPLE data. Call it again to refresh, every ten minutes
+  or so. `server` is optional: see "Weather no page can read" below.
 - `state` — the internal state object, as an escape hatch. The
   documented `setState` fields are the stable API; internal shape may
   change in minor releases.
@@ -357,6 +358,41 @@ Earth data public domain. Weather defaults to labelled SAMPLE data.
 CC BY 4.0) whose terms are non-commercial/educational —
 check them before enabling live weather in a commercial product, and
 keep the attributions in `NOTICE`.
+
+## Weather no page can read
+
+TFRs, AIREPs, icing and turbulence have public sources, but none that
+a web page may read, so they are N/A unless the host serves them.
+Give `fetchWeather` the address, `{ server: "/api/wx" }`, and it asks:
+
+| Query | Answer |
+|---|---|
+| `product=tfr` | `{ at, areas: [{ id, type, floor, ceiling, poly }] }` |
+| `product=airep` | `{ at, reports: [{ lat, lon, at, fl, aircraft, report }] }` |
+| `product=icing&alt=9000` | `{ at, grid, runs }` |
+| `product=turbulence&alt=21000` | `{ at, grid, runs }` |
+
+- `at` is when the data was put together, in milliseconds. The age box
+  counts from it.
+- A TFR's `id` is its center and number ("ZKC 1/9945"), its `type` the
+  words the unit shows. `floor` and `ceiling` are `{ ft, agl }`, with
+  99999 for no limit, and `poly` is `[[lat, lon], ...]`. Send only
+  those in effect: the unit shows no times.
+- `fl` is feet, or null.
+- `grid` is `{ west, north, dx, dy, w, h }` in degrees, its rows from
+  the north. `runs` is `[value, how many, value, how many, ...]` over
+  its cells: 0 nothing, 1 light, 2 moderate, 3 severe, 4 extreme, and
+  8 more for large droplets. An altitude is asked for when it is
+  chosen, and only the unit's own are.
+
+`examples/weather-server` is one that works, from the FAA's TFR list,
+aviationweather.gov and NOAA's DAFS files on NOMADS.
+
+With a server, a source that failed is asked again after a minute,
+twice. Without one nothing here is asked for, and each call of
+`fetchWeather()` asks its sources once. `{ server: null }` turns it off
+again. The trainer page has it as a build option, off by default:
+`node tools/build-demo.mjs out.html --weather-server=/api/wx`.
 
 ## Versioning
 

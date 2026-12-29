@@ -3,12 +3,15 @@
 //   node tools/build-demo.mjs out.html --variant=full --overlay=/path/private
 // Overlay must contain font-full.js, textures-full.js, optionally wx-ltng.js
 // (defines wxOverlayLtngStart/Tick) injected at /*@overlay-ltng*/ in wx.js.
+// --weather-server=/api/wx: where the page asks for TFRs, AIREPs, icing and
+// turbulence (docs/embedding.md). Without it they are N/A and nobody is asked.
 import fs from "fs"; import path from "path";
 const args=process.argv.slice(2);
 const out=args.find(a=>!a.startsWith("--"));
 const variant=(args.find(a=>a.startsWith("--variant="))||"--variant=public").split("=")[1];
 const overlay=(args.find(a=>a.startsWith("--overlay="))||"").split("=")[1];
-if(!out||!["full","public"].includes(variant)){console.error("usage: build-demo.mjs <out> [--variant=public|full --overlay=DIR]");process.exit(1);}
+const wxServer=(args.find(a=>a.startsWith("--weather-server="))||"").slice(17);
+if(!out||!["full","public"].includes(variant)){console.error("usage: build-demo.mjs <out> [--variant=public|full --overlay=DIR] [--weather-server=URL]");process.exit(1);}
 if(variant==="full"&&!overlay){console.error("full variant requires --overlay private dir");process.exit(1);}
 const root=new URL("..",import.meta.url);
 const strip=s=>{const drop=variant==="public"?"full":"public";return s
@@ -25,6 +28,7 @@ for(const f of [`font-${variant}.js`,...(variant==="public"?["font-inconsolata.j
   if(f==="wx.js"){
     const ltng=variant==="full"&&overlay&&fs.existsSync(path.join(overlay,"wx-ltng.js"))?fs.readFileSync(path.join(overlay,"wx-ltng.js"),"utf8"):"";
     js=js.replace("/*@overlay-ltng*/",ltng);
+    if(wxServer){const none="let wxServer=null;";if(!js.includes(none))throw new Error("wx.js: no place for the weather server");js=js.replace(none,()=>`let wxServer=${JSON.stringify(wxServer).replaceAll("<","\\u003c")};`);}
   }
   html=html.replace(`<script src="${f}"></script>`,"<script>\n"+js+"\n</script>");
 }

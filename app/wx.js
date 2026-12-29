@@ -6,12 +6,16 @@
    - Lightning: NOAA/NWS strike density, 5 mile cells (nowCOAST). It has the places, not each strike
    - METAR, TAF, PIREP, storm cells, G-AIRMET, convective SIGMET, fronts: Iowa State's IEM
    - SIGMET, warnings: api.weather.gov. Cyclones: NHC. Winds, freezing levels, city forecast: Open-Meteo
-   No source a page can read has CIP icing, GTG turbulence, AIREPs or TFRs: those are N/A.
+   No source a page can read has icing, turbulence, AIREPs or TFRs: those are N/A, unless the host of the page
+   serves them itself (fetchWeather({server}), docs/embedding.md).
    Each product has its own state in WX.live. Once one is live, one that isn't is N/A. Without a network
    all of it is a made-up day, labelled SAMPLE DATA. Training only, not for navigation. */
 const WX_EXPIRY={NEXRAD:30,"ECHO TOP":30,"CLD TOP":60,LTNG:30,"CELL MOV":30,"SIG/AIR":60,METAR:90,CITY:90,SFC:60,"FRZ LVL":120,
  WIND:90,COUNTY:60,CYCLONE:60,ICNG:90,PIREP:90,AIREP:90,TURB:180,TFR:60,TAF:60}; // minutes [guide Table 6-1]
-const WX_NONE=["ICNG","TURB","AIREP","TFR"]; // nothing to read them from
+const WX_NONE=["ICNG","TURB","AIREP","TFR"]; // only a host's own server has them
+const WX_LEVEL={ICNG:"icing",TURB:"turbulence"}; // these are read for an altitude, when it is chosen
+let wxServer=null;
+const wxFrom=url=>{wxServer=url||null;};
 const WX_CAT_COL={VFR:"#00FFFF",MVFR:"#00FF00",IFR:"#FFFF00",LIFR:"#FF00FF",UNKNOWN:"#A0A4A6"}; // METAR flags [guide Fig 6-27]
 const WX_DBZ_COL="8e837a908670928968938c5e9590569995599f9c63a5a26daba976b0b080b6b78abcbd93c3c49dc9cba7d0d2b1cdcfb4c6cab4bfc3b4b9beb4b2b7b4acb2b4a6acb4a1a7b49ba2b4969cb58d95b3838eb07987ae707fab6578a85e72a7586da55269a34b64a1455f9f4669a54c79af5188b85798c25ca8cc5cb3c959babf57c3b755cbad53d3a548d68e3bd6722dd65520d63912d61c0dcb130dbb120cac110b9c100b8c0f0a820e0a7a0d09710b09690a0960092b70085c8a058ea504bfbf02f0da00fcdb06f8d20ff3c818efbf22ebb52bedb327f1b21ef5b215f9b10bfeb103f20202df0506cc0809ba0c0ca70f10a40e0ea70a0baa0708ad0404b00101fbebfef5d0feefb4fdea98fde47cfce774fcec74fdf274fdf774fefd75ffa000f69000ee7f00e56e00dd5e00d4"; // from -25 dBZ, one by one
 const WX_TOP_COL="8084847e89897c8d8e7b9293799697799c9d79a2a379a9aa79afb179b5b77abbbd7bc1c37dc7c97fcdcf81d3d684dadd87e0e38be7ea8eedf191f4f811007e14007f17007f1900801c00811e008e2000a52200bc2500d62700ee4a871851921b579e1e5faa2165b5236dc22774ce2a7bda2d83e63089f13386862e90912d9c9c2ca6a72bb0b12abcbd2cc9ca2fd7d833e4e536f3f43a7208097c090a870b0c910d0e9b0f10a51011b11213bc1516c61617d11819c2c2c2c7c7c7cdcdcdd3d3d3d8d8d8dededee3e3e3eaeaeaf0f0f0f5f5f5a300bda500bfa700c2aa00c5ab00c6ad00c9b000cbb200ceb400d1b600d3"; // from the ground, every 1,000 ft
@@ -48,7 +52,7 @@ const WX={
  ages:{NEXRAD:7,"ECHO TOP":12,"CLD TOP":22,LTNG:4,"CELL MOV":9,"SIG/AIR":18,PIREP:12,TAF:20,
        METAR:24,CITY:28,SFC:11,"FRZ LVL":26,WIND:15,COUNTY:11,CYCLONE:20},
  metars:{},tafs:{},tafHref:{},windGrid:[],wind:[],grids:{},ltng:[],cells:[],
- sigair:[],county:[],frz:[[]],sfc:[],sfcFcst:{},city:[],pireps:[],cyclones:[],live:{}, // live[PROD]={src,at,fetchedAt,cn?}
+ sigair:[],county:[],frz:[[]],sfc:[],sfcFcst:{},city:[],pireps:[],cyclones:[],aireps:[],tfrs:[],levels:{},live:{}, // live[PROD]={src,at,fetchedAt,cn?}
 };
 // The sample's showers: where, how wide in NM, and how strong in the middle
 const WX_BLOBS=[[41.25,-74.75,16,51],[41.05,-74.55,11,44],[40.85,-75.05,13,40],[41.45,-74.35,9,35],[40.55,-74.85,8,30]];
@@ -116,12 +120,14 @@ function wxSample(){
 }
 wxSample();
 function wxMarkLive(prod,src,at,more){WX.live[prod]={src,at:at||Date.now(),fetchedAt:Date.now(),...more};WX.source="LIVE";WX.fetchedAt=Date.now();}
-function wxIsLive(prod){return !!WX.live[prod];}
+// What is known of a product: for icing and turbulence, at the altitude chosen
+const wxLiveRec=prod=>WX_LEVEL[prod]?WX.levels[prod+wxAlt(prod)]:WX.live[prod];
+function wxIsLive(prod){return !!wxLiveRec(prod);}
 // Not available: no source, or it can't be reached while others can
-const wxNA=prod=>WX_NONE.includes(prod)||WX.source==="LIVE"&&!WX.live[prod];
+const wxNA=prod=>!wxLiveRec(prod)&&(WX_NONE.includes(prod)||WX.source==="LIVE");
 const wxSourceShort=()=>WX.source==="LIVE"?"":"SAMPLE DATA";
 // The age is from when a product was put together: yellow past half of its expiry, gone at it [guide p. 291]
-function wxAgeMin(prod,cn){ const lv=WX.live[prod]; return lv?Math.max(0,(Date.now()-(cn?lv.cn:lv.at))/60000):(WX.ages[prod]??0)+(Date.now()-_wxNow)/60000; }
+function wxAgeMin(prod,cn){ const lv=wxLiveRec(prod); return lv?Math.max(0,(Date.now()-(cn?lv.cn:lv.at))/60000):(WX.ages[prod]??0)+(Date.now()-_wxNow)/60000; }
 function wxExpired(prod){return wxNA(prod)||wxAgeMin(prod)>=(WX_EXPIRY[prod]||60);}
 // One station's METAR, or nothing: the product expiring removes it [guide p. 291],
 // and so does its own observation reaching the METAR expiry, however fresh the
@@ -484,12 +490,22 @@ async function wxFetchCounty(){ const kinds={"Severe Thunderstorm Warning":"TSTO
  WX.county=(d.features||[]).filter(f=>f.geometry&&f.geometry.type==="Polygon"&&kinds[f.properties.event]).map(f=>{const r=f.geometry.coordinates[0],x=r.map(q=>q[0]),y=r.map(q=>q[1]),w=(f.properties.areaDesc||"").split(";").map(a=>a.split(",")[0].trim().toUpperCase()).filter(Boolean);
   return{kind:kinds[f.properties.event],where:w.join(", ")+(w.length>1?" COUNTIES":" COUNTY"),lat:(Math.min(...y)+Math.max(...y))/2,lon:(Math.min(...x)+Math.max(...x))/2};});
  wxMarkLive("COUNTY","NWS"); }
+/* ---- What the host's server has ---- */
+const wxHost=async q=>(await wxGet(wxServer+(wxServer.includes("?")?"&":"?")+q,30000)).json();
+async function wxFetchTfr(){ const d=await wxHost("product=tfr"); WX.tfrs=d.areas.map(t=>({id:t.id,type:t.type,c:t.ceiling.ft,cAgl:t.ceiling.agl,f:t.floor.ft,fAgl:t.floor.agl,r:t.poly.flatMap(([la,lo])=>[lo,la])}));wxMarkLive("TFR","FAA",d.at); }
+async function wxFetchAirep(){ const d=await wxHost("product=airep"); WX.aireps=d.reports;wxMarkLive("AIREP","AWC",d.at); }
+// Cells of an altitude, sent as [value, how many, ...]. The last few altitudes are kept
+async function wxFetchLevel(prod){ const ft=wxAlt(prod),k=prod+ft,o=WX.levels[k]; if(!wxServer||!ft||o&&Date.now()-o.fetchedAt<9*60e3)return;
+ const d=await wxHost(`product=${WX_LEVEL[prod]}&alt=${ft}`),q=d.grid,g=wxGrid(q.west,q.north,q.dx,q.dy,q.w,q.h,0); let i=0; for(let n=0;n<d.runs.length;n+=2){g.v.fill(d.runs[n],i,i+d.runs[n+1]);i+=d.runs[n+1];} if(i!==g.v.length)throw new Error("cells");
+ delete WX.levels[k];WX.levels[k]={src:"NOAA",at:d.at,fetchedAt:Date.now(),g};WX.source="LIVE"; const all=Object.keys(WX.levels);if(all.length>6)delete WX.levels[all[0]]; }
+const wxAskLevel=prod=>{if(WX_LEVEL[prod]&&wxServer)wxFetchLevel(prod).catch(e=>{WX.error=prod+" "+e.message;});};
 async function wxFetchLive(only){
  if(typeof fetch==="undefined")return false;
  const jobs=[["METAR",wxFetchMetar],["TAF",wxFetchTaf],["SIG/AIR",wxFetchSigmet],
   ["PIREP",wxFetchPirep],["CELL MOV",wxFetchCells],["WIND",()=>wxFetchWindFrz().then(()=>wxFetchCloud().catch(e=>{WX.error="CLD TOP "+e.message;}))],
   ["NEXRAD",wxFetchNexrad],["ECHO TOP",wxFetchTops],["LTNG",wxFetchLtng],["COUNTY",wxFetchCounty],["SFC",wxFetchSfc],["CITY",wxFetchCity],
-  ["CYCLONE",wxFetchCyclone]];
+  ["CYCLONE",wxFetchCyclone],
+  ...wxServer?[["TFR",wxFetchTfr],["AIREP",wxFetchAirep],...Object.keys(WX_LEVEL).filter(wxOn).map(k=>[k,()=>wxFetchLevel(k)])]:[]];
  const now=jobs.filter(j=>!only||only.includes(j[0])),res=await Promise.allSettled(now.map(([,fn])=>fn())); WX.failed=[];
  let ok=0;
  res.forEach((r,i)=>{if(r.status==="fulfilled")ok++;
