@@ -204,6 +204,7 @@ its `width`/`height` before mounting, to a whole multiple of
   Returns the chart airport ids.
 - `registerTerrain(terrainModule)` — enable synthetic vision (below).
   Returns `Promise<boolean>`.
+- `setTerrain(terrain)` — optional: terrain of your own instead (below).
 - `fetchWeather({ server })` — opt-in live weather, returns
   `Promise<boolean>` (see Licensing). Until called, weather is
   labelled SAMPLE data. Call it again to refresh, every ten minutes
@@ -288,6 +289,37 @@ airplanes have no SYN VIS:
 import * as terrain from "g1000-trainer/terrain";
 await g.registerTerrain(terrain);  // or pass { terrain } to createG1000
 ```
+
+### Terrain of your own (optional)
+
+`g1000-trainer/terrain` is about 100 NM around Caldwell. `setTerrain()`
+takes yours in its place, at once, for synthetic vision, the maps'
+topography, Profile View and the terrain alerts. Call it again with the next
+piece as the airplane flies on:
+
+```js
+g.setTerrain(null);  // the first is on its way: nothing is said to be missing
+g.setTerrain({
+  north: 41, west: -106.5, step: 0.0025,  // edges, and the side of a cell, in degrees
+  cols: 1200, rows: 800,
+  h,         // Int16Array: ft MSL at the middle of each cell, from the north west, row by row
+  wet,       // Uint8Array: 255 where a cell is water, else 0
+  // and, if you have them:
+  shores,    // [{ b: [west, south, east, north], sea: [ring], lakes: [ring] }], a ring [lon, lat, ...]
+  wide,      // { north, west, step, cols, rows, h }: coarser and wider, for the far ranges
+  runways,   // { KDEN: [["08", lat, lon, ft, "26", lat, lon, ft, width in ft]] }
+  region: "MOUNTAIN USA",  // on AUX - System Status
+});
+```
+
+- Synthetic vision looks some 60 NM ahead. Where the terrain ends the unit
+  says TER N/A. A device's WebGL limits `cols` and `rows`, to 4,096 on some.
+- `setTerrain(null)` keeps what there is while the airplane is over it.
+- Runways are drawn, and alerts held back near them, for airports that are
+  among the waypoints: `addWaypoints()` with `kind: "APT"`. Without
+  runways, a landing gives terrain alerts.
+- The maps draw it over their land, which `core` doesn't have.
+- Yours stays if the module is registered as well. The arrays are not copied.
 
 ### Troubleshooting
 

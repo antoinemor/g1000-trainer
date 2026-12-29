@@ -615,6 +615,30 @@ A(true, "render with charts registered");
 A(await a.registerTerrain(await import("../dist/terrain.js")) === true, "terrain registers");
 a.state.pfd.svt.terr = true; a.render(); a.state.pfd.svt.terr = false;
 A(true, "SYN TERR without WebGL: the plain attitude");
+// Terrain of a host's own, made up here: level ground, two degrees square, around the airplane and then elsewhere.
+{
+  const terrain = await import("../dist/terrain.js"), n = 80, flat = (north, west, ft, more) => ({ north, west, step: 2 / n, cols: n, rows: n, h: new Int16Array(n * n).fill(ft), wet: new Uint8Array(n * n), ...more });
+  const x = createG1000({ aircraft: "172S" }), s = x.state, fly = () => { for (let i = 0; i < 30; i++) x.step(0.05); x.drawPFD(ctx2d()); x.drawMFD(ctx2d()); return s.terAlert; };
+  const vis = g => { g.state.pfdSoft = 0; const l = []; for (const page of [null, "PFD"]) { if (page) g.softkey("PFD", g.softkeyLabels("PFD").indexOf(page)); l.push(...g.softkeyLabels("PFD")); } g.softkey("PFD", g.softkeyLabels("PFD").indexOf("BACK")); return l.includes("SYN VIS"); };
+  A(!vis(x) && !fly(), "a page that gives no terrain has no SYN VIS on the 172S, as before");
+  x.setFlightPlan([]); x.setState({ lat: 39.5, lon: -105.2, alt: 9500, gs: 120, trk: 90, hdg: 90, vs: 0, magvar: 8 });
+  x.setTerrain(null); A(!fly() && s.mfd.terPop !== true, "null: drawn while it is on its way, no alert");
+  x.setTerrain(flat(40, -106, 9000)); A(vis(x) && fly() && s.terAlert.kind === "TERRAIN", "SYN VIS, and a terrain alert 500 ft over ground of 9,000 ft");
+  x.setTerrain(null); A(fly(), "null again: what there is stays while the airplane is over it");
+  x.setTerrain(flat(40, -106, 100)); A(!fly(), "no alert over the low ground that takes its place");
+  x.setState({ lat: 30.5, lon: -95, alt: 9500, altTrue: 9500 }); A(!fly(), "none where the terrain has ended");
+  x.setTerrain(flat(31, -96, 9000)); A(fly(), "and one again over the next region");
+  x.setState({ lat: 39.5, lon: -105.2, alt: 9500, altTrue: 9500 }); x.setTerrain(null); A(!fly(), "null somewhere else: the alert goes with the last region");
+  x.addWaypoints([{ id: "KAAA", kind: "APT", lat: 39.5, lon: -105.2, elev: 9000 }]); x.setState({ lat: 39.5, lon: -105.25, alt: 9150, altTrue: 9150, gs: 90, vs: 0 });
+  x.setTerrain(flat(40, -106, 9000)); const without = !!fly(); x.setState({ lat: 39.5, lon: -105.202, alt: 9100, altTrue: 9100 });
+  x.setTerrain(flat(40, -106, 9000, { runways: { KAAA: [["09", 39.5, -105.21, 9000, "27", 39.5, -105.18, 9000, 100]] } })); A(without && !fly(), "none over a runway of the host's");
+  const said = d => { try { x.setTerrain(d); return ""; } catch (e) { return e instanceof TypeError ? e.message : "?"; } }, ok = flat(40, -106, 100);
+  A(/each cell/.test(said({ ...ok, h: new Int16Array(3) })) && /each cell/.test(said({ ...ok, wet: new Uint8Array(3) })) && /Int16Array/.test(said({ ...ok, h: [...ok.h] })) && /^setTerrain: wide/.test(said({ ...ok, wide: { ...ok, rows: 2 } })), "arrays of the wrong size or kind are refused");
+  const low = async g => { const known = await g.registerTerrain(terrain); g.setState({ lat: 41, lon: -74.4, alt: 700, altTrue: 700, gs: 120, trk: 0, hdg: 0, vs: 0, terInh: false }); for (let i = 0; i < 30; i++) g.step(0.05); return known && !!g.state.terAlert; };
+  A(await low(createG1000({ aircraft: "172S" })) && !(await low(x)), "the host's stays if the module comes after"); x.destroy();
+  const y = createG1000({ aircraft: "172S" }), coming = y.registerTerrain(terrain); y.setTerrain(flat(41.5, -75, 9000)); await coming;
+  y.setState({ lat: 40.9, lon: -74.3, alt: 9500, gs: 120, vs: 0 }); for (let i = 0; i < 30; i++) y.step(0.05); A(y.state.terAlert, "or while the module is unpacked"); y.destroy();
+}
 // No signal: no deviation bar or TO/FROM; NO DATA in the bearing windows [guide p57-62].
 {
   const drawn = [];

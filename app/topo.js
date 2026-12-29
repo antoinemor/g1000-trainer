@@ -29,7 +29,7 @@ function topoBounds(m,...v){ const p=[[m[0],m[1]],[m[0]+m[2],m[1]],[m[0],m[1]+m[
 function topoGrid(m,v,o,d=svt.db){ let n=d===svt.wide||m[3]/v[2]<28?0:2; while(d.step*60*2**n*v[2]<1.6&&n<7)n++;
  const g=topoLevel(n,d),st=g.step,vb=topoBounds(m,...v),snap=(a,max,up)=>clamp((up?Math.ceil(a/32+.5):Math.floor(a/32-.5))*32,0,max);
  const x0=snap((vb[0]-d.west)/st,g.cols),x1=snap((vb[2]-d.west)/st,g.cols,1),y0=snap((d.north-vb[3])/st,g.rows),y1=snap((d.north-vb[1])/st,g.rows,1);
- return{d,g,st,x0,y0,w:x1-x0,h:y1-y0,o,key:[d.cols,n,x0,y0,x1,y1,o.alt].join()}; }
+ return{d,g,st,x0,y0,w:x1-x0,h:y1-y0,o,key:[d===svt.wide,n,x0,y0,x1,y1,o.alt].join()}; }
 function topoPaint(t){ const{g,x0,y0,w,h,o}=t,px=new Uint8ClampedArray(w*h*4),lut=new Map(),
  col=e=>{let c=lut.get(e);if(!c)lut.set(e,c=o.alt==null?topoColor(e):terrainColor(e,o.alt));return c;};
  for(let y=0,i=0;y<h;y++)for(let x=0,j=(y0+y)*g.cols+x0;x<w;x++,i+=4){const c=col(g.h[j++]);px[i]=c[0];px[i+1]=c[1];px[i+2]=c[2];px[i+3]=255;}

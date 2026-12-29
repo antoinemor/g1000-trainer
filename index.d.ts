@@ -262,6 +262,30 @@ export interface G1000Options {
   deriveTrack?: boolean;
 }
 
+/** Elevations on a grid, row by row from the north west corner. */
+export interface TerrainGrid {
+  /** Its north and west edges, and the side of a cell, in degrees. */
+  north: number;
+  west: number;
+  step: number;
+  cols: number;
+  rows: number;
+  /** Feet above the sea, at the middle of each cell. */
+  h: Int16Array;
+}
+export interface TerrainData extends TerrainGrid {
+  /** 255 where a cell is water, else 0. */
+  wet: Uint8Array;
+  /** The water's outlines for the maps, in tiles of any size: rings of lon, lat, lon, lat... b: west, south, east, north. */
+  shores?: { b: [number, number, number, number]; sea: number[][]; lakes: number[][] }[];
+  /** Coarser and wider, for the maps' far ranges. */
+  wide?: TerrainGrid;
+  /** By airport: both ends, and the width in feet. */
+  runways?: Record<string, [id: string, lat: number, lon: number, ft: number, id: string, lat: number, lon: number, ft: number, width: number][]>;
+  /** What AUX - System Status calls it. */
+  region?: string;
+}
+
 export interface G1000Instance {
   readonly version: string;
   /**
@@ -329,6 +353,12 @@ export interface G1000Instance {
   registerCharts(chartsModule: unknown): string[];
   /** Pass the g1000-trainer/terrain module, for synthetic vision (SYN VIS). */
   registerTerrain(terrainModule: unknown): Promise<boolean>;
+  /**
+   * Optional: terrain of your own around the airplane in place of the
+   * module's, again as it flies on. null: it is on its way. Throws a
+   * TypeError if an array's size is wrong. See docs/embedding.md.
+   */
+  setTerrain(terrain: TerrainData | null): void;
   /**
    * Opt-in live weather fetch. Hosted free tiers are
    * non-commercial/educational — see NOTICE. Default is SAMPLE data.

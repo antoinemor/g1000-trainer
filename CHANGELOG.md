@@ -15,6 +15,11 @@ airplane back. Open chevrons, the target altitude beside the selected one
 and kept while held, the armed modes in the guide's order. None in dead
 reckoning.
 
+Terrain from a host, for anywhere, not only around Caldwell: setTerrain()
+takes heights and water around the airplane, again as it flies on, for
+synthetic vision, topography and the terrain alerts. Without it nothing
+changes.
+
 ## 0.13.0 — 2026-12-29
 
 Failures/CAS/DR, AP disconnect, PROC direct-to, smoke matrix, golden screenshots, efficiency. NOTE: state.alerts texts now whole guide messages.
