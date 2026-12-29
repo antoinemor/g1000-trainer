@@ -409,6 +409,7 @@ const rollModeText=m=>m.replace(/^(LOC)[12]$/,"$1").replace(/^VOR[12]$/,S.afcs.a
 // 22 degrees at most, 10 once tracking a VOR or localizer, and no more than a standard rate turn takes [guide Table 7-3];
 // tracking: under one dot and within 10 degrees of the course [I]
 const stdBank=()=>Math.atan(Math.max(S.tas,60)*0.51444*3*Math.PI/180/9.81)*180/Math.PI;
+const turnBank=()=>Math.min(15,stdBank()*0.9); // turns at a waypoint [guide p. 629], with some to spare
 function bankLimit(){ const m=S.afcs.rollCoupled,nav=/^(VOR|LOC|BC)/.test(m);
  if(nav&&Math.abs(cdiDev())<0.5&&Math.abs(angDiff(S.crs+(m==="BC"?180:0),S.trk))<10)return Math.min(10,stdBank());
  return nav||m==="HDG"||m==="GPS"?Math.min(22,stdBank()):25; }
@@ -776,13 +777,13 @@ function gpsSteerRoll(){ const d=activeDest(); if(!d)return 0;
 // its course, and how far (NM) and how long (s) until it begins.
 // The turn at w from a to b, by the airplane's speed: where it begins and its points [guide Table 5-7]
 function turnArc(a,w,b){ const inb=brgTo(w,a)+180,t=angDiff(brgTo(w,b),inb),k=Math.tan(Math.min(Math.abs(t),120)/2*Math.PI/180); if(Math.abs(t)<3||Math.abs(t)>150)return null;
- const v=Math.max(S.gs,60),lead=Math.min(v*v/(11.26*Math.tan(Math.min(15,stdBank()*0.9)*Math.PI/180))/6076*k,distNm(a,w)*.45,distNm(w,b)*.45),r=lead/Math.tan(Math.abs(t)/2*Math.PI/180),s=t>0?1:-1;
+ const v=Math.max(S.gs,60),lead=Math.min(v*v/(11.26*Math.tan(turnBank()*Math.PI/180))/6076*k,distNm(a,w)*.45,distNm(w,b)*.45),r=lead/Math.tan(Math.abs(t)/2*Math.PI/180),s=t>0?1:-1;
  const mid=destPt(destPt(w,inb+180,lead),inb+90*s,r),n=2*Math.max(1,Math.ceil(Math.abs(t)/16)),pts=[]; for(let i=0;i<=n;i++)pts.push(destPt(mid,inb-90*s+t*i/n,r));
  return{lead,pts}; }
 function turnAhead(){ const i=legTo(),a=activeDest(),b=i>=0&&planPt(i+1),L=aprLoaded();
  if(!a||!b||S.obs||S.proc.susp||holdFor(i)||L&&i>=L.mapIdx&&(i===L.mapIdx||a.kind==="ALT")||distNm(a,b)<0.1)return null;
  const own={lat:S.lat,lon:S.lon},inb=dtkLeg(),crs=brgTo(a,b),turn=angDiff(crs,inb);
- const r=S.gs*S.gs/(11.26*Math.tan(15*Math.PI/180))/6076,lead=Math.min(r*Math.tan(Math.min(Math.abs(turn),120)/2*Math.PI/180),distNm(a,b)/2);
+ const r=S.gs*S.gs/(11.26*Math.tan(turnBank()*Math.PI/180))/6076,lead=Math.min(r*Math.tan(Math.min(Math.abs(turn),120)/2*Math.PI/180),distNm(a,b)/2);
  const left=distNm(own,a)*Math.cos(angDiff(brgTo(own,a),inb)*Math.PI/180)-lead;
  return{next:b,crs,turn,left,secs:S.gs>20?left/S.gs*3600:Infinity}; }
 function legSteerRoll(){ return gpsSteerRoll(); }

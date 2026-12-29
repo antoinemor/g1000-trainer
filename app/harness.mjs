@@ -4337,6 +4337,9 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
   S.roll=18;S.nav[0].a=b.freq;fly(.1);const now=a.rollCoupled+"/"+a.rollArmed,cmd=api.fdCommands().rollCmd,far=Math.abs(api.cdiDev());fly(5);A(now==="ROL/VOR1"&&cmd===0&&far>.5&&Math.abs(S.roll)<2&&!a.rollLost,"SBJ tuned: "+now+", bars ask "+cmd+" degrees");
   S.crs=Math.round(api.brgTo(S,b));S.hdg=S.trk=S.crs;fly(.2);A(a.rollCoupled==="VOR1"&&!a.rollArmed,"needle centered: "+a.rollCoupled);
   a.rollCoupled="VOR1";S.nav[0].a=117.95;fly(.1);A(a.rollCoupled==="ROL"&&a.rollLost==="VOR1"&&!a.rollArmed,"no station on it: VOR flashes, as before");}
+ // A turn at a waypoint flown slowly begins early enough for a standard rate turn
+ {const out=[];for(const[tas,thr]of[[70,.3],[80,.3],[95,.4],[130,.62]]){at({tas,ias:tas*.93,throttle:thr});S.fpl=["KCDW","DOWDY","KTEB"];S.fplActive=0;const f=api.wpt("KCDW"),d=api.wpt("DOWDY"),b=api.brgTo(f,d);Object.assign(S,api.destPt(d,b+180,2.5));S.hdg=S.trk=b;a.rollCoupled="GPS";let wide=0,on=false;for(let i=0;i<40*170;i++){S.tas=tas;api.stepSim(1/40);if(api.legTo()===2){on=true;const w=api.wpt("KTEB");wide=Math.max(wide,-api.xtkNm());}}out.push(tas+" KTAS "+wide.toFixed(2)+" NM");if(!on||wide>.05)out.bad=true;}
+  A(!out.bad,"rolled out on the next leg, past it by "+out.join(", "));}
  // CWS by hand: turns the flight director on, and sets the bars while it is held [guide p. 440, Table 7-1]
  {at({},{ap:false,fd:false,rollCoupled:"",pitchCoupled:""});api.cwsPress(true);S.roll=14;S.pitch=6;fly(.05);const c=api.fdCommands(),on=a.fd+" "+a.rollCoupled+" "+a.pitchCoupled,held=[r1(c.rollCmd),r1(c.pitchCmd)],now=[r1(S.roll),r1(S.pitch)];api.cwsPress(false);fly(.05);S.roll=0;S.pitch=0;const d=api.fdCommands();
   A(on==="true ROL PIT"&&held.join()===now.join()&&Math.abs(d.rollCmd-14)<1.5&&Math.abs(d.pitchCmd-6)<1&&!a.cws,"CWS, all off: "+on+", bars follow "+held+", then ask "+r1(d.rollCmd)+", "+r1(d.pitchCmd));
