@@ -1267,7 +1267,7 @@ const procService=p=>{const v=procLevel(p);return needsSbas(v)&&!sbasUp()?"LNAV"
 const aprDown=L=>!!L&&needsSbas(L.service)&&(!!L.down||!sbasUp()),aprService=L=>L&&(aprDown(L)?"LNAV":L.service);
 // NO GP in place of the glidepath, once past the FAF [guide p. 56]
 const noGp=()=>{const L=aprLoaded();return cdiLabel()==="GPS"&&aprDown(L)&&L.service!=="LP"&&onApproach()&&!S.proc.susp&&legTo()>fafIdx();};
-globalThis.noGp=noGp;
+Object.assign(globalThis,{noGp,timerEnt});
 // Approach = separate region BELOW destination in the FPL [guide]: enroute
 // portion stays, header + transition/approach legs + missed legs appended.
 // Loading a new approach replaces the old region. LOAD does not navigate it;
@@ -1598,7 +1598,7 @@ function arriving(){ if(S.setup.arvAlert==="ON")return S.arvAt!=null&&S.time-S.a
 // A turn that takes more than 25 degrees of bank to stay on the course, 15 seconds ahead [guide p. 603; the 25 I]
 function steepAhead(){ const i=legTo(),w=i>0&&!S.proc.vtf&&planPt(i),b=w&&planPt(i+1),L=aprLoaded(); if(!w||!b||S.gs<30||noPos()||S.cdiSource!=="GPS"||S.obs||L&&i===L.mapIdx||[w,b].some(q=>q.kind==="ALT")||holdFor(i)||S.hold&&S.hold.active)return false;
  const inb=S.directTo?brgTo(S,w):brgTo(w,planPt(i-1))+180,t=Math.abs(angDiff(brgTo(w,b),inb)),r=S.gs*S.gs/(11.26*Math.tan(25*Math.PI/180))/6076,lead=r*Math.tan(Math.min(t,170)/2*Math.PI/180);
- if(t<150&&lead<=distNm(w,b)*.5)return false; const arc=turnAhead(),left=arc?arc.left:distNm(S,w); return left/S.gs*3600<=15; }
+ if(t<150&&lead<=distNm(w,b)*.5)return false; const arc=turnAhead(),left=arc?arc.left:distNm(S,w); return left>=0&&left/S.gs*3600<=15; }
 function turnPrompt(){ if(arriving())return "Arriving at waypoint"; const h=holdFor(legTo());
  // The entry the unit recommends, in the Navigation Status Box before the
  // fix is crossed [G1000 Pilot's Training Guide, Procedures]; how long
