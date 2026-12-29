@@ -408,6 +408,19 @@ S.setup.clsD="ON";S.setup.clsB="ON";S.lat=40.895;S.lon=-74.30;S.alt=2500;
  S.altTrue=alt0;S.lat=40.895;S.lon=-74.30;S.mfd.page=page0;
  S.declutterLevel=decl0;S.mfd.layers.TERRAIN=terr0;}
 console.log("ALL PASS");
+// --- PROC after a direct-to: the airport it goes to [guide p. 167, 236: the airport that is the active waypoint, else the destination] ---
+{const was={fpl:S.fpl,fplActive:S.fplActive,procAirport:S.procAirport,cdiSource:S.cdiSource,crs:S.crs,crsKept:S.crsKept},L0=S.proc.loaded;
+ const go=(plan,to)=>{S.fpl=plan;S.fplActive=0;S.directTo=null;S.dtoIndex=null;S.proc.loaded={APR:null,ARR:null,DEP:null};S.proc.active=false;S.procAirport="KCDW";if(to)api.dtoActivate(to);},
+  first=kind=>{api.procOpen();api.procKind(kind);return S.procAirport;};
+ for(const[plan,to,apt,what]of[[[],"KHPN","KHPN","no flight plan"],[["KCDW","DOWDY","KTEB"],"KHPN","KHPN","an airport that isn't in it"],[["KCDW","KHPN","KTEB"],"KHPN","KHPN","an airport on the way"],
+   [["KCDW","DOWDY","KTEB"],"DOWDY","KTEB","a fix: the destination"],[["KCDW","KTEB"],"SAX","KTEB","a VOR that isn't in it: the destination"],[["KCDW","DOWDY","KTEB"],null,"KTEB","no direct-to: the destination"]])
+  for(const kind of["APR","ARR"]){go([...plan],to);A(first(kind)===apt,"PROC "+kind+", "+what+": "+S.procAirport);}
+ go(["KCDW","DOWDY","KTEB"],"KHPN");A(first("DEP")==="KCDW","a departure is from the first airport");go([],"KHPN");A(first("DEP")==="KHPN","or from the direct-to one without a plan");
+ go(["KCDW","KTEB"]);api.procLoad("KTEB",0);api.dtoActivate("KHPN");A(first("APR")==="KHPN"&&S.proc.idx===0,"also with an approach loaded elsewhere: "+S.procAirport);
+ go(["KCDW","KTEB"]);api.procLoad("KTEB",1);{const f=api.aprLoaded().faf;api.dtoActivate(f);A(first("APR")==="KTEB"&&S.proc.idx===1,"direct to a fix of the approach: that approach");}
+ for(const plan of[[],["KCDW","DOWDY","KTEB"]]){go(plan,"KHPN");first("APR");const p=api.procSel();A(api.procApply("APR",S.procAirport,p,api.transOf(p)[0],false)&&api.aprLoaded().apt==="KHPN"&&S.fpl.includes(api.aprLoaded().faf),"and its approach loads: "+S.fpl.join());}
+ {const cat=S.mfd.catalog;S.mfd.catalog=[{legs:["KCDW","KTEB"]}];go([],"KHPN");S.proc.into=0;api.procKind("APR");A(S.procAirport==="KTEB","a stored flight plan has its own destination: "+S.procAirport);S.proc.into=null;S.mfd.catalog=cat;}
+ api.clearPlan();Object.assign(S,was);S.directTo=null;S.dtoIndex=null;S.proc.loaded=L0;}
 // --- PROC trainer layout/flow (window -> loading -> load/activate/VTF/missed) ---
 S.fpl=["KCDW","DOWDY","KTEB"];S.fplActive=0;S.directTo=null;
 S.proc.loaded={APR:null,ARR:null,DEP:null};S.proc.active=false;
