@@ -379,6 +379,21 @@ the `core` entry there is no bundled data at all.
   worked out from the approaches.
 - `setState({ magvar })` follows the airplane: variation, east positive.
 
+## Terrain of your own
+
+`g1000-trainer/terrain` is about 100 NM around Caldwell. `setTerrain({
+north, west, step, cols, rows, h, wet, shores, wide, runways, region })`
+puts yours in its place: synthetic vision, the maps' topography and the
+terrain alerts all use it. Call it again as the airplane flies on, and
+`setTerrain(null)` while the first of it is on its way.
+
+- `h` is an `Int16Array` of feet and `wet` a `Uint8Array`, 255 for water,
+  row by row from the north west corner. Synthetic vision looks some 60 NM
+  ahead. A device's WebGL limits a side, to 4,096 cells on some.
+- `shores` are the water's outlines for the maps, `wide` a coarser grid
+  for their far ranges, `runways` both ends of each runway by airport.
+- Outside of it the unit says TER N/A.
+
 ## Weather no page can read
 
 TFRs, AIREPs, icing and turbulence have public sources, but none that

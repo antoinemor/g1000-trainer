@@ -7,6 +7,9 @@ only around Caldwell. Places that share an identifier are told apart, and
 localizers can be the FAA's own. The nearest VOR on a frequency is the one
 received, up to 130 NM.
 
+Terrain from a host: setTerrain(), for anywhere, renewed as the airplane
+flies on.
+
 For hosts that draw their own bezel: push(), stdBaro(), swap(), tuned(),
 type(), typing(), panning() and pan(); knob() takes ALT's outer ring, and
 FMS and RANGE do on either display what the bezel's own knobs do.

@@ -254,6 +254,26 @@ export interface G1000Options {
   deriveTrack?: boolean;
 }
 
+/** Elevations on a grid, row by row from the north west. */
+export interface TerrainGrid {
+  /** Its north and west edges, and the side of a cell, in degrees. */
+  north: number; west: number; step: number;
+  cols: number; rows: number;
+  /** Feet, for the middle of each cell. */
+  h: Int16Array;
+}
+export interface TerrainData extends TerrainGrid {
+  /** 255 where a cell is water, else 0. */
+  wet: Uint8Array;
+  /** The water's outlines for the maps, in tiles of any size: rings of lon, lat, lon, lat..., filled even-odd. */
+  shores?: { /** West, south, east, north. */ b: [number, number, number, number]; sea: number[][]; lakes: number[][] }[];
+  /** Coarser and wider, for the far ranges. */
+  wide?: TerrainGrid;
+  /** By airport: [id, lat, lon, ft, id, lat, lon, ft, width ft], both ends. */
+  runways?: Record<string, (string | number)[][]>;
+  /** What the MFD's database list calls it. */
+  region?: string;
+}
 export interface NavData {
   points?: object[];
   procedures?: Record<string, object>;
@@ -382,6 +402,11 @@ export interface G1000Instance {
   registerCharts(chartsModule: unknown): string[];
   /** Pass the g1000-trainer/terrain module, for synthetic vision (SYN VIS). */
   registerTerrain(terrainModule: unknown): Promise<boolean>;
+  /**
+   * Terrain of the host's own, in place of the module's, for around the airplane; call it again
+   * as the airplane flies on. null: some is on its way, so nothing is said to be missing.
+   */
+  setTerrain(terrain: TerrainData | null): void;
   /**
    * Opt-in live weather fetch. Hosted free tiers are
    * non-commercial/educational — see NOTICE. Default is SAMPLE data.
