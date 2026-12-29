@@ -167,7 +167,7 @@ function vpthFlashing(){const a=S.afcs,c=vnvCalc();return a.pitchArmed==="VPTH"&
 // altitude hold there is none to capture yet [guide Fig 7-10, 7-13, 7-14, p. 475-476]
 function pitchArmedShown(){const a=S.afcs,m=a.pitchCoupled,on=S.vnv.on,next=m==="ALTV"&&on&&S.vnv.active&&vnvPath().some(r=>r.set!=null&&r.i>on.i),v=a.pitchArmed==="VPTH"||next;
  return[a.pitchArmed!=="VPTH"?a.pitchArmed||a.pitchArmedV:m==="ALTS"||m==="ALTV"?"ALT":m==="ALT"?"":a.pitchArmedV,v?a.pitchArmed2?a.pitchArmed2+"/V":"VPTH":a.pitchArmed2].filter(Boolean);}
-if(typeof globalThis!=="undefined")Object.assign(globalThis,{vpthFlashing,pitchArmedShown});
+if(typeof globalThis!=="undefined")Object.assign(globalThis,{rollModeText,vpthFlashing,pitchArmedShown});
 function drawTopBar(c,unit,title){
  // Radio geometry extracted: NAV standby left (boxed, right-anchor x116),
  // active right (x217); COM active left (x853), standby right (boxed, x977);
@@ -210,7 +210,7 @@ function drawTopBar(c,unit,title){
   // pitch ref right x626 + small unit, armed x640/x703 white. Centre y41.
   LN(c,389.5,27,389.5,56,C.w,1);LN(c,480.5,27,480.5,56,C.w,1);
   const a=S.afcs;
-  const ann=m=>m.replace(/^(VOR|LOC)[12]$/,"$1"); // no suffix [guide Table 7-3]
+  const ann=rollModeText;
   if(a.rollArmed)txt(c,ann(a.rollArmed),270,41,20,C.w);
   // Lost mode: black on yellow in its field, flashing [guide Fig 7-4]
   const lost=(m,x)=>{if(Math.floor(S.time*2)%2)return;const w=txtW(c,m,20)+6;rect(c,x-w/2,31,w,21,C.yel);txt(c,m,x,41,20,C.blk,"c");};
@@ -218,7 +218,7 @@ function drawTopBar(c,unit,title){
   const active=(m,x,auto)=>{const on=m===auto&&Math.floor(S.time*2)%2===0,w=txtW(c,m,20)+4;
    if(on)rect(c,x-w/2,31,w,21,C.grn);txt(c,m,x,41,20,on?C.blk:C.grn,"c");};
   if(a.rollLost)lost(ann(a.rollLost),358);else if(a.rollCoupled)active(ann(a.rollCoupled),358,a.rollAuto);
-  if(a.cws)txt(c,"CWS",395,41,20,C.w); // white CWS replaces AP while held [guide sec.7]
+  if(a.cws&&a.ap)txt(c,"CWS",395,41,20,C.w); // white CWS replaces AP while held [guide sec.7]
   else if(a.ap)txt(c,"AP",395,41,20,C.grn);
   else if(apAlert()&&Math.floor(S.time*2)%2===0){const auto=apAlert()==="auto"; // black on yellow, or white on red [guide Fig 7-28, 7-29]; empty with the flight director alone [Fig 7-40]
    rect(c,393,31,txtW(c,"AP",20)+4,21,auto?C.red:C.yel);txt(c,"AP",395,41,20,auto?C.w:C.blk);}

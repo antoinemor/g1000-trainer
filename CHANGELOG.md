@@ -15,6 +15,12 @@ airplane back. Open chevrons, the target altitude beside the selected one
 and kept while held, the armed modes in the guide's order. None in dead
 reckoning.
 
+The flight director holds what it is asked. FLC keeps its airspeed and never
+leaves the Selected Altitude behind; HDG turns the way the bug went; ROL and
+PIT hold an attitude, set with CWS by hand too. GPS captures under one dot,
+another VOR arms again, banks stay within standard rate, and APR on a VOR is
+VAPP. A VOR flown outbound has its needle.
+
 ## 0.13.0 — 2026-12-29
 
 Failures/CAS/DR, AP disconnect, PROC direct-to, smoke matrix, golden screenshots, efficiency. NOTE: state.alerts texts now whole guide messages.
