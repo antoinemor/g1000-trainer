@@ -95,11 +95,11 @@ const ONOFF=["ON","OFF"],SETUP_FIELDS=[...[
  ["pageNav",ONOFF],["pageNavTimeout",["2","3","4","5","6","7","8","9","10"]],["db1",DATABAR_OPTS],["db2",DATABAR_OPTS],["db3",DATABAR_OPTS],["db4",DATABAR_OPTS],
  ["cdiSel",["AUTO","2.00NM","1.00NM","0.30NM"]],["comSpace",["25.0 kHz","8.33 kHz"]],["rwySurf",["ANY","HARD ONLY","HARD/SOFT","WATER"]],["minLen",["0FT","2000FT","3000FT","4000FT"]]]].map(([key,opts])=>({key,opts}));
 const SETUP_DEFAULTS={timeFmt:"UTC",timeOff:"-05:00",navAngle:"MAGNETIC",disSpd:"NM/KT",altVs:"FT/FPM",temp:"°C",fuelU:"GAL",weight:"LB",posFmt:"DM",altBuf:"200FT",clsB:"OFF",clsC:"OFF",clsD:"OFF",moa:"OFF",restr:"OFF",other:"OFF",arvAlert:"ON",arvDist:"1.0NM",voice:"FEMALE",db1:"GS",db2:"DTK",db3:"TRK",db4:"ETE",cdiSel:"AUTO",comSpace:"25.0 kHz",rwySurf:"HARD/SOFT",minLen:"0FT",pageNav:"OFF",pageNavTimeout:"5",baroTrans:"OFF",baroAlt:"18000FT"};
-const S={
+const S={ // flaps = selector detent (deg), flapPos = where the surfaces are (deg, travelling)
  lat:40.895,lon:-74.30,hdg:360,trk:360,alt:2500,altTrue:2500,ias:105,tas:108,gs:108,vs:0,pitch:2,roll:0,slip:0, // S.alt = INDICATED alt (baro-driven, drawn by PFD/MFD); altTrue = pressure/geometric alt integrated by the flight model
  magvar:-13, // variation, east positive: New York's
  hdgBug:360,altBug:3000,crs:360,crsKept:360,baro:29.92,vsBug:0,iasBug:100,windDir:270,windSpd:8,oat:12,
- throttle:0.62,prop:1,mixture:1,mixEff:1,egtMix:1,cowlFlaps:0,ail:0,ele:0,rud:0,paused:false,time:0,aircraft:"182T",
+ throttle:0.62,prop:1,mixture:1,mixEff:1,egtMix:1,cowlFlaps:0,flaps:0,flapPos:0,ail:0,ele:0,rud:0,paused:false,time:0,aircraft:"182T",
  com:[{a:118.1,s:124.85},{a:121.9,s:118.0}],nav:[{a:115.7,s:110.3},{a:112.9,s:108.4}],
  tune:"COM1",xpdr:{mode:"ALT",code:1200,ident:0,entry:null,reply:0},
  cdiSource:"GPS",obs:false,phase:"TERM",brgSrc:["NAV1","GPS"],xpdrSel:1,
@@ -482,6 +482,8 @@ function fdCommands(){ const m=measured("fd"); if(m)return m; let rollCmd=0,pitc
   pitchCmd=v?clamp(-3-v.dev*6,-11.5,12.5):S.pitch;} // 3deg path in this model (VS=sin(pitch)*TAS), dev+ = above => pitch down
  else if(a.pitchCoupled==="PIT") pitchCmd=a.pitRef??S.pitch;
  else if(a.pitchCoupled==="GA") pitchCmd=7; // GA: 7-degree pitch-up [guide sec.7]
+ if(["ALT","ALTS","ALTV","VS","FLC","VPTH","GS","GP"].includes(a.pitchCoupled))
+  pitchCmd-=flapPitchOffset(); // same flight path, flap attitude
  if(a.cws){ // CWS held: bars sync to the hand-flown attitude, pitch
   // except in GS/GP/VPTH, roll only in Roll Hold [guide sec.7]
   if(!["GS","GP","VPTH"].includes(a.pitchCoupled))pitchCmd=S.pitch;
@@ -598,6 +600,8 @@ function gaPress(){ const a=S.afcs,wasAp=a.ap;
  a.fd=true; a.cws=false;
  a.rollCoupled="GA"; a.pitchCoupled="GA"; // wings level, 7-degree pitch-up, both fields annunciate GA
  S.throttle=Math.max(S.throttle,0.85); // no autothrottle on the real unit: the demo pilot adds climb power, else GA at approach power descends [trainer]
+ {const pos=flapPositions(),ga=pos[Math.max(0,pos.length-2)]; // balked-landing checklist: flaps to 20 deg (Cessna) / T/O (DA40), the demo pilot's hand like the throttle
+  if(ga&&S.flaps>ga.deg)setFlaps(ga.deg);}
  a.rollArmed=""; a.pitchArmed2=""; a.apr=false; // armed modes cancelled; ALTS re-arms below
  a.rollLost=""; a.pitchLost=""; a.rollAuto=""; a.pitchAuto="";
  const L=aprLoaded(),lab=cdiLabel();
@@ -791,7 +795,7 @@ function afcsCapture(){ const a=S.afcs;
 // TRK FPL+V same lateral, pitch follows FD vertical mode / armed ALT,
 // altitude-hold fallback. No AFCS annunciation is changed by demo steering.
 function altHoldPitch(target){ const vsCmd=clamp(2.0*(target-S.alt)-0.2*S.vs,-3000,3000); // PD + maxVS fallback [E form, gains adapted: extracted 0.3/-0.1 tail is minutes-long]
- return clamp(Math.atan2(vsCmd/101.27,Math.max(S.tas,30))*180/Math.PI,-15,15); }
+ return clamp(Math.atan2(vsCmd/101.27,Math.max(S.tas,30))*180/Math.PI-flapPitchOffset(),-15,15); }
 const steerTo=(crs,off,bank=25)=>clamp(angDiff(crs-clamp(off*40,-45,45),S.trk)*0.8,-bank,bank); // toward the course at 45 degrees at most [guide p. 462]
 function gpsSteerRoll(){ const d=activeDest(); if(!d)return 0;
  if(S.hold&&S.hold.active)return holdSteer(d);
@@ -815,7 +819,7 @@ function legSteerRoll(){ return gpsSteerRoll(); }
 // The demo pilot climbs no slower than Vy: the pitch that holds the speed at
 // this power, and more only while there is speed to trade.
 function climbPitch(){ const vy=acft().speeds.vy,vyTas=vy/Math.sqrt(Math.max(densityRatio(),0.2));
- return Math.asin(clamp((engineState().tas-vyTas)/climbCost(),-0.2,0.5))*180/Math.PI+(S.ias-vy)*0.4; }
+ return Math.asin(clamp((engineState().tas-vyTas)/climbCost(),-0.2,0.5))*180/Math.PI+(S.ias-vy)*0.4-flapPitchOffset(); }
 function demoCommands(fd){ const d=demoTrack(fd);
  if(S.afcs.pitchCoupled==="GA")return{...d,pitchCmd:fd.pitchCmd}; // demo pilot flies the GA pitch-up, not the demo altitude [guide sec.7]
  return{...d,pitchCmd:Math.min(d.pitchCmd,climbPitch())}; }
@@ -862,6 +866,65 @@ function flightPhase(L){ const own={lat:S.lat,lon:S.lon},i=legTo(),{DEP,ARR}=S.p
  if(DEP&&i===1&&DEP.len>1)return "DPRT";
  const near=(id,nm)=>{const w=wpt(id);return !!w&&distNm(own,w)<=nm;};
  return near(L?L.apt:S.fpl[S.fpl.length-1],31)||near(S.fpl[0],30)||DEP&&i>0&&i<DEP.start+DEP.len||ARR&&i>=ARR.start+(S.directTo?0:1)?"TERM":"ENR"; } // direct to an arrival's first fix too [guide p. 267]
+
+// --- Wing flaps. S.flaps is the selector, snapped to a detent of the
+// type (Cessna UP/10/20/FULL, DA40 UP/T/O/LDG); S.flapPos is where the
+// surfaces actually are, travelling toward it at the type's transit
+// rate [U]. Everything aerodynamic reads flapPos, so drag, lift and
+// the stall arrive over the transit, not with the click. A host
+// replaying a flight sets both (setState {flaps, flapPos}).
+const flapCfg=()=>acft().flaps||null;
+const flapPositions=()=>flapCfg()?.positions||[{deg:0,label:"UP",vfe:null,stall:acft().performance.stall}];
+const flapFullDeg=()=>flapPositions()[flapPositions().length-1].deg||1;
+function flapSnap(deg){ let best=flapPositions()[0];
+ for(const q of flapPositions())if(Math.abs(q.deg-deg)<Math.abs(best.deg-deg))best=q;
+ return best.deg; }
+function setFlaps(deg){ if(!flapCfg()||!Number.isFinite(deg))return false;
+ S.flaps=flapSnap(deg); return true; }
+function stepFlaps(d){ const pos=flapPositions(),i=pos.findIndex(q=>q.deg===flapSnap(S.flaps??0)),
+ j=clamp(i+Math.sign(d),0,pos.length-1); return setFlaps(pos[j].deg); }
+// Stall speed (KIAS) at a deflection: between the detents' handbook
+// (or [U] intermediate) values, straight-line in degrees.
+function flapStall(deg=S.flapPos??0){ const pos=flapPositions();
+ if(deg<=0)return pos[0].stall;
+ for(let i=1;i<pos.length;i++)if(deg<=pos[i].deg){const a=pos[i-1],b=pos[i];
+  return a.stall+(b.stall-a.stall)*(deg-a.deg)/(b.deg-a.deg);}
+ return pos[pos.length-1].stall; }
+// The Vfe (KIAS) for the deflection there is now: the first detent at
+// or beyond it carries the limit (10-20 deg is the 20-deg limit).
+function flapVfe(deg=S.flapPos??0){ if(deg<=0.01)return null;
+ const q=flapPositions().find(q=>q.deg>=deg-0.01); return q?q.vfe:null; }
+// What the flaps are doing to the airplane now. frac is deflection
+// over full. Drag: the first notch is mostly lift, the last mostly
+// drag, so the flight-path penalty grows as frac^1.6 and with the
+// square of speed (parasite drag): cfg.drag of sin at full flap and
+// 100 KTAS [U, calibrated so extending full flap at cruise power
+// costs a dozen knots or so, an approach needs a handful of
+// throttle points more than clean at the same speed, and a
+// full-flap climb is a few hundred fpm poorer than clean]. It is
+// priced in sin, not power, because the power table's slope at
+// cruise speed would make flap drag nearly free at climb speed.
+// Lift: a steady vertical-speed offset at the same pitch attitude,
+// liftFpm at full flap and 65 KIAS, growing with dynamic pressure
+// [U] -- the degree or so lower nose a flap approach is flown at --
+// plus, while the surfaces travel, a transient balloon extending
+// and sink retracting (in stepSim), the part the pilot feels.
+function flapState(){ const cfg=flapCfg(),deg=clamp(S.flapPos??0,0,flapFullDeg()),
+  frac=deg/flapFullDeg(),sel=flapSnap(S.flaps??0);
+ return{deg,sel,frac,stall:flapStall(deg),vfe:flapVfe(deg),
+  travelling:Math.abs(sel-deg)>0.01,overspeed:flapVfe(deg)!=null&&S.ias>flapVfe(deg),
+  dragSin:cfg?cfg.drag*Math.pow(frac,1.6)*Math.pow(clamp(S.tas??0,0,170)/100,2):0,
+  liftFpm:cfg?cfg.liftFpm*Math.pow(frac,0.8)*Math.pow(clamp(S.ias??0,0,110)/65,2):0}; }
+// Degrees of pitch attitude the flap lift is worth at this speed:
+// flight-path modes (ALT/VS/GS/FLC, the demo pilot) pitch this much
+// lower dirty to fly the same path, which is the nose-down attitude
+// of a flap approach. Attitude modes (PIT, GA) do not: they hold the
+// attitude and the airplane balloons/sinks, as it should.
+const flapPitchOffset=()=>Math.asin(clamp(flapState().liftFpm/(Math.max(S.tas,30)*101.27),-0.2,0.2))*180/Math.PI;
+function flapStep(h){ const cfg=flapCfg(); if(!cfg)return 0;
+ S.flaps=flapSnap(S.flaps??0); S.flapPos=clamp(S.flapPos??0,0,flapFullDeg());
+ const d=S.flaps-S.flapPos,move=clamp(d,-cfg.transit*h,cfg.transit*h);
+ S.flapPos+=move; return h?move/h:0; } // deg/s, + extending
 
 // --- Propeller lever (blue): selects governed RPM on constant-speed
 // types. The governor holds the selected RPM while the throttle can
@@ -1012,8 +1075,12 @@ function engineState(){ const mix=mixModel(),c=engModel(),
  base=Math.min(clamp(S.throttle??0,0,1)*ratio,avail),
  power=clamp(base*propPowerFactor()*mix.power,0,1),
  tasCorr=sigma<sigmaRef?Math.pow(sigmaRef/sigma,0.28):1,
- tas=levelFlight(power).tas*tasCorr*
-  (acft().cowlFlaps?1-0.02*clamp(S.cowlFlaps??0,0,1):1);
+ // Wing-flap drag, as a level-speed cost at this speed: FLC, the
+ // demo climb cap and the speed slew all see the same drag, and
+ // holding an approach speed dirty takes visibly more throttle.
+ tas=Math.max(0,levelFlight(power).tas*tasCorr*
+  (acft().cowlFlaps?1-0.02*clamp(S.cowlFlaps??0,0,1):1)
+  -climbCost()*flapState().dragSin);
  return{mix,power,tas,hp:power*c.hp,avail,sigma,base}; }
 // Entering assist (DA40: the LEAN softkey itself [sec.3.3]; Cessna:
 // ASSIST on the LEAN strip [sec.3.2]) seeks the hottest cylinder and
@@ -1063,21 +1130,29 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
   // TAS: throttle target [E slew +5/-20 kt/s] with pitch energy coupling
   // (trainer has none; Guy: tapes must respond — climb bleeds, descent gains)
   mixLagStep(h);
+  const flapRate=flapStep(h); // surfaces travel; the moment below is theirs
+  if(flapRate&&S.tas>30)S.pitch=clamp(S.pitch+0.09*flapRate*clamp(S.ias/70,0,1.4)*h,-25,25); // nose-up extending, down retracting [U]
   const lvl0=levelFlight(S.throttle),eng=engineState(),lvl={...lvl0,tas:eng.tas};
   // Below the stall the nose drops, whatever holds it up. [rate U]
-  const{stall}=acft().performance; if(S.tas<stall&&S.pitch>-10)S.pitch-=(stall-S.tas)*3*h;
+  const stall=flapStall(); if(S.ias<stall&&S.pitch>-10)S.pitch-=(stall-S.ias)*3*h; // stall speeds are KIAS, and flaps lower them
   // clamp AFTER gravity: clamping thrust first locked TAS at 0 in a held
   // nose-up stall (frozen tapes, reset-only recovery — Guy). Light
   // deterministic turbulence keeps IAS/ALT tapes alive in level cruise;
   // engine gauges deliberately excluded (stable MP/RPM).
   const turb=0.25*Math.sin(S.time*0.9)+0.15*Math.sin(S.time*2.3);
   // Drag such that a climb costs this airplane the speed its handbook says.
-  const tasAccel=clamp(19.07*((lvl.tas-S.tas)/climbCost()-Math.sin(S.pitch*Math.PI/180))+turb,-20,5);
+  // Energy and vertical speed follow the flight path, which flap
+  // lift puts above the pitch attitude by flapPitchOffset: holding
+  // attitude balloons and bleeds speed, lowering the nose by the
+  // offset flies the same path at the drag cost alone.
+  const balloon=flapRate*30*Math.pow(clamp(S.ias/65,0,1.4),2), // fpm, + extending [U]
+   fpa=S.pitch+flapPitchOffset()+Math.asin(clamp(balloon/(Math.max(S.tas,30)*101.27),-0.15,0.15))*180/Math.PI;
+  const tasAccel=clamp(19.07*((lvl.tas-S.tas)/climbCost()-Math.sin(fpa*Math.PI/180))+turb,-20,5);
   S.tas=clamp(S.tas+tasAccel*h,0,240);
   S.ias=clamp(S.tas*Math.sqrt(Math.max(eng.sigma,0.2)),0,220); // IAS = TAS x sqrt(sigma)
-  S.vs=Math.sin(S.pitch*Math.PI/180)*S.tas*101.27
+  S.vs=Math.sin(fpa*Math.PI/180)*S.tas*101.27
     +(S.tas>40?90*Math.sin(S.time*0.8)+40*Math.sin(S.time*2.1):0) // turbulence wander
-    -Math.max(0,stall-S.tas)*30; // stall sink: never frozen mid-air at TAS 0
+    -Math.max(0,stall-S.ias)*30; // stall sink: never frozen mid-air at TAS 0
   S.altTrue=clamp(S.altTrue+S.vs/60*h,-1000,20000); S.alt=S.altTrue+baroOffset(); _altIndSeen=S.alt;
   const held=ptrHold();
   const hdgRate=S.tas>10? Math.tan(S.roll*Math.PI/180)*9.81/(S.tas*0.51444)*180/Math.PI:0;
@@ -2068,7 +2143,7 @@ function nrstSelect(i){ const kind=S.nrstTab==="FREQ"?"APT":S.nrstTab;
 function setAircraft(id){ if(!Object.hasOwn(AIRCRAFT,id))return false;
  const changed=id!==S.aircraft;
  if(changed)S.engine.fuelUsed=0; // what the last airplane used isn't this one's
- S.aircraft=id; if(changed){S.prop=acft().propDefault??1;S.mixEff=S.egtMix=clamp(S.mixture??1,0,1);} // no lag carry-over between types
+ S.aircraft=id; if(changed){S.prop=acft().propDefault??1;S.mixEff=S.egtMix=clamp(S.mixture??1,0,1);S.flaps=0;S.flapPos=0;} // a different airplane, flaps up; no lag carry-over between types
  const{fuel,gauges,speeds}=acft(),side=gauges.fuel.scale[1],e=S.engine;
  e.fuelL=Math.min(e.fuelL,side); e.fuelR=Math.min(e.fuelR,side); e.galRem=Math.min(e.galRem??fuel.full,fuel.full);
  e.cyl=Math.min(e.cyl,acft().cylinders-1); leanReset(false);

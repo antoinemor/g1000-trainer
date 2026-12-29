@@ -24,6 +24,21 @@
 // levers  engine controls fitted, left to right: "throttle" (black),
 //          "prop" (blue, constant-speed only), "mixture" (red).
 //          propRpm [min,max] selected RPM range, propDefault lever 0-1.
+// flaps   wing-flap selector as the panel has it: kind "cessna" is the
+//          slotted switch lever with mechanical stops and a scale-and-
+//          pointer indicator (POH sec. 7); kind "diamond" is the
+//          3-position switch with green/white/white position lights,
+//          two lit while travelling (AFM sec. 7). positions are the
+//          detents in degrees, each with its label, its Vfe (KIAS,
+//          null up) and the stall speed there (KIAS, max weight).
+//          transit is degrees per second the surfaces travel [U]: no
+//          handbook here gives a time. drag is the flight-path-angle
+//          penalty (sin) of full flap at 100 KTAS [U], scaled by
+//          deflection and speed squared in flapState() (app/state.js).
+//          liftFpm is the steady full-flap pitch-attitude offset
+//          (as fpm at 65 KIAS)
+//          [U]. The detents, Vfe and endpoint stall speeds are the
+//          handbooks'; the coefficients between them are synthetic.
 // performance
 //   power  level flight: [power 0-1, KTAS, RPM, GPH, manifold inHg]. The
 //          throttle picks the power and the rest is interpolated.
@@ -72,6 +87,8 @@ const DA40_ARC={cx:73,rad:67.5,start:213,name:[14,15],num:35.5,ends:[43,26]};
 const AIRCRAFT={
  "DA40":{ // Diamond DA 40 AFM Doc. 6.01.01-E Rev. 8/9 (IO-360 XLS, as N949KC)
   levers:["throttle","prop","mixture"],propRpm:[1800,2700],propDefault:0.44, // IO-360 + constant-speed prop: three levers (AFM sec.7); cruise ~2200 selected
+  flaps:{kind:"diamond",transit:7,drag:0.045,liftFpm:85,positions:[ // AFM sec.2/5/7 at 1150 kg: UP/T/O/LDG, T/O 20 deg, LDG 42 deg
+   {deg:0,label:"UP",vfe:null,stall:52},{deg:20,label:"T/O",vfe:108,stall:51},{deg:42,label:"LDG",vfe:91,stall:49}]},
   speeds:{vr:59,vx:64,vy:66,vglide:73}, // lift-off/climb-out/glide at 1150kg; vx [U]
   symbol:"low", // DA40 and DA42 guides' maps
   asi:{red:[20,53],low:[53,58],white:[58,91],green:[58,129],yellow:[129,178]}, // AFMS 2.3
@@ -137,6 +154,8 @@ const AIRCRAFT={
    climb:780,stall:52}},
  "182T":{ // handbook 182TPHBUS-03
   levers:["throttle","prop","mixture"],propRpm:[1800,2400],propDefault:1,cowlFlaps:true, // constant-speed prop 2400 max; cowl flaps (182 only here)
+  flaps:{kind:"cessna",transit:6,drag:0.05,liftFpm:90,positions:[ // POH sec.2/5/7: stops at 10/20, FULL is 30 deg; stall 51 up / 41 full, intermediate [U] from the lift between
+   {deg:0,label:"UP",vfe:null,stall:51},{deg:10,label:"10°",vfe:140,stall:46},{deg:20,label:"20°",vfe:120,stall:43},{deg:30,label:"FULL",vfe:100,stall:41}]},
   speeds:{vr:59,vx:65,vy:80,vglide:76}, // sec. 3 and 4; vr within its 50-60
   asi:{red:[20,41],white:[41,100],green:[51,140],yellow:[140,175]}, // POH Fig 2-2
   cylinders:6,
@@ -169,6 +188,8 @@ const AIRCRAFT={
    climb:924,stall:51}},
  "172S":{ // handbook 172SPHBUS-00
   levers:["throttle","mixture"], // fixed-pitch prop: no blue lever
+  flaps:{kind:"cessna",transit:6,drag:0.055,liftFpm:85,positions:[ // POH sec.2/5/7: stops at 10/20, FULL is 30 deg; Vfe 110 to 10 deg, 85 beyond; stall 48 up / 40 full, intermediate [U]
+   {deg:0,label:"UP",vfe:null,stall:48},{deg:10,label:"10°",vfe:110,stall:44},{deg:20,label:"20°",vfe:85,stall:42},{deg:30,label:"FULL",vfe:85,stall:40}]},
   speeds:{vr:55,vx:62,vy:74,vglide:68}, // sec. 3 and 4
   asi:{red:[20,40],white:[40,85],green:[48,129],yellow:[129,163]}, // POH markings
   cylinders:4,
@@ -215,6 +236,12 @@ function addAircraft(a){
  need(a.cylinders>0,"cylinders must be a number");
  if(a.levers!==undefined){need(Array.isArray(a.levers)&&a.levers.length&&a.levers.every(l=>["throttle","prop","mixture"].includes(l))&&new Set(a.levers).size===a.levers.length,"levers must list throttle/prop/mixture once each");
   if(a.levers.includes("prop"))need(range(a.propRpm),"propRpm must be [min, max] selected RPM"); }
+ if(a.flaps!==undefined){const f=a.flaps;
+  need(["cessna","diamond"].includes(f.kind),"flaps.kind must be cessna or diamond");
+  need(Array.isArray(f.positions)&&f.positions.length>1&&f.positions[0].deg===0&&
+   f.positions.every((q,i)=>num(q.deg)&&typeof q.label==="string"&&(q.vfe===null||num(q.vfe))&&num(q.stall)&&(!i||q.deg>f.positions[i-1].deg)),
+   "flaps.positions must run from 0 degrees up, each {deg, label, vfe, stall}");
+  need(num(f.transit)&&f.transit>0&&num(f.drag)&&num(f.liftFpm),"flaps needs transit, drag and liftFpm"); }
  need(num(a.fuel?.full)&&(a.fuel.tabs===undefined||num(a.fuel.tabs)),"fuel.full must be a number, fuel.tabs if present");
  need(range(a.gauges?.fuel?.scale),"gauges.fuel.scale must be [min, max]");
  need(Array.isArray(a.eis?.ENGINE),"eis.ENGINE must list what the page shows");

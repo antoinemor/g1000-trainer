@@ -116,6 +116,14 @@ export interface G1000StatePatch {
   mixture?: number;
   /** Cowl flaps 0 closed – 1 open (182T); cools CHT, small drag cost. */
   cowlFlaps?: number;
+  /** Wing-flap selector, degrees, snapped to the type's detents
+   *  (172S/182T UP/10/20/FULL=30, DA40 UP/T/O=20/LDG=42). The
+   *  surfaces travel to it in step(); drag, lift and the stall
+   *  speed follow where they are. */
+  flaps?: number;
+  /** Where the flap surfaces are now, degrees. Set with flaps to
+   *  start configured or replay a flight without the transit. */
+  flapPos?: number;
   paused?: boolean;
   /** Sim clock, seconds. */
   time?: number;
@@ -209,6 +217,20 @@ export interface AircraftConfig {
   propDefault?: number;
   /** Cowl-flap control fitted. */
   cowlFlaps?: boolean;
+  /** Wing flaps: the selector as the panel has it ("cessna" slotted
+   *  lever with stops and a scale-and-pointer indicator, "diamond"
+   *  3-position switch with position lights), its detents in degrees
+   *  with each one's label, Vfe (KIAS, null up) and stall speed
+   *  there (KIAS), the transit rate in degrees per second, and the
+   *  synthetic drag/lift coefficients (app/aircraft.js explains).
+   *  Left out: no flap control, clean-wing model. */
+  flaps?: {
+    kind: "cessna" | "diamond";
+    transit: number;
+    drag: number;
+    liftFpm: number;
+    positions: { deg: number; label: string; vfe: number | null; stall: number }[];
+  };
   /** What the Annunciation Window can say, most important first, from the
    *  readings in state.engine. Left out: nothing is annunciated. */
   cas?: Annunciation[];
@@ -223,7 +245,7 @@ export interface AircraftConfig {
     power: [power: number, ktas: number, rpm: number, gph: number, man?: number][];
     /** Rate of climb at sea level with full power, ft/min at Vy. */
     climb: number;
-    /** Stall speed with the flaps up, KIAS. */
+    /** Stall speed with the flaps up, KIAS (flaps.positions carries the rest). */
     stall: number;
   };
 }

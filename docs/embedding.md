@@ -134,7 +134,7 @@ its `width`/`height` before mounting, to a whole multiple of
   ft), `altTrue` (defaults to `alt`), `hdg, trk, pitch, roll, slip`
   (deg, magnetic), `magvar` (variation, east positive; -13 until
   set), `ias, tas, gs` (kt), `vs` (ft/min), `hdgBug, altBug, crs`,
-  `baro` (inHg), `windDir, windSpd, oat`, engine levers `throttle, prop, mixture` (0–1, full forward 1; prop selects governed RPM on constant-speed types, mixture 0 is idle cutoff), `cowlFlaps` (0–1, 182T), `paused`,
+  `baro` (inHg), `windDir, windSpd, oat`, engine levers `throttle, prop, mixture` (0–1, full forward 1; prop selects governed RPM on constant-speed types, mixture 0 is idle cutoff), `cowlFlaps` (0–1, 182T), `flaps` (wing-flap selector in degrees, snapped to the type's detents — 172S/182T UP/10/20/FULL, DA40 UP/T/O/LDG — with the surfaces travelling to it in `step()`; `flapPos` sets where the surfaces are now, for starting configured or replaying a flight), `paused`,
   `time` (s), `engine` (any of `rpm, man, ff, oilP, oilT, cht, egt,
   fuelL, fuelR, volts, essVolts, amps, sbyAmps, vac, engHrs, fuelUsed,
   galRem`; those left out keep their value). Unknown keys pass through
