@@ -14,20 +14,35 @@ Training only, NOT for navigation.
 Published immutable per AIRAC cycle, pointer flipped last:
 
 ```
-<origin>/data/manifest-latest.json     short cache; the current cycle
-<origin>/data/<cycle>/manifest.json    counts + sha256/bytes of every file
-<origin>/data/<cycle>/index.json.gz    every point (Direct-To anywhere),
+https://g1000.flyingclub.org/data/manifest-latest.json
+                                       short cache; the current cycle
+.../data/<cycle>/manifest.json         counts + sha256/bytes of every file
+.../data/<cycle>/index.json.gz         every point (Direct-To anywhere),
                                        procedure/chart airport ids, tile lists
-<origin>/data/<cycle>/nav/<west>_<south>.json.gz
+.../data/<cycle>/nav/<west>_<south>.json.gz
                                        2° tile: points, localizers, airways
                                        crossing it, Grid MORA slice, obstacles,
                                        map geo + airspace touching it
-<origin>/data/<cycle>/proc/<APT>.json.gz   one airport's procedures
-<origin>/data/<cycle>/terrain/<west>_<south>.bin.gz
+.../data/<cycle>/proc/<APT>.json.gz    one airport's procedures
+.../data/<cycle>/terrain/<west>_<south>.bin.gz
                                        header JSON line, then Int16LE heights
                                        (ft MSL) + Uint8 wet, 9 arc-second cells
-<origin>/data/<cycle>/charts/<APT>.json.gz plates for one airport (when built)
+.../data/<cycle>/charts/<APT>.json.gz  plates for one airport (when built)
 ```
+
+Same origin as the page, under `/data`: no data subdomain, no CORS.
+Behind the path, a Vercel rewrite in the deploy repo proxies
+`/data/:path*` to this repo's `data-tiles` branch as served by GitHub
+Pages (`gdickinson.github.io/g1000-trainer/data/:path*`). The branch
+is a single root commit force-pushed per cycle holding the new cycle,
+the previous one (clients mid-session keep working) and
+`manifest-latest.json`; history never accumulates tile blobs.
+Alternatives considered: tiles as static files in the Vercel
+deployment (rejected: deployment size/file-count ceilings, every
+deploy re-uploads the country, cycle updates become deploys), and an
+R2 bucket behind a `data.` subdomain (rejected for now: bucket, DNS,
+CORS and Actions secrets to save Vercel bandwidth — see Costs; the
+rewrite destination is one line if that trade ever flips).
 
 Tiles are named by south-west corner: `nav/-76_40` is lon [-76,-74),
 lat [40,42). Longitude wraps: the Aleutians straddle ±180, so the
@@ -63,8 +78,11 @@ update (or manually with the `tiles` dispatch input):
    keys, gzip mtime 0; a rebuild is byte-identical).
 4. `fetch_terrain.py --tiles` — USGS 3DEP for every nav tile and its
    neighbours, cached across cycles; existing tiles are kept.
-5. Upload to Cloudflare R2 `data/<cycle>/` (immutable cache headers,
-   never overwritten), then `data/manifest-latest.json` last.
+5. `tools/publish_tiles.sh` — force-push the tree as a single root
+   commit to the `data-tiles` branch (new + previous cycle,
+   `manifest-latest.json` flipped in the same atomic push; a cycle
+   whose manifest differs from the published one is refused). Uses
+   the workflow `GITHUB_TOKEN`; no secrets.
 
 Charts: the seam exists — the demo's `CHARTS`/`CHART_IMGS` globals
 (and the package's `registerCharts`) accept per-airport merges, and
@@ -75,16 +93,33 @@ separate, deliberate job. Until then the shell keeps the bundled
 plates and fetches a `charts/<APT>.json.gz` only if the manifest
 lists it.
 
-## Maintainer setup (not done by automation)
+## Maintainer setup (one-time)
 
-- Create the R2 bucket and a custom domain for it (e.g.
-  `data.flyingclub.org` CNAME), with CORS allowing GET from the site
-  origin. Tiles are public data; no signed URLs.
-- Add Actions secrets `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`,
-  `R2_SECRET_ACCESS_KEY`, `R2_BUCKET`. Without them the tiles job
-  builds and reports, uploading nothing.
-- The shell's data origin is pinned at build time in the private
-  deploy repo; there is no query-parameter override.
+- Enable GitHub Pages on this repo, source branch `data-tiles`,
+  folder `/` (after the first publish creates the branch). Until
+  then the rewrite target 404s and the shell keeps its bundled data.
+- The shell fetches same-origin `/data/...`; there is no
+  query-parameter override. `US_DATA_ORIGIN` at build time can still
+  point a staging shell elsewhere.
+
+## Costs and caching
+
+- GitHub Pages: free; published site ≤1 GB (two cycles of tiles must
+  fit — watch the `du` in the publish step), ~100 GB/month soft
+  bandwidth. The branch itself is ordinary git objects, no LFS.
+- Vercel: the rewrite proxies bytes, so tile traffic counts as Fast
+  Data Transfer (100 GB/month included on Hobby, 1 TB on Pro) even
+  when CDN-cached. First load is ~1–2 MB and the shell then caches
+  in IndexedDB (256 MB LRU), so repeat visits fetch ~nothing:
+  100 GB ≈ 50k first loads/month. Direct-to-R2 would dodge this
+  meter at the price of the setup above.
+- Cache headers are set in the deploy repo's `vercel.json`:
+  `/data/<cycle>/...` immutable for a year (content is
+  sha256-pinned by the manifest anyway), `manifest-latest.json`
+  5 minutes. Verify the headers survive the rewrite after first
+  deploy; if Vercel passes Pages' ~10-minute cache through instead,
+  correctness is unaffected (IndexedDB + manifest hashes), only
+  repeat-download savings shrink.
 
 ## Known limits
 
@@ -96,6 +131,6 @@ lists it.
 - Magnetic variation in the shell comes from the nearest airport /
   VOR in the loaded block, not a variation grid.
 - The US dataset build has not yet run end-to-end against live FAA
-  downloads; first run is the `tiles` dispatch (dry: no R2 secrets,
-  nothing uploaded) and its counts/unresolved-leg warnings want a
-  human look before the bucket exists.
+  downloads; first run is the `tiles` dispatch with `dry_run`
+  (builds, publishes nothing) and its counts/unresolved-leg
+  warnings want a human look before the first real publish.

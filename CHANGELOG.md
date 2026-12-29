@@ -9,9 +9,9 @@
   (`fetch_charts.py --out-dir`), USGS terrain tiles
   (`fetch_terrain.py --tiles`), `tools/build_tiles.py` emitting the
   immutable per-cycle tile tree + sha256 manifest, and a `tiles` job
-  in the data-update workflow that uploads to Cloudflare R2 and flips
-  `manifest-latest.json` last — or builds and reports when the R2
-  secrets do not exist yet. Design and maintainer setup:
+  in the data-update workflow that publishes to the `data-tiles`
+  branch (GitHub Pages behind the shell's same-origin `/data`
+  rewrite; no bucket, subdomain or secrets). Design and setup:
   `docs/us-data.md`. The library still fetches nothing.
 
 Nav data from a host can carry its localizers too: setNavData({ localizers })
