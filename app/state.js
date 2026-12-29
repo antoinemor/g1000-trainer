@@ -318,16 +318,20 @@ function isLocFreq(f){ return f>=108.1&&f<=111.95&&Math.floor(f*10+0.001)%2===1;
 const navIdx=lab=>lab.endsWith("2")?1:0; // VORn/LOCn share the NAVn receiver
 function cdiLabel(){ if(S.cdiSource==="GPS")return "GPS";
  const i=navIdx(S.cdiSource); return (isLocFreq(S.nav[i].a)?"LOC":"VOR")+(i+1); }
-// Every localizer in the data by its frequency: the loaded approach's, else the
-// one within 18 NM whose approach side the airplane is on (two ends of a runway may share one).
+// Every localizer in the data by its frequency: where the FAA has it [CIFP, ARINC 424-18 4.1.11], or without
+// a record of its own worked out from an approach that ends at its runway. The loaded approach's, else the
+// nearest whose approach side the airplane is on (two ends of a runway may share one).
 let _locs=null;
 function locOf(lab){ const f=S.nav[navIdx(lab)].a,L=aprLoaded(),own={lat:S.lat,lon:S.lon},key=x=>(+x).toFixed(2);
- if(!_locs){_locs={};for(const[apt,e]of Object.entries(PROCDB))for(const p of e.APR||[])if(p.freq&&p.rw&&/^[IL]/.test(p.cifp)){
-  const at={lat:p.rw[0],lon:p.rw[1],elev:p.rw[2]},faf=wpt(p.faf);(_locs[key(p.freq)]||=[]).push({apt,p,at,ils:/^I/.test(p.cifp),crs:faf?brgTo(faf,at):p.crs||0});}}
+ if(!_locs){_locs={};const has=new Set(),add=(f,x)=>(_locs[key(f)]||=[]).push(x);
+  if(typeof FAA_LOCS!=="undefined")for(const x of FAA_LOCS){has.add(x.apt+x.rwy);const[lat,lon,elev]=x.thr||[];
+   add(x.freq,{apt:x.apt,rwy:x.rwy,at:{lat:x.lat,lon:x.lon},thr:x.thr&&{lat,lon,elev},p:x.gs?{gp:[elev+x.gs[1],x.gs[0]]}:{},ils:!!x.gs,t:x.t,half:x.w/2});}
+  for(const[apt,e]of Object.entries(PROCDB))for(const p of e.APR||[])if(p.freq&&p.rw&&/^[IL]/.test(p.cifp)&&!has.has(apt+p.rwy)){
+   const at={lat:p.rw[0],lon:p.rw[1],elev:p.rw[2]},faf=wpt(p.faf);add(p.freq,{apt,rwy:p.rwy,p,at,ils:/^I/.test(p.cifp),t:(faf?brgTo(faf,at):p.crs||0)+S.magvar});}}
  if(L&&!L.p)return S.proc.active&&wpt(S.fpl[L.mapIdx])?{apt:L.apt,p:L,at:wpt(S.fpl[L.mapIdx]),ils:/ILS/.test(L.name),crs:finalCourse()}:null; // an approach given from outside, without FAA data
- const all=_locs[key(f)]||[],mine=L&&L.freq&&Math.abs(+L.freq-f)<0.005&&all.find(x=>x.apt===L.apt&&x.p.rwy===L.p.rwy&&x.p.cifp===L.p.cifp);
- if(mine)return mine;
- const near=all.map(x=>({...x,nm:distNm(own,x.at),off:Math.abs(angDiff(brgTo(own,x.at),x.crs))})).filter(x=>x.nm<=18).sort((a,b)=>(a.off>90)-(b.off>90)||a.nm-b.nm||b.ils-a.ils);
+ const all=_locs[key(f)]||[],crs=x=>wrap360(x.t-S.magvar),mine=L&&L.freq&&Math.abs(+L.freq-f)<0.005&&all.find(x=>x.apt===L.apt&&x.rwy===L.p.rwy&&(!x.p.cifp||x.p.cifp===L.p.cifp));
+ if(mine)return{...mine,crs:crs(mine),ils:mine.ils&&!/^L/.test(L.p.cifp)}; // no glideslope for an approach that is to the localizer alone
+ const near=all.map(x=>({...x,crs:crs(x),nm:distNm(own,x.thr||x.at),off:Math.abs(angDiff(brgTo(own,x.at),crs(x)))})).filter(x=>x.nm<=18).sort((a,b)=>(a.off>90)-(b.off>90)||a.nm-b.nm||b.ils-a.ils);
  return near[0]||null; }
 function cdiCycle(){ const o=["GPS","VOR1","VOR2"],a=S.afcs; // LOC1 is not a cycle stop: it annunciates on VOR1 when ILS freq tuned
  if(/^(GPS|VOR|LOC|BC)/.test(a.rollCoupled)){a.rollCoupled="ROL";if(["GS","GP"].includes(a.pitchCoupled))a.pitchCoupled="PIT";} // changed by hand: roll hold [guide p. 462, 465]
@@ -377,7 +381,7 @@ function cdiDev(){ const m=measured("cdi"); if(m!==undefined)return m??0; const 
  const loc=lab.startsWith("LOC")&&locOf(lab);
  if(loc){ const m=loc.at,xtk=xtkFrom(destPt(m,loc.crs+180,30),m); // the final approach course, whatever leg is active
   const d=Math.max(distNm({lat:S.lat,lon:S.lon},m),0.2);
-  return clamp(-xtk/(d*Math.tan(2.5*Math.PI/180)),-1.25,1.25); } // LOC 2.5deg FS [E/I]
+  return clamp(-xtk/(d*Math.tan((loc.half||2.5)*Math.PI/180)),-1.25,1.25); } // half its own course width, else 2.5 degrees [E/I]
  const t=navStation(navIdx(lab)); if(!t)return 0;
  const b=brgTo({lat:S.lat,lon:S.lon},t);
  const fs=lab.startsWith("LOC")?2.5:10; // degrees full-scale [guide approx]
@@ -400,7 +404,7 @@ function vertDev(){ const m=measured("vertical"); if(m!==undefined)return m&&m.k
  const lab=cdiLabel(),L=aprLoaded();
  if(!navSignal(lab))return null;
  const loc=lab.startsWith("LOC")&&locOf(lab);
- if(loc)return loc.ils&&!failOn("gs"+(navIdx(lab)+1))&&distNm({lat:S.lat,lon:S.lon},loc.at)<=15?{kind:"GS",dev:pathDev(loc.p,loc.at)}:null; // a localizer alone has none
+ if(loc)return loc.ils&&!failOn("gs"+(navIdx(lab)+1))&&distNm({lat:S.lat,lon:S.lon},loc.thr||loc.at)<=15?{kind:"GS",dev:pathDev(loc.p,loc.thr||loc.at)}:null; // a localizer alone has none
  if(lab==="GPS"&&L&&["LPV","L/VNAV","LNAV+V"].includes(L.service)&&onApproach()&&!S.proc.susp)return {kind:"GP",dev:pathDev(L.p||{},wpt(S.fpl[L.mapIdx]))};
  return null; }
 // VOR, LOC and back course: toward the needle, at 45 degrees to the course at most

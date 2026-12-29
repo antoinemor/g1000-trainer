@@ -9,6 +9,11 @@ airplane back. Open chevrons, the target altitude beside the selected one
 and kept while held, the armed modes in the guide's order. None in dead
 reckoning.
 
+Localizers are where the FAA has them, with their own course, width and
+glide slope. They were worked out from the approach, which failed where the
+missed approach point isn't at the runway: KLGA LOC 31, KAVP ILS and LOC 04,
+KDXR LOC 08, KPHL ILS and LOC 26.
+
 ## 0.13.0 — 2026-12-29
 
 Failures/CAS/DR, AP disconnect, PROC direct-to, smoke matrix, golden screenshots, efficiency. NOTE: state.alerts texts now whole guide messages.

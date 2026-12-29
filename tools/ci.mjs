@@ -6,6 +6,7 @@ import { spawnSync } from "child_process";
 const steps = [
   ["node", ["app/harness.mjs"]],
   ["node", ["app/test-failures.mjs"]], // failures and annunciations as the guides show them
+  ["node", ["app/test-localizers.mjs"]], // approaches flown on the FAA's localizers (all of them: --all)
   ["node", ["tools/test-fuzz.mjs"]], // seeded input fuzz + 1h endurance (4h: --endurance-hours=4)
   ["node", ["tools/test-smoke-matrix.mjs"]], // pairwise state-space render smoke
   ["node", ["tools/build-demo.mjs", "/tmp/g1000-demo-test.html", "--variant=public"]],
