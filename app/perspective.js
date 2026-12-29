@@ -4492,7 +4492,10 @@ function drawPerspMapSymbol(c, w, x, y, mapUpDeg) {
 function drawPerspVorRose(c, x, y, mapUpDeg, rr) {
   rr = rr || 150; // legacy 150px on a 686px-high map; caller scales
   c.save(); c.strokeStyle = "rgba(255,255,255,0.75)"; c.lineWidth = 1;
-  c.beginPath(); c.arc(x, y, rr, 0, 7); c.stroke();
+  c.beginPath(); // the ring as chords, as circlePath in mfd.js: a lone arc() leaves the clip on an iPad
+  for (let i = 0; i <= 180; i++) { const a = i * Math.PI / 90;
+    c[i ? "lineTo" : "moveTo"](x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+  c.stroke();
   for (let d = 0; d < 360; d += 10) {
     const a = (d + PERSP_MAGVAR - mapUpDeg - 90) * Math.PI / 180;
     pline(c, [[x + Math.cos(a) * 0.95 * rr, y + Math.sin(a) * 0.95 * rr],

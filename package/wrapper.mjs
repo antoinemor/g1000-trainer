@@ -97,6 +97,7 @@ export function createG1000(options = {}) {
       addWaypoints([leg]);
       return leg.id;
     });
+    if (!ids.length) clearPlan(); // with what was loaded into it
     S.fpl = ids;
     S.fplActive = Math.min(Math.max(opts.activeLeg ?? 0, 0), Math.max(ids.length - 2, 0));
     S.fplCursor = Math.min(S.fplActive + 1, Math.max(ids.length - 1, 0));
