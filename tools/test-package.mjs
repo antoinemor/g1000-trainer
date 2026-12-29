@@ -115,6 +115,7 @@ a.setState({ cdiSource: "GPS" });
   k.setState({ lat: 40.9, lon: -74.3, alt: 2500, altBug: 4000, vs: 500, gs: 110 }); k.drawMFD(c); s.mfd.mapCfg.fuelRng.on = s.mfd.mapCfg.altArc = true; s.engine.ff = 10; chords = big = 0;
   s.mfd.rangeIdx = 16; s.mfd.range = 20; k.drawMFD(c);
   A(chords >= 4 && !big, "VOR roses, fuel rings and the altitude arc are chords: " + [chords, big]); k.destroy();
+}
 
 // Nav data of a host's own, around Denver: made up here, two of its places share an identifier.
 {
