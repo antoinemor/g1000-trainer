@@ -72,6 +72,7 @@ a.setState({ cdiSource: "GPS" });
   A(asked.length && !asked.some(u => /product=tfr/.test(u)) && timers.length === 2, "only what failed");
   timers[1](); await new Promise(r => set(r, 50)); A(timers.length === 2, "twice, no more");
   globalThis.setTimeout = set; w.destroy(); globalThis.fetch = was;
+}
 
 // FPL closes to the page it was opened from, by way of PROC too; CLR held is the default map.
 {
