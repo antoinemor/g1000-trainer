@@ -1878,7 +1878,7 @@ console.log("ALL PASS (NRST/TMR)");
  // Vertical path to the altitude entered for a waypoint, leveled off there; guidance stays on for the next one
  go("SAX","CMK","KPOU");{const f=(s,u)=>{for(let i=0;i<s*20;i++){api.stepSim(1/20);if(u&&u())return true;}return false;},c=api.brgTo(api.wpt("SAX"),api.wpt("CMK")),a=S.afcs;
   Object.assign(S,api.destPt(api.wpt("CMK"),c+180,14),{alt:6000,altTrue:6000,altBug:2000,gs:120,vs:0,hdg:c,trk:c,cdiSource:"GPS"});S.mfd.legAlt={1:4000,2:3000};
-  Object.assign(a,{ap:false,fd:false,rollCoupled:"ROL",rollArmed:"",pitchCoupled:"PIT",pitchArmed:""});api.afcsPress("AP");api.afcsPress("ALT");api.afcsPress("NAV");api.afcsPress("VNV");api.afcsPress("VNV"); // armed, and acknowledged
+  Object.assign(a,{ap:false,fd:false,rollCoupled:"ROL",rollArmed:"",pitchCoupled:"PIT",pitchArmed:""});api.afcsPress("AP");api.afcsPress("ALT");api.afcsPress("NAV");api.afcsPress("VNV"); // armed within 5 minutes: nothing to acknowledge
   A(api.vnvCalc().wpt==="CMK","next altitude: CMK");A(f(400,()=>a.pitchCoupled==="VPTH"),"VPTH at the top of descent");A(f(500,()=>/^ALT/.test(a.pitchCoupled)),"leveled off: "+a.pitchCoupled);A(f(60,()=>a.pitchCoupled==="ALT")&&a.altRef===4000&&a.pitchArmed==="VPTH","ALT at 4000 FT, VPTH armed for the next");
   A(Math.abs(S.alt-4000)<60&&api.distNm(S,api.wpt("CMK"))<4,"4000 FT at CMK, where the turn cuts the corner: "+S.alt.toFixed(0)+" FT, "+api.distNm(S,api.wpt("CMK")).toFixed(1)+" NM");f(60);A(S.vnv.active&&api.vnvCalc()&&api.vnvCalc().wpt==="KPOU","then the next one");
   if(a.ap)api.afcsPress("AP");Object.assign(a,{pitchArmed:"",pitchCoupled:"PIT",rollCoupled:"ROL"});}
@@ -3110,21 +3110,23 @@ console.log("ALL PASS (NRST/TMR)");
    seqSuspended:false,cdiSource:"GPS",demoMode:"MANUAL",demoAlt:5500,altBug:5500,paused:false});
   S.mfd.legAlt={};S.mfd.atkOfst=0;S.proc.susp=false;
   Object.assign(S.vnv,{wpt:"KTEB",alt:1500,offset:0,fpa:3,edit:false,active:false,set:true,
-   ack:false,immediate:false,nonPathAt:0,nonPathDev:0,prevVdev:null});
+   ack:false,coupled:false,immediate:false,nonPathAt:0,nonPathDev:0,prevVdev:null});
   Object.assign(S.afcs,{fd:true,ap:false,pitchCoupled:"ALT",pitchArmed:"",pitchArmedV:"",
-   pitchArmed2:"",altRef:5500,pitchAuto:"",pitchLost:""});};
+   pitchArmed2:"",altRef:5500,pitchAuto:"",pitchLost:""});onLeg(12.5);}; // 3 degrees from 5500 to 1500: just past the top of descent, 12.56 NM out
+ // On the leg into KTEB, that far from it, flying along it
+ const onLeg=nm=>{const k=api.wpt("KTEB"),p=api.destPt(k,api.brgTo(k,api.wpt("DOWDY")),nm);S.lat=p.lat;S.lon=p.lon;S.hdg=S.trk=api.dtkLeg();S.windSpd=0;S.roll=0;};
  resetVnv();
  api.afcsPress("VNV");A3(S.afcs.pitchArmed!=="VPTH","VNV key does not arm VPTH before ENBL VNV [guide Table 7-2]");
  A3(api.vnvEnable()===true&&S.vnv.active,"ENBL VNV enables designated profile");
  api.afcsPress("VNV");A3(S.afcs.pitchArmed==="VPTH"&&S.afcs.pitchArmedV==="ALTV",
   "VPTH armed with ALTV capture armed, armedV="+S.afcs.pitchArmedV);
- {const p=api.destPt(api.wpt("KTEB"),270,20);S.lat=p.lat;S.lon=p.lon;} // before TOD
+ onLeg(20); // before TOD
  api.setAltBug(3000);api.afcsCapture();
  A3(S.afcs.pitchArmedV==="ALTS","Selected Altitude between aircraft and VNV target: ALTS armed instead of ALTV");
  api.setAltBug(1400);S.demoAlt=5500;api.afcsCapture();
  A3(S.afcs.pitchArmedV==="ALTV","Selected Altitude below VNV target: ALTV armed");
  // Acknowledgement: past TOD in ALT hold, unacknowledged descent not captured
- S.lat=40.8752;S.lon=-74.2814;S.vnv.ack=false;step(5);
+ onLeg(12.5);S.vnv.ack=false;step(5);
  A3(S.afcs.pitchCoupled==="ALT"&&S.afcs.pitchArmed==="VPTH","unacknowledged VPTH stays armed past TOD, ALT hold kept");
  api.afcsPress("VNV");A3(S.vnv.ack===true&&S.afcs.pitchArmed==="VPTH","VNV key within 5 min acknowledges, does not deselect");
  step(5);A3(S.afcs.pitchCoupled==="VPTH"&&!S.afcs.pitchArmed,"acknowledged VPTH captures descent path");
@@ -3144,8 +3146,8 @@ console.log("ALL PASS (NRST/TMR)");
  Object.assign(S,{alt:3100,altTrue:3100,vs:-600,pitch:-3});
  S.afcs.pitchCoupled="VPTH";api.afcsCapture();
  A3(S.afcs.pitchArmedV==="ALTS","VPTH with selected altitude first arms ALTS");
- step(2);A3(S.afcs.pitchCoupled==="ALTS"&&S.afcs.pitchArmed==="VPTH"&&S.vnv.ack===false,
-  "ALTS captures selected altitude out of VPTH, VPTH re-armed unacknowledged");
+ step(2);A3(S.afcs.pitchCoupled==="ALTS"&&S.afcs.pitchArmed==="VPTH"&&S.vnv.ack===true,
+  "ALTS captures selected altitude out of VPTH, VPTH re-armed: 4 minutes to the next descent, nothing to acknowledge");
  // Non-path descent: VS reverts VPTH to armed; re-capture gated, VNV x2 immediate
  resetVnv();api.vnvEnable();api.setAltBug(1400);S.demoAlt=5500;S.afcs.pitchCoupled="VPTH";
  api.afcsPress("VS");A3(S.afcs.pitchCoupled==="VS"&&S.afcs.pitchArmed==="VPTH"&&S.vnv.nonPathAt>0,
@@ -3162,14 +3164,14 @@ console.log("ALL PASS (NRST/TMR)");
  A3(S.afcs.pitchCoupled==="ALT","no VPTH capture with VNV target >250 ft above aircraft");
  // Indications: TOD within 1 minute shows target/VDI/RVSI; cancel removes
  resetVnv();api.vnvEnable();
- {const p=api.destPt(api.wpt("KTEB"),270,13.55);S.lat=p.lat;S.lon=p.lon;}
+ onLeg(13.55);
  const vi=api.vnvIndications();
  A3(vi.todSoon&&vi.target&&vi.vdi&&vi.rvsi,"TOD within 1 min: target altitude + VDI + RVSI shown");
  api.vnvCancel();A3(api.vnvIndications().show===false,"CNCL VNV removes VDI/RVSI/target indications");
  api.vnvEnable();S.alt=1200;S.altTrue=1200;
  A3(api.vnvIndications().show===false,">250 ft below VNV target: indications removed [Table 2-2]");
  // ENBL adopts first designated FPL constraint; VNV direct-to confirm
- resetVnv();S.vnv.set=false;S.fplActive=0;S.mfd.legAlt={1:3000};
+ resetVnv();S.lat=40.8752;S.lon=-74.2814;S.vnv.set=false;S.fplActive=0;S.mfd.legAlt={1:3000};
  A3(api.vnvEnable()&&S.vnv.wpt==="DOWDY"&&S.vnv.alt===3000,"ENBL VNV defaults to first designated FPL constraint");
  resetVnv();S.mfd.legAlt={2:2000};S.fplCursor=2;
  A3(api.vnvDirectTo()&&S.fmsAsk.text==="Activate vertical Direct-to to: 2000FT at KTEB?",
@@ -4058,8 +4060,8 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
   if(prevPitch==="ALTV"&&S.afcs.pitchCoupled==="ALT")levels.push(S.afcs.altRef);
   prevPitch=S.afcs.pitchCoupled;
   const vc=api.vnvCalc();
-  if(vc&&S.afcs.pitchArmed==="VPTH"&&!S.vnv.ack&&vc.timeToTod<=5/60){
-   api.afcsPress("VNV"); api.setAltBug(vc.alt); }
+  if(vc&&S.afcs.pitchArmed==="VPTH"&&vc.timeToTod<=5/60){ // the next altitude set, and the descent acknowledged if it asks
+   if(!S.vnv.ack)api.afcsPress("VNV"); if(S.altBug>vc.alt)api.setAltBug(vc.alt); }
   if(api.legTo()===S.fpl.indexOf("KBLM")&&api.distNm(S,api.wpt("KBLM"))<8)break; }
  const e=S.engine;
  A(Math.abs((S.time-t0)-frames*8/60)<1,"8x XC: "+frames+" frames = "+Math.round(S.time-t0)+" sim s");
@@ -4159,3 +4161,84 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
    "182T effective/indicated mixture converge on the lever "+S.mixEff.toFixed(2)+"/"+S.egtMix.toFixed(2));
   S.mixture=1; for(let i=0;i<800;i++)api.stepSim(1/40); }
  console.log("ALL PASS (engine quadrant levers + cowl flaps)");}
+
+// --- VNV flown: what is captured, when it has to be acknowledged, and what the PFD shows [guide p. 72, 273-274, 451-454, 475, Table 2-2] ---
+{const keep=structuredClone({lat:S.lat,lon:S.lon,alt:S.alt,altTrue:S.altTrue,hdg:S.hdg,trk:S.trk,ias:S.ias,tas:S.tas,gs:S.gs,vs:S.vs,pitch:S.pitch,roll:S.roll,throttle:S.throttle,windSpd:S.windSpd,altBug:S.altBug,demoAlt:S.demoAlt,demoHdg:S.demoHdg,fpl:S.fpl,fplActive:S.fplActive,afcs:S.afcs,vnv:S.vnv,cdiSource:S.cdiSource,phase:S.phase}),legAlt=S.mfd.legAlt,a=S.afcs;
+ const mine=[["VNVA",12],["VNVB",0],["VNVC",-25]].map(([id,nm])=>({id,name:id,kind:"FIX",lat:40.9+nm/60,lon:-74.3}));for(const w of mine)api.WPTS.push(w);
+ // What is drawn: strokes and filled boxes, by color; the coordinates of the field
+ const pen=draw=>{const boxes=[],lines=[];let p=[];const grad={addColorStop(){}},c=new Proxy({createLinearGradient:()=>grad,createRadialGradient:()=>grad,beginPath(){p=[];},moveTo(x,y){p.push([x,y]);},lineTo(x,y){p.push([x,y]);},
+   stroke(){if(p.length)lines.push([this.strokeStyle,...p]);},fill(){if(p.length)lines.push(["fill "+this.fillStyle,...p]);},fillRect(x,y,w,h){boxes.push([this.fillStyle,x,y,w,h]);}},{get:(t,k)=>k in t?t[k]:()=>{},set:(t,k,v)=>{t[k]=v;return true;}});draw(c);return{boxes,lines};};
+ const MAG="#FF00FF",WHT="#FFFFFF",bar=()=>pen(c=>globalThis.drawTopBar(c,"PFD")).boxes.filter(([k])=>k===WHT),tapes=()=>pen(c=>globalThis.drawTapes(c));
+ // 4500 ft, down to 4000 at VNVB: 2.5 degrees, so the top of descent is 1.9 NM before it. `at` seconds before the top of descent (after: negative)
+ const fly=(o,each)=>{for(const n of api.FAIL_NAMES)if(S.fail[n])api.setFail(n,false);api.clearPlan();const nm=o.nm??12,high=o.alt??4500;
+  Object.assign(S,{lat:40.9+nm/60,lon:-74.3,hdg:193,trk:193,alt:high,altTrue:high,vs:0,pitch:1,roll:0,tas:110,ias:103,gs:110,throttle:.55,windSpd:0,cdiSource:"GPS",obs:false,seqSuspended:false,paused:false,fpl:["VNVA","VNVB","VNVC"],fplActive:0});
+  S.mfd.legAlt={1:4000};S.mfd.atkOfst=0;api.setAltBug(2000);S.demoAlt=high;
+  Object.assign(a,{fd:true,ap:true,cws:false,rollCoupled:"GPS",rollArmed:"",pitchCoupled:"ALT",altRef:high,pitchArmed:"",pitchArmedV:"",pitchArmed2:"",rollLost:"",pitchLost:""});api.vnvEnable();S.vnv.nonPathAt=0;S.vnv.now=null;
+  const did={},log=[];for(let i=0;i<(o.sec??620)*4;i++){for(let k=0;k<10;k++)api.stepSim(1/40);const c=api.vnvCalc(),t=c?c.timeToTod*3600:null;
+   for(const[k,[when,act]]of Object.entries(o.do||{}))if(!did[k]&&c&&t<=when){did[k]=true;act();}
+   const v=api.vnvIndications(),r={lat:S.lat,time:S.time,auto:a.pitchAuto,t,dev:c?c.vdev:null,alt:S.alt,m:a.pitchCoupled,arm:a.pitchArmed,vdi:v.vdi,rvsi:v.rvsi,tgt:v.target,flash:globalThis.vpthFlashing()};log.push(r);if(each)each(r);if(o.end&&o.end(r,log))break;}
+  return log;};
+ const VNV=()=>api.afcsPress("VNV"),down=n=>()=>{api.afcsPress("VS");a.vsRef=-n;},first=(l,f)=>l.find(f),leveled=(r,l)=>r.m==="ALT"&&l.some(q=>q.m==="ALTV");
+ {const l=fly({do:{arm:[180,VNV]},end:leveled}),c=first(l,r=>r.m==="VPTH");A(c&&Math.abs(c.dev)<=60,"armed 3 minutes before: captured at the top of descent without an acknowledgment [p. 475]: "+JSON.stringify(c));
+  A(!l.some(r=>r.flash),"nothing to acknowledge, VPTH doesn't flash");A(l.at(-1).m==="ALT"&&Math.abs(l.at(-1).alt-4000)<=60,"level at the target: "+Math.round(l.at(-1).alt));
+  const i=l.findIndex(r=>r.vdi),j=l.findIndex(r=>r.m==="ALT"&&r.t!=null&&r.t<-5);A(i>=0&&l.slice(i).every(r=>r.vdi||r.m==="ALT"),"the VDI stays all the way down");A(l[i].t<=60&&l[i].t>58,"from a minute before: "+l[i].t.toFixed(0)+" s");}
+ {const l=fly({nm:13.5,do:{arm:[330,VNV]},sec:520});A(!l.some(r=>r.m==="VPTH"),"armed more than 5 minutes before and not acknowledged: not captured");
+  A(l.filter(r=>r.t>0&&r.t<59).every(r=>r.flash)&&!l.some(r=>r.t>61&&r.flash),"VPTH flashes for the last minute");A(!l.some(r=>r.t!=null&&r.t<-2&&r.flash)&&l.some(r=>r.t<-2&&r.arm==="VPTH"),"and no more past the path, though still armed [p. 451]");}
+ for(const[n,act]of[["VNV",VNV],["the ALT knob",()=>api.setAltBug(1900)]]){const l=fly({nm:13.5,do:{arm:[330,VNV],ack:[45,act]},end:r=>r.m==="VPTH"||r.t<-60});A(l.at(-1).m==="VPTH"&&!l.some(r=>r.t<44&&r.flash),"acknowledged with "+n+": captured, no more flashing");}
+ {const l=fly({nm:13.5,do:{arm:[330,VNV],late:[-18,VNV]},sec:520});A(!l.some(r=>r.m==="VPTH"),"acknowledged 150 ft above the path, level: it is behind, not captured [p. 451]");}
+ // From above, with VS: at the path and not before
+ {const l=fly({nm:30,alt:7000,sec:1100,do:{arm:[330,VNV],vs:[-40,down(1200)]},end:leveled}),c=first(l,r=>r.m==="VPTH"),v=first(l,r=>r.m==="VS");A(v&&v.dev>150&&c&&c.dev<=100,"late, then down with VS: VPTH once at the path from above: "+JSON.stringify([v&&v.dev,c&&c.dev]));
+  A(l.slice(l.findIndex(r=>r.t<=55)).every(r=>r.tgt&&(r.vdi||r.m==="ALT")||r.m==="ALT"),"target and VDI are there all along");A(l.at(-1).m==="ALT","and level at the target");}
+ // Step-downs: once coupled, the next descent is flown without another acknowledgment, however far it is [real airplane, CFII]
+ {mine[2].lat=40.9-45/60;const l=fly({nm:13.5,sec:2300,do:{arm:[330,VNV],ack:[45,VNV]},end:(r,l)=>l.filter((q,i)=>q.m==="ALTV"&&l[i+1]&&l[i+1].m!=="ALTV").length>1},r=>{if(S.mfd.legAlt[2]==null&&r.m==="VPTH")S.mfd.legAlt[2]=3000;});mine[2].lat=40.9-25/60;
+  const n=l.findIndex(r=>r.m==="ALTV"),k=l.findIndex((r,i)=>i>n&&r.m==="VPTH");A(k>0&&l.slice(n,k).some(r=>r.t>360),"the next descent more than 6 minutes away");A(!l.slice(n).some(r=>r.flash),"level on a step: VPTH doesn't flash again");A(k>0&&Math.abs(l[k].dev)<=60,"and it is captured by itself");
+  api.afcsPress("VNV");Object.assign(a,{pitchArmed:"",pitchCoupled:"ALT"});api.vnvCancel();A(!S.vnv.coupled,"asked again once VNV was off");}
+ // Pressed again on a step, out of habit: VPTH stays armed; and steps close behind each other, down to 3.8 degrees between them
+ {mine[2].lat=40.9-8/60;let pressed=0;const l=fly({nm:12,sec:900,do:{arm:[180,VNV]},end:(r,l)=>l.some(q=>q.m==="ALTV")&&r.t==null},r=>{if(S.mfd.legAlt[2]==null)S.mfd.legAlt[2]=3000;if(!pressed&&r.m==="ALT"&&r.alt<4060&&r.arm==="VPTH"&&r.t<60){pressed=1;VNV();}});
+  A(pressed&&Math.abs(l.at(-1).alt-3000)<=60,"VNV pressed on a step: the next one is flown all the same, "+Math.round(l.at(-1).alt));}
+ for(const nm of[4,3.3,2.5]){mine[2].lat=40.9-nm/60;const l=fly({nm:12,sec:900,do:{arm:[180,VNV]},end:(r,l)=>r.t==null&&l.some(q=>q.m==="ALTV")},()=>{if(S.mfd.legAlt[2]==null)S.mfd.legAlt[2]=3000;}),at=w=>l.reduce((b,r)=>Math.abs(r.lat-w.lat)<Math.abs(b.lat-w.lat)?r:b).alt;
+  A(Math.abs(at(mine[1])-4000)<=60&&Math.abs(at(mine[2])-3000)<=(nm>3?60:100),nm+" NM between them: 4000 and 3000 at the waypoints [p. 475]: "+Math.round(at(mine[1]))+", "+Math.round(at(mine[2])));}
+ mine[2].lat=40.9-25/60;
+ // ALTV flashes black on green for 10 seconds, then ALT, from 50 ft [p. 475-476, Fig 7-35]
+ {const green=()=>pen(c=>globalThis.drawTopBar(c,"PFD")).boxes.some(([k,x,y])=>k==="#00FF00"&&x>480&&x<540&&y===31),seen={};let t0=S.time;
+  const l=fly({do:{arm:[180,VNV]},end:(r,l)=>r.m==="ALT"&&l.some(q=>q.m==="ALTV"&&q.time<r.time-14)&&l.filter(q=>q.m==="ALT"&&q.alt<4060).length>60},r=>{if(r.alt<4300)(seen[r.m]??=[]).push([S.time,green()]);});
+  const v=l.find(r=>r.m==="ALTV"),h=l.find(r=>r.m==="ALT"&&r.alt<4300);A(v&&h&&Math.abs(h.alt-4000)<=50.5&&a.altRef===4000,"ALTV, then ALT at 50 ft: "+Math.round(h.alt));
+  for(const m of["ALTV","ALT"]){const q=seen[m],s=q[0][0],on=q.filter(([t,g])=>t-s<9.9),late=q.filter(([t])=>t-s>10.5);A(on.some(([,g])=>g)&&on.some(([,g])=>!g),m+" flashes black on green");A(!late.some(([,g])=>g),m+" for 10 seconds at most");}A(seen.ALT.at(-1)[0]-seen.ALT[0][0]>12,"watched past the 10 seconds");}
+ // Out of reach: more than 6 degrees from here [Table 2-2]
+ {const l=fly({nm:13.5,do:{arm:[330,VNV],vs:[-48,down(500)]},sec:520}),x=l.filter(r=>r.t<-48);A(x.some(r=>r.tgt&&!r.vdi&&!r.rvsi),"out of reach: VDI and required speed go, the target altitude stays");A(!x.some(r=>r.m==="VPTH"&&!r.vdi),"and nothing is captured without a deviation");}
+ // Off course, and without GPS
+ fly({do:{arm:[180,VNV]},end:r=>r.t<=40});A(api.vnvIndications().vdi,"on course: shown");S.lon+=.09;api.stepSim(1/40);A(!api.vnvIndications().show,"4 NM off course: all of it goes [Table 2-2]");
+ fly({do:{arm:[180,VNV]},end:r=>r.m==="VPTH"});S.lon+=.09;api.stepSim(1/40);api.stepSim(1/40);A(a.pitchCoupled==="PIT"&&a.pitchArmed==="VPTH","off course on the path: pitch hold, VPTH armed [p. 453]");
+ fly({do:{arm:[180,VNV]},end:r=>r.t<=40});api.setFail("gps1",true);api.setFail("gps2",true);api.stepSim(1/40);A(!api.vnvIndications().show,"no VNV indications without GPS");api.setFail("gps1",false);api.setFail("gps2",false);
+ // What they look like [Fig 2-11, 5-137, 7-11]
+ {fly({nm:13.5,do:{arm:[330,VNV]},end:r=>r.t<=40});const c=api.vnvCalc(),{boxes,lines}=tapes(),che=lines.filter(l=>l[0]===MAG&&l.length===4&&l[2][0]<l[1][0]&&l[2][0]<l[3][0]&&l[1][1]<l[2][1]&&l[3][1]>l[2][1]).map(l=>l[2]).filter((p,i,l)=>l.findIndex(q=>q.join()===p.join())===i).sort((p,q)=>p[0]-q[0]);
+  A(che.length===2&&!lines.some(l=>l[0]==="fill "+MAG&&l.length===5&&l[1][0]>680&&l[1][0]<810),"two open chevrons, their points to the left: "+JSON.stringify(che));
+  A(che[0][0]>=680&&che[0][0]<684&&Math.abs(che[0][1]-(228.5+c.vdev/1000*86.8))<.6,"the deviation's at the edge of its scale, up while the path is above");A(che[1][0]>=809.5&&che[1][0]<815&&Math.abs(che[1][1]-(228-c.vsReq*.06952))<.6,"the required speed's inside the vertical speed scale: "+che[1]);
+  A(boxes.some(([k,x,y,w,h])=>x===809.5&&y===15&&w===55&&h===27),"the target altitude above the scale, beside the selected altitude");
+  S.time=Math.ceil(S.time);const on=bar();S.time+=.5;const off=bar();A(on.some(([,x,y])=>x>630&&x<645&&y===31)&&!off.some(([,x,y])=>x>630&&x<645&&y===31),"VPTH flashes black on white");A(on.some(([,x,y,w])=>x>542&&y<6&&w>150)&&off.some(([,x,y,w])=>x>542&&y<6&&w>150),"TOD within 1 minute: black on white, steady");}
+ // The armed modes: the capture first, then VPTH; none of it in altitude hold [Fig 7-10, 7-13, 7-14, p. 475-476]
+ {const armed=()=>globalThis.pitchArmedShown().join(" "),is=(m,o,want)=>{Object.assign(a,{pitchCoupled:m,pitchArmed:"",pitchArmedV:"",pitchArmed2:"",...o});A(armed()===want,m+": "+want+" / "+armed());};
+  fly({do:{arm:[180,VNV]},end:r=>r.t<=100});is("ALT",{pitchArmed:"VPTH",pitchArmedV:"ALTV"},"VPTH");is("VS",{pitchArmed:"VPTH",pitchArmedV:"ALTS"},"ALTS VPTH");is("FLC",{pitchArmed:"VPTH",pitchArmedV:"ALTS",pitchArmed2:"GP"},"ALTS GP/V");
+  is("VPTH",{pitchArmedV:"ALTV"},"ALTV");is("ALTS",{pitchArmed:"VPTH"},"ALT VPTH");is("VS",{pitchArmed:"ALTS"},"ALTS");is("ALT",{pitchArmed2:"GP"},"GP");
+  S.vnv.on={i:1,id:"VNVB",set:4000};is("ALTV",{pitchArmed:"ALT"},"ALT");S.mfd.legAlt[2]=3000;is("ALTV",{pitchArmed:"ALT"},"ALT VPTH");S.vnv.on=null;}
+ // Below the path: less of a descent, never a climb [p. 453]
+ {fly({nm:30,alt:7000,sec:900,do:{arm:[200,VNV]},end:r=>r.m==="VPTH"&&r.alt<6000});S.vnv.now=1.2;{const d=-900-api.vnvCalc().vdev;S.alt+=d;S.altTrue+=d;}S.vnv.prevVdev=null;S.vs=0;A(api.vnvCalc().vdev<-500&&api.fdCommands().pitchCmd<=.01,"far below a shallow path: level, not up: "+api.fdCommands().pitchCmd.toFixed(1));}
+ // One display left: not to a waypoint of the plan, only direct [p. 231, 453]
+ {fly({do:{arm:[180,VNV]},end:r=>r.m==="VPTH"});S.displayBackup=true;api.stepSim(1/40);api.stepSim(1/40);A(a.pitchCoupled==="PIT"&&!api.vnvIndications().show,"reversionary mode: pitch hold, no indications");S.displayBackup=false;
+  fly({do:{arm:[180,VNV]},end:r=>r.m==="VPTH"});S.vnv.set=true;S.vnv.plan=true;S.vnv.wpt="VNVB";S.displayBackup=true;api.stepSim(1/40);api.stepSim(1/40);A(a.pitchCoupled==="VPTH","but a vertical direct-to goes on");S.displayBackup=false;S.vnv.set=false;}
+ // What the Alerts Window says [p. 603-604]
+ {const says=()=>{for(let i=0;i<60;i++)api.stepSim(1/40);return S.alerts.filter(m=>/^VNV/.test(m)).join("|");};
+  fly({do:{},end:r=>r.t<=200});a.rollCoupled="ROL";A(says()==="","on course: no message");S.lon+=.09;A(says()==="VNV - Unavailable. Excessive crosstrack error.",says());S.lon-=.09;S.hdg=S.trk=13;A(says()==="VNV - Unavailable. Excessive track angle error.",says());
+  S.mfd.legAlt={};A(says()==="","nothing to say without an altitude ahead");}
+ // An approach with a step on every leg: KMYF RNAV (GPS) RWY 28R from BARET [CIFP, 24 Dec 2026]. 200 ft in 4 NM, then 3.8 degrees round a corner
+ {const F={BARET:[32.774108,-116.677464],OGOTE:[32.775522,-116.761903],BAKEL:[32.776839,-116.844378],MIBBY:[32.716422,-116.887075],NESTY:[32.739717,-116.945883],PENYY:[32.769803,-117.021992],PALOS:[32.793747,-117.082683],JOPDO:[32.863153,-117.259211],CARIF:[33.038597,-117.332706]},own=Object.entries(F).map(([id,[lat,lon]])=>({id,name:id,kind:"FIX",lat,lon}));own.push({id:"KMYF",name:"MONTGOMERY-GIBBS EXEC",kind:"APT",lat:32.815733,lon:-117.139556,elev:427,rwy:"10L/28R 4598FT"},{id:"RW28R",name:"RW28R",kind:"RWY",lat:32.814219,lon:-117.134656});for(const w of own)api.WPTS.push(w);
+  const P={name:"RNAV (GPS) RWY 28R",legs:["MIBBY","NESTY","PENYY","PALOS","RW28R"],missed:["JOPDO","CARIF"],alt:{MIBBY:["+",4200],NESTY:["+",3600],PENYY:["+",2500]},faf:"PENYY",map:"RW28R",climb:[673,281.1],missedAlt:{CARIF:["+",3000]},rw:[32.814219,-117.134656,417],trans:["BARET","VECTORS"],transLegs:{BARET:["BARET","OGOTE","BAKEL","MIBBY"]},rwy:"28R",cifp:"R28R",gp:[458,3],level:"LPV",reversal:[],transAlt:{BARET:{OGOTE:["+",6100],BAKEL:["+",5900],MIBBY:["+",4200]}}},var0=S.magvar;api.PROCDB.KMYF={APR:[P]};S.magvar=11;
+  api.clearPlan();S.fpl=["KMYF"];S.fplActive=0;api.procApply("APR","KMYF",P,"BARET",true);Object.assign(S,{lat:F.BARET[0],lon:F.BARET[1]+4/60/.841,hdg:259,trk:259,alt:8000,altTrue:8000,vs:0,pitch:1,roll:0,tas:110,ias:98,gs:110,throttle:.5,windSpd:0,cdiSource:"GPS"});api.dtoActivate("BARET");
+  Object.assign(a,{fd:true,ap:true,cws:false,rollCoupled:"GPS",rollArmed:"",pitchCoupled:"ALT",altRef:8000,pitchArmed:"",pitchArmedV:"",pitchArmed2:"",rollLost:"",pitchLost:""});api.setAltBug(2500);S.demoAlt=8000;api.vnvEnable();api.afcsPress("VNV");
+  const steps=[],over={};let late=0,legAt=0,leg="",flashed=false;for(let i=0;i<3600&&S.fpl[api.legTo()]!=="PALOS";i++){const was=a.pitchCoupled;for(let k=0;k<10;k++)api.stepSim(1/40);const to=S.fpl[api.legTo()];if(to!==leg){leg=to;legAt=S.time;}
+   if(was==="ALTV"&&a.pitchCoupled!=="ALTV")steps.push(a.altRef);flashed||=globalThis.vpthFlashing();if(leg==="NESTY"&&api.vnvCalc()?.wpt!=="NESTY"&&S.alt>3700)late=S.time-legAt;for(const[id,p]of Object.entries(F)){const d=api.distNm(S,{lat:p[0],lon:p[1]});if(!over[id]||d<over[id][0])over[id]=[d,S.alt];}}
+  A(steps.join()==="6100,5900,4200,3600","KMYF 28R: every step flown, "+steps);A(["OGOTE","BAKEL","MIBBY","NESTY"].every((id,i)=>{const h=over[id][1]-[6100,5900,4200,3600][i];return h>-30&&h<200;}),"each crossed at or a little above: "+Object.entries(over).slice(1,5).map(([k,v])=>k+" "+Math.round(v[1])));
+  A(late<15,"3600 at NESTY is the target within 15 seconds of its leg: "+late.toFixed(0));A(!flashed,"and nothing to acknowledge on the way");
+  for(const w of own)api.WPTS.splice(api.WPTS.indexOf(w),1);delete api.PROCDB.KMYF;S.magvar=var0;api.clearPlan();}
+ for(const w of mine)api.WPTS.splice(api.WPTS.indexOf(w),1);api.clearPlan();S.mfd.legAlt=legAlt;const{afcs,vnv,...rest}=keep;Object.assign(S,rest);Object.assign(S.afcs,afcs);Object.assign(S.vnv,vnv);api.setAltBug(keep.altBug);S.demoAlt=keep.demoAlt;
+ console.log("ALL PASS (VNV flown)");}
