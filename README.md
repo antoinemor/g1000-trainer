@@ -127,8 +127,8 @@ TypeScript types included; importing in Node/SSR is safe (mounting
 needs a DOM). API surface: `setState`/`setFlightPlan`/`addWaypoints`,
 `setAircraft`/`aircraft`, `softkey`/`key`/`knob`/`afcs`,
 `audio`/`ga`/`cws`/`apDisc`, `fail`/`failures`, `step`, optional
-`start`/`stop`, `registerCharts`, `registerTerrain`, opt-in
-`fetchWeather`, `destroy`. Hosts replaying a flight can feed
+`start`/`stop`, `registerCharts`, `registerTerrain`, `setTerrain`
+(terrain of your own, for anywhere), opt-in `fetchWeather`, `destroy`. Hosts replaying a flight can feed
 `measured` readings, set unknown fields to `null` to leave them out
 rather than invented, and supply their own bitmap font faces.
 

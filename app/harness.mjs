@@ -4380,6 +4380,19 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
   for(const w of own)api.WPTS.splice(api.WPTS.indexOf(w),1);delete api.PROCDB.KMYF;S.magvar=var0;api.clearPlan();}
  for(const w of mine)api.WPTS.splice(api.WPTS.indexOf(w),1);api.clearPlan();S.mfd.legAlt=legAlt;const{afcs,vnv,...rest}=keep;Object.assign(S,rest);Object.assign(S.afcs,afcs);Object.assign(S.vnv,vnv);api.setAltBug(keep.altBug);S.demoAlt=keep.demoAlt;
  console.log("ALL PASS (VNV flown)");}
+{ // A host's own terrain, last here: it takes the place of the other. Made up, level, around Denver
+ let clock=2e10;const see=()=>{globalThis.__glyphLog=[];const cb=rafCb;rafCb=null;if(cb)cb(clock+=2000);const l=globalThis.__glyphLog;globalThis.__glyphLog=null;return l.map(String);};
+ const flat=(north,west,ft,more)=>({north,west,step:.025,cols:80,rows:80,h:new Int16Array(6400).fill(ft),wet:new Uint8Array(6400),...more}),m=[151,56,873,686],v=[587,399,686/30,0,0,0];
+ const color=()=>topoTest.topoPaint(topoTest.topoGrid(m,v,{alt:null})).slice(0,3).join(),is=ft=>topoTest.topoColor(ft).join();
+ S.mfd.page="SYSTEM";A(see().includes("NORTHEAST USA"),"AUX - System Status: the region of the data that comes with the trainer");
+ api.clearPlan();Object.assign(S,{directTo:null,lat:39.5,lon:-105,alt:6500,altTrue:6500,gs:120,vs:0,magvar:8,terInh:false}); let l=see();A(l.includes("TER N/A"),"TER N/A outside the terrain");
+ api.svtSet(null);l=see();A(api.svtWhy()==="DATA"&&!l.some(s=>/^TER /.test(s))&&!S.terAlert,"null: nothing is said to be missing while it is on its way");
+ api.svtSet(flat(40.5,-106,5300,{region:"MOUNTAIN USA"}));l=see();A(!l.includes("TER N/A")&&api.svt.region==="MOUNTAIN USA"&&api.svtGround(S)===5300,"the host's terrain and its region");
+ A(color()===is(5300),"topography in the colors of 5,300 ft");const e1=topoTest.topoExtent(m,v);
+ api.svtSet(flat(40.5,-106,1000));A(color()===is(1000)&&e1.join()==="5300,5300"&&topoTest.topoExtent(m,v).join()==="1000,1000","and of the ground that takes its place, TOPO SCALE too");
+ api.svtSet(flat(40.5,-106,1000,{wide:flat(45,-111,2000)}));const k=d=>topoTest.topoGrid(m,v,{alt:null},d).key;A(k(api.svt.db)!==k(api.svt.wide),"the wide grid's pictures are its own, whatever its size");
+ console.log("ALL PASS (terrain of a host)");}
+
 // --- AFCS modes, flown [guide p. 445, 449, 459-464] ---
 {const a=S.afcs,keep=JSON.parse(JSON.stringify({afcs:S.afcs,lat:S.lat,lon:S.lon,hdg:S.hdg,trk:S.trk,alt:S.alt,altTrue:S.altTrue,vs:S.vs,pitch:S.pitch,roll:S.roll,tas:S.tas,ias:S.ias,gs:S.gs,throttle:S.throttle,windSpd:S.windSpd,windDir:S.windDir,cdiSource:S.cdiSource,crs:S.crs,hdgBug:S.hdgBug,iasBug:S.iasBug,nav:S.nav,altBug:S.altBug,demoAlt:S.demoAlt,demoHdg:S.demoHdg,mixture:S.mixture,aircraft:S.aircraft}));
  const fly=s=>{for(let i=0;i<s*40;i++)api.stepSim(1/40);},turn=(d,n)=>{for(let i=0;i<n;i++)api.hdgBugBy?api.hdgBugBy(d):S.hdgBug=(S.hdgBug+d+359)%360+1;},r1=x=>Math.round(x*10)/10;

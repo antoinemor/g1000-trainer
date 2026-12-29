@@ -33,6 +33,11 @@ airplane back. Open chevrons, the target altitude beside the selected one
 and kept while held, the armed modes in the guide's order. None in dead
 reckoning.
 
+Terrain from a host, for anywhere, not only around Caldwell: setTerrain()
+takes heights and water around the airplane, again as it flies on, for
+synthetic vision, topography and the terrain alerts. Without it nothing
+changes.
+
 The flight director holds what it is asked. FLC keeps its airspeed and never
 leaves the Selected Altitude behind; HDG turns the way the bug went; ROL and
 PIT hold an attitude, set with CWS by hand too. GPS captures under one dot,
