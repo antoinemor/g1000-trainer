@@ -871,7 +871,7 @@ api.onSoftkey("MFD",10);A(!S.mfd.eis,"EIS BACK");
   "DA40 LEAN softkey enters lean assist [sec.3.3]");
  A(S.engine.cyl===egtRich.indexOf(Math.max(...egtRich)),
   "DA40 LEAN first highlights the hottest EGT (cyl "+(S.engine.cyl+1)+")");
- sweep(0.68);
+ sweep(0.66); // clear of cyl 3's peak by enough EGT fall to register, short of cyl 1's
  A(S.engine.peakOrder.join()==="2","DA40 sweep: cyl 3 peaks first (1st) at mixture "+S.mixture);
  A(api.eisReadings().belowPeak<0,"DA40 delta-peak negative lean of first peak");
  sweep(0.50);
@@ -1286,8 +1286,8 @@ console.log("ALL PASS");
  near(fly("172S",1,hold(74)).vs,730,40,"172S climb at Vy FPM");
  near(fly("182T",1,hold(80)).vs,924,50,"182T climb at Vy FPM");
  A(fly("172S",0,hold(68)).vs<-500,"172S glides down with the power off");
- api.setAircraft("172S"); resetSim(); S.throttle=0.64; step(400); A(Math.abs(S.engine.rpm-2400)<20&&Math.abs(S.engine.ff-9)<0.3,"172S 64%: 2400 RPM, 9.0 GPH rpm="+Math.round(S.engine.rpm));
- api.setAircraft("182T"); resetSim(); S.throttle=0.79; step(400); A(Math.abs(S.engine.man-23.6)<0.3&&Math.abs(S.engine.ff-13.6)<0.3,"182T 79% at 2500 ft: table 24 IN at 2000 ft lapses to 23.6, 13.6 GPH man="+S.engine.man.toFixed(1));
+ api.setAircraft("172S"); resetSim(); S.throttle=0.64; step(400); A(Math.abs(S.engine.rpm-2430)<25&&Math.abs(S.engine.ff-8.8)<0.3,"172S lever 64% at 2500 ft: power lapses a little, RPM holds up in thin air, 8.8 GPH rpm="+Math.round(S.engine.rpm)+" ff="+S.engine.ff.toFixed(1));
+ api.setAircraft("182T"); resetSim(); S.throttle=0.79; step(400); A(Math.abs(S.engine.man-23.6)<0.3&&Math.abs(S.engine.ff-13.3)<0.3,"182T lever 79% at 2500 ft: table 24 IN at 2000 ft lapses to 23.6, power/FF lapse with it to 13.3 GPH man="+S.engine.man.toFixed(1));
  // Manifold pressure lapses with altitude/baro/temperature: ambient
  // is the baro setting lapsed at the ISA rate with the OAT scale
  // height; MP scales from the table value, capped below ambient.
@@ -1308,6 +1308,68 @@ console.log("ALL PASS");
    A(part<hi-2,ac+" part throttle at altitude lower still man="+part.toFixed(1));
    A(lowBaro<hi-0.4&&cold<hi&&warm>hi,ac+" MP follows baro/temperature at altitude "+[lowBaro,cold,hi,warm].map(v=>v.toFixed(1)).join("/")); }
   api.setAircraft("182T"); resetSim(); }
+ // Power, TAS and fuel flow lapse with density, per the handbooks:
+ // WOT power/FF fall with altitude while TAS stays roughly flat
+ // (thinner air, less drag), part throttle can be opened to hold
+ // power until the WOT cap, and baro/temperature move sigma --
+ // and therefore power -- the right way. ISA day, full rich.
+ {A(Math.abs(api.densityRatio(8000,29.92,null)-0.786)<0.005&&
+    Math.abs(api.densityRatio(10000,29.92,null)-0.738)<0.005,
+   "sigma ISA: 0.786 at 8000 ft, 0.738 at 10000 ft");
+  const at=(ac,alt,thr,baro=29.92,oat=null)=>{api.setAircraft(ac);resetSim();
+   api.setBaro(baro);S.alt=S.altTrue=alt;S.altBug=alt;
+   S.oat=oat??15-1.9812*alt/1000;S.throttle=thr;S.mixture=S.mixEff=S.egtMix=1;
+   S.cowlFlaps=0;S.pitch=0;step(40);
+   const e=api.engineState();return{p:e.power,tas:e.tas,ff:S.engine.ff,man:S.engine.man,avail:e.avail};};
+  // [type, alt, POH power, POH KTAS, POH GPH] WOT rows: 172S fig.
+  // 5-8 and 182T fig. 5-9 (recommended lean; full rich here, so FF
+  // a little above the book), DA40 Diamond spec cruise (75% at
+  // 6000 ft, 137 KTAS) extrapolated to WOT at altitude [U].
+  for(const[ac,alt,pw,tas,ff]of[
+   ["172S",0,1,126,14],["172S",8000,0.77,124,10.4],["172S",10000,0.72,123,9.8],
+   ["182T",0,1,150,20.5],["182T",8000,0.72,139,12.5],["182T",10000,0.69,139,12.1],
+   ["DA40",0,1,142,14],["DA40",8000,0.75,140,9.5],["DA40",10000,0.70,137,8.7]]){
+   const r=at(ac,alt,1);
+   A(Math.abs(r.p-pw)<0.04&&Math.abs(r.tas-tas)<4&&Math.abs(r.ff-ff)<0.8,
+    ac+" WOT "+alt+" ft: "+Math.round(r.p*100)+"% "+Math.round(r.tas)+" KTAS "+
+    r.ff.toFixed(1)+" GPH (handbook "+Math.round(pw*100)+"% "+tas+" KTAS "+ff+" GPH)");}
+  // Flown TAS settles on the lapsed level speed, not the table's.
+  {api.setAircraft("182T");resetSim();S.alt=S.altTrue=10000;S.altBug=10000;
+   S.oat=-4.8;S.throttle=1;S.mixture=1;S.pitch=0;S.tas=110;
+   for(let i=0;i<8000;i++){api.stepSim(1/40);S.alt=S.altTrue=10000;S.pitch=0;}
+   A(Math.abs(S.tas-139)<4&&S.ias<S.tas-15,
+    "182T flown WOT at 10000 ft: TAS "+Math.round(S.tas)+" IAS "+Math.round(S.ias));}
+  // Part-throttle compensation: opening the lever holds power
+  // until WOT, past which the cap is the cap.
+  for(const[ac,part,open,want]of[["182T",0.65,0.78,0.65],
+   ["172S",0.64,0.77,0.64],["DA40",0.65,0.69,0.65]]){
+   const lo=at(ac,8000,part),hi=at(ac,8000,open),wot=at(ac,8000,1);
+   A(lo.p<want-0.03&&Math.abs(hi.p-want)<0.025&&wot.p<0.82&&hi.ff>lo.ff,
+    ac+" at 8000 ft: lever "+part+" lapses to "+Math.round(lo.p*100)+
+    "%, opening to "+open+" holds "+Math.round(hi.p*100)+"%, WOT caps at "+
+    Math.round(wot.p*100)+"%");}
+  // Monotonic lapse, and baro/temperature direction at 10000 ft:
+  // low baro and warm air thin the air (power down, even though
+  // warm air raises MP); cold air densens it (power up).
+  {let prev=2,mono=true;for(let a=0;a<=14000;a+=2000){
+    const v=at("182T",a,1);if(v.p>=prev||v.ff>21)mono=false;prev=v.p;}
+   A(mono,"182T WOT power lapses monotonically with altitude");
+   const isa=at("182T",10000,1),low=at("182T",10000,1,29.02),
+    warm=at("182T",10000,1,29.92,15),cold=at("182T",10000,1,29.92,-25);
+   A(low.p<isa.p-0.01&&warm.p<isa.p-0.01&&cold.p>isa.p+0.01&&warm.man>isa.man,
+    "182T 10000 ft power follows density: low baro "+Math.round(low.p*100)+
+    "% warm "+Math.round(warm.p*100)+"% ISA "+Math.round(isa.p*100)+
+    "% cold "+Math.round(cold.p*100)+"% (warm MP still higher)");}
+  // CHT follows the lapsed power down at altitude.
+  {const chtAt=alt=>{api.setAircraft("182T");resetSim();
+    S.alt=S.altTrue=alt;S.altBug=alt;S.oat=15-1.9812*alt/1000;
+    S.throttle=1;S.mixture=1;S.cowlFlaps=0;S.engine.cht=360;S.pitch=0;
+    for(let i=0;i<2400;i++){api.stepSim(1/40);S.alt=S.altTrue=alt;S.pitch=0;}
+    return S.engine.cht;};
+   const sl=chtAt(0),hi=chtAt(10000);
+   A(hi<sl-25,"182T WOT CHT lapses with power: "+Math.round(sl)+"F SL -> "+
+    Math.round(hi)+"F at 10000 ft");}
+  api.setAircraft("182T");resetSim();}
  // The demo pilot climbs no slower than Vy, whatever the ALT bug asks.
  for(const ac of["172S","182T"]){ api.setAircraft(ac); resetSim(); api.setAltBug(9000); let slow=999; for(let i=0;i<9600;i++){api.stepSim(1/40);slow=Math.min(slow,S.ias);}
   A(slow>S.refs.vy-4&&S.alt>3300,ac+" demo climb keeps its speed, slowest "+slow.toFixed(0)+" alt="+Math.round(S.alt)); }
@@ -4374,7 +4436,8 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
    start(8000);a.fd=a.ap=false;S.alt=S.altTrue=6100;S.lat=F.OGOTE[0];S.lon=F.OGOTE[1]-.005;api.activateLeg(S.fpl.indexOf("OGOTE"));step(1);A(api.vnvCalc()?.alt===5900&&show()==="none","by hand, nothing: "+show());}
   // Leveling at a selected altitude above the target: ALTS once, not back and forth with VPTH, which stays armed [guide p. 446, 451]. The
   // VNV indications stay as long as the waypoint can be made at 6 degrees; after that the target altitude does [Table 2-2]
-  start(7000);{let seen="",was="",on=true,only=false;for(let i=0;i<40*235;i++){api.stepSim(1/40);if(a.pitchCoupled!==was)seen+=(was=a.pitchCoupled)+" ";const c=api.vnvCalc(),v=api.vnvIndications();
+  start(7000);S.throttle=0.62;{let seen="",was="",on=true,only=false; // lever opened to hold cruise power at 8000 ft, where 0.5 now lapses
+   for(let i=0;i<40*235;i++){api.stepSim(1/40);if(a.pitchCoupled!==was)seen+=(was=a.pitchCoupled)+" ";const c=api.vnvCalc(),v=api.vnvIndications();
    if(a.pitchCoupled!=="VPTH"&&seen.includes("ALTS")&&c.wpt==="OGOTE"){on&&=v.target&&v.vdi===c.reach&&v.rvsi===c.reach;only||=!c.reach;}}
    A(seen.trim()==="ALT VPTH ALTS ALT"&&Math.abs(S.alt-7000)<50&&a.pitchArmed==="VPTH","selected altitude above the target: "+seen);A(on&&only,"VNV indications stay through ALTS, the target altitude to the end");}
   for(const w of own)api.WPTS.splice(api.WPTS.indexOf(w),1);delete api.PROCDB.KMYF;S.magvar=var0;api.clearPlan();}
@@ -4402,7 +4465,8 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
   {const out=[],bad=[];for(const[thr,bug,alt,sel]of[[.95,86,3000,9000],[.95,100,3000,9000],[.3,110,9000,2000],[.15,90,9000,2000]]){at({throttle:thr,alt});api.setAltBug(sel);api.afcsPress("FLC");S.iasBug=bug;fly(60);let lo=999,hi=0;for(let i=0;i<30;i++){fly(1);lo=Math.min(lo,S.ias);hi=Math.max(hi,S.ias);}out.push(bug+": "+Math.round(lo)+"-"+Math.round(hi));if(a.pitchCoupled!=="FLC"||lo<bug-3||hi>bug+3||Math.sign(sel-alt)!==Math.sign(S.alt-alt))bad.push(bug);}
    A(!bad.length,t+" FLC holds its speed "+out.join(", "));}
   // level until the power or the reference changes, and never away from the Selected Altitude
-  {at({throttle:.6});fly(60);const h0=S.alt;api.setAltBug(3000);api.afcsPress("FLC");fly(60);const still=S.alt;S.throttle=.95;let top=0;for(let i=0;i<60;i++){fly(1);top=Math.max(top,S.alt);}S.throttle=.3;fly(60);A(Math.abs(still-h0)<60&&top<still+40&&S.alt<still-300,t+" FLC, lower altitude selected: "+Math.round(still-h0)+" ft with the power untouched, "+Math.round(top-still)+" up with more, then down "+Math.round(still-S.alt));}
+  // (the lever is further forward than it was: power lapses at 5,000 ft, and FLC sinks holding its speed without it)
+  {at({throttle:.65});fly(60);const h0=S.alt;api.setAltBug(3000);api.afcsPress("FLC");fly(60);const still=S.alt;S.throttle=.95;let top=0;for(let i=0;i<60;i++){fly(1);top=Math.max(top,S.alt);}S.throttle=.3;fly(60);A(Math.abs(still-h0)<60&&top<still+40&&S.alt<still-300,t+" FLC, lower altitude selected: "+Math.round(still-h0)+" ft with the power untouched, "+Math.round(top-still)+" up with more, then down "+Math.round(still-S.alt));}
   {at({throttle:.6});api.setAltBug(8000);api.afcsPress("FLC");S.throttle=.25;let low=9e9;for(let i=0;i<40;i++){fly(1);low=Math.min(low,S.alt);}A(low>4950,t+" FLC, higher altitude selected and little power: lowest "+Math.round(low));}}
  // HDG: the way the bug went, past 180 too; more than 340 reverses
  {const out=[],go=(n,s)=>{at();for(let i=0;i<Math.abs(n)/10;i++){turn(Math.sign(n),10);fly(.1);}fly(s);return S.roll;};

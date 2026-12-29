@@ -354,7 +354,7 @@ P.perspPressGMC("LVL");
 for (let i = 0; i < 120; i++) P.perspSimStep(0.25);
 A(Math.abs(S.sim.roll) < 3, "LVL wings level (roll " + S.sim.roll.toFixed(1) + ")");
 const eng = P.simEngine();
-A(eng.pwr >= 65 && eng.pwr <= 68 && eng.rpm > 2000 && eng.ff > 8, "live engine values from throttle pwr="+eng.pwr+" rpm="+eng.rpm+" ff="+eng.ff);
+A(eng.pwr >= 55 && eng.pwr <= 60 && eng.rpm > 2000 && eng.ff > 8, "live engine values: lever 67% at 4500 ft lapses to ~57% power pwr="+eng.pwr+" rpm="+eng.rpm+" ff="+eng.ff);
 A(html17.includes('id="persp-sim-controls"'), "sim controls in HTML");
 A(html17.includes('id="persp-instr"')&&html17.includes('id="persp-btn-instr"'), "instructor panel + toggle in HTML");
 P.perspSimStop();
@@ -456,9 +456,10 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
     S.sim.power.toFixed(2) + ")");
   step(5);
   const engFull = P.simEngine();
-  A(S.sim.power > 0.95 && engFull.rpm > 2600 && engFull.ff > 12 &&
-    engFull.man < 29.92,
-    "slice24 full power RPM/manifold(capped at ambient)/FF");
+  A(S.sim.power > 0.80 && S.sim.power < 0.88 && engFull.rpm > 2600 &&
+    engFull.ff > 12 && engFull.man < 29.92,
+    "slice24 full power at 4500 ft: RPM/manifold(capped at ambient)/FF, power lapsed to " +
+    Math.round(S.sim.power * 100) + "%");
   // MP lapses with altitude/baro/temperature (ambient-capped).
   { const manAt = (alt, baroIn, oatC) => { Object.assign(S.sim, { alt, baroIn, oatC }); return P.simEngine().man; };
     const sl = manAt(0, 29.92, 15), hi = manAt(10000, 29.92, -5);
@@ -466,8 +467,63 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
       "MP lapse: WOT " + sl + " SL -> " + hi + " at 10000 ft");
     A(manAt(10000, 29.02, -5) < hi - 0.4 && manAt(10000, 29.92, -25) < hi &&
       manAt(10000, 29.92, 15) > hi, "MP follows baro/temperature at altitude"); }
+  // Power/TAS/FF lapse with density (SR20 POH cruise table: 72%
+  // at 8000 ft, 21.6 inHg, 2700 RPM, 152 KTAS, 11.9 GPH; TAS
+  // stays up while power and FF fall). ISA day, full rich.
+  { const flown = (alt, thr, baroIn = 29.92, oatC = null) => {
+      P.perspScenario("cruise");
+      Object.assign(S.sim, { alt, altSel: alt, baroIn,
+        oatC: oatC ?? 15 - 1.9812 * alt / 1000, pitch: 0, roll: 0,
+        vs: 0, ias: 130 });
+      P.perspSetThrottle(thr); P.perspSetMixture(1);
+      for (let i = 0; i < 240; i++) { P.perspSimStep(0.25);
+        S.sim.alt = alt; S.sim.pitch = 0; S.sim.vs = 0; }
+      const e = P.simEngine();
+      return { p: S.sim.power, tas: S.sim.tas, ias: S.sim.ias,
+        ff: S.sim.ff, man: e.man, rpm: e.rpm }; };
+    const sl = flown(0, 1), hi8 = flown(8000, 1), hi10 = flown(10000, 1);
+    A(sl.p > 0.97 && hi8.p > 0.68 && hi8.p < 0.76 && hi10.p < hi8.p - 0.03,
+      "SR20 WOT power lapses SL/8000/10000 ft: " + [sl, hi8, hi10].map(r =>
+        Math.round(r.p * 100) + "%").join("/"));
+    A(hi8.ff < sl.ff - 3 && hi10.ff < hi8.ff &&
+      Math.abs(hi8.ff - 11.9) < 1.2,
+      "SR20 WOT FF lapses: " + [sl, hi8, hi10].map(r =>
+        r.ff.toFixed(1)).join("/") + " GPH (POH 11.9 at 8000 ft)");
+    A(hi8.tas > sl.tas * 0.85 && hi8.ias < hi8.tas - 15 && hi8.rpm > 2600, // demo drag is not POH-calibrated absolute [U]; TAS falls far less than power
+      "SR20 WOT TAS holds up at 8000 ft: TAS " + Math.round(hi8.tas) +
+      " IAS " + Math.round(hi8.ias) + " RPM " + hi8.rpm +
+      " (POH 152 KTAS, 2700 RPM)");
+    // Part-throttle compensation until the WOT cap.
+    const part = flown(8000, 0.66), open = flown(8000, 0.90); // full rich at altitude is over-rich, so a touch more lever
+    A(part.p < 0.58 && Math.abs(open.p - 0.66) < 0.04 && open.man > part.man,
+      "SR20 at 8000 ft: lever 66% lapses to " + Math.round(part.p * 100) +
+      "%, opening to 90% holds " + Math.round(open.p * 100) +
+      "% and MP rises " + part.man + "->" + open.man);
+    // Baro/temperature direction: thin air, less power.
+    const low = flown(10000, 1, 29.02), warm = flown(10000, 1, 29.92, 15),
+      cold = flown(10000, 1, 29.92, -25);
+    A(low.p < hi10.p - 0.01 && warm.p < hi10.p - 0.01 && cold.p > hi10.p + 0.01,
+      "SR20 10000 ft power follows density: low baro " +
+      Math.round(low.p * 100) + "% warm " + Math.round(warm.p * 100) +
+      "% ISA " + Math.round(hi10.p * 100) + "% cold " +
+      Math.round(cold.p * 100) + "%");
+    // SR22 numerics stay unknown; SR22T turbo holds power.
+    P.perspSetAirframe("SR22"); P.perspScenario("cruise");
+    Object.assign(S.sim, { alt: 10000, oatC: -4.8 });
+    P.perspSetThrottle(1);
+    for (let i = 0; i < 40; i++) P.perspSimStep(0.25);
+    A(P.simEngine().pwr === null && S.sim.power < 0.75,
+      "SR22 power lapses internally, display stays unknown");
+    P.perspSetAirframe("SR22T"); P.perspScenario("cruise");
+    Object.assign(S.sim, { alt: 10000, oatC: -4.8 });
+    P.perspSetThrottle(1);
+    for (let i = 0; i < 40; i++) P.perspSimStep(0.25);
+    A(S.sim.power > 0.85, "SR22T turbo holds power (full rich, over-rich at altitude) at 10000 ft: " +
+      Math.round(S.sim.power * 100) + "%");
+    P.perspSetAirframe("SR20"); }
+  P.perspScenario("cruise"); P.perspSetThrottle(1); step(5);
   P.perspSetThrottle(0.2); P.perspSimStep(0.25);
-  A(S.sim.power > 0.75, "slice24 spool-down lag");
+  A(S.sim.power > 0.65, "slice24 spool-down lag from lapsed full power");
   // Energy trade: pull = climb + decel, push = descend + accel.
   P.perspScenario("cruise"); P.perspPressGMC("AP");
   P.perspYokeInput({ pitch: 0.6, roll: 0 }); step(10);
@@ -1621,7 +1677,7 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
     "matrix RNAV GPS lateral captures on final");
   A(fly(300, () => S.afcs.vert === "GP") >= 0,
     "matrix RNAV GP captures on profile at " + Math.round(S.sim.alt));
-  const altGp = S.sim.alt; S.sim.throttle = 0.3; fly(60);
+  const altGp = S.sim.alt; S.sim.throttle = 0.3; fly(90); // lapsed power flies the profile a touch slower
   A(S.sim.alt < altGp - 100,
     "matrix RNAV GP descent " + Math.round(altGp) + " -> " +
     Math.round(S.sim.alt));

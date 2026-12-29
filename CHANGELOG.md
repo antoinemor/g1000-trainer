@@ -12,6 +12,16 @@ ambient pressure is the baro setting lapsed at the ISA rate with the OAT
 scale height, MP scales from the handbook table and is capped below
 ambient, so wide-open throttle at 10000 ft reads about 20 inHg, not 29.
 
+Power, TAS and fuel flow lapse with density too, not just the manifold
+pressure indication: the throttle is a lever, so the same position makes
+less power at altitude, opening it further holds power until the
+wide-open-throttle cap, and past that nothing helps. Fuel flow and CHT
+follow the achieved power down; TAS stays roughly flat to about 8000 ft
+as in the handbooks (thinner air, less drag), and IAS is TAS x sqrt(sigma).
+182T wide-open at 10000 ft is now about 66% / 136 KTAS / 12.2 GPH full
+rich, against 100% / 150 KTAS / 20.3 GPH at sea level. Perspective+ SR20
+lapses the same way (SR22 numerics still unknown, SR22T turbo holds power).
+
 TFRs, AIREPs, icing and turbulence, from a server of the host's own:
 `fetchWeather({ server })`. Off by default: without one they are N/A and
 nothing more is asked for, as before. `examples/weather-server` is one that
