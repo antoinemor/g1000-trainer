@@ -26,7 +26,7 @@ function setMfdPage(page){ if(page!=="PROC")S.proc.into=S.proc.chan=null; fmsDro
   m0.wptCursors[S.mfd.page]=S.wptCursor;
  if(WPT_KIND[page])wptOpen(page);else if(page.startsWith("WPT")||page.startsWith("NRST"))
   S.wptCursor=m0.wptCursors[page]||0;
- if(S.mfd.page!==page)S.mfd.prevPage=S.mfd.page;
+ if(S.mfd.page!==page)S.mfd.prevPage=S.mfd.page; if(!["FPL","FPLCAT","PROC"].includes(S.mfd.page))S.mfd.basePage=S.mfd.page;
  S.mfd.page=page; S.mfd.tabsUntil=0; S.mfd.fplPtr=false; S.mfd.ptr=[0,0]; S.mfd.panX=S.mfd.panY=0; S.mfdSoft=0; S.mfd.cursorOn=false; S.mfd.menu=null; S.mfd.info=S.mfd.measure=S.mfd.arspc=null; S.mfd.chart=false; S.mfd.nrstKept=null; S.mfd.nrstK=S.mfd.nrstWx=0; nrstTop(); }
 // Circular knob drag helpers (harness-asserted): wrapped angular delta
 // in radians; clockwise on screen (atan2 y-down) is positive = turn +1.
@@ -678,7 +678,7 @@ function rightKey(lab,isPFD){ const unit=isPFD?"PFD":"MFD"; S.fmsUnit=unit;
  else if(lab==="FPL"){ // second press returns to previous page [guide];
   // catalog is small-FMS-knob toggle from FPL, not the key
   if(S.mfd.page==="FPL"||S.mfd.page==="FPLCAT")
-   setMfdPage(S.mfd.prevPage&&S.mfd.prevPage!=="FPL"&&S.mfd.prevPage!=="FPLCAT"?S.mfd.prevPage:"NAVMAP");
+   setMfdPage(S.mfd.basePage||"NAVMAP"); // not to PROC, whose key would only lead back here
   else setMfdPage("FPL"); }
  else if(lab==="PROC"){ // toggle previous page [guide footer]
   if(S.mfd.page==="PROC"){ if(S.proc.view==="load")Object.assign(S.proc,{view:"window",chan:null});

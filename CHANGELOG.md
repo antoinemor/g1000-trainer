@@ -15,6 +15,11 @@ airplane back. Open chevrons, the target altitude beside the selected one
 and kept while held, the armed modes in the guide's order. None in dead
 reckoning.
 
+FPL pressed again closes the flight plan to the page before, also after
+PROC. VOR roses, fuel rings and the altitude arc stay inside their map on
+an iPad. An empty `setFlightPlan([])` also clears the loaded procedures,
+Direct-To and holds.
+
 ## 0.13.0 — 2026-12-29
 
 Failures/CAS/DR, AP disconnect, PROC direct-to, smoke matrix, golden screenshots, efficiency. NOTE: state.alerts texts now whole guide messages.

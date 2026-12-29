@@ -1721,4 +1721,18 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
     S.sim.mixEff.toFixed(2) + "/" + S.sim.egtMix.toFixed(2));
   P.perspSetMixture(1);
 }
+// VOR roses on the clipped map are chords: iPadOS Safari draws a lone arc's
+// outline outside the clip.
+{
+  let path = [], big = 0, chords = 0;
+  const c = new Proxy({ measureText: () => ({ width: 10 }) }, { set: (t, k, v) => { t[k] = v; return true; },
+    get: (t, k) => k in t ? t[k] : (...v) => {
+      if (k === "beginPath") path = [];
+      else if (/^(arc|moveTo|lineTo)$/.test(k)) path.push([k, ...v]);
+      else if (k === "stroke") {
+        if (path.length === 1 && path[0][0] === "arc" && path[0][4] === 0 && path[0][3] > 25) big++;
+        if (path.length > 180 && path.slice(1).every(p => p[0] === "lineTo")) chords++; } } });
+  P.drawPerspVorRose(c, 300, 300, 0, 120);
+  A(chords === 1 && !big, "persp VOR rose drawn as chords " + [chords, big]);
+}
 console.log("ALL PASS (perspective)");
