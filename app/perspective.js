@@ -6466,10 +6466,14 @@ function perspRender() {
       pt.appendChild(b);
     });
   }
-  document.querySelectorAll("[data-group]").forEach(b =>
-    b.classList.toggle("pressed", b.dataset.group === S.mfdGroup));
-  document.querySelectorAll("[data-page]").forEach(b =>
-    b.classList.toggle("pressed", b.dataset.page === S.mfdPage && !S.mfdRow));
+  // DOM pressed-state only when selection changed: querySelectorAll +
+  // classList writes every frame forced style work at 60 fps.
+  const selKey = S.mfdGroup + "|" + S.mfdPage + "|" + (S.mfdRow || "");
+  if (perspRender._sel !== selKey) { perspRender._sel = selKey;
+    document.querySelectorAll("[data-group]").forEach(b =>
+      b.classList.toggle("pressed", b.dataset.group === S.mfdGroup));
+    document.querySelectorAll("[data-page]").forEach(b =>
+      b.classList.toggle("pressed", b.dataset.page === S.mfdPage && !S.mfdRow)); }
 }
 function perspSetAirframe(a) {
   if (!PERSP.airframes[a]) return false;
@@ -7015,10 +7019,14 @@ if (typeof document !== "undefined") {
       const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
       if (heldKeys.delete(k)) applyHeldKeys();
     });
-    let lastT = performance.now();
+    let lastT = performance.now(), lastDrawT = 0;
     const loop = now => {
       const dt = (now - lastT) / 1000; lastT = now;
-      if (S.sim.running) { perspStepSimRate(Math.min(dt, 0.1)); perspRender(); syncSimControls(); }
+      if (S.sim.running) { perspStepSimRate(Math.min(dt, 0.1));
+        // Cap redraws at ~30 fps like the legacy shell: full PFD+MFD
+        // canvas redraw at 60 fps doubles CPU for no visible gain on
+        // 30 Hz-class instrument motion. Sim still steps every frame.
+        if (now - lastDrawT >= 33) { lastDrawT = now; perspRender(); syncSimControls(); } }
       requestAnimationFrame(loop);
     };
     requestAnimationFrame(loop);
