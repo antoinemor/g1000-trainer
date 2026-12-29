@@ -119,6 +119,12 @@ texts in `state.alerts` are now whole. The softkey says WARNING, CAUTION or
 ADVISORY. Loss of GPS: LOI, INTEG OK, NO GPS POSITION and dashes, or dead
 reckoning enroute; a GIA takes its GPS receiver with it. HSI Track Mode,
 ATTITUDE FAIL and the air data tapes redrawn.
+## Next
+
+For hosts that draw their own bezel: push(), stdBaro(), swap(), tuned(),
+type(), typing(), panning() and pan(); knob() takes ALT's outer ring, and
+FMS and RANGE do on either display what the bezel's own knobs do.
+approaches() and loadApproach() for a host's own approach menu.
 
 ## 0.12.1 — 2026-12-28
 

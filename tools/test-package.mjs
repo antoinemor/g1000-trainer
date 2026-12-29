@@ -917,6 +917,49 @@ A(true, "global build instance renders");
   A(notches({ ...st, afcs: { pitchCoupled: "VS", vsRef: 500 } }).includes(812.5), "vertical speed bug with VS");
 }
 
+// What the bezel does, for a host that draws its own: pushes, flip-flops, both rings, typing, and the RANGE joystick.
+{
+  const h = createG1000({ aircraft: "182T" }), s = h.state;
+  h.setState({ hdg: 47.4 }); h.push("HDG"); A(s.hdgBug === 47, "HDG pushed: the bug goes to the heading");
+  h.setState({ altBug: 3000 }); h.knob("ALT", 1, { outer: true }); A(s.altBug === 4000, "ALT ring: thousands");
+  h.knob("ALT", -1); A(s.altBug === 3900, "ALT inner: hundreds");
+  h.setState({ altBug: 3250 }); h.knob("ALT", 1); A(s.altBug === 3300, "ALT from between two hundreds: the next one, as on the bezel");
+  A(h.tuned("NAV") === "NAV1" && h.tuned("COM") === "COM1", "radios 1 tuned first");
+  h.push("NAV"); h.push("COM"); A(h.tuned("NAV") === "NAV2" && h.tuned("COM") === "COM2", "NAV and COM pushed: radios 2");
+  const { a, s: standby } = s.nav[1], first = { ...s.nav[0] }; h.swap("NAV");
+  A(s.nav[1].a === standby && s.nav[1].s === a && s.nav[0].a === first.a, "flip-flop: the tuned radio, and only it");
+  h.setState({ baro: 29.5 }); h.stdBaro(); A(s.baro === 29.92, "standard pressure");
+  h.setState({ cdiSource: "VOR1" }); h.push("CRS"); A(Number.isFinite(s.crs), "CRS pushed: the needle centered");
+  A(!h.panning("MFD"), "not panning"); h.push("RANGE", { unit: "MFD" }); A(h.panning("MFD") && !h.panning("PFD"), "RANGE pushed: that display pans");
+  const before = JSON.stringify(s.mfd); h.pan("MFD", 30, 0); A(JSON.stringify(s.mfd) !== before, "the pointer moves");
+  h.push("RANGE", { unit: "MFD" }); A(!h.panning("MFD"), "pushed again: no more");
+  const range = s.mfd.rangeIdx, inset = s.pfd.insetRangeIdx; h.knob("RANGE", 1, { unit: "PFD" }); A(s.pfd.insetRangeIdx === inset + 1 && s.mfd.rangeIdx === range, "RANGE turns its own display's map");
+}
+{
+  const h = createG1000(), s = h.state;
+  A(!h.typing(), "no text field"); h.type("K"); A(!h.typing(), "a letter alone opens none on the map page");
+  h.key("D→", "PFD"); A(h.typing(), "Direct-To opens one");
+  for (const c of "KTEB") h.type(c); A(s.wpe.text === "KTEB", "letters go in it"); h.type("BACK"); A(s.wpe.text === "KTE", "and come out");
+  const f = createG1000(); f.key("FPL", "PFD"); const at = f.state.fplCursor; f.push("FMS", { unit: "PFD" }); f.knob("FMS", 1, { outer: true, unit: "PFD" });
+  A(f.state.fplCursor === at + 1, "FMS works in the PFD's own windows");
+  let said = ""; try { f.push("BARO"); } catch (e) { said = e.message; } A(/push: unknown knob BARO/.test(said), "a knob that can't be pushed is refused by name");
+}
+
+// Approaches for a host's own menu: listed, loaded, activated.
+{
+  const h = createG1000(), s = h.state, plan = () => s.fpl.join(), r22 = "RNAV (GPS) RWY 22";
+  const r = h.approaches("KCDW").find(x => x.name === r22);
+  A(r.faf === "FAAIR" && r.transitions.join() === "APART,WELDD,ZEZEE", "approaches: final approach fix and transitions");
+  A(h.approaches("ZZZZ").length === 0 && h.approaches("constructor").length === 0, "no approaches where there are none");
+  const before = plan();
+  A(h.loadApproach("KCDW", r22, { transition: "NOPE" }) === false && h.loadApproach("KCDW", "ILS RWY 99") === false && h.loadApproach("ZZZZ", r22) === false && plan() === before && !s.proc.loaded.APR, "an unknown approach or transition is refused, and the plan is left alone");
+  A(h.loadApproach("KCDW", r22, { transition: "ZEZEE" }) === true && s.fpl.includes("ZEZEE") && !s.proc.active, "loaded with a transition, not active");
+  A(h.loadApproach("KCDW", r22, { transition: "ZEZEE", activate: "approach" }) && s.proc.active && !s.proc.vtf && s.directTo === "ZEZEE", "activated: direct to the transition");
+  A(h.loadApproach("KCDW", r22, { activate: "vectors" }) && s.proc.active && s.proc.vtf && !s.fpl.includes("ZEZEE") && s.fpl[s.fplActive + 1] === "FAAIR", "vectors-to-final: the final course is active");
+  A(s.fpl.filter(x => x === "RW22").length === 1, "loading again replaces the approach");
+  let said = ""; try { h.loadApproach("KCDW", r22, { activate: "now" }); } catch (e) { said = e.message; } A(/activate must be/.test(said), "a wrong activate is an error");
+}
+
 a.destroy(); b.destroy(); c.destroy(); g.destroy();
 A(pfdCanvas.removed === true, "destroy removes created canvases");
 console.log("ALL PACKAGE TESTS PASS");

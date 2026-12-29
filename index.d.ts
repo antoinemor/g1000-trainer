@@ -527,11 +527,45 @@ export interface G1000Instance {
   softkeyLabels(unit: "PFD" | "MFD"): string[];
   /** Bezel keys: MENU, CLR, ENT, "D→", FPL, PROC. */
   key(label: string, unit?: "PFD" | "MFD"): void;
+  /**
+   * Turn a knob. outer: the ring (ALT thousands, NAV and COM MHz, FMS group).
+   * unit: whose knob, for FMS and RANGE (default "MFD"). radio: "NAV1" to
+   * "COM2", default the first; pass tuned() for the one with the tuning box.
+   */
   knob(
     name: "HDG" | "ALT" | "CRS" | "BARO" | "FMS" | "RANGE" | "NAV" | "COM",
     delta?: number,
     opts?: { outer?: boolean; unit?: "PFD" | "MFD"; radio?: string }
   ): void;
+  /**
+   * Push a knob: HDG sets the bug to the heading, CRS centers the needle, NAV
+   * and COM tune the other radio, FMS is the cursor, RANGE the map pointer.
+   */
+  push(name: "HDG" | "ALT" | "CRS" | "FMS" | "RANGE" | "NAV" | "COM", opts?: { unit?: "PFD" | "MFD" }): void;
+  /** Standard altimeter setting, 29.92. */
+  stdBaro(): void;
+  /** Flip-flop: active and standby of the radio with the tuning box. */
+  swap(radio: "NAV" | "COM"): void;
+  /** The radio with the tuning box. */
+  tuned(radio: "NAV" | "COM"): "NAV1" | "NAV2" | "COM1" | "COM2";
+  /** The approaches at an airport. faf: its final approach fix; null, none is published. */
+  approaches(airport: string): { name: string; transitions: string[]; faf: string | null }[];
+  /**
+   * Puts an approach at the end of the flight plan, in place of the one that is
+   * loaded. transition: one of its transitions; left out, vectors. activate:
+   * "vectors" is vectors-to-final, "approach" flies direct to its first fix;
+   * left out, it is loaded and not active. False, and no change, if the
+   * airport, approach or transition is unknown.
+   */
+  loadApproach(airport: string, name: string, opts?: { transition?: string; activate?: "vectors" | "approach" }): boolean;
+  /** A character from a keyboard (A-Z, 0-9), or "BACK", into the open field. */
+  type(character: string): void;
+  /** Whether a field is open for typing, for a host that shows its own keyboard. */
+  typing(): boolean;
+  /** Whether RANGE was pushed on this display: pan() then moves its pointer. */
+  panning(unit: "PFD" | "MFD"): boolean;
+  /** The RANGE joystick: moves the pointer, the inset map or the chart, in display pixels. */
+  pan(unit: "PFD" | "MFD", dx: number, dy: number): void;
   /** AFCS keys: FD, AP, YD, HDG, NAV, APR, BC, ALT, VS, FLC, VNV, UP, DN.
    *  "GA" and "AP DISC" (the yoke/throttle switches) also work here. */
   afcs(label: string): void;
