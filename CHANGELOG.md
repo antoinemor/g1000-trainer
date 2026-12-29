@@ -1,5 +1,10 @@
 # Changelog
 
+## Next
+
+FPL closes the flight plan also after PROC. key("CLR", unit, { held: true })
+for a host's own CLR key. VOR roses stay inside their map on an iPad.
+
 ## 0.12.1 — 2026-12-28
 
 Mixture EGT lag curve.

@@ -150,7 +150,8 @@ export function createG1000(options = {}) {
     aircraft: id => Object.hasOwn(AIRCRAFT, id) ? structuredClone(AIRCRAFT[id]) : null,
     softkey: (unit, i) => onSoftkey(String(unit).toUpperCase(), i),
     softkeyLabels: unit => String(unit).toUpperCase() === "PFD" ? pfdSoftLabels() : mfdSoftLabels(),
-    key: (label, unit = "MFD") => rightKey(label, String(unit).toUpperCase() === "PFD"),
+    // held: CLR held down, for the Navigation Map on the MFD, or no window on the PFD.
+    key: (label, unit = "MFD", { held } = {}) => { const pfd = String(unit).toUpperCase() === "PFD"; if (held && label === "CLR") clrPress(true, pfd); else rightKey(label, pfd); },
     knob,
     afcs: label => afcsPress(label),
     // GMA 1347 audio panel key by its panel label; false for the keys
