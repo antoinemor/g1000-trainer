@@ -70,11 +70,11 @@ function drawAirways(c,cx,cy,scale,rot,[mx,my,mw,mh],nm){ if(typeof FAA_AIRWAYS=
  return boxes.map(([x,y,w])=>[x-w/2,y-9,x+w/2,y+9]); }
 
 /* --- The pointer [guide p. 144-148, Fig 5-10 to 5-13] --- */
-// The airspace under it, the smallest first
+// The airspace under it: TFRs, then the smallest first
 function ptrAirspaces(at){ if(typeof MAP_DATA==="undefined")return[]; const nm=RANGE_STEPS[S.mfd.rangeIdx],out=[];
  for(const t of wxTfrs(nm)){const b=ringBox(t.r);if(ringContains(t.r,at.lat,at.lon))out.push({a:{name:"TFR: "+t.id,cls:"TFR",tfr:t},ar:t,size:(b[2]-b[0])*(b[3]-b[1])});}
  for(const a of MAP_DATA.airspace)if(airspaceVisible(a.cls,nm))for(const ar of a.areas){const b=ringBox(ar.r);if(at.lon>=b[0]&&at.lon<=b[2]&&at.lat>=b[1]&&at.lat<=b[3]&&ringContains(ar.r,at.lat,at.lon)){out.push({a,ar,size:(b[2]-b[0])*(b[3]-b[1])});break;}}
- return out.sort((p,q)=>p.size-q.size); }
+ return out.sort((p,q)=>!!q.a.tfr-!!p.a.tfr||p.size-q.size); }
 const arspcTitle=a=>a.tfr?a.name:arspcName(a).replace(/ MOA$/,""),arspcKind=a=>a.cls==="M"?"(MIL)":"("+(ARSPC_KIND[a.cls]||"OTHER")+")"; // the agency isn't in the data
 const ptrAlt=(ft,agl)=>ft==null?"_____":ft>=99999?"Unlimited":ft<=0?"Surface":U.alt(ft)+(agl?" agl":" msl");
 function smallUnits(c,s,x,y,col,al){ const m=/^([\d.]+)((?:FT|M) (?:msl|agl)|FT|NM|KM|M)$/.exec(s); if(!m)return txt(c,s,x,y,17,col,al); if(al==="r")x-=txtW(c,m[1],17)+txtW(c,m[2],14); txt(c,m[1],x,y,17,col);txt(c,m[2],x+txtW(c,m[1],17),y+1.5,14,col); }

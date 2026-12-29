@@ -199,7 +199,7 @@ function wxRestore(all){ const F=mapSetupFields(); for(const f of all?F.slice(1)
 /* --- TFRs [guide p. 320; the DA40's p. 308-310, 190-00592-07]: on every map, up to their own range and to DCLTR-1.
    Their color is from Fig 6-49 there, brighter than its print --- */
 const WX_TFR="#FFC000",wxTfrs=nm=>mapDecl()<=1&&mapItemVisible(mapCfg().aviation.tfr,nm)&&!wxExpired("TFR")?WX.tfrs:[];
-function drawTfrs(c,cx,cy,scale,rot,nm,panX=S.mfd.panX,panY=S.mfd.panY){ for(const t of wxTfrs(nm))inkLine(c,WX_TFR,1.6,()=>traceRing(c,t.r,cx,cy,scale,rot,panX,panY,true)); }
+function drawTfrs(c,cx,cy,scale,rot,nm,panX=S.mfd.panX,panY=S.mfd.panY){ for(const t of wxTfrs(nm))inkLine(c,WX_TFR,2.4,()=>traceRing(c,t.r,cx,cy,scale,rot,panX,panY,true)); }
 // "TFR N/A" at the upper left wherever they can be shown, when there are none to go by [guide p. 320, Fig 5-56]
 function drawTfrBox(c,x,y){ if(!wxExpired("TFR"))return; mapBox(c,x+1,y+1,72,23);txt(c,"TFR N/A",x+37,y+13,14,C.w,"c"); }
 if(typeof globalThis!=="undefined")globalThis.wxTest={wxFrom,wxTfrs,wxFetchLevel,wxLut,wxInfoOpen,wxIsLive,WX_DBZ_COL,WX_TOP_COL,wxLegendOn,wxInsetProducts,wxPicture,drawWxCoverage,drawWxInfo,wxNoData,wxProducts,wxSet,wxOn,wxPick,wxAgeText,wxAgeRows,wxLegendTall,wxInfoLines,wxCells,wxCellAt,wxRadarFill,wxTopFill,wxCloudKft,wxCovered,wxGrid,wxGridFor,wxDbzOf,wxTopOf,wxRadarCell,wxHazard,wxSky,wxFiner,wxFrzContours,WX_RADAR,WX_LEGENDS,WX_PRODS,WX_ICONS,drawWxOverlay,drawWxAges,drawWxLegend,wxNA,wxExpired,wxCityDay,wxMetar};
