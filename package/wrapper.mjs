@@ -181,7 +181,9 @@ export function createG1000(options = {}) {
     // Opt-in live weather. Hosted free tiers (RainViewer, Open-Meteo)
     // are non-commercial/educational — see NOTICE before enabling in a
     // commercial product. Default state is labelled SAMPLE data.
-    fetchWeather: () => wxFetchLive(),
+    // server: the host's own address for what no page can read: TFRs,
+    // AIREPs, icing and turbulence (docs/embedding.md).
+    fetchWeather: ({ server } = {}) => { if (server !== undefined) wxFrom(server); return wxFetchLive(); },
     start(opts = {}) {
       if (pkgRaf != null || typeof requestAnimationFrame === "undefined") return false;
       const sim = opts.sim !== false;

@@ -76,7 +76,7 @@ nominatively.
 
 Known limits are labelled in-sim and in the docs: regional data
 (KCDW area), static FAA cycle, no SafeTaxi, some weather products
-(icing/turbulence/AIREP/TFR) not available from open sources,
+(icing/turbulence/AIREP/TFR) only with a server of the host's own,
 Perspective+ candidate pages and SR22 numerics still being verified
 against the real thing.
 

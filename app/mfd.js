@@ -586,6 +586,7 @@ function drawAirspace(c,cx,cy,scale,rot,clip,rangeNm,panX,panY){
    if(st.edge){c.strokeStyle=st.edge;c.lineWidth=st.w+1.6;c.stroke();}
    c.strokeStyle=st.col;c.lineWidth=st.w;c.stroke();c.setLineDash([]);
    if(rangeNm<=100&&airspaceTextPx(a.cls))labels.push({a,ar,b}); } }
+ drawTfrs(c,cx,cy,scale,rot,rangeNm,panX,panY);
  // shelf labels: ceiling/floor hundreds (B/C), ceiling (D), name (SUA)
  const placed=[];
  for(const{a,ar,b}of labels){
@@ -925,7 +926,7 @@ function drawFPL(c){ if(S.awy&&S.awy.unit==="MFD")return drawAirwayPage(c);
  const wide=S.mfd.fplView==="WIDE",bx=wide?9:447,bw=wide?855:420,mb=wide?[0,315,440,371]:[0,0,440,686];
  {c.save();c.beginPath();c.rect(...mb);c.clip(); // the map goes under the list in the wide view [guide Fig 5-87]
   const cx=wide?220:180,cy=wide?505:470,scale=686/Math.max(RANGE_STEPS[S.mfd.rangeIdx]||20,0.1);
-  drawTerrain(c,...mb,cx,cy,scale,rotForOrient());
+  drawTerrain(c,...mb,cx,cy,scale,rotForOrient());drawTfrs(c,cx,cy,scale,rotForOrient(),RANGE_STEPS[S.mfd.rangeIdx]||20);
   drawMapSymbols(c,cx,cy,scale,mb,[[mb[2]-98,mb[1],mb[2],mb[1]+28],[mb[2]-80,658,mb[2],686]]);
   drawWxOverlay(c,cx,cy,scale,rotForOrient(),mb,wxProducts());
   drawOwnshipMap(c,cx+S.mfd.panX,cy+S.mfd.panY,S.hdg+S.magvar-rotForOrient());
