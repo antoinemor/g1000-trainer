@@ -184,7 +184,8 @@ function addAircraft(a){
  const need=(ok,what)=>{if(!ok)throw new TypeError(`aircraft ${a?.id||"config"}: ${what}`);};
  const num=Number.isFinite,range=r=>Array.isArray(r)&&num(r[0])&&num(r[1])&&r[0]<r[1];
  need(typeof a?.id==="string"&&a.id,"id must be a name");
- for(const k of["vr","vx","vy","vglide"])need(num(a.speeds?.[k]),"speeds."+k+" must be a number");
+ for(const k of["vr","vx","vy"])need(num(a.speeds?.[k]),"speeds."+k+" must be a number");
+ need(a.speeds.vglide===null||num(a.speeds.vglide),"speeds.vglide must be a number, or null for a twin");
  for(const k of["red","white","green","yellow"])need(range(a.asi?.[k]),"asi."+k+" must be [from, to]");
  need(a.cylinders>0,"cylinders must be a number");
  if(a.levers!==undefined){need(Array.isArray(a.levers)&&a.levers.length&&a.levers.every(l=>["throttle","prop","mixture"].includes(l))&&new Set(a.levers).size===a.levers.length,"levers must list throttle/prop/mixture once each");

@@ -109,7 +109,7 @@ const S={
  setup:{...SETUP_DEFAULTS},
  vnv:{wpt:null,alt:null,offset:0,fpa:2.5,now:null,at:null,down:null,seen:[],edit:false,field:0,active:true,set:false,plan:false,on:null,done:null,ack:false,immediate:false,nonPathAt:0,nonPathDev:0,prevVdev:null}, // active = VNV guidance enabled (ENBL VNV); on until canceled [guide p. 231]; set = waypoint chosen by hand, plan = at the altitude it has in the plan; on = being descended to; done = the last one leveled off at
  altAlert:{bug:null,phase:"",at:-9},alerts:[],timer:{running:false,elapsed:0,mode:"UP",preset:0},refs:{...AIRCRAFT["182T"].speeds,mins:500,field:"start",on:{vglide:true,vr:true,vx:true,vy:true},minsMode:"OFF",minsTemp:null},backlight:Object.fromEntries(["PFD DSPL","PFD KEY","MFD DSPL","MFD KEY"].map(k=>[k,{mode:"AUTO",pct:100}])),pfdPanel:null,pfdMenu:null,alertMsg:"",
- demoMode:"TRK FPL+V",demoOverlayUntil:0,demoHdg:360,demoAlt:3000,seqSuspended:false,dtoFrom:null,dtoIndex:null,dtoCourse:null, // demo setup [E enum MANUAL/TRK FPL/TRK FPL+V gains §6; default MANUAL here so HDG bug steers no-input, trainer param default is TRK FPL+V - flagged]
+ demoMode:"TRK FPL+V",demoOverlayUntil:0,demoHdg:360,demoAlt:3000,demoAlone:false,seqSuspended:false,dtoFrom:null,dtoIndex:null,dtoCourse:null, // demo setup [E enum MANUAL/TRK FPL/TRK FPL+V gains §6; default MANUAL here so HDG bug steers no-input, trainer param default is TRK FPL+V - flagged]
  vol:{nav:[5,5],com:[5,5]},navId:[false,false],comSq:[false,false], // audio state only, no numeric display on GDU [scale U]
  // GMA 1347 audio panel [guide sec.4, Fig 4-2]: mic = transmitter
  // selected (0 = PA, 1/2 = COM1/COM2); comRx/navRx = receiver audio
@@ -201,7 +201,7 @@ const baroOffset=()=>(S.baro-29.92)*1000;
 function setBaro(v){ v=clamp(+v.toFixed(2),28.1,31); S.alt+=(v-S.baro)*1000; S.baro=v;
  _baroSeen=v; _altIndSeen=S.alt; S.baroStd=S.baroAlert=false; return S.baro; }
 function stdBaro(){setBaro(29.92);S.baroStd=true;} // the box reads STD BARO until it is set again [guide Fig 2-9]
-function setAltBug(v){ S.altBug=clamp(Math.round(v),0,15000); S.demoAlt=S.altBug; _altBugSeen=S.altBug; S.afcs.altLeft=S.afcs.wasAlt=false;
+function setAltBug(v){ S.altBug=clamp(Math.round(v),0,15000); if(!yoke())S.demoAlt=S.altBug; _altBugSeen=S.altBug; S.afcs.altLeft=S.afcs.wasAlt=false;
  if(S.afcs.pitchCoupled==="ALTS"){S.afcs.pitchCoupled="PIT";S.afcs.pitchAuto="";armAlts();} // back to PIT, ALTS armed [guide p446]
  // Adjusting the Selected Altitude within 5 min of the descent path
  // acknowledges the VPTH descent from Altitude Hold [guide 7.3 VPTH].
@@ -718,7 +718,12 @@ function climbPitch(){ const vy=acft().speeds.vy,vyTas=vy*(1+S.altTrue/45000);
 function demoCommands(fd){ const d=demoTrack(fd);
  if(S.afcs.pitchCoupled==="GA")return{...d,pitchCmd:fd.pitchCmd}; // demo pilot flies the GA pitch-up, not the demo altitude [guide sec.7]
  return{...d,pitchCmd:Math.min(d.pitchCmd,climbPitch())}; }
+// "YOKE" (for hosts, by setState): a pilot who flies the command bars by hand, or
+// without them holds the heading and altitude the airplane was left at. [U]
+const yoke=()=>S.demoMode==="YOKE";
+function yokeLeft(){ const a=S.afcs,alone=!a.ap&&!a.fd; if(alone&&!S.demoAlone){S.demoHdg=S.hdg;S.demoAlt=S.alt;} S.demoAlone=alone; }
 function demoTrack(fd){ const a=S.afcs;
+ if(yoke()&&a.fd)return{pitchCmd:fd.pitchCmd,rollCmd:fd.rollCmd,pitchLag:0.8,rollLag:1.4};
  if(S.demoMode==="TRK FPL")return{pitchCmd:altHoldPitch(S.demoAlt),rollCmd:clamp(legSteerRoll(),-20,20),pitchLag:0.8,rollLag:1.4};
  if(S.demoMode==="TRK FPL+V"){ let pitchCmd;
   if(["VS","FLC","VPTH","ALTV","GS","GP"].includes(a.pitchCoupled))pitchCmd=fd.pitchCmd;
@@ -875,10 +880,10 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
   // re-sync external pokes even while paused (baro knob moves the tape)
   if(S.baro!==_baroSeen){S.alt+=(S.baro-_baroSeen)*1000;_baroSeen=S.baro;_altIndSeen=S.alt;}
   if(S.alt!==_altIndSeen)S.altTrue=S.alt-baroOffset();
-  if(S.hdgBug!==_hdgBugSeen){S.demoHdg=S.hdgBug;_hdgBugSeen=S.hdgBug;} // HDG bug -> demo heading [E]
-  if(S.altBug!==_altBugSeen){S.demoAlt=S.altBug;_altBugSeen=S.altBug;} // ALT bug -> demo altitude, like HDG bug: knob climbs/descends no-input demo (tapes live)
+  if(S.hdgBug!==_hdgBugSeen){if(!yoke())S.demoHdg=S.hdgBug;_hdgBugSeen=S.hdgBug;} // HDG bug -> demo heading [E]
+  if(S.altBug!==_altBugSeen){if(!yoke())S.demoAlt=S.altBug;_altBugSeen=S.altBug;} // ALT bug -> demo altitude, like HDG bug: knob climbs/descends no-input demo (tapes live)
   if(S.paused)continue; S.time+=h;
-  const fd=fdCommands(); const a=S.afcs;
+  const fd=fdCommands(); const a=S.afcs; if(yoke())yokeLeft();
   if(S.ias>=30||S.gs>=30){ if(a.ap&&!a.cws){ S.pitch+=(clamp(fd.pitchCmd,-40,40)-S.pitch)*Math.min(1,3*h); S.roll+=(clamp(fd.rollCmd,-60,60)-S.roll)*Math.min(1,3*h); }
    else if(S.ail||S.ele){ // manual body rates 30deg/s [E]; ail+ = right bank, ele+ = nose up
     S.roll=clamp(S.roll+S.ail*30*h,-60,60); S.pitch=clamp(S.pitch+S.ele*30*h,-25,25);
@@ -2112,7 +2117,7 @@ let _alertT=0;
 function checkAlerts(ddis){_alertT+=1/40;if(_alertT<1)return;_alertT=0;
  const msgs=airspaceMessages();
  if(S.ptkFail&&S.time-S.ptkFail.at<60)msgs.push(S.ptkFail.msg);
- if(S.pfd.svt.terr&&svt.state==="ready"&&!svtIn(S))msgs.push("SVT - SVT DISABLED: Out of available terrain region."); // [guide app. A]
+ if(S.pfd.svt.terr&&svtFitted()&&svt.state==="ready"&&!svtIn(S))msgs.push("SVT - SVT DISABLED: Out of available terrain region."); // [guide app. A]
  {const L=aprLoaded(),w=wayAhead(),to=w.length>1&&(L&&wpt(L.apt)||w[w.length-1]); // the direct-to waypoint or the last of the plan, within the distance set [guide p. 37]
   if(S.setup.arvAlert==="ON"&&to&&distNm(S,to)<=parseFloat(S.setup.arvDist)/(S.setup.disSpd==="KM/KPH"?1.852:1))msgs.push("WPT ARRIVAL - Arriving at waypoint - ["+to.id+"]");}
  if([S.hold,...S.holds].some(h=>holdExpired(h)))msgs.push("HOLD EXPIRED - Holding EFC time expired."); // [guide app. A]
@@ -2151,7 +2156,8 @@ const CHECKLIST_FALLBACK=[["NORMAL","PREFLIGHT (SYNTHETIC)",["Fuel quantity - CH
 ["NORMAL","BEFORE LANDING (SYNTHETIC)",["Seat belts - SECURE","Mixture - RICH","Flaps - AS REQUIRED"]],
 ["EMERGENCY","EMERGENCY PROCEDURES (SYNTHETIC)",["Engine failure - GLIDE {vglide}KT","Best field - SELECT","Mixture - IDLE CUT-OFF"]]];
 function checklistCats(){ const d=typeof AIRCRAFT_CHECKLISTS!=="undefined"&&AIRCRAFT_CHECKLISTS[S.aircraft];
- return d?d.cats:CHECKLIST_FALLBACK; }
+ if(d)return d.cats; if(acft().speeds.vglide!==null)return CHECKLIST_FALLBACK;
+ return CHECKLIST_FALLBACK.map(([g,n,l])=>[g,n,g==="EMERGENCY"?["Use the airplane's own checklist"]:l.filter(x=>!x.startsWith("Mixture"))]); }
 function checklistTail(){ const d=typeof AIRCRAFT_CHECKLISTS!=="undefined"&&AIRCRAFT_CHECKLISTS[S.aircraft];
  return d?d.tail:null; }
 const chkEmergIdx=()=>checklistCats().findIndex(c=>c[0].startsWith("EMERGENCY"));

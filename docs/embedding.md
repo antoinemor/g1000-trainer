@@ -315,7 +315,8 @@ one, start from the closest and change it:
 ```js
 const g = createG1000();
 const mine = { ...g.aircraft("172S"), id: "172R" };
-mine.speeds = { vr: 55, vx: 60, vy: 79, vglide: 65 };  // your handbook's
+mine.speeds = { vr: 55, vx: 60, vy: 79, vglide: 65 };  // your handbook's; vglide null for a twin
+mine.svt = false;                                      // no synthetic vision, even with terrain
 g.setAircraft(mine);        // or createG1000({ aircraft: mine })
 ```
 
