@@ -720,9 +720,9 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
 }
 // ---- Slice 26 real FAA data wiring ----
 {
-  A(P.perspHasData() && P.perspData().meta.cycle === "2026-11-26" &&
+  A(P.perspHasData() && /^\d{4}-\d{2}-\d{2}$/.test(P.perspData().meta.cycle) &&
     P.perspData().wpts.length > 1500,
-    "slice26 FAA CIFP/NASR module loaded (cycle 2026-11-26)");
+    "slice26 FAA CIFP/NASR module loaded (cycle " + P.perspData().meta.cycle + ")");
   A(P.perspWpt("KCDW").name === "Essex County" &&
     P.perspWpt("SAX").kind === "VOR" && P.perspWpt("SAX").freq === 115.7,
     "slice26 real waypoint lookup KCDW/SAX");
@@ -730,7 +730,7 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
     P.perspProcs("KCDW", "APR").some(pr => pr.name.includes("RNAV")),
     "slice26 search + CIFP approaches for KCDW");
   A(P.perspCharts("KCDW", "APR").length >= 3 &&
-    P.perspData().chartMeta.cycle === "2612",
+    /^\d{4}$/.test(P.perspData().chartMeta.cycle),
     "slice26 FAA d-TPP chart list KCDW");
   A(!P.perspInCoverage(),
     "slice26 captured KIXD position outside KCDW coverage (honest)");
@@ -744,7 +744,7 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
     P.nrstRows("FREQ").every(w => w.freq) &&
     P.nrstRows("AIRSPACE").length > 0,
     "slice26 NRST VOR/FREQ/AIRSPACE rows real");
-  A(/FAA 2026-11-26/.test(P.dataAttribution()),
+  A(P.dataAttribution().includes("FAA " + P.perspData().meta.cycle),
     "slice26 attribution label " + P.dataAttribution());
   // Declutter levels change symbology kinds (functional Detail).
   S.detail = "1"; const d1 = P.detailDensity();

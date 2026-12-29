@@ -1,0 +1,147 @@
+name: Data cycle update
+# Agent-free AIRAC pipeline: once a day, ask the FAA what the current
+# d-TPP/CIFP/NASR cycle is (tools/data_cycle.py check, ~2 KB streamed).
+# If a newer cycle is in force, download CIFP + NASR + d-TPP, rebuild
+# app/data-faa.js + app/charts-data.js, and commit straight to main —
+# but only if every gate passes: dataset validation (counts within
+# tolerance, no unresolved legs, core airports/plates present),
+# `npm test` (= CI), and the golden screenshot diff. Any failure or an
+# unchanged cycle commits nothing. A failed scheduled run opens (or
+# comments on) an issue so the staleness is visible, not silent.
+#
+# Note: this updates the public repo only. npm release + site deploy
+# (private pin-bump) remain deliberate maintainer steps.
+on:
+  schedule:
+    # Daily 11:23 UTC: after the 0901Z cycle flip on AIRAC Thursdays,
+    # cheap no-op the other 27 days. GitHub cron is best-effort/delayed.
+    - cron: "23 11 * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Rebuild + validate + test, but do not commit"
+        type: boolean
+        default: false
+permissions:
+  contents: write
+  issues: write
+concurrency:
+  group: data-update
+  cancel-in-progress: false
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'main' || github.ref }}
+      - name: Detect cycle
+        id: cycle
+        run: python3 tools/data_cycle.py check >> "$GITHUB_OUTPUT"
+      - name: Nothing to do
+        if: steps.cycle.outputs.update != 'true'
+        run: echo "Bundled cycle ${{ steps.cycle.outputs.bundled }} is current; no download, no commit."
+      - uses: actions/setup-node@v4
+        if: steps.cycle.outputs.update == 'true'
+        with: {node-version: 22}
+      - name: Install chart rendering deps
+        if: steps.cycle.outputs.update == 'true'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q poppler-utils
+          python3 -m pip install --quiet Pillow
+      - name: Snapshot bundled data (validation baseline)
+        if: steps.cycle.outputs.update == 'true'
+        run: python3 tools/data_cycle.py snapshot --out "$RUNNER_TEMP/before.json"
+      - name: Download CIFP/NASR/d-TPP and rebuild data-faa.js
+        if: steps.cycle.outputs.update == 'true'
+        run: >
+          python3 tools/fetch_faa_data.py
+          --cycle "${{ steps.cycle.outputs.cycle }}"
+          --dtpp-cycle "${{ steps.cycle.outputs.dtpp }}"
+          --cache "$RUNNER_TEMP/faa"
+      - name: Download d-TPP plates and rebuild charts-data.js
+        if: steps.cycle.outputs.update == 'true'
+        run: python3 tools/fetch_charts.py --cycle "${{ steps.cycle.outputs.dtpp }}"
+      - name: Update static cycle strings
+        if: steps.cycle.outputs.update == 'true'
+        run: |
+          sed -i "s/${{ steps.cycle.outputs.bundled }}/${{ steps.cycle.outputs.cycle }}/g" \
+            README.md app/index.html app/perspective.html
+          git diff --stat
+      - name: Validate rebuilt dataset
+        if: steps.cycle.outputs.update == 'true'
+        run: >
+          python3 tools/data_cycle.py validate
+          --before "$RUNNER_TEMP/before.json"
+          --cycle "${{ steps.cycle.outputs.cycle }}"
+          --dtpp "${{ steps.cycle.outputs.dtpp }}"
+      - name: Test gate (npm test = CI)
+        if: steps.cycle.outputs.update == 'true'
+        run: npm test
+      - name: Golden screenshot gate
+        if: steps.cycle.outputs.update == 'true'
+        env:
+          GOLDEN_REQUIRE: "1"
+          GOLDEN_ARTIFACTS: ${{ runner.temp }}/golden-diff
+        run: |
+          if node tools/golden-screenshots.mjs; then
+            echo "goldens unchanged by the data update"
+          else
+            # A data-cycle change is intentional, so regenerating goldens
+            # is within policy — but only for a few scenes. A wholesale
+            # diff means renderer drift or a broken dataset: abort and
+            # let a human look, commit nothing.
+            fails=$(ls "$GOLDEN_ARTIFACTS"/*-diff.png 2>/dev/null | wc -l)
+            echo "golden scenes changed by data update: $fails"
+            if [ "$fails" -gt 4 ]; then
+              echo "::error::$fails golden scenes changed (>4); refusing to auto-regenerate"
+              exit 1
+            fi
+            node tools/golden-screenshots.mjs --update
+            node tools/golden-screenshots.mjs
+          fi
+      - name: Upload golden diffs on failure
+        if: failure() && steps.cycle.outputs.update == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: data-update-golden-diff
+          path: ${{ runner.temp }}/golden-diff
+          if-no-files-found: ignore
+      - name: Commit to main
+        if: >-
+          steps.cycle.outputs.update == 'true' &&
+          (github.event_name == 'schedule' ||
+          (github.event_name == 'workflow_dispatch' && !inputs.dry_run &&
+          github.ref == 'refs/heads/main'))
+        run: |
+          if git diff --quiet; then
+            echo "Rebuild produced no changes; nothing to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add app/data-faa.js app/charts-data.js README.md \
+                  app/index.html app/perspective.html tests/golden
+          git commit -s \
+            -m "data: FAA cycle ${{ steps.cycle.outputs.cycle }} (d-TPP ${{ steps.cycle.outputs.dtpp }})" \
+            -m "Automated AIRAC update: CIFP/NASR/d-TPP public-domain data rebuilt by tools/fetch_faa_data.py + tools/fetch_charts.py; dataset validation, npm test and golden screenshots passed in the data-update workflow. Training only, NOT for navigation."
+          git push origin HEAD:main
+      - name: Dry-run summary
+        if: steps.cycle.outputs.update == 'true' && inputs.dry_run
+        run: |
+          echo "DRY RUN: would commit the following to main:"
+          git diff --stat
+      - name: Report failure as an issue
+        if: failure() && github.event_name == 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          title="Data cycle update failed"
+          body="The scheduled AIRAC data update failed; bundled data is unchanged and may go stale. Run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          existing=$(gh issue list --state open --search "in:title $title" --json number --jq '.[0].number // empty')
+          if [ -n "$existing" ]; then
+            gh issue comment "$existing" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
