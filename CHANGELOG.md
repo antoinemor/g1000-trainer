@@ -1,6 +1,9 @@
 # Changelog
 
-## Next
+## 0.14.0 — 2026-12-30
+
+FAA data of cycle 2026-12-24. New cycles are fetched, checked and proposed
+by a daily workflow from now on (`docs/data-updates.md`).
 
 - US-wide data tiles for hosted shells: `fetch_faa_data.py --us`
   (whole-US dataset, duplicate identifiers kept and U+2060-marked,
@@ -93,6 +96,10 @@ Localizers are where the FAA has them, with their own course, width and
 glide slope. They were worked out from the approach, which failed where the
 missed approach point isn't at the runway: KLGA LOC 31, KAVP ILS and LOC 04,
 KDXR LOC 08, KPHL ILS and LOC 26.
+
+Small fixes: an EFC after midnight UTC is ahead, not expired; the airspeed
+digits turn yellow with the trend that is drawn; the joystick's arrows are
+printed on the bezel, not white buttons.
 
 FPL pressed again closes the flight plan to the page before, also after
 PROC. VOR roses, fuel rings and the altitude arc stay inside their map on
