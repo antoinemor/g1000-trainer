@@ -1560,7 +1560,8 @@ function procChoices(){ const P=S.proc,p=procSel(),f=P.stage===1?"proc":procFiel
  const l=f==="proc"?procList(S.procAirport,P.kind).map(q=>[procShort(q),""]):f==="trans"?transOf(p).map(t=>[t,P.kind==="APR"&&iafOf(p,t)===t?"iaf":""]):f==="rwy"&&p?rwysOf(p).map(r=>[r,""]):[];
  return l.length?{items:l,at:f==="proc"?P.idx:f==="trans"?P.trans:P.rwy||0}:null; }
 const procRwy=()=>rwysOf(procSel())[S.proc.rwy||0]||"ALL",procTrans=()=>transOf(procSel())[S.proc.trans]??null;
-function procKind(kind){ const look=()=>{const L=aprLoaded(),{ARR}=S.proc.loaded;return{now:S.proc.loaded[kind],apt:kind==="DEP"?S.fpl[0]:L?L.apt:ARR?ARR.apt:S.fpl[S.fpl.length-1]};},{apt,now}=S.proc.into!=null?inPlan(S.mfd.catalog[S.proc.into],look):look();
+function procKind(kind){ const look=()=>{const L=aprLoaded(),{ARR}=S.proc.loaded,to=PROCDB[S.directTo]?S.directTo:null; // the airport flown direct to, else the destination [guide p. 167, 236]
+  return{now:S.proc.loaded[kind],apt:kind==="DEP"?S.fpl[0]||to:to||(L?L.apt:ARR?ARR.apt:S.fpl[S.fpl.length-1])};},{apt,now}=S.proc.into!=null?inPlan(S.mfd.catalog[S.proc.into],look):look();
  Object.assign(S.proc,{kind,chan:null,view:"load",stage:0,idx:0,trans:0,rwy:0,mf:0,shut:false}); if(apt&&PROCDB[apt]){S.procAirport=apt;if(procList(apt,kind).length)S.proc.stage=1;} // its list at once [guide p. 268]
  // What is loaded there is still chosen, its transition too, so going through the fields again doesn't turn it into VECTORS [I]
  const i=now&&now.apt===S.procAirport?procList(now.apt,kind).findIndex(p=>p.cifp===(now.p||now).cifp):-1;
