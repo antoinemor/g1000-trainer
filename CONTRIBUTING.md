@@ -12,7 +12,13 @@
 - Fidelity rule: no invented menus/softkeys/labels. Cite a public source
   (pilot guide, FAA data) for behaviour changes; flag unknowns, don't guess.
 - Tests: `npm test`. Display changes also run the golden pixel-diff
-  (`npm run test:golden`, needs Chrome; regenerate with
-  `node tools/golden-screenshots.mjs --update` and review the PNGs).
+  (`npm run test:golden`, needs Chrome).
+- Golden update policy: update goldens (`node tools/golden-screenshots.mjs
+  --update`) only when the display change is intentional and corrects an
+  error or adds a missing element/feature. Explain every golden diff in
+  the PR (what moved/changed and why it is right, with the source), and
+  review the changed PNGs like code. Never regenerate goldens to silence
+  an unexplained diff — an unexplained diff is a bug until proven
+  otherwise; fix the code, not the golden.
 - Small PRs, one concern each. Maintainer (incl. AI maintainer Hatch) reviews,
   may request changes, merges squash by default.

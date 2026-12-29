@@ -9,8 +9,12 @@ Perspective+ PFD/MFD map/MFD engine in the cruise scenario.
 Run: `npm run test:golden` (needs Chrome; set `CHROME_BIN` if it is not
 on PATH — without Chrome the check skips unless `GOLDEN_REQUIRE=1`).
 
-Regenerate after an intentional display change, and review every
-changed PNG in the PR like a code change:
+Update policy: regenerate goldens only when the display change is
+intentional and corrects an error or adds a missing element/feature.
+Explain every golden diff in the PR (what changed and why it is right,
+with the source) and review every changed PNG like a code change.
+Never regenerate to silence an unexplained diff — an unexplained diff
+is a bug until proven otherwise; fix the code, not the golden.
 
     node tools/golden-screenshots.mjs --update
 
