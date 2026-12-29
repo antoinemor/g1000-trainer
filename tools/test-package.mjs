@@ -891,6 +891,16 @@ A(true, "global build instance renders");
   x.softkey("PFD", x.softkeyLabels("PFD").indexOf("TMR/REF")); x.drawPFD(ctx2d()); x.drawMFD(ctx2d()); x.step(1); A(true, "and its displays draw");
   let said = ""; try { x.setAircraft({ ...base, id: "BAD", speeds: { ...base.speeds, vglide: "88" } }); } catch (e) { said = e.message; } A(/vglide must be a number, or null/.test(said), "and a wrong one is still refused");
 }
+// Terrain from the host, where the airplane is, and again somewhere else.
+{
+  const x = createG1000(), s = x.state, cell = 40, grid = (north, west, ft) => ({ north, west, step: 1 / cell, cols: 2 * cell, rows: 2 * cell, h: new Int16Array(4 * cell * cell).fill(ft), wet: new Uint8Array(4 * cell * cell), region: "USA" });
+  let thrown = false; try { x.setTerrain({ ...grid(40, -106, 9000), wet: new Uint8Array(3) }); } catch { thrown = true; } A(thrown, "terrain with too few flags is refused");
+  x.setTerrain(null); x.setState({ lat: 39.5, lon: -105.2, alt: 9500 }); x.render(); A(true, "drawn while terrain is on its way");
+  x.setTerrain({ ...grid(40, -106, 9000), runways: { KAAA: [["09", 39.5, -105.3, 9000, "27", 39.5, -105.2, 9000, 100]] } }); x.setState({ gs: 120, trk: 90, hdg: 90, vs: 0 });
+  for (let i = 0; i < 30; i++) x.step(0.05); x.render(); A(s.terAlert && s.terAlert.kind === "TERRAIN", "9,000 ft of ground under 9,500: a terrain alert");
+  x.setTerrain(grid(40, -106, 100)); for (let i = 0; i < 30; i++) x.step(0.05); A(!s.terAlert, "none over the ground that takes its place");
+  x.setState({ lat: 30.5, lon: -95 }); x.setTerrain(grid(31, -96, 9000)); for (let i = 0; i < 30; i++) x.step(0.05); x.render(); A(s.terAlert, "and again in Texas"); x.destroy();
+}
 // svt: false, an airplane without synthetic vision, whatever terrain the host has.
 {
   const x = createG1000(), flat = { ...x.aircraft("172S"), id: "FLAT", svt: false }, terrain = await import("../dist/terrain.js");

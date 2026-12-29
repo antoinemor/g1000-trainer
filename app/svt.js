@@ -25,6 +25,10 @@ const svtLoad=d=>svt.load||=(async()=>{ svt.state="loading";
  const bytes=async s=>new Uint8Array(await new Response(new Blob([Uint8Array.from(atob(s),c=>c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream("deflate"))).arrayBuffer());
  try{ if(d.wide)svt.wide=svtUnpack(d.wide,await bytes(d.wide.data)); if(d.shores)svt.shores=svtShores(d,await bytes(d.shores.data)); svt.db=svtUnpack(d,await bytes(d.data)); svt.state="ready"; }
  catch(_){ svt.state="failed"; } })();
+// Terrain from the host, decoded, for around the airplane; again as it flies on (wrapper setTerrain).
+// null: some is on its way. What was drawn of the last goes with it
+function svtSet(d){ svt.load??=Promise.resolve(); if(!d){if(!svt.db)svt.state="loading";return;}
+ svt.db=d;svt.wide=d.wide||null;svt.shores=d.shores||[];svt.state="ready";svt.aptKey=null;svt.stepAt=null;topoSpan={key:""};if(typeof _prof!=="undefined")_prof=null; }
 const svtIn=p=>{const d=svt.db;return !!d&&p.lat<d.north-.02&&p.lat>d.north-d.rows*d.step+.02&&p.lon>d.west+.02&&p.lon<d.west+d.cols*d.step-.02;};
 // Ground elevation, feet, between the cells' middles
 function svtGround(p){ const d=svt.db,x=clamp((p.lon-d.west)/d.step-.5,0,d.cols-1.001),y=clamp((d.north-p.lat)/d.step-.5,0,d.rows-1.001),
@@ -109,7 +113,7 @@ void main(){if(g.x>hole.x&&g.x<hole.z&&g.y>hole.y&&g.y<hole.w)discard;
 function svtGl(){ if(svt.gl!==undefined)return svt.gl; svt.gl=null;
  if(typeof document==="undefined"||!svt.db)return null;
  const cv=document.createElement("canvas"),gl=cv.getContext("webgl2",{antialias:true,depth:true,alpha:true});
- if(!gl||typeof gl.texImage2D!=="function"||!(gl.MAX_TEXTURE_SIZE>0)||gl.getParameter(gl.MAX_TEXTURE_SIZE)<svt.db.cols)return null;
+ if(!gl||typeof gl.texImage2D!=="function"||!(gl.MAX_TEXTURE_SIZE>0)||gl.getParameter(gl.MAX_TEXTURE_SIZE)<Math.max(svt.db.cols,svt.db.rows))return null;
  cv.addEventListener("webglcontextlost",ev=>{ev.preventDefault();svt.gl=null;});
  cv.addEventListener("webglcontextrestored",()=>{svt.gl=undefined;});
  const pr=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,SVT_VS],[gl.FRAGMENT_SHADER,SVT_FS]]){const sh=gl.createShader(t);gl.shaderSource(sh,s);gl.compileShader(sh);
@@ -121,15 +125,16 @@ function svtGl(){ if(svt.gl!==undefined)return svt.gl; svt.gl=null;
  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,v,gl.STATIC_DRAW);
  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,ix,gl.STATIC_DRAW);
  const at=gl.getAttribLocation(pr,"a");gl.enableVertexAttribArray(at);gl.vertexAttribPointer(at,2,gl.FLOAT,false,0,0);
- const tex=(unit,inner,form,type,data,filter)=>{gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);
-  gl.texImage2D(gl.TEXTURE_2D,0,inner,svt.db.cols,svt.db.rows,0,form,type,data);for(const p of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,p,filter);
+ const tex=(unit,filter)=>{gl.activeTexture(gl.TEXTURE0+unit);gl.bindTexture(gl.TEXTURE_2D,gl.createTexture());gl.pixelStorei(gl.UNPACK_ALIGNMENT,1);for(const p of[gl.TEXTURE_MIN_FILTER,gl.TEXTURE_MAG_FILTER])gl.texParameteri(gl.TEXTURE_2D,p,filter);
   for(const p of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,p,gl.CLAMP_TO_EDGE);};
- tex(0,gl.R16I,gl.RED_INTEGER,gl.SHORT,svt.db.h,gl.NEAREST);tex(1,gl.R8,gl.RED,gl.UNSIGNED_BYTE,svt.db.wet,gl.LINEAR);
+ tex(0,gl.NEAREST);tex(1,gl.LINEAR);
  gl.useProgram(pr);gl.enable(gl.DEPTH_TEST);
  const u=n=>gl.getUniformLocation(pr,n);gl.uniform1i(u("H"),0);gl.uniform1i(u("W"),1);
- return svt.gl={cv,gl,n:ix.length,u:Object.fromEntries(["oc","eye","cell","s","alt","lat","dlat","M","hole","minutes","al","al2"].map(n=>[n,u(n)]))}; }
+ return svt.gl={cv,gl,db:null,n:ix.length,u:Object.fromEntries(["oc","eye","cell","s","alt","lat","dlat","M","hole","minutes","al","al2"].map(n=>[n,u(n)]))}; }
+function svtFill(G){ const{gl}=G,d=G.db=svt.db; [[gl.R16I,gl.RED_INTEGER,gl.SHORT,d.h],[gl.R8,gl.RED,gl.UNSIGNED_BYTE,d.wet]].forEach(([inner,form,type,data],i)=>{
+ gl.activeTexture(gl.TEXTURE0+i);gl.texImage2D(gl.TEXTURE_2D,0,inner,d.cols,d.rows,0,form,type,data);}); }
 // The terrain at density k, sky left clear
-function svtRender(cam,k,alert){ const G=svtGl(),{gl,cv,u}=G,d=svt.db,w=Math.round(1024*k),h=Math.round(SVT_H*k);
+function svtRender(cam,k,alert){ const G=svtGl(),{gl,cv,u}=G,d=svt.db,w=Math.round(1024*k),h=Math.round(SVT_H*k); if(G.db!==d)svtFill(G);
  if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;} gl.viewport(0,0,w,h);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
  const zn=12,zf=5e5,A=(zf+zn)/(zf-zn),B=-2*zf*zn/(zf-zn),M=new Float32Array(16);
  for(let i=0;i<3;i++){const r=cam.right[i],q=cam.up[i],f=cam.fwd[i];

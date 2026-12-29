@@ -239,6 +239,12 @@ export function createG1000(options = {}) {
       if (!d || !d.TERRAIN) throw new TypeError("registerTerrain: pass the g1000-trainer/terrain module");
       return svtLoad(d.TERRAIN).then(() => svt.state === "ready");
     },
+    // Terrain from the host, for around the airplane (docs/embedding.md)
+    setTerrain(d) {
+      if (d && !(d.h instanceof Int16Array && d.wet instanceof Uint8Array && d.h.length === d.cols * d.rows && d.wet.length === d.h.length && d.step > 0 && Number.isFinite(d.north) && Number.isFinite(d.west)))
+        throw new TypeError("setTerrain: needs {north, west, step, cols, rows, h: Int16Array, wet: Uint8Array}, a height and a flag for each cell");
+      svtSet(d);
+    },
     // Opt-in live weather. Hosted free tiers (RainViewer, Open-Meteo)
     // are non-commercial/educational — see NOTICE before enabling in a
     // commercial product. Default state is labelled SAMPLE data.
