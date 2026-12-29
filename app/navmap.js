@@ -28,7 +28,7 @@ function trackVector(sec){ const pts=[[0,0]],v=S.gs/3600,rate=sec<=60&&S.tas>10?
  return pts; } // NM right and ahead
 function drawTrackVector(c,x,y,scale){ if(!(S.gs>5))return; const a=mapAng(S.trk)+Math.PI/2,pts=trackVector(mapCfg().trkVector.sec);
  inkLine(c,C.cyn,2,()=>pts.forEach(([r,f],i)=>{const u=x+(r*Math.cos(a)+f*Math.sin(a))*scale,v=y+(r*Math.sin(a)-f*Math.cos(a))*scale;i?c.lineTo(u,v):c.moveTo(u,v);})); }
-const windShown=()=>mapCfg().windVector&&S.gs>30&&S.windSpd>=1&&!failOn("adc"); // when moving [guide p. 161]; from which speed [I]
+const windShown=()=>!noPos()&&mapCfg().windVector&&S.gs>30&&S.windSpd>=1&&!failOn("adc"); // when moving [guide p. 161]; from which speed [I]
 function drawWindVector(c,right,y){ const w=74,x=right-w; mapBox(c,x,y,w,25); c.save();c.translate(x+14,y+12);c.rotate(mapAng(S.windDir+180)+Math.PI/2);
  LN(c,0,9,0,-3,C.w,2.5);poly(c,[[0,-10],[5,-2],[-5,-2]],C.w);c.restore(); const s=String(Math.round(S.windSpd)),u=txtW(c,"KT",12);txt(c,"KT",x+w-5,y+14,12,C.w,"r");txt(c,s,x+w-5-u,y+12.5,17,C.w,"r"); }
 // A quarter of the range around the airplane, magnetic or true as the bearings are [guide p. 162]
@@ -205,16 +205,17 @@ function drawNavMap(c){
  if(ptr)drawPtrAirspace(c,cx,cy,scale,rot);
  const ring=mh/4,keep=[...names,[R-99,up,R,up+29],[mx,up,mx+75,up+26],[R-side-94,B-27,R,B]];
  if(side)keep.push([R-side,B-(topoS?TOPO_SCALE_H:TER_LEGEND[1]),R,B]); if(ptr)keep.push([mx,my,R,up]);
- if(cfg.navRing)for(let d=0;d<360;d+=30){const a=mapAng(d),x=px0+Math.cos(a)*.88*ring,y=py0+Math.sin(a)*.88*ring;keep.push([x-10,y-9,x+10,y+9]);}
- if(profOn())drawProfPath(c,px0,py0,scale);
+ if(!noPos()&&cfg.navRing)for(let d=0;d<360;d+=30){const a=mapAng(d),x=px0+Math.cos(a)*.88*ring,y=py0+Math.sin(a)*.88*ring;keep.push([x-10,y-9,x+10,y+9]);}
+ if(!noPos()&&profOn())drawProfPath(c,px0,py0,scale);
  drawMapSymbols(c,cx,cy,scale,box,keep);
  drawAirspaceLabels(c); // shelf labels above airport markers
- if(cfg.navRing)drawRangeRing(c,px0,py0,ring);
- if(cfg.fuelRng.on)drawFuelRings(c,px0,py0,scale);
- if(cfg.altArc)drawAltArc(c,px0,py0,scale);
+ const here=!noPos(); // nothing around an airplane whose place is not known
+ if(here&&cfg.navRing)drawRangeRing(c,px0,py0,ring);
+ if(here&&cfg.fuelRng.on)drawFuelRings(c,px0,py0,scale);
+ if(here&&cfg.altArc)drawAltArc(c,px0,py0,scale);
  drawImpact(c,cx,cy,scale,rot);
- if(cfg.fov&&svt.state==="ready")drawFov(c,px0,py0,S.hdg+S.magvar-rot);
- if(cfg.trkVector.on)drawTrackVector(c,px0,py0,scale);
+ if(here&&cfg.fov&&svt.state==="ready")drawFov(c,px0,py0,S.hdg+S.magvar-rot);
+ if(here&&cfg.trkVector.on)drawTrackVector(c,px0,py0,scale);
  drawOwnshipMap(c,px0,py0,S.hdg+S.magvar-rot);
  // Weather and traffic, each up to its own range
  if(m.layers.STRMSCP&&rangeNm<=cfg.strmRng)drawStrikes(c,cx,cy,scale,rot,box,rangeNm);
@@ -227,7 +228,7 @@ function drawNavMap(c){
  {let x=mapRangeBox(c,R-side,B,rangeNm)-33;if(ter){drawTerrainIcon(c,x,B-25);x-=33;}if(m.layers.TRAFFIC)drawTrafficIcon(c,x,B-28);}
  if(oriented){mapBox(c,R-98,up+1,97,27);txt(c,ORIENT_TEXT[m.orient]||m.orient,R-50,up+15,14,C.w,"c");if(windShown())drawWindVector(c,R-100,up+1);}
  drawWxAges(c,wx,R-1,up+(oriented?28:0));if(wx.length&&wxSourceShort())txt(c,wxSourceShort(),mx+8,B-10,12,"#A0A4A6");if(page!=="TERRAIN")drawTfrBox(c,mx,up);
- if(ptr)drawPtrBox(c,mx,my,mw);
+ if(ptr)drawPtrBox(c,mx,my,mw); drawNoGps(c,mx+mw/2,my+mh/2,20);
  c.restore();
  if(profOn())drawProfile(c);
 }

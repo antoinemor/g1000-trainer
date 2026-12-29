@@ -551,7 +551,7 @@ A(true, "core entry renders outside bundled data region");
   A(!says({ ...cdw, alt: 9000 }).includes("INSIDE"), "above it: not inside");
   A(says({ ...cdw, lat: 41.1, hdg: 193, trk: 193 }).includes("ARSPC AHEAD"), "13 NM north, flying to it: ahead"); // 193 magnetic = south
   A(says({ ...cdw, lat: 41.1, hdg: 13, trk: 13 }) === "", "flying away: nothing");
-  r.fail("gps1", true); A(S.alertsNew && S.alerts.includes("GPS1 FAIL"), "a failure flashes the softkey too"); r.fail("gps1", false);
+  r.fail("gps1", true); A(S.alertsNew && S.alerts.some(m => m.startsWith("GPS1 FAIL")), "a failure flashes the softkey too"); r.fail("gps1", false);
 }
 
 // Vertical deviation: above the path the diamond sits below the middle of
