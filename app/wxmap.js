@@ -33,7 +33,7 @@ function wxLegendKey(){ const m=mfdSoftInit(); m.wxLegend=!m.wxLegend;m.wxLegAt=
 function wxTurn(d){ const m=S.mfd; if(m.wxInfo)m.wxInfo.at=clamp(m.wxInfo.at+Math.sign(d),0,wxInfoMax()); else m.wxLegAt=clamp(m.wxLegAt+30*Math.sign(d),0,wxLegendMax()); }
 
 // Nothing is known of the land past the map data: no sea is made up there
-function wxNoData(c,x,y,w,h,v){ const g=(MAP_DATA.wide||MAP_DATA.meta).bbox,at=(lo,la)=>projLL(lo,la,...v),q=[at(g[0],g[3]),at(g[2],g[3]),at(g[2],g[1]),at(g[0],g[1])]; c.beginPath();c.rect(x,y,w,h);q.forEach((p,i)=>i?c.lineTo(...p):c.moveTo(...p));c.closePath();c.fillStyle=c.strokeStyle=C.blk;c.fill("evenodd");c.lineWidth=2;c.stroke(); }
+function wxNoData(c,x,y,w,h,v){ const g=(navMap().wide||navMap().meta).bbox,at=(lo,la)=>projLL(lo,la,...v),q=[at(g[0],g[3]),at(g[2],g[3]),at(g[2],g[1]),at(g[0],g[1])]; c.beginPath();c.rect(x,y,w,h);q.forEach((p,i)=>i?c.lineTo(...p):c.moveTo(...p));c.closePath();c.fillStyle=c.strokeStyle=C.blk;c.fill("evenodd");c.lineWidth=2;c.stroke(); }
 
 /* --- Coverage: under roads, borders and names --- */
 const _wxPic=new Map(),wxRgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));

@@ -12,10 +12,12 @@ const C={skyHi:"#004CFF",skyLo:"#4C66E5",gnd:"#54360A",w:"#FFFFFF",blk:"#000000"
  wing:"#FCFC03",tapeBg:"rgba(64,64,64,0.431)",boxBg:"rgba(0,0,0,0.8)"};
 // txt: y = centre of cap ink, size = prototype pix height (cap ~0.9*size).
 // Bitmap glyph renderer (font.js, own-drawn atlas, extracted metrics).
-function txt(c,s,x,y,size,col,align,bold){ // the harness reads the page
+// Without the marks that tell places of one identifier apart (MARK in state.js)
+const unmarked=s=>typeof s==="string"&&s.includes(MARK)?s.replaceAll(MARK,""):s;
+function txt(c,s,x,y,size,col,align,bold){ s=unmarked(s); // the harness reads the page
  if(typeof globalThis!=="undefined"&&globalThis.__glyphLog)globalThis.__glyphLog.push(String(s));
  glyphText(c,s,x,y,size,col,align,bold); }
-function txtW(c,s,size){ return glyphTextWidth(s,size); }
+function txtW(c,s,size){ return glyphTextWidth(unmarked(s),size); }
 function rect(c,x,y,w,h,fill,stroke){if(fill){c.fillStyle=fill;c.fillRect(x,y,w,h);}
  if(stroke){c.strokeStyle=stroke;c.lineWidth=1;c.strokeRect(x+.5,y+.5,w-1,h-1);}}
 function LN(c,x1,y1,x2,y2,col,w){c.strokeStyle=col;c.lineWidth=w||2;c.beginPath();c.moveTo(x1,y1);c.lineTo(x2,y2);c.stroke();}
@@ -173,7 +175,7 @@ function drawTopBar(c,unit,title){
  for(let i=0;i<2;i++){const y=i?39:15,ly=i?42:18,acol=navSel===i+1?C.grn:C.w;
   txt(c,"NAV"+(i+1),5,ly,14,C.w);txt(c,f(S.nav[i].s,2),116,y,20,C.w,"r");
   txt(c,f(S.nav[i].a,2),217,y,20,acol,"r");
-  const idn=WPTS.find(w=>w.kind==="VOR"&&Math.abs(w.freq-S.nav[i].a)<0.005&&distNm(S,w)<130); // no VOR is received farther [AIM 1-1-8]
+  const idn=navStation(i);
   if(idn)txt(c,idn.id,220,ly,14,acol);}
  if(known(S.nav)){rect(c,42,tuneNav==="NAV1"?4:28,76,24,null,C.cyn);transferArrow(c,128,tuneNav==="NAV1"?16:40);}
  for(let i=0;i<2;i++)if(failOn("gia"+(i+1))||failOn("nav"+(i+1)))redX(c,40,i?28:4,180,24);
@@ -730,7 +732,7 @@ function brgLegend(c,side){
    distance, dashes without a station. */
 function drawDmeWindow(c){
  const dw=S.pfd.dmeWin||{src:"NAV1"},hold=dw.src==="HOLD",f=hold?dw.held??S.nav[0].a:S.nav[dw.src==="NAV2"?1:0].a;
- const t=WPTS.find(w=>w.kind==="VOR"&&Math.abs(w.freq-f)<0.005),nm=t?distNm({lat:S.lat,lon:S.lon},t):null;
+ const t=vorOn(f),nm=t?distNm({lat:S.lat,lon:S.lon},t):null;
  const d=nm==null?"-.--":nm.toFixed(nm<100?1:0),arc=S.pfd.hsiFormat==="ARC",[x,y,p,dy]=arc?[613,494,14,16]:[236,534,17,19.5];
  if(arc)rect(c,x,y,62,68,C.blk,C.w);
  else{c.beginPath();c.moveTo(x,y);c.lineTo(291.5,y);c.arc(461,521,170,Math.atan2(13,-169.5),Math.atan2(92.5,-142.6),true);c.lineTo(x,613.5);c.closePath();

@@ -356,6 +356,29 @@ CC BY 4.0) whose terms are non-commercial/educational —
 check them before enabling live weather in a commercial product, and
 keep the attributions in `NOTICE`.
 
+## Nav data of your own
+
+The bundled data is about 100 NM around Caldwell. `setNavData({ points,
+procedures, airways, mora, localizers, obstacles, map, region, cycle })`
+puts yours in its place, at any time: what you leave out stays. With
+the `core` entry there is no bundled data at all.
+
+- Points, procedures, airways and minimum altitudes are shaped as in
+  `app/data-faa.js`, the map as in `app/data-map.js`.
+- Give the points near the airplane, some 300 NM: all of them are gone
+  through for every picture. `setNavSource({ point, starting, named })`
+  answers for the rest, so a flight plan can cross the country and any
+  identifier can be typed.
+- Every place needs an `id` of its own. Where several share an
+  identifier, one has the plain letters and the others end in one or
+  more U+2060, which is never drawn. The duplicates window tells them
+  apart.
+- `localizers` are the FAA's own: `t` is the true course, `w` the
+  course width in degrees, `thr` the threshold, `gs` the glide path
+  angle and its height over the threshold. Without them, localizers are
+  worked out from the approaches.
+- `setState({ magvar })` follows the airplane: variation, east positive.
+
 ## Weather no page can read
 
 TFRs, AIREPs, icing and turbulence have public sources, but none that

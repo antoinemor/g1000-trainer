@@ -454,10 +454,10 @@ function drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,opts){
  const sea=opts.sea,topo=!sea&&opts.topo!==false&&rangeNm<=cfg.topoRng,terrain=!sea&&!!opts.terrain&&(rangeNm<=cfg.terrainRng||!opts.rangeNm); // TOPO DATA + range [guide]
  const panX=opts.panX??S.mfd.panX,panY=opts.panY??S.mfd.panY;
  const v=[cx,cy,scale,rot,panX,panY],ground=(topo||terrain)&&topoReady(),lakes=cfg.landData&&mapItemVisible(land.riverLake,rangeNm);
- const vb=viewBox(cx,cy,scale,mx,my,mw,mh,panX,panY),far=typeof MAP_DATA==="undefined"?null:wideOutlines(vb);
+ const vb=viewBox(cx,cy,scale,mx,my,mw,mh,panX,panY),far=!navMap()?null:wideOutlines(vb);
  rect(c,mx,my,mw,mh,sea||topo||terrain||(lakes&&topoReady()||far)&&cfg.landData?WATER:"#000000");
- if(typeof MAP_DATA==="undefined")return;
- const G=MAP_DATA.geo;
+ if(!navMap())return;
+ const G=navMap().geo;
  const vis=r=>{const b=ringBox(r);return b[2]>=vb[0]&&b[0]<=vb[2]&&b[3]>=vb[1]&&b[1]<=vb[3];};
  // land (TOPO/TERRAIN shading; black when topo removed [guide p.148])
  // Where there is no terrain data, land is taken to be at sea level [U].
@@ -474,7 +474,7 @@ function drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,opts){
  // lakes + rivers: shown at every declutter level, RIVER/LAKE range [Table 5-1/5-3]
  c.fillStyle=WATER;
  if(far&&cfg.landData)beyondMap(c,m,v,()=>{c.beginPath();for(const r of far.lakes)if(vis(r)&&wideLake(r,rangeNm))traceRing(c,r,...v,true);c.fill();});
- if(cfg.landData&&MAP_DATA.wide){c.beginPath();for(const r of MAP_DATA.wide.lakes)if(greatLake(r)&&vis(r)&&wideLake(r,rangeNm))traceRing(c,r,...v,true);c.fill();} // the detailed map lacks them
+ if(cfg.landData&&navMap().wide){c.beginPath();for(const r of navMap().wide.lakes)if(greatLake(r)&&vis(r)&&wideLake(r,rangeNm))traceRing(c,r,...v,true);c.fill();} // the detailed map lacks them
  if(lakes||far&&cfg.landData){c.beginPath();
   for(const r of G.lakes)if(vis(r)&&wideLake(r,rangeNm)&&!(topoReady()&&svtIn({lon:r[0],lat:r[1]})))traceRing(c,r,cx,cy,scale,rot,panX,panY,true); // the terrain data has its own
   c.fill();}
@@ -573,12 +573,12 @@ function airspaceTextPx(cls){ const av=mapCfg().aviation;
  return mapTextPx(item.text,12); }
 let pendingAirspaceLabels=[];
 function drawAirspace(c,cx,cy,scale,rot,clip,rangeNm,panX,panY){
- if(typeof MAP_DATA==="undefined")return;
+ if(!navMap())return;
  rangeNm=rangeNm||clip[3]/Math.max(scale,0.01); // range = top-to-bottom [guide Table 5-1/5-2]
  panX=panX??S.mfd.panX;panY=panY??S.mfd.panY;
  const vb=viewBox(cx,cy,scale,clip[0],clip[1],clip[2],clip[3],panX,panY);
  const labels=[];
- for(const a of MAP_DATA.airspace){
+ for(const a of navMap().airspace){
   if(!airspaceVisible(a.cls,rangeNm))continue;
   const st=AIRSPACE_STYLE[a.cls]||AIRSPACE_STYLE.U;
   for(const ar of a.areas){
@@ -641,7 +641,7 @@ function drawAirspaceLabels(c){
 function obstacleColor(amslFt){ const d=S.altTrue-amslFt;
  return d<=100?"#FF2020":d<=1000?"#FFD020":"#A0A0A0"; }
 function obstacleVisible(rangeNm,itemNm){
- if(typeof OBSTACLES==="undefined"||!OBSTACLES.length)return false;
+ if(!navObstacles().length)return false;
  if(mapDecl()>1)return false;
  const o=mapCfg().obstacle,k=Math.min(o.rng/20,1); // set below 20 NM, the other maps' go down with it
  if(itemNm)return !!S.pfd.insetLayers.TERRAIN&&rangeNm<=10*k;
@@ -652,10 +652,10 @@ function drawObstacles(c,cx,cy,scale,rot,clip,rangeNm,itemNm){
  const[mx,my,mw,mh]=clip,pan=mapPan||S.mfd;
  const vb=viewBox(cx,cy,scale,mx,my,mw,mh,pan.panX,pan.panY);
  const gray=!itemNm&&S.mfd.page==="NAVMAP"&&mapCfg().obstacle.on; let n=0;
- for(let i=0;i<OBSTACLES.length;i+=5){
-  const lat=OBSTACLES[i]/10000,lon=OBSTACLES[i+1]/10000;
+ for(let OBST=navObstacles(),i=0;i<OBST.length;i+=5){
+  const lat=OBST[i]/10000,lon=OBST[i+1]/10000;
   if(lon<vb[0]||lon>vb[2]||lat<vb[1]||lat>vb[3])continue;
-  const agl=OBSTACLES[i+2],amsl=OBSTACLES[i+3],lit=OBSTACLES[i+4];
+  const agl=OBST[i+2],amsl=OBST[i+3],lit=OBST[i+4];
   const col=obstacleColor(amsl);
   if(col==="#A0A0A0"&&!gray)continue;
   const[x,y]=projLL(lon,lat,cx,cy,scale,rot,pan.panX,pan.panY);
@@ -802,11 +802,11 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
   const w=txtW(c,a.id,14)+6;if(best&&best[2]>w+34&&best[0]>mx+w&&best[0]<mx+mw-w&&best[1]>my+12&&best[1]<my+mh-12){rect(c,best[0]-w/2,best[1]-9,w,18,C.w,C.blk);txt(c,a.id,best[0],best[1],14,C.blk,"c");}}
 }
 // Highest Grid MORA within 10 NM of these places, ft; null where there is no data
-function moraFt(pts){let top=null;if(typeof FAA_MORA==="undefined")return null;
+function moraFt(pts){let top=null;const M=navMora();if(!M)return null;
  const near=(v,lo)=>clamp(v,lo,lo+1);
  for(const p of pts)for(let i=Math.floor(p.lat)-1;i<=p.lat+1;i++)for(let j=Math.floor(p.lon)-1;j<=p.lon+1;j++){
   if(distNm(p,{lat:near(p.lat,i),lon:near(p.lon,j)})>10)continue;
-  const h=(FAA_MORA.rows[i-FAA_MORA.lat]||[])[j-FAA_MORA.lon];if(h==null)return null;top=Math.max(top??0,h*100);}
+  const h=(M.rows[i-M.lat]||[])[j-M.lon];if(h==null)return null;top=Math.max(top??0,h*100);}
  return top;}
 // From here to the end of the flight plan, or to the direct-to
 function wayAhead(){const at=[{lat:S.lat,lon:S.lon}],d=activeDest();if(!d)return at;at.push(d);
