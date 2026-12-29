@@ -150,6 +150,9 @@ a.setState({ cdiSource: "GPS" });
   const gone = cdi(37.5, -104.65); v.setNavData({ points: [near[0]] }); A(cdi(37.5, -104.65) === gone, "none from farther than 130 NM"); v.destroy(); globalThis.Date = Now;
   const w = createG1000(), said = f => { try { f(); return ""; } catch (e) { return e instanceof TypeError ? e.message : "?"; } };
   A(/lat, lon/.test(said(() => w.setNavData({ points: [{ id: "X" }] }))) && /five/.test(said(() => w.setNavData({ obstacles: [1, 2] }))) && /bbox/.test(said(() => w.setNavData({ map: { meta: {} } }))) && /point/.test(said(() => w.setNavSource({}))), "nav data of the wrong shape is refused");
+  A(/localizer/.test(said(() => w.setNavData({ localizers: [{ apt: "KAAA", rwy: "18", freq: 110.3 }] }))), "and a localizer without its antenna, course and width");
+  w.setNavData({ localizers: [{ apt: "KAAA", rwy: "18", freq: 110.3, lat: 39.49, lon: -104.8, t: 180, w: 5, thr: [39.51, -104.8, 5000], gs: [3, 50] }] });
+  A(true, "a host's localizer is taken");
   A(w.waypoint("KCDW").elev === 172 && w.waypoint("KCDW").city === "CALDWELL NJ" && !w.waypoint("KAAA"), "a page that gives none keeps the bundled data"); w.destroy();
 }
 

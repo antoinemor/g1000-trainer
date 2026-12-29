@@ -149,6 +149,8 @@ export function createG1000(options = {}) {
       const d = data || {}, bad = why => { throw new TypeError("setNavData: " + why); };
       if (d.points && !d.points.every(p => p && p.id && Number.isFinite(p.lat) && Number.isFinite(p.lon))) bad("each point needs {id, lat, lon}");
       if (d.obstacles && d.obstacles.length % 5) bad("obstacles need five numbers each");
+      if (d.localizers && !d.localizers.every(l => l && l.apt && l.rwy && Number.isFinite(l.freq) && Number.isFinite(l.lat) && Number.isFinite(l.lon) && Number.isFinite(l.t) && l.w > 0))
+        bad("each localizer needs {apt, rwy, freq, lat, lon, t, w}: the antenna, its true course and the width of it in degrees");
       if (d.map && !(d.map.meta && d.map.meta.bbox && d.map.airspace && ["land", "lakes", "urban", "rivers", "states", "roads", "cities"].every(k => d.map.geo && d.map.geo[k])))
         bad("a map needs {meta: {bbox}, geo: {land, lakes, urban, rivers, states, roads, cities}, airspace}, a list empty if there are none");
       setNavData(d);

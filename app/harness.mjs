@@ -4474,4 +4474,10 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  S.lat=40.9;A(api.vorOn(114.7).id==="FAA","the other VOR once it is nearer");S.lat=39.55;
  const back=api.fplParse(api.fplXml({legs:["KAAA","AB"+M]}));A(back.legs.join()==="KAAA,AB"+M,"a flight plan file finds the same places again");
  A(!api.fplXml({legs:["AB"+M]}).includes(M),"and has the plain identifier");
+ // A host's localizer, where the FAA would have it: antenna past the far end, true course, width, threshold and glide slope
+ api.setNavData({localizers:[{apt:"KAAA",rwy:"18",freq:110.3,lat:39.49,lon:-104.8,t:180,w:5,thr:[39.51,-104.8,5000],gs:[3,50]}]});
+ Object.assign(S,{lat:39.51+5/60,lon:-104.8,alt:5000+50+5*6076*Math.tan(3*Math.PI/180),cdiSource:"VOR1",crs:172});S.altTrue=S.alt;S.nav[0].a=110.3;
+ const loc=api.locOf("LOC1");A(loc&&loc.apt==="KAAA"&&loc.rwy==="18"&&Math.abs(loc.crs-172)<0.01&&Math.abs(api.cdiDev())<0.02,"a host's localizer is received on its course "+(loc&&loc.crs));
+ A(api.vertDev()?.kind==="GS"&&Math.abs(api.vertDev().dev)<0.02,"and its glide slope to the threshold "+api.vertDev()?.dev);
+ api.setNavData({localizers:[]});A(api.locOf("LOC1")===null,"[] is none at all, the bundled region's neither");S.cdiSource="GPS";
  console.log("ALL PASS (nav data of a host)");}
