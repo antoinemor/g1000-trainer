@@ -178,6 +178,21 @@ export interface GaugeConfig {
  * built-in one, aircraft("172S"), and take the numbers from the
  * airplane's own handbook. app/aircraft.js explains each field.
  */
+/** An airplane's own alert: shown once `value` (any of them, if several) is
+ *  below, above or from a number on, for `for` seconds. */
+export interface Annunciation {
+  msg: string;
+  /** Red with a WARNING softkey, or yellow with CAUTION. */
+  level: "WARNING" | "CAUTION";
+  value: string | string[];
+  below?: number;
+  above?: number;
+  from?: number;
+  for?: number;
+  /** It has a switch of its own: shown also when the gauge has failed. */
+  switch?: boolean;
+}
+
 export interface AircraftConfig {
   id: string;
   /** Reference speeds, KIAS. */
@@ -194,6 +209,9 @@ export interface AircraftConfig {
   propDefault?: number;
   /** Cowl-flap control fitted. */
   cowlFlaps?: boolean;
+  /** What the Annunciation Window can say, most important first, from the
+   *  readings in state.engine. Left out: nothing is annunciated. */
+  cas?: Annunciation[];
   /** Usable gallons in both tanks, filled to the tabs and full. */
   fuel: { tabs: number; full: number };
   /** Engine gauges by name. fuel's scale is one tank. */
@@ -299,7 +317,8 @@ export interface G1000Instance {
    *  engaged, release (false) to re-engage at the new reference. */
   cws(held: boolean): boolean;
   /** AP DISC red yoke switch: disconnect the autopilot; press again
-   *  during the yellow AP flash to silence the disconnect alert. */
+   *  to end the flashing AP, which is yellow for 5 seconds, or red until
+   *  then if it disconnected by itself. True if either did something. */
   apDisc(): boolean;
   /** Fail/restore a component; AHRS/ADC/AFCS failures disconnect the AP. */
   fail(name: FailureName, on?: boolean): boolean;

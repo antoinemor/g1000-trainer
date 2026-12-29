@@ -408,6 +408,19 @@ S.setup.clsD="ON";S.setup.clsB="ON";S.lat=40.895;S.lon=-74.30;S.alt=2500;
  S.altTrue=alt0;S.lat=40.895;S.lon=-74.30;S.mfd.page=page0;
  S.declutterLevel=decl0;S.mfd.layers.TERRAIN=terr0;}
 console.log("ALL PASS");
+// --- PROC after a direct-to: the airport it goes to [guide p. 167, 236: the airport that is the active waypoint, else the destination] ---
+{const was={fpl:S.fpl,fplActive:S.fplActive,procAirport:S.procAirport,cdiSource:S.cdiSource,crs:S.crs,crsKept:S.crsKept},L0=S.proc.loaded;
+ const go=(plan,to)=>{S.fpl=plan;S.fplActive=0;S.directTo=null;S.dtoIndex=null;S.proc.loaded={APR:null,ARR:null,DEP:null};S.proc.active=false;S.procAirport="KCDW";if(to)api.dtoActivate(to);},
+  first=kind=>{api.procOpen();api.procKind(kind);return S.procAirport;};
+ for(const[plan,to,apt,what]of[[[],"KHPN","KHPN","no flight plan"],[["KCDW","DOWDY","KTEB"],"KHPN","KHPN","an airport that isn't in it"],[["KCDW","KHPN","KTEB"],"KHPN","KHPN","an airport on the way"],
+   [["KCDW","DOWDY","KTEB"],"DOWDY","KTEB","a fix: the destination"],[["KCDW","KTEB"],"SAX","KTEB","a VOR that isn't in it: the destination"],[["KCDW","DOWDY","KTEB"],null,"KTEB","no direct-to: the destination"]])
+  for(const kind of["APR","ARR"]){go([...plan],to);A(first(kind)===apt,"PROC "+kind+", "+what+": "+S.procAirport);}
+ go(["KCDW","DOWDY","KTEB"],"KHPN");A(first("DEP")==="KCDW","a departure is from the first airport");go([],"KHPN");A(first("DEP")==="KHPN","or from the direct-to one without a plan");
+ go(["KCDW","KTEB"]);api.procLoad("KTEB",0);api.dtoActivate("KHPN");A(first("APR")==="KHPN"&&S.proc.idx===0,"also with an approach loaded elsewhere: "+S.procAirport);
+ go(["KCDW","KTEB"]);api.procLoad("KTEB",1);{const f=api.aprLoaded().faf;api.dtoActivate(f);A(first("APR")==="KTEB"&&S.proc.idx===1,"direct to a fix of the approach: that approach");}
+ for(const plan of[[],["KCDW","DOWDY","KTEB"]]){go(plan,"KHPN");first("APR");const p=api.procSel();A(api.procApply("APR",S.procAirport,p,api.transOf(p)[0],false)&&api.aprLoaded().apt==="KHPN"&&S.fpl.includes(api.aprLoaded().faf),"and its approach loads: "+S.fpl.join());}
+ {const cat=S.mfd.catalog;S.mfd.catalog=[{legs:["KCDW","KTEB"]}];go([],"KHPN");S.proc.into=0;api.procKind("APR");A(S.procAirport==="KTEB","a stored flight plan has its own destination: "+S.procAirport);S.proc.into=null;S.mfd.catalog=cat;}
+ api.clearPlan();Object.assign(S,was);S.directTo=null;S.dtoIndex=null;S.proc.loaded=L0;}
 // --- PROC trainer layout/flow (window -> loading -> load/activate/VTF/missed) ---
 S.fpl=["KCDW","DOWDY","KTEB"];S.fplActive=0;S.directTo=null;
 S.proc.loaded={APR:null,ARR:null,DEP:null};S.proc.active=false;
@@ -2155,7 +2168,7 @@ console.log("ALL PASS (NRST/TMR)");
  // both GPS: ILS guidance is not GPS. Engine/XPDR/COM likewise.)
  for(const n of ["com1","com2","nav2","gs2","gps1","gps2","xpdr","gea","oilP","cht3","egt2","fuelL","oat","magnetometer"])
   ilsFail([n],t=>A(a().ap&&a().fd&&a().rollCoupled==="LOC1"&&a().pitchCoupled==="GS"&&
-   api.cdiLabel()==="LOC1"&&api.navSignal()&&api.vertDev()?.kind==="GS"&&S.alerts.length,
+   api.cdiLabel()==="LOC1"&&api.navSignal()&&api.vertDev()?.kind==="GS"&&!!S.alerts.length===!["gea","oilP","cht3","egt2","fuelL","oat"].includes(n), // a gauge has its red X only
    "FAILCASCADE ILS "+t+" at FAF: LOC+GS continue, alert "+S.alerts.join(";")));
  ilsFail(["gps1","gps2"],t=>A(a().ap&&a().rollCoupled==="LOC1"&&a().pitchCoupled==="GS",
   "FAILCASCADE ILS both GPS at FAF: LOC+GS continue"));
@@ -2521,6 +2534,7 @@ console.log("ALL PASS (NRST/TMR)");
 
 // --- Oracle Dec 20 2026 ---
 {const A2=A;
+ A2(api.pfdSoftLabels()[11]==="CAUTION","hours later the tanks are empty: LOW FUEL");S.engine.fuelL=S.engine.fuelR=30;
  S.pfdSoft=0;S.alerts=[];S.alertsNew=false;A2(api.pfdSoftLabels()[11]==="ALERTS","ALERTS softkey");
  api.setAlerts(["TEST"]);A2(api.pfdSoftLabels()[11]==="ADVISORY","a new message: ADVISORY [guide p. 590]");S.pfdPanel=null;api.onSoftkey("PFD",11);A2(api.pfdSoftLabels()[11]==="ALERTS"&&S.pfdPanel==="ALERTS","pressed: ALERTS again, its window open");api.onSoftkey("PFD",11);S.alerts=[];
  S.alerts=["A","B","C","D","E"];S.pfd.alertIdx=0;for(let i=0;i<4;i++)api.alertsTurn(1);A2(S.pfd.alertIdx===2,"FMS knob scrolls the Alerts Window to the last message");S.alerts=[];S.pfd.alertIdx=0;
@@ -2780,31 +2794,31 @@ console.log("ALL PASS (NRST/TMR)");
  S.mfd.page="NAVMAP";
  // Failure modes core [App A]
  {const apWas=S.afcs.ap;S.afcs.ap=true;api.setFail("ahrs",true);
-  A2(S.fail.ahrs&&!S.afcs.ap&&S.alerts.includes("ATTITUDE FAIL")&&S.alerts.includes("HDG"),"AHRS fail disconnects AP + ATTITUDE FAIL/HDG alerts");
+  A2(S.fail.ahrs&&!S.afcs.ap&&S.alerts.some(m=>m.startsWith("AHRS1 SERVICE")),"AHRS fail disconnects AP + AHRS1 SERVICE");
   api.setFail("ahrs",false);api.setFail("adc",true);
-  A2(["AIRSPEED FAIL","ALTITUDE FAIL","VERT SPEED FAIL"].every(m=>S.alerts.includes(m)),"ADC fail alerts");
+  A2(S.alerts.some(m=>m.startsWith("AHRS1 TAS")),"ADC: AHRS1 TAS");
   api.setFail("adc",false);api.setFail("magnetometer",true);
-  A2(S.alerts.includes("HDG"),"magnetometer HDG alert");api.setFail("magnetometer",false);
+  A2(S.alerts.some(m=>m.startsWith("HDG FAULT")),"magnetometer HDG FAULT");api.setFail("magnetometer",false);
   let threw=false;try{api.setFail("nope",true);}catch(e){threw=e instanceof TypeError;}
   A2(threw,"setFail unknown name throws");S.afcs.ap=apWas;}
  {api.setFail("gia1",true);A2(!api.navSignal||true,"gia1 set");
-  A2(S.alerts.includes("GIA1 FAILURE"),"GIA1 alert");api.setFail("gia1",false);
-  api.setFail("gps1",true);A2(S.alerts.includes("GPS1 FAIL"),"GPS1 advisory");
-  api.setFail("gps2",true);A2(S.alerts.includes("GPS2 FAIL"),"GPS2 advisory");
+  A2(S.alerts.some(m=>m.startsWith("GIA1 SERVICE")),"GIA1 alert");api.setFail("gia1",false);
+  api.setFail("gps1",true);A2(S.alerts.some(m=>m.startsWith("GPS1 FAIL")),"GPS1 advisory");
+  api.setFail("gps2",true);A2(S.alerts.some(m=>m.startsWith("GPS2 FAIL")),"GPS2 advisory");
   api.setFail("gps1",false);api.setFail("gps2",false);
   S.afcs.ap=true;api.setFail("afcsPitch",true);
   A2(!S.afcs.ap&&!S.afcs.fd,"AFCS pitch fail disconnects AP/FD");
   api.setFail("afcsPitch",false);}
  for(const id of["172S","182T","DA40"]){api.setAircraft(id);
   api.setFail("gea",true);api.setFail("oilP",true);
-  A2(S.alerts.includes("GEA FAILURE"),id+" GEA alert");
+  A2(S.fail.gea&&!S.alerts.length,id+" GEA: red X's, no message");
   api.setFail("gea",false);api.setFail("oilP",false);}
  api.setAircraft("182T");
  {api.setFail("oilP",true);A2(api.eisReadings().oilP===null,"failed sensor readout removed (null, no pointer)");
   api.setFail("oilP",false);api.setFail("cht6",true);api.setFail("egt1",true);
   const r=api.eisReadings();
   A2(r.chts[5]===null&&r.chts[0]!=null&&r.egts[0]===null&&r.egts[1]!=null,"per-cylinder cht6/egt1 fail individually");
-  A2(S.alerts.includes("CHT6 FAILURE")&&S.alerts.includes("EGT1 FAILURE"),"per-cylinder alerts");
+  A2(!S.alerts.length,"a probe has its red X only");
   api.setFail("cht6",false);api.setFail("egt1",false);
   api.setFail("fuelL",true);const fl=api.eisReadings();
   A2(fl.fuelL===null&&fl.fuelR!=null&&fl.galRem!=null,"fuelL fail: L gone, R + totalizer remain");
@@ -2889,6 +2903,28 @@ console.log("ALL PASS (NRST/TMR)");
    af.rollCoupled==="HDG"&&af.pitchCoupled==="ALT","AP DISC disconnects, flash, FD/modes stay");
  A(api.apDiscPress()===true&&af.apDiscUntil===0,"AP DISC again mutes disconnect alert");
  A(api.apDiscPress()===false,"AP DISC with AP off and no alert does nothing");
+ // --- What a disconnect looks like [guide p. 468, Fig 7-28, 7-29; AFMS 190-00492-10 p. 7-5]
+ {const box=()=>{const boxes=[],c=new Proxy({createLinearGradient:()=>({addColorStop(){}}),createRadialGradient:()=>({addColorStop(){}}),
+    fillRect(x,y,w,h){if(h>18&&h<26&&w<90)boxes.push([this.fillStyle,x,y]);}},{get:(t,k)=>k in t?t[k]:()=>{},set:(t,k,v)=>{t[k]=v;return true;}});
+   const log=globalThis.__glyphLog=[];globalThis.drawTopBar(c,"PFD");globalThis.__glyphLog=null;
+   const at=boxes.find(([,x,y])=>x>385&&x<400&&y===31),flag=boxes.find(([,x,y])=>x===250&&y===67);
+   return{box:at?at[0]:"",ap:log.includes("AP"),fd:log.includes("FD"),flag:flag?flag[0]:"",words:["AFCS","PTCH","ROLL"].filter(w=>log.includes(w)).join()};};
+  const flash=sec=>{const out=[];for(let i=0;i<sec*4;i++){S.time+=.25;const b=box();out.push(b.box||(b.ap?"AP":""));if(b.fd)out.push("FD");}return [...new Set(out)].join("|");};
+  const YEL="#FFFF00",RED="#FF0000",on=()=>{for(const n of api.FAIL_NAMES)if(S.fail[n])api.setFail(n,false);S.time=Math.ceil(S.time);Object.assign(af,{ap:true,fd:true,cws:false,rollCoupled:"HDG",pitchCoupled:"ALT",rollArmed:"",pitchArmed:"ALTS",apDiscUntil:0,apAuto:false});};
+  on();A(box().ap&&!box().box,"AP plain green while engaged");
+  for(const[n,off]of[["AP DISC",()=>api.apDiscPress()],["AP key",()=>api.afcsPress("AP")],["GA",()=>api.gaPress()]]){on();off();
+   A(flash(4.5).split("|").sort().join()===["",YEL].join(),n+": black AP on yellow, flashing, nothing between: "+flash(0));S.time+=1;
+   A(flash(2)===""&&af.fd,n+": blank after 5 seconds, the flight director still on");}
+  for(const n of["ahrs","adc","gia1","gia2","afcsPitch","pfdDisplay"]){on();api.setFail(n,true);if(n==="pfdDisplay")S.displayBackup=false;
+   if(n!=="pfdDisplay")A(flash(30).split("|").sort().join()===["",RED].join(),n+": white AP on red, flashing on: "+flash(1));
+   A(api.apDiscPress()===true&&api.apDiscPress()===false&&(n==="pfdDisplay"||flash(3)===""),n+": until AP DISC acknowledges it");}
+  on();api.setFail("adc",true);api.setFail("adc",false);A(flash(8).includes(RED),"also once what failed is back");api.afcsPress("AP");A(af.ap&&box().ap&&!box().box,"engaged again: green, no alert left");
+  on();api.apDiscPress();S.time+=6;api.setFail("ahrs",true);A(flash(3)===""&&api.apDiscPress()===false,"a failure with the autopilot off disconnects nothing");
+  on();api.cwsPress(true);api.setFail("ahrs",true);A(!af.cws&&flash(2).includes(RED),"also while CWS is held");
+  // AFCS status annunciation, above the airspeed and attitude: one at a time [guide p. 483, Table 7-5]
+  on();A(box().flag==="","no AFCS flag to begin with");
+  for(const[names,w]of[[["afcsRoll"],"ROLL"],[["afcsPitch"],"PTCH"],[["afcsPitch","afcsRoll"],"AFCS"]]){on();names.forEach(n=>api.setFail(n,true));const b=box();A(b.flag===RED&&b.words===w,w+" white on red at the upper left: "+JSON.stringify(b));}
+  on();Object.assign(af,{ap:false,apDiscUntil:0,apAuto:false});}
  // CWS: no-op with AP off; hold hand-flies, release sets new ALT ref
  A(api.cwsPress(true)===false&&af.cws===false,"CWS does nothing with AP off");
  af.ap=true;af.altRef=5000;S.alt=5123;S.pitch=3;S.roll=10;

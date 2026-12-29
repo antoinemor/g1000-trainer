@@ -475,7 +475,7 @@ function buildCentrePanel(unit){
    (S.displayBackup?" · DISPLAY BACKUP reversionary":"");
   gaBtn.className="yoke-key"+(S.afcs.pitchCoupled==="GA"||S.afcs.rollCoupled==="GA"?" lit":"");
   cwsBtn.className="yoke-key"+(S.afcs.cws?" lit":"");
-  discBtn.className="yoke-key disc"+(S.afcs.apDiscUntil&&S.time<S.afcs.apDiscUntil?" lit":""); };
+  discBtn.className="yoke-key disc"+(apAlert()?" lit":""); };
  centreRefresh();
  return centreRefresh; }
 
@@ -1005,6 +1005,7 @@ function onSoftkey(unit,i){ S.fmsUnit=unit;
   if(S.pfdSoft===3||S.pfdSoft===4||lb==="XPDR")S.xpdrSoftAt=S.time;
   if(["CDI","IDENT","TMR/REF","NRST","ALERTS","ADVISORY"].includes(lb))
    S.pfdFlash={lb,until:S.time+0.4}; // momentary black-on-grey [guide]
+  if(lb==="WARNING"||lb==="CAUTION"){casAck();return;} // acknowledged; a second press opens the window [guide p. 589]
   if(lb==="ALERTS"||lb==="ADVISORY"){
    if(S.pfdPanel!=="ALERTS"){pfdShow("ALERTS");S.pfd.alertIdx=0;}
    else if(!S.alertsNew){pfdShow(null);schedSeen();} // open with a new message: the press acknowledges it [guide p. 73]

@@ -169,16 +169,19 @@ its `width`/`height` before mounting, to a whole multiple of
   LOC→GPS). Hold CWS to hand-fly with the autopilot engaged (white
   CWS replaces AP); release re-engages, holding the new reference in
   PIT/ROL/ALT/VS/FLC and returning to the previous one in
-  HDG/NAV/APR/BC/VPTH/GS/GP. AP DISC disconnects the autopilot;
-  pressing it again during the 5-second yellow AP flash silences the
-  disconnect alert.
+  HDG/NAV/APR/BC/VPTH/GS/GP. AP DISC disconnects the autopilot
+  and leaves the flight director on: AP flashes in yellow for 5 seconds,
+  or until AP DISC is pressed again. When the autopilot goes off by
+  itself, AP flashes in red until AP DISC acknowledges it.
 - `fail(name, on=true)` / `setState({fail:{ahrs:true}})` — failure
   modes per Pilot's Guide App A: `ahrs, magnetometer, adc, oat, gia1,
   gia2, com1, com2, nav1, nav2, gs1, gs2, gps1, gps2, xpdr, gea, oilP,
   oilT, cht, egt, ff, rpm, man, fuelL, fuelR, vac, volts, amps,
   cht1–cht6, egt1–egt6 (per-cylinder probes), afcsPitch, afcsRoll,
   pfdDisplay, mfdDisplay`. Red-X invalid data with pointer/readout
-  removed, alerts window entries, and the AFCS loss cascades: AP
+  removed, the guide's message in the Alerts Window where it has one
+  (`state.alerts`, whole: "HDG FAULT - AHRS1 magnetometer fault has
+  occurred."), and the AFCS loss cascades: AP
   disconnects and cannot re-engage on AHRS/ADC/GIA1/GIA2/PFD-display/
   AFCS failure (FD also inoperative, annunciations blank, on AHRS/
   GIA1/PFD-display; ADC leaves the FD except ALT/VS/FLC, with no
@@ -186,6 +189,10 @@ its `width`/`height` before mounting, to a whole multiple of
   keeps the AP engaged but it cannot be re-engaged), armed modes
   whose data has failed are disarmed, and display reversion on
   PFD/MFD display failure. `failures()` reads the current map.
+  GPS is lost once neither GIA has a receiver that works (`gps1` or
+  `gia1`, with `gps2` or `gia2`): LOI, NO GPS POSITION on the maps and
+  dashes, or enroute dead reckoning, DR in yellow, for 20 minutes.
+  A failure is not an annunciation: those come from the readings, below.
 - `step(dtSeconds)` — advance the built-in flight model (demo/AP
   servo) instead of feeding external data.
 - `start({sim})` / `stop()` — optional `requestAnimationFrame` loop.
@@ -320,6 +327,15 @@ mine.eis.ENGINE.push(["tit", 541]);
 mine.gauges.load = { kind: "slide", label: "LOAD %", values: ["load1", "load2"],
   every: 20, scale: [0, 100], bands: [[0, 92, "green"], [92, 100, "yellow"]] };
 g.setState({ engine: { load1: 52, load2: 51 } });
+```
+
+The Annunciation Window shows the airplane's own alerts, by the readings in
+`state.engine`. The three built in have their handbooks'; a config without
+`cas` annunciates nothing:
+
+```js
+mine.cas = [{ msg: "OIL PRESSURE", level: "WARNING", value: "oilP", below: 20, switch: true },
+  { msg: "LOW FUEL L", level: "CAUTION", value: "fuelL", below: 5, for: 60 }];
 ```
 
 An incomplete config throws a `TypeError` that names what is missing. The
