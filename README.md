@@ -125,6 +125,7 @@ Entry points: `g1000-trainer` (with bundled regional nav/map data,
 `g1000-trainer/global` (CDN classic script, `window.G1000Trainer`).
 TypeScript types included; importing in Node/SSR is safe (mounting
 needs a DOM). API surface: `setState`/`setFlightPlan`/`addWaypoints`,
+`setNavData`/`setNavSource` (nav data of your own, for anywhere),
 `setAircraft`/`aircraft`, `softkey`/`key`/`knob`/`afcs`,
 `audio`/`ga`/`cws`/`apDisc`, `fail`/`failures`, `step`, optional
 `start`/`stop`, `registerCharts`, `registerTerrain`, `setTerrain`

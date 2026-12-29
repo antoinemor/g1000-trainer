@@ -88,6 +88,7 @@ export function createG1000(options = {}) {
       const i = WPTS.findIndex(x => x.id === w.id);
       if (i >= 0) WPTS[i] = rec; else WPTS.push(rec);
     }
+    _apts = null;
     return WPTS.length;
   }
 
@@ -142,6 +143,20 @@ export function createG1000(options = {}) {
     addWaypoints,
     // A copy of a known waypoint, to see whether it is the one you mean.
     waypoint: id => { const w = wpt(id); return w ? { ...w } : null; },
+    // A host's own nav data, at any time, in place of the bundled region; and
+    // where to ask for a place that isn't in it (docs/embedding.md).
+    setNavData(data) {
+      const d = data || {}, bad = why => { throw new TypeError("setNavData: " + why); };
+      if (d.points && !d.points.every(p => p && p.id && Number.isFinite(p.lat) && Number.isFinite(p.lon))) bad("each point needs {id, lat, lon}");
+      if (d.obstacles && d.obstacles.length % 5) bad("obstacles need five numbers each");
+      if (d.map && !(d.map.meta && d.map.meta.bbox && d.map.airspace && ["land", "lakes", "urban", "rivers", "states", "roads", "cities"].every(k => d.map.geo && d.map.geo[k])))
+        bad("a map needs {meta: {bbox}, geo: {land, lakes, urban, rivers, states, roads, cities}, airspace}, a list empty if there are none");
+      setNavData(d);
+    },
+    setNavSource(source) {
+      if (source && typeof source.point !== "function") throw new TypeError("setNavSource: needs {point(id)}");
+      NAVD.source = source || null;
+    },
     // One of the built-in airplanes by id, or your own config with an id.
     setAircraft(aircraft) {
       if (typeof aircraft === "string") return setAircraft(aircraft);

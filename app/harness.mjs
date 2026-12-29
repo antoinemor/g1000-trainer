@@ -4458,3 +4458,20 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  {at({hdg:240,trk:240});Object.assign(S,api.destPt(api.wpt("SAX"),60,10));S.nav[0].a=115.7;S.cdiSource="VOR1";S.crs=240;const lab=()=>globalThis.rollModeText?.(a.rollCoupled)+"/"+(a.rollArmed?globalThis.rollModeText?.(a.rollArmed):"");
   api.afcsPress("APR");const w=lab();fly(.2);A(lab()==="VAPP/","APR on a VOR: "+w+" then "+lab());api.afcsPress("HDG");api.afcsPress("NAV");fly(.2);A(lab()==="VOR/","NAV: "+lab());}
  api.setAircraft?.(keep.aircraft);const{afcs,...rest}=keep;Object.assign(S,rest);Object.assign(S.afcs,afcs);api.setAltBug(keep.altBug);S.demoAlt=keep.demoAlt;api.clearPlan();console.log("ALL PASS (AFCS modes)");}
+
+{ // A host's nav data, last here: it takes the place of the bundled data. Made up, around Denver.
+ const M="\u2060",P=(id,kind,lat,lon,more={})=>({id,name:id.replace(M,"")+" "+kind,kind,lat,lon,...more}),see=()=>{globalThis.__glyphLog=[];const cb=rafCb;rafCb=null;if(cb)cb(clock+=2000);const l=globalThis.__glyphLog;globalThis.__glyphLog=null;return l.map(String);}; let clock=4e10; // after the terrain block's clock, or no frame is due
+ const first=f=>api.WPTS.find(w=>w.kind==="VOR"&&w.freq===f); Object.assign(S,{lat:43.4,lon:-79.4}); // Buffalo's side of the bundled data
+ const far=api.WPTS.filter(w=>w.kind==="VOR").every(w=>api.vorOn(+w.freq)===first(w.freq)); A(!api.NAVD.points&&far,"bundled data: the VOR on a frequency is the first, however far, as before");
+ S.mfd.page="SYSTEM";A(see().includes("NORTHEAST USA"),"and AUX - System Status has its region");
+ api.clearPlan();S.directTo=null;Object.assign(S,{lat:39.55,lon:-104.8,magvar:8}); const far2=[P("AB"+M,"NDB",39.7,-104.9,{freq:350}),P("ZZZ","VOR",42.5,-104.8,{freq:115.3})];
+ api.setNavData({points:[P("KAAA","APT",39.5,-104.8,{freq:"118.3",elev:5000,rwy:"18/36 8000FT"}),P("AB","NDB",39.6,-104.7,{freq:350}),P("FAA","VOR",40.6,-104.6,{freq:114.7}),P("DVV","VOR",39.8,-104.6,{freq:114.7}),...far2],region:"MOUNTAIN USA",cycle:"2026-12-24"});
+ {const l=see();A(l.includes("MOUNTAIN USA")&&l.includes("2026-12-24"),"a host's region and cycle on AUX - System Status");}
+ S.nav[0].a=114.7;S.nav[1].a=115.3;S.mfd.page="NAVMAP";S.mfd.rangeIdx=api.RANGE_STEPS.indexOf(30);S.declutterLevel=0;S.fpl=["KAAA","AB"+M,"AB"];S.fplActive=0;
+ const l=see(); A(l.includes("DVV")&&!l.includes("ZZZ"),"the ident beside NAV1 is the nearest VOR's, none beside NAV2 from 177 NM");
+ A(l.filter(s=>s==="AB").length>=2&&!l.some(s=>s.includes(M)),"two places of one identifier look alike, their marks aren't drawn");
+ A(api.txtW(ctx2d(),"AB"+M,14)===api.txtW(ctx2d(),"AB",14),"nor measured");
+ S.lat=40.9;A(api.vorOn(114.7).id==="FAA","the other VOR once it is nearer");S.lat=39.55;
+ const back=api.fplParse(api.fplXml({legs:["KAAA","AB"+M]}));A(back.legs.join()==="KAAA,AB"+M,"a flight plan file finds the same places again");
+ A(!api.fplXml({legs:["AB"+M]}).includes(M),"and has the plain identifier");
+ console.log("ALL PASS (nav data of a host)");}
