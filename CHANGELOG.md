@@ -14,6 +14,16 @@
   rewrite; no bucket, subdomain or secrets). Design and setup:
   `docs/us-data.md`. The library still fetches nothing.
 
+The 182 cowl flaps answer the keyboard and the wheel: ;/' , wheel and
+arrow-key steps move one detent each instead of snapping straight back
+to the current eighth, so the CHTs respond (about 40 °F cooler fully
+open in cruise, most of it within a minute).
+
+Lean assist shows delta-peak promptly: the peak-detection fall gate
+is 3 F, not 8, and the EGT indication lag is halved, so a small pull
+just past peak registers in seconds instead of on the mixture lag's
+exponential tail (18-23 s, or never for a smaller pull).
+
 Nav data from a host can carry its localizers too: setNavData({ localizers })
 takes the place of the bundled region's, [] is none at all, and the shapes
 of setNavData, setNavSource and setTerrain are spelled out in
@@ -39,6 +49,8 @@ TFRs, AIREPs, icing and turbulence, from a server of the host's own:
 nothing more is asked for, as before. `examples/weather-server` is one that
 works, without dependencies, and `build-demo.mjs --weather-server=URL` builds
 a trainer page that reads it.
+
+VAPP tracks a VOR closer than VOR does.
 
 An approach is previewed to its end: the altitude after the runway, the
 missed approach and its hold.
