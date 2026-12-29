@@ -8,6 +8,11 @@ nothing more is asked for, as before. `examples/weather-server` is one that
 works, without dependencies, and `build-demo.mjs --weather-server=URL` builds
 a trainer page that reads it.
 
+Reversionary mode works: the display that is left is the PFD, its keys and
+knobs too, with ENGINE for the strip. The Inset Map is at the lower right,
+the temperature under the true airspeed, and the radios of a lost display
+are crossed out.
+
 VNAV as the guide flies it. Descents and their step-downs are captured,
 with nothing to acknowledge inside 5 minutes or on later steps; ALTV also
 from VS, FLC and PIT; ALTS and ALTV round out, without VPTH taking the
