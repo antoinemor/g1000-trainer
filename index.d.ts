@@ -117,6 +117,13 @@ export interface G1000StatePatch {
   /** Cowl flaps 0 closed – 1 open (182T); cools CHT, small drag cost. */
   cowlFlaps?: number;
   paused?: boolean;
+  /**
+   * Who flies in step() with the autopilot off. "TRK FPL+V" (default) follows
+   * the flight plan, "TRK FPL" its course only, "MANUAL" the bugs. "YOKE" is a
+   * pilot by hand: on the flight director's bars, or without them on the
+   * heading and altitude the airplane was left at.
+   */
+  demoMode?: "MANUAL" | "TRK FPL" | "TRK FPL+V" | "YOKE";
   /** Sim clock, seconds. */
   time?: number;
   /** EIS values. Those left out keep their current value; null shows none. */
@@ -181,7 +188,8 @@ export interface GaugeConfig {
 export interface AircraftConfig {
   id: string;
   /** Reference speeds, KIAS. */
-  speeds: { vr: number; vx: number; vy: number; vglide: number };
+  /** vglide null: none is shown (a twin). */
+  speeds: { vr: number; vx: number; vy: number; vglide: number | null };
   /** Colored ranges of the airspeed tape, KIAS. */
   asi: Record<"red" | "white" | "green" | "yellow", [from: number, to: number]> & { low?: [from: number, to: number] };
   cylinders: number;
@@ -192,6 +200,8 @@ export interface AircraftConfig {
   propRpm?: [min: number, max: number];
   /** Prop lever position (0-1) the type starts with. */
   propDefault?: number;
+  /** Synthetic vision. true: fitted; false: not, even with terrain; left out: once there is terrain. */
+  svt?: boolean;
   /** Cowl-flap control fitted. */
   cowlFlaps?: boolean;
   /** Usable gallons in both tanks, filled to the tabs and full. */

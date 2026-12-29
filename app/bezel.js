@@ -618,7 +618,7 @@ function fplDo(it,unit){ const r=fplRows()[fplAt()]||{},ask=(k,what)=>{const R=S
 function vnvProfile(){ S.vnv.edit=true; S.vnv.field=0; S.mfd.cursorOn=true; }
 // REFERENCES window: the large FMS knob goes from field to field, the small one
 // changes the field, ENT goes to the next one [guide p. 41-42, 51, 77].
-const REF_FIELDS=()=>["time","dir","start","vglide","vglide.on","vr","vr.on","vx","vx.on","vy","vy.on","minsMode","mins",...S.refs.minsMode==="TEMP COMP"?["minsTemp"]:[]];
+const REF_FIELDS=()=>["time","dir","start",...S.refs.vglide==null?[]:["vglide","vglide.on"],"vr","vr.on","vx","vx.on","vy","vy.on","minsMode","mins",...S.refs.minsMode==="TEMP COMP"?["minsTemp"]:[]];
 function refsTurn(d,outer){ const R=S.refs,T=S.timer,[k,on]=R.field.split(".");
  if(outer){const F=REF_FIELDS();R.field=F[clamp(F.indexOf(R.field)+d,0,F.length-1)];}
  else if(k==="time"){if(!T.running)numOpen("PFD","tmr","00.60.60",fmtHMS(T.elapsed),(v,s)=>{const[h,m,x]=s.split(":").map(Number);

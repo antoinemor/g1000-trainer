@@ -3252,6 +3252,13 @@ const fmsPush=u=>FMS(u).pushFn(),fmsRoll=(u,d,ring)=>{for(let n=Math.abs(d);n--;
 const fmsClean=(page="NAVMAP",cursor=false)=>{Object.assign(S,{fpl:["KCDW","DOWDY","KTEB"],fplActive:0,airways:[],hold:null,holds:[],directTo:null,dtoIndex:null,wpe:null,num:null,awy:null,holdEdit:null,fplWin:null,fmsAsk:null,dtoWin:null,pfdMenu:null,ptk:null,pfdSoft:0});
  S.proc.loaded={APR:null,ARR:null,DEP:null};api.clrPress(true,true);api.clrPress(true);if(page!=="NAVMAP")api.setMfdPage(page);S.fplCursor=1;S.fplHead=null;S.fplAlt=false;S.mfd.cursorOn=cursor;};
 const fmsPick=(label,pfd)=>{api.rightKey("MENU",pfd);const m=pfd?S.pfdMenu:S.mfd.menu;m.idx=m.items.indexOf(label);A(m.idx>=0,"menu has "+label);api.rightKey("ENT",pfd);};
+{ // An airplane without a glide speed: the References window goes past it, and no checklist asks for it
+ const was=S.aircraft,panel=S.pfdPanel,keep={...S.refs},base=api.AIRCRAFT.DA40;api.AIRCRAFT.TWIN={...base,id:"TWIN",speeds:{...base.speeds,vglide:null}};
+ const fields=()=>{S.pfdPanel="TMR";S.refs.field="time";const l=[];for(let i=0;i<16;i++){l.push(S.refs.field);fmsBig("PFD");}return[...new Set(l)];};
+ api.setAircraft("DA40");A(fields().includes("vglide.on"),"References: GLIDE for a single");
+ api.setAircraft("TWIN");const f=fields();A(f.includes("start")&&f.includes("vr")&&!f.some(x=>x.startsWith("vglide")),"References: no GLIDE without one "+f);
+ A(!/vglide|GLIDE|null|Mixture/.test(JSON.stringify(api.checklistCats())),"no glide or mixture in its stand-in checklist");
+ api.setAircraft(was);delete api.AIRCRAFT.TWIN;S.pfdPanel=panel;Object.assign(S.refs,keep);console.log("ALL PASS (no glide speed)");}
 { // The push takes back an entry and does nothing else [guide p. 122, 210, 219]; a page key or a page change leaves none open
  const opened={
   "an identifier":()=>{fmsSmall("MFD");A(!!S.wpe,"identifier entry open");},

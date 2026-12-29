@@ -1,5 +1,12 @@
 # Changelog
 
+## Next
+
+An airplane's config can have no glide speed (vglide null, for a twin) and
+no synthetic vision (svt false). demoMode "YOKE": with the autopilot off,
+a pilot who flies the command bars by hand, or holds the heading and
+altitude the airplane was left at.
+
 ## 0.12.1 — 2026-12-28
 
 Mixture EGT lag curve.
