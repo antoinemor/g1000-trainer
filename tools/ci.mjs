@@ -15,6 +15,7 @@ const steps = [
   ["node", ["tools/build-perspective.mjs", "/tmp/perspective/index.html", "--variant=public"]],
   ["node", ["tools/build-package.mjs"]],
   ["node", ["tools/test-package.mjs"]],
+  ["python3", ["tools/test_tiles.py"]], // US tile tree: manifest hashes, wrap, duplicates
   ["npm", ["pack", "--dry-run"]],
   ["node", ["tools/check-screenshots.mjs"]],
   ["node", ["tools/leak-audit.mjs", "."]],

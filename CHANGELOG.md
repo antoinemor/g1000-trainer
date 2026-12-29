@@ -2,6 +2,18 @@
 
 ## Next
 
+- US-wide data tiles for hosted shells: `fetch_faa_data.py --us`
+  (whole-US dataset, duplicate identifiers kept and U+2060-marked,
+  procedure/airway references resolved to the nearest point of a
+  name), `--us` modes for map/obstacles, per-airport charts
+  (`fetch_charts.py --out-dir`), USGS terrain tiles
+  (`fetch_terrain.py --tiles`), `tools/build_tiles.py` emitting the
+  immutable per-cycle tile tree + sha256 manifest, and a `tiles` job
+  in the data-update workflow that publishes to the `data-tiles`
+  branch (GitHub Pages behind the shell's same-origin `/data`
+  rewrite; no bucket, subdomain or secrets). Design and setup:
+  `docs/us-data.md`. The library still fetches nothing.
+
 The 182 cowl flaps answer the keyboard and the wheel: ;/' , wheel and
 arrow-key steps move one detent each instead of snapping straight back
 to the current eighth, so the CHTs respond (about 40 °F cooler fully

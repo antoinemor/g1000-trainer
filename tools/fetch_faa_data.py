@@ -227,11 +227,72 @@ def city(r):
     c, st = r["CITY"].strip(), r["STATE_CODE"].strip()
     return f"{c.removesuffix(', ' + st)} {st}".strip()
 
+MARK = "\u2060"  # word joiner: duplicate identifiers, docs/embedding.md
+
+def in_us(lat, lon):
+    """US states + PR/VI for the tile dataset. Guam/Marianas (east
+    longitude, low latitude) are out of scope; the Aleutians east of
+    170E are in, and tile longitudes wrap (docs/us-data.md)."""
+    return 13 <= lat <= 72 and (lon <= -60 or lon >= 170)
+
+def mark_duplicates(points, procdb, airways):
+    """US-wide, identifiers repeat (NDBs especially). Keep every point:
+    the first of a name (airport, then VOR, fix, NDB; then south-west)
+    keeps it plain, the rest gain U+2060 marks. Procedure and airway
+    references are rewritten to the marked id of the nearest point of
+    that name to the airport / airway vertex they belong to."""
+    prio = {"APT": 0, "VOR": 1, "FIX": 2, "NDB": 3}
+    by_plain = defaultdict(list)
+    for p in points: by_plain[p["id"]].append(p)
+    for plain, group in by_plain.items():
+        group.sort(key=lambda p: (prio[p["kind"]], p["lat"], p["lon"]))
+        for i, p in enumerate(group): p["id"] = plain + MARK * i
+    apt_at = {p["id"]: p for p in points if p["kind"] == "APT"}
+    def resolve(fid, lat, lon):
+        group = by_plain.get(fid)
+        if not group or fid.startswith("RW"): return fid
+        if len(group) == 1: return group[0]["id"]
+        def d2(p):
+            dlon = (p["lon"] - lon + 540) % 360 - 180
+            return (p["lat"] - lat) ** 2 + (dlon * math.cos(math.radians(lat))) ** 2
+        return min(group, key=d2)["id"]
+    def fix_list(ids, at):
+        return [resolve(f, at["lat"], at["lon"]) if at else f for f in ids]
+    def fix_dict(d, at):
+        return {resolve(k, at["lat"], at["lon"]) if at else k: v for k, v in d.items()}
+    for apt, entry in procdb.items():
+        at = apt_at.get(apt)
+        for kind in entry.values():
+            for p in kind:
+                for k in ("legs", "missed"):
+                    if k in p: p[k] = fix_list(p[k], at)
+                for k in ("transLegs", "rwys"):
+                    if k in p: p[k] = {t: fix_list(v, at) for t, v in p[k].items()}
+                for k in ("alt", "missedAlt"):
+                    if k in p: p[k] = fix_dict(p[k], at)
+                if "transAlt" in p:
+                    p["transAlt"] = {t: fix_dict(v, at) for t, v in p["transAlt"].items()}
+                if "iaf" in p:
+                    p["iaf"] = {t: resolve(v, at["lat"], at["lon"]) if at and v else v
+                                for t, v in p["iaf"].items()}
+                for k in ("faf", "map"):
+                    if p.get(k): p[k] = resolve(p[k], at["lat"], at["lon"]) if at else p[k]
+                for h in ([p["hold"]] if "hold" in p else []) + p.get("holds", []):
+                    if at: h["fix"] = resolve(h["fix"], at["lat"], at["lon"])
+    for awy in airways:
+        awy["f"] = [resolve(f, awy["p"][2 * i + 1], awy["p"][2 * i])
+                    for i, f in enumerate(awy["f"])]
+    return points
+
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--cycle", required="--localizers" not in sys.argv,
         help="AIRAC effective date YYYY-MM-DD (see tools/data_cycle.py check)")
     ap.add_argument("--dtpp-cycle", default=None, help="d-TPP cycle code e.g. 2613")
-    ap.add_argument("--cache", default="/tmp/faa"); ap.add_argument("--localizers", action="store_true"); a = ap.parse_args()
+    ap.add_argument("--cache", default="/tmp/faa"); ap.add_argument("--localizers", action="store_true")
+    ap.add_argument("--us", action="store_true", help="whole US, for tiles (docs/us-data.md)")
+    ap.add_argument("--out-json", help="write US dataset JSON here instead of app/data-faa.js")
+    a = ap.parse_args()
+    keep = (lambda lat, lon, nm: in_us(lat, lon)) if a.us else (lambda lat, lon, nm: dist_nm(lat, lon) <= nm)
     out = os.path.join(os.path.dirname(__file__), "..", "app", "data-faa.js")
     if a.localizers: return add_localizers(out, a.cache)
     y, m, d = a.cycle.split("-"); mon = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][int(m)-1]
@@ -256,7 +317,7 @@ def main():
         if r["SITE_TYPE_CODE"] != "A" or r["ARPT_STATUS"] != "O": continue
         try: lat, lon = float(r["LAT_DECIMAL"]), float(r["LONG_DECIMAL"])
         except ValueError: continue
-        if dist_nm(lat, lon) > APT_NM: continue
+        if not keep(lat, lon, APT_NM): continue
         aid = r["ICAO_ID"].strip() or r["ARPT_ID"].strip()
         airports[aid] = {"id": aid, "lid": r["ARPT_ID"].strip(), "name": r["ARPT_NAME"].title(),
                          "lat": round(lat, 6), "lon": round(lon, 6), "kind": "APT",
@@ -274,8 +335,9 @@ def main():
         if v and k and r["TAB_NAME"] == "AIRPORT" and isinstance(v.get(k, ""), str):
             v[k] = " ".join([v.get(k, ""), *r["REMARK"].split()]).strip()
     best_rwy = {}
+    aid_by_site = {v["_site"]: k for k, v in airports.items()}
     for r in rows(nasr["APT"], "APT_RWY.csv"):
-        aid = next((k for k, v in airports.items() if v["_site"] == r["SITE_NO"]), None)
+        aid = aid_by_site.get(r["SITE_NO"])
         if not aid: continue
         ln = int(float(r["RWY_LEN"] or 0))
         if "/" in r["RWY_ID"]:  # not a helipad
@@ -286,7 +348,7 @@ def main():
     # true alignment of longest runway (for symbol orientation)
     rwy_true = {}
     for r in rows(nasr["APT"], "APT_RWY_END.csv"):
-        aid = next((k for k, v in airports.items() if v["_site"] == r["SITE_NO"]), None)
+        aid = aid_by_site.get(r["SITE_NO"])
         rw = airports[aid].get("_rwys", {}).get(r["RWY_ID"].strip()) if aid else None
         if rw and r["LAT_DECIMAL"].strip():  # its ends, in the order of its name
             rw[5 + (r["RWY_END_ID"].strip() != rw[0].split("/")[0])] = [round(float(r["LAT_DECIMAL"]), 6), round(float(r["LONG_DECIMAL"]), 6)]
@@ -303,6 +365,8 @@ def main():
            ("APCH/P","Approach"),("DEP/P","Departure"),("APCH/P DEP/P","Apch/Dep"),
            ("CTAF","CTAF"),("UNICOM","UNICOM"),("EMERG","Emergency")]
     labels = dict(USE)
+    by_lid = defaultdict(list)
+    for v in airports.values(): by_lid[v["lid"]].append(v)
     for r in rows(nasr["FRQ"], "FRQ.csv"):
         use, f = r["FREQ_USE"].strip(), r["FREQ"].strip()
         use = next((x for x in ("ASOS", "AWOS") if x in use), use)  # "12N ASOS", "22N AWOS-3PT"
@@ -310,8 +374,7 @@ def main():
         try:
             if float(f) >= 137: continue  # VHF only; UHF military not shown
         except ValueError: continue
-        for aid, v in airports.items():
-            if r["SERVICED_FACILITY"].strip() != v["lid"]: continue
+        for v in by_lid.get(r["SERVICED_FACILITY"].strip(), []):
             item = [labels[use], f]
             v.setdefault("freqs", [])
             if item not in v["freqs"]: v["freqs"].append(item)
@@ -329,7 +392,7 @@ def main():
             ils_freq[(aid, r["RWY_END_ID"].strip().lstrip("0"))] = f"{float(r['LOC_FREQ']):.2f}"
 
     # --- NASR navaids / fixes ---
-    points, nav_all = {}, {}
+    points, nav_all, nav_list = {}, {}, []
     for r in rows(nasr["NAV"], "NAV_BASE.csv"):
         try: lat, lon = float(r["LAT_DECIMAL"]), float(r["LONG_DECIMAL"])
         except ValueError: continue
@@ -341,26 +404,29 @@ def main():
         sub = ("VORTAC" if "VORTAC" in typ else "VOR/DME" if "VOR/DME" in typ
                else "TACAN" if "TACAN" in typ else "DME" if typ == "DME"
                else "VOR" if "VOR" in typ else None)
-        nav_all[nid] = {"id": nid, "name": (r["NAME"].title() + " " + typ.title()).strip(),
+        nav = {"id": nid, "name": (r["NAME"].title() + " " + typ.title()).strip(),
                        "lat": round(lat, 6), "lon": round(lon, 6), "kind": kind,
                        "freq": float(r["FREQ"]), "extra": 1, "city": city(r),
                        **({"cls": r["NDB_CLASS_CODE"].strip()} if kind == "NDB" else
                           {"cls": r["ALT_CODE"].strip(), "var": r["MAG_VARN"].strip() + r["MAG_VARN_HEMIS"].strip()}),
                        **({"sub": sub} if sub else {})}
-        if dist_nm(lat, lon) > FIX_NM: continue
-        points[nid] = dict(nav_all[nid])
+        nav_all.setdefault(nid, nav); nav_list.append(nav)
+        if not keep(lat, lon, FIX_NM): continue
+        points[nid] = dict(nav)
     fix_names = {}
     for r in rows(nasr["FIX"], "FIX_BASE.csv"):
         try: lat, lon = float(r["LAT_DECIMAL"]), float(r["LONG_DECIMAL"])
         except ValueError: continue
-        if dist_nm(lat, lon) > 60: continue
+        if not keep(lat, lon, 60): continue
         fid = r["FIX_ID"].strip()
         if len(fid) == 5 and fid.isalpha():
-            fix_names[fid] = (round(lat, 6), round(lon, 6))
+            fix_names.setdefault(fid, [])
+            if (round(lat, 6), round(lon, 6)) not in fix_names[fid]:
+                fix_names[fid].append((round(lat, 6), round(lon, 6)))
 
     # --- CIFP: terminal fixes, procedures ---
     cifp = read_cifp(cifp_zip)
-    proc_airports = {k for k, v in airports.items() if dist_nm(v["lat"], v["lon"]) <= PROC_NM}
+    proc_airports = {k for k, v in airports.items() if keep(v["lat"], v["lon"], PROC_NM)}
     term_fix, enr_fix, thresholds, proc_legs = {}, {}, read_thresholds(cifp), defaultdict(list)
     path_points, sbas = {}, {}
     for l in cifp:
@@ -369,11 +435,15 @@ def main():
             apt, fid = l[6:10].strip(), l[13:18].strip()
             ll = latlon(l[32:51].strip())
             if ll and len(fid) == 5:
-                term_fix[fid] = (round(ll[0], 6), round(ll[1], 6))
+                term_fix.setdefault(fid, [])
+                if (round(ll[0], 6), round(ll[1], 6)) not in term_fix[fid]:
+                    term_fix[fid].append((round(ll[0], 6), round(ll[1], 6)))
         elif l[4:6] == "EA":
             fid = l[13:18].strip(); ll = latlon(l[32:51].strip())
             if ll and len(fid) == 5:
-                enr_fix[fid] = (round(ll[0], 6), round(ll[1], 6))
+                enr_fix.setdefault(fid, [])
+                if (round(ll[0], 6), round(ll[1], 6)) not in enr_fix[fid]:
+                    enr_fix[fid].append((round(ll[0], 6), round(ll[1], 6)))
         elif l[4] == "P" and l[12] in "DEF":
             apt = l[6:10].strip()
             if apt not in proc_airports: continue
@@ -418,11 +488,13 @@ def main():
         return fid or None
 
     procdb, referenced = {}, set()
+    proc_by_apt = defaultdict(dict)
+    for key, legs in proc_legs.items(): proc_by_apt[key[0]][key] = legs
     for apt in sorted(proc_airports):
         entry = {"APR": [], "ARR": [], "DEP": []}
         # approaches: route type R/L/etc = final, A = transition, M = missed (in final seq)
         by_pid = defaultdict(lambda: {"trans": {}, "apr": None, "reversal": [], "iaf": {}, "hf": [], "hm": None})
-        for (a2, sub, pid, rt, trans), legs in proc_legs.items():
+        for (a2, sub, pid, rt, trans), legs in proc_by_apt.get(apt, {}).items():
             if a2 != apt or sub != "F": continue
             level = next((service_level(x) for x in legs if x[38:40] == "2W"), None)
             legs = sorted([x for x in legs if x[38] in '01 '], key=lambda x: x[26:29])  # drop continuation records
@@ -463,7 +535,7 @@ def main():
             for v in p["trans"].values(): referenced.update(v)
         for sub, kind in (("D", "DEP"), ("E", "ARR")):
             by_pid = defaultdict(dict)
-            for (a2, s2, pid, rt, trans), legs in proc_legs.items():
+            for (a2, s2, pid, rt, trans), legs in proc_by_apt.get(apt, {}).items():
                 if a2 != apt or s2 != sub: continue
                 by_pid[pid][(rt, trans)] = sorted([x for x in legs if x[38] in '01 '], key=lambda x: x[26:29])
             for pid, groups in sorted(by_pid.items()):
@@ -482,16 +554,32 @@ def main():
     for fid in referenced:
         if fid in nav_all and fid not in points and fid not in airports:
             points[fid] = nav_all[fid]
-    for fid in referenced | set(fix_names) | {k for k,v in enr_fix.items() if dist_nm(*v) <= 60}:
+    for fid in referenced | set(fix_names) | {k for k,v in enr_fix.items() if keep(v[0][0], v[0][1], 60)}:
         if fid in points or fid in airports: continue
-        ll = term_fix.get(fid) or enr_fix.get(fid) or fix_names.get(fid)
+        cands = term_fix.get(fid) or enr_fix.get(fid) or fix_names.get(fid) or []
+        ll = min(cands, key=lambda c: dist_nm(*c)) if cands else None
         if ll:
             points[fid] = {"id": fid, "name": fid + " fix", "lat": ll[0], "lon": ll[1],
                            "kind": "FIX", "freq": None, "extra": 1}
     airports = {k: v for k, v in airports.items() if v.pop("_pu", True) or v["towered"]
                 or k in procdb or (v.get("rwy") and int(re.search(r"(\d+)FT", v["rwy"]).group(1)) >= 2500)}
     core = ["KCDW", "KTEB", "KHPN", "KMMU", "KEWR", "KJFK", "KLGA"]
-    allpts = list(airports.values()) + list(points.values())
+    if a.us:
+        # every navaid, and every coordinate of every fix name that is
+        # referenced, enroute, or in NASR; duplicates are marked below
+        fix_pts, seen_fix = [], set()
+        for src in (term_fix, enr_fix, fix_names):
+            for fid, coords in src.items():
+                if src is term_fix and fid not in referenced: continue
+                for lat, lon in coords:
+                    if not in_us(lat, lon) or (fid, lat, lon) in seen_fix: continue
+                    seen_fix.add((fid, lat, lon))
+                    fix_pts.append({"id": fid, "name": fid + " fix", "lat": lat,
+                                    "lon": lon, "kind": "FIX", "freq": None, "extra": 1})
+        allpts = list(airports.values()) + [dict(n) for n in nav_list
+                                            if in_us(n["lat"], n["lon"])] + fix_pts
+    else:
+        allpts = list(airports.values()) + list(points.values())
     for v in allpts:
         v.pop("_site", None); v.pop("lid", None)
         if v["id"] not in core: v.setdefault("extra", 1)
@@ -499,14 +587,18 @@ def main():
         if v["kind"] == "APT" and not v.get("rwy"): v["rwy"] = "01/19 2000FT"
     allpts.sort(key=lambda v: (core.index(v["id"]) if v["id"] in core else 99,
                                dist_nm(v["lat"], v["lon"])))
-    # dedupe by id alone, APT > VOR > FIX > NDB
-    prio = {"APT": 0, "VOR": 1, "FIX": 2, "NDB": 3}; seen, wpts = {}, []
-    for v in sorted(allpts, key=lambda v: prio[v["kind"]]):
-        if v["id"] not in seen: seen[v["id"]] = v
-    wpts = [seen[v["id"]] for v in allpts if seen[v["id"]] is v]
+    if a.us:
+        wpts = allpts  # duplicates kept and marked after airways exist
+    else:
+        # dedupe by id alone, APT > VOR > FIX > NDB
+        prio = {"APT": 0, "VOR": 1, "FIX": 2, "NDB": 3}; seen, wpts = {}, []
+        for v in sorted(allpts, key=lambda v: prio[v["kind"]]):
+            if v["id"] not in seen: seen[v["id"]] = v
+        wpts = [seen[v["id"]] for v in allpts if seen[v["id"]] is v]
     # order procdb: KCDW, KTEB first (app defaults), then by distance
     procdb = {k: procdb[k] for k in sorted(procdb, key=lambda k: (
-        core.index(k) if k in core else 99, dist_nm(airports[k]["lat"], airports[k]["lon"])))}
+        core.index(k) if k in core else 99,
+        0 if a.us else dist_nm(airports[k]["lat"], airports[k]["lon"])))}
     # --- CIFP ER airway records (public domain) ---
     # Fix coords keyed (ident, region): EA enroute wpt, D VOR, DB NDB.
     _coords = {}
@@ -524,7 +616,7 @@ def main():
         _routes.setdefault(l[13:18].strip(), []).append(
             (int(l[25:29]), l[29:34].strip(), l[34:36].strip()))
     airways = []
-    _bbox = (-80.0, 37.7, -68.6, 44.4)
+    _bbox = (-180.0, 13.0, 180.0, 72.0) if a.us else (-80.0, 37.7, -68.6, 44.4)
     for rid, pts in _routes.items():
         seg = [(fid, _coords[(fid, reg)]) for _, fid, reg in sorted(pts)
                if (fid, reg) in _coords]
@@ -549,7 +641,7 @@ def main():
 
     # Grid MORA (CIFP AS): highest terrain and obstacles plus clearance in each
     # one degree square, hundreds of feet, west to east, rows from the south.
-    s0, n0, w0, e0 = 37, 44, -80, -69
+    s0, n0, w0, e0 = (13, 72, -180, 180) if a.us else (37, 44, -80, -69)
     rows = {}
     for l in cifp:
         m = re.match(r"S   AS       ([NS])(\d\d)([EW])(\d{3})", l)
@@ -577,6 +669,17 @@ def main():
                        "stars": sum(len(e["ARR"]) for e in procdb.values()),
                        "sids": sum(len(e["DEP"]) for e in procdb.values())},
             "unresolvedLegs": bad[:20]}
+    if a.us:
+        mark_duplicates(wpts, procdb, airways)
+        meta["centre"] = None; meta["counts"]["points"] = len(wpts)
+        meta["unresolvedLegs"] = bad[:20]
+        dest = a.out_json or "us-nav.json"
+        with open(dest, "w") as f:
+            json.dump({"meta": meta, "points": wpts, "procedures": procdb,
+                       "airways": airways, "mora": mora,
+                       "localizers": localizers(cifp, airports, thresholds)},
+                      f, separators=(",", ":"))
+        print(json.dumps(meta, indent=1)); print("wrote", dest, os.path.getsize(dest)); return
     with open(out, "w") as f:
         f.write("// GENERATED by tools/fetch_faa_data.py — FAA CIFP/NASR/d-TPP public-domain data,\n")
         f.write(f"// cycle {a.cycle}, KCDW-region subset. Training only, NOT for navigation.\n")
