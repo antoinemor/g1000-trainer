@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.1 — 2026-12-28
+
+Mixture EGT lag curve.
+
 ## 0.12.0 — 2026-12-28
 
 Engine quadrant levers + POH model + cowl flaps, instructor panel, club checklists.
