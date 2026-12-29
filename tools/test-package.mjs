@@ -799,6 +799,7 @@ A(true, "global build instance renders");
   h.setState({ hdg: 47.4 }); h.push("HDG"); A(s.hdgBug === 47, "HDG pushed: the bug goes to the heading");
   h.setState({ altBug: 3000 }); h.knob("ALT", 1, { outer: true }); A(s.altBug === 4000, "ALT ring: thousands");
   h.knob("ALT", -1); A(s.altBug === 3900, "ALT inner: hundreds");
+  h.setState({ altBug: 3250 }); h.knob("ALT", 1); A(s.altBug === 3300, "ALT from between two hundreds: the next one, as on the bezel");
   A(h.tuned("NAV") === "NAV1" && h.tuned("COM") === "COM1", "radios 1 tuned first");
   h.push("NAV"); h.push("COM"); A(h.tuned("NAV") === "NAV2" && h.tuned("COM") === "COM2", "NAV and COM pushed: radios 2");
   const { a, s: standby } = s.nav[1], first = { ...s.nav[0] }; h.swap("NAV");

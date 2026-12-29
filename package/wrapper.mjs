@@ -111,7 +111,7 @@ export function createG1000(options = {}) {
     const d = Math.sign(delta) * Math.max(1, Math.abs(Math.round(delta)));
     switch (String(name).toUpperCase()) {
       case "HDG": S.hdgBug = wrap360(S.hdgBug + d); break;
-      case "ALT": if (opts.outer) altKnob(d, true); else setAltBug(S.altBug + d * 100); break;
+      case "ALT": altKnob(d, !!opts.outer); break;
       case "CRS": turnCrs(d); break;
       case "BARO": setBaro(S.baro + d * 0.01); break;
       case "FMS": bezelTurn(onPFD(opts), "FMS", d, !!opts.outer); break;
