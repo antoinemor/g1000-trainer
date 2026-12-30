@@ -324,12 +324,21 @@ function xtkFrom(from,to){ // DTO leg origin is position at activation, else XTK
  const d13=distNm(from,{lat:S.lat,lon:S.lon})/3440, th13=brgTo(from,{lat:S.lat,lon:S.lon})*Math.PI/180, th12=brgTo(from,to)*Math.PI/180;
  return Math.asin(Math.sin(d13)*Math.sin(th13-th12))*3440; }
 // A setting smaller than the automatic scale counts, enroute and terminal only [guide p. 64]
-function cdiSelected(){ const auto={ENR:2,TERM:1}[S.phase],sel=parseFloat(S.setup.cdiSel); return auto&&sel<auto?sel:null; }
-function cdiFullScale(){ const auto={ENR:2,TERM:1}[S.phase]; if(auto)return cdiSelected()??auto;
+function cdiSelected(){ const auto=cdiAuto(),sel=parseFloat(S.setup.cdiSel); return auto&&sel<auto?sel:null; }
+// Enroute 2.0 NM, terminal 1.0, and from one to the other over a mile: from 30 to 31 NM of the departure airport, from
+// 31 to 30 of the destination, from the last waypoint of a departure or the first of an arrival farther out [guide p. 39, 65]
+function cdiAuto(){ if(S.phase!=="ENR"&&S.phase!=="TERM")return undefined; const own={lat:S.lat,lon:S.lon},i=legTo(),L=aprLoaded(),{DEP,ARR}=S.proc.loaded;
+ const past=w=>w?clamp(distNm(own,w),0,1):1,out=id=>{const w=wpt(id);return w?clamp(distNm(own,w)-30,0,1):1;},far=Math.min(out(S.fpl[0]),out(L?L.apt:S.fpl[S.fpl.length-1])),leg=!S.directTo&&i>0&&wpt(S.fpl[i-1]);
+ if(S.phase==="ENR")return far>0?1+(leg&&DEP&&i===DEP.start+DEP.len?Math.min(far,past(leg)):far):2; // a phase a host gives counts, wherever the airplane is
+ if(S.proc.missedActive||DEP&&i>0&&i<DEP.start+DEP.len)return 1;
+ if(ARR&&i>=ARR.start+(S.directTo?0:1)&&i<ARR.start+ARR.len)return 1+(leg&&i===ARR.start+1?Math.min(far,1-past(leg)):0);
+ return far<1?1+far:1; }
+function cdiFullScale(){ const auto=cdiAuto(); if(auto)return cdiSelected()??auto;
  if(["LNAV","LNAV+V","L/VNAV","LP","LPV"].includes(S.phase)){ const L=aprLoaded();
   const m=L?wpt(S.fpl[L.mapIdx]):activeDest();
   const d=m?distNm({lat:S.lat,lon:S.lon},m):0;
-  return clamp((d+3048.037/1852)*Math.tan(2*Math.PI/180),0.0576,0.3); } // angular final [E]
+  const v=clamp((d+3048.037/1852)*Math.tan(2*Math.PI/180),0.0576,0.3),f=L&&legTo()===fafIdx()&&wpt(S.fpl[fafIdx()]),sel=parseFloat(S.setup.cdiSel); // angular final [E]
+  const w=f?v+(1-v)*clamp(distNm(S,f)/2,0,1):v; return sel<w?sel:w; } // from 1.0 over the 2 NM before the FAF [guide p. 65-66, Fig 2-24, 2-25]; no wider than selected [p. 39]
  return 0.3; } // DPRT, MAPR [guide Table 2-1]
 // CDI sources GPS/VOR1/VOR2/LOC1/LOC2 [guide]. LOC annunciation follows the
 // tuned NAV1/NAV2 frequency being in the LOC band (108.10-111.95 odd tenths);

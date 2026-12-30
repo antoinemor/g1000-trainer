@@ -256,7 +256,7 @@ S.setup.navAngle="MAGNETIC";
 {const c=api.wpt("KCDW"),t=api.brgTo(c,api.wpt("DOWDY")),q=api.destPt(c,t,api.distNm(c,api.wpt("DOWDY"))),d=api.wpt("DOWDY");
  A(Math.abs(t-43)<1.5,"courses are magnetic: KCDW to DOWDY "+t.toFixed(0)); // the LOC 22 final, 222 outbound the other way
  A(Math.abs(q.lat-d.lat)<1e-3&&Math.abs(q.lon-d.lon)<1e-3,"and a course flown leads to its waypoint");}
-S.setup.cdiSel="AUTO";S.phase="ENR";A(api.cdiFullScale()===2,"CDI AUTO ENR 2.0");
+S.setup.cdiSel="AUTO";S.phase="ENR";{const at=[S.lat,S.lon];Object.assign(S,api.destPt(api.wpt(S.fpl[0]),300,150));A(api.cdiFullScale()===2,"CDI AUTO ENR 2.0");[S.lat,S.lon]=at;}
 S.phase="APPR";A(api.cdiFullScale()===0.3,"CDI AUTO APPR 0.3");S.setup.cdiSel="0.30NM";
 S.setup.comSpace="8.33 kHz";S.com[0].s=118.0;api.stepFreq("COM1",false,1);
 A(Math.abs(S.com[0].s-118.00833)<1e-9,"COM 8.33 spacing step "+S.com[0].s);
@@ -2096,8 +2096,8 @@ console.log("ALL PASS (NRST/TMR)");
  S.setup.cdiSel="AUTO"; const c0=api.finalCourse();Object.assign(S,api.destPt(api.wpt("ZOGUD"),c0+180,1),{hdg:c0,trk:c0});
  for(let i=0;i<80;i++)api.stepSim(1/40);
  A(S.phase==="LP"&&api.vertDev()===null,"LP, no glidepath, near the FAF: "+S.phase);
- A(api.cdiFullScale()<0.3,"angular CDI FS "+api.cdiFullScale().toFixed(3));
- flyTo("ZOGUD",20);
+ A(api.cdiFullScale()>.3&&api.cdiFullScale()<1,"on the way down from 1.0 NM "+api.cdiFullScale().toFixed(3));
+ flyTo("ZOGUD",20); A(api.cdiFullScale()<0.3,"angular CDI FS "+api.cdiFullScale().toFixed(3));
  A(!S.proc.vtf&&api.activeDest().id==="WISAL","VTF sequences past the FAF");
  // Remove approach via FPL menu path (state fn)
  A(api.procRemoveApproach()===true&&S.fpl.join(",")==="KMMU,SAX,KCDW"&&!api.aprLoaded(),
@@ -4460,6 +4460,24 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
   const l=segs();for(let i=f;i<L.mapIdx;i++){const[a,b]=[i,i+1].map(k=>api.proj(api.planPt(k),400,400,40,0)),m=[(a[0]+b[0])/2,(a[1]+b[1])/2],along=([x,y,u,v])=>{const X=u-x,Y=v-y,q=X*X+Y*Y;if(q<9)return false;const t=((m[0]-x)*X+(m[1]-y)*Y)/q;return t>=0&&t<=1&&Math.hypot(x+t*X-m[0],y+t*Y-m[1])<3&&Math.abs(X*(b[1]-a[1])-Y*(b[0]-a[0]))<.05*Math.sqrt(q)*Math.hypot(b[0]-a[0],b[1]-a[1]);};if(!l.some(along))bad.push(ap+" "+p.name+" "+S.fpl[i]+"-"+S.fpl[i+1]);}}
  A(!bad.length&&steps>20,n+" approaches with vectors, "+steps+" with a fix between the FAF and the MAP; legs not drawn: "+bad.length+" "+bad.slice(0,4).join(" | "));
  S.mfd.orient=orient;api.clearPlan();Object.assign(S,keep);console.log("ALL PASS (vectors to final on the map)");}
+// --- The GPS CDI scale ramps, it does not jump [guide p. 39, 65-66] ---
+{const keep=JSON.parse(JSON.stringify({lat:S.lat,lon:S.lon,hdg:S.hdg,trk:S.trk,alt:S.alt,altTrue:S.altTrue,gs:S.gs,tas:S.tas,vs:S.vs,cdiSource:S.cdiSource,demoMode:S.demoMode,windSpd:S.windSpd})),sel=S.setup.cdiSel,r2=x=>Math.round(x*100)/100;
+ const at=(p,h)=>{Object.assign(S,{lat:p.lat,lon:p.lon,hdg:h,trk:h,gs:0,tas:0,vs:0,windSpd:0,cdiSource:"GPS",obs:false,demoMode:"MANUAL",paused:false});api.stepSim(1/40);return r2(api.cdiFullScale());};
+ const plan=(...l)=>{api.clearPlan();S.fpl=l;S.fplActive=0;S.setup.cdiSel="AUTO";},A0=api.wpt("KCDW"),B=api.wpt("KALB")||api.wpt("KSYR")||api.WPTS.filter(w=>w.kind==="APT").sort((a,b)=>api.distNm(b,A0)-api.distNm(a,A0))[0],c=api.brgTo(A0,B),d=api.brgTo(B,A0);
+ plan("KCDW",B.id);A(api.distNm(A0,B)>70,"KCDW to "+B.id+", "+Math.round(api.distNm(A0,B))+" NM");
+ const out=[29.5,30.25,30.5,30.75,31.2].map(n=>at(api.destPt(A0,c,n),c));A(out.join()==="1,1.25,1.5,1.75,2","leaving, 30 to 31 NM: "+out);
+ const into=[31.2,30.75,30.5,30.25,29.8].map(n=>at(api.destPt(B,d,n),c));A(into.join()==="2,1.75,1.5,1.25,1","arriving, 31 to 30 NM: "+into);A(S.phase==="TERM","TERM at 30: "+S.phase);at(api.destPt(B,d,30.75),c);A(S.phase==="TERM","from 31: "+S.phase);
+ S.setup.cdiSel="1.00NM";A(at(api.destPt(A0,c,30.5),c)===1,"1.0 selected: not wider on the ramp");S.setup.cdiSel="2.00NM";A(at(api.destPt(A0,c,30.5),c)===1.5,"2.0 selected: the ramp all the same");S.setup.cdiSel="AUTO";
+ // To the approach's own scale over the 2 NM before the FAF, no step anywhere
+ const P=api.PROCDB.KCDW.APR.find(p=>p.cifp==="R22"),load=()=>{plan("KTEB","KCDW");api.procApply("APR","KCDW",P,"VECTORS",false);api.activateLeg(S.fpl.indexOf(P.faf)-1);},F=api.wpt(P.faf);load();const fc=api.finalCourse(),before=n=>at(api.destPt(F,fc+180,n),fc);
+ A(before(2.1)===1&&before(5)===1,"2.1 NM before the FAF: 1.0");const mid=before(1),near=before(.05);A(mid>.55&&mid<.75&&near<.36,"1 NM: "+mid+", at the FAF: "+near);
+ let was=before(3),worst=0;for(let n=3;n>=0.02;n-=.05){const v=before(n);worst=Math.max(worst,Math.abs(v-was));was=v;}A(worst<.05,"no step on the way in, "+worst.toFixed(2)+" NM at most in 0.05 NM");
+ api.activateLeg(api.fafIdx());{const v=at(api.destPt(F,fc,.05),fc);A(Math.abs(v-near)<=.05,"nor past it: "+near+", "+v+" "+S.phase+" to "+S.fpl[api.legTo()]);}
+ S.setup.cdiSel="0.30NM";load();S.setup.cdiSel="0.30NM";A(before(3)===.3&&before(1.5)<=.3,"0.3 selected: never wider, on the approach either");S.setup.cdiSel=sel;api.clearPlan();
+ // An arrival that begins far out: from its first waypoint; a departure that ends far out: from its last
+ {let done=0;for(const[ap,e]of Object.entries(api.PROCDB))for(const p of e.ARR||[]){if(done||!(p.trans||[]).length)continue;plan("KSYR",ap);const t=p.trans[0];if(!api.procApply("ARR",ap,p,t,false))continue;const R=S.proc.loaded.ARR,w=api.wpt(S.fpl[R.start]),n=api.wpt(S.fpl[R.start+1]),z=api.wpt(ap);if(!w||!n||api.distNm(w,z)<40||api.distNm(w,n)<3||api.distNm(api.destPt(w,api.brgTo(w,n),2),api.wpt(S.fpl[0])||z)<33)continue;done=1;
+   api.activateLeg(R.start);const b=api.brgTo(w,n),v=[.02,.5,1.5].map(x=>at(api.destPt(w,b,x),b));A(v[0]>1.9&&Math.abs(v[1]-1.5)<.03&&v[2]===1,ap+" "+p.cifp+", past "+w.id+": "+v);}A(done===1,"an arrival that begins far out");}
+ api.clearPlan();S.setup.cdiSel=sel;Object.assign(S,keep);console.log("ALL PASS (CDI scale)");}
 
 // --- Flying the approach: SBAS, the minimums on the ALT knob, status box and messages ---
 {const a=S.afcs,keep=JSON.parse(JSON.stringify({afcs:S.afcs,lat:S.lat,lon:S.lon,hdg:S.hdg,trk:S.trk,alt:S.alt,altTrue:S.altTrue,vs:S.vs,pitch:S.pitch,roll:S.roll,tas:S.tas,ias:S.ias,gs:S.gs,throttle:S.throttle,windSpd:S.windSpd,cdiSource:S.cdiSource,crs:S.crs,altBug:S.altBug,demoAlt:S.demoAlt,refs:S.refs,timer:S.timer,setup:S.setup}));
