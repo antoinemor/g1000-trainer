@@ -16,6 +16,11 @@ into the tile tree that is uploaded, immutable, under /data/<cycle>/:
   proc/<APT>.json.gz     one airport's procedures, fetched on demand
   apt/<APT>.json.gz      one airport's SafeTaxi map (taxiways, aprons,
                          hot spots), fetched on demand, when given
+  water/<west>_<south>.json.gz
+                         sharp water outlines (USGS 3DHP waterbodies,
+                         tools/fetch_water.py) for the nav tile, when
+                         given: delta-encoded rings for setTerrain
+                         shores, over the terrain wet mask's sea
   terrain/<west>_<south>.bin.gz
                          header JSON line, then h Int16LE + wet bytes
   charts/index.json.gz, charts/<APT>.json.gz   (when chart data given)
@@ -210,7 +215,7 @@ def airport_maps_of(data):
 
 
 def build(nav, map_data, obstacles, terrain_dir, charts_dir, out, cycle, tree_name=None,
-          airport_maps=None):
+          airport_maps=None, water_dir=None):
     airport_maps = airport_maps_of(airport_maps)
     tree = Tree(out)
     points = nav["points"]
@@ -383,6 +388,34 @@ def build(nav, map_data, obstacles, terrain_dir, charts_dir, out, cycle, tree_na
                 g.write(header + raw)
             tree.write(f"terrain/{stem}.bin.gz", buf.getvalue())
             terrain_tiles.append(stem)
+    # Sharp water outlines per nav tile (fetch_water.py), verbatim but
+    # for the cycle stamp. Validated enough that a truncated download
+    # fails the build instead of publishing rings a shell cannot decode.
+    water_tiles = []
+    if water_dir and os.path.isdir(water_dir):
+        for name in sorted(os.listdir(water_dir)):
+            if not name.endswith(".json"):
+                continue
+            stem = name[:-5]
+            if not re.fullmatch(r"-?\d+_-?\d+", stem):
+                raise SystemExit(f"water {name}: not a tile name")
+            d = json.load(open(os.path.join(water_dir, name)))
+            west, south = (int(v) for v in stem.split("_"))
+            if d.get("west") != west or d.get("south") != south:
+                raise SystemExit(f"water {name}: west/south do not match")
+            for key in ("sea", "lakes"):
+                rings = d.get(key)
+                if not isinstance(rings, list) or any(
+                        not isinstance(r, list) or len(r) < 8 or len(r) % 2
+                        or any(not isinstance(v, int) or isinstance(v, bool)
+                               for v in r) for r in rings):
+                    raise SystemExit(f"water {name}: {key} is not delta rings")
+            if not (isinstance(d.get("pad"), (int, float))
+                    and isinstance(d.get("unit"), (int, float))):
+                raise SystemExit(f"water {name}: no pad/unit")
+            tree.write_json_gz(f"water/{stem}.json.gz",
+                               {**d, "cycle": cycle})
+            water_tiles.append(stem)
     chart_airports = []
     if charts_dir and os.path.isdir(charts_dir):
         for name in sorted(os.listdir(charts_dir)):
@@ -404,6 +437,7 @@ def build(nav, map_data, obstacles, terrain_dir, charts_dir, out, cycle, tree_na
         "charts": chart_airports,
         "navTiles": sorted(tile_name(w, s) for w, s in by_tile),
         "terrainTiles": terrain_tiles,
+        "waterTiles": water_tiles,
     }
     tree.write_json_gz("index.json.gz", index)
     manifest = {
@@ -416,6 +450,7 @@ def build(nav, map_data, obstacles, terrain_dir, charts_dir, out, cycle, tree_na
                    "navTiles": len(by_tile),
                    "terrainTiles": len(terrain_tiles),
                    "airportMaps": len(airport_maps),
+                   "waterTiles": len(water_tiles),
                    "chartAirports": len(chart_airports),
                    "unresolvedLegs": len(unresolved)},
         "files": tree.files,
@@ -432,6 +467,7 @@ def main():
     ap.add_argument("--obstacles", help="US obstacles JSON (fetch_obstacles --us)")
     ap.add_argument("--terrain-dir", help="terrain .bin/.json tiles (fetch_terrain --us-tiles)")
     ap.add_argument("--charts-dir", help="per-airport chart JSON (fetch_charts --out-dir)")
+    ap.add_argument("--water-dir", help="water outline tiles (fetch_water.py --out-dir)")
     ap.add_argument("--airport-maps", help="US airport maps JSON (fetch_airport_maps --us --out-json)")
     ap.add_argument("--cycle", required=True)
     ap.add_argument("--tree", help="published tree name under /data/ "
@@ -447,7 +483,7 @@ def main():
     manifest = build(load(a.nav), load(a.map),
                      obstacles["obstacles"] if obstacles else None,
                      a.terrain_dir, a.charts_dir, a.out, a.cycle, tree_name=a.tree,
-                     airport_maps=maps)
+                     airport_maps=maps, water_dir=a.water_dir)
     print(json.dumps(manifest["counts"], indent=1))
     print(f"{len(manifest['files'])} files, "
           f"{sum(f['bytes'] for f in manifest['files'].values())} bytes -> {a.out}")

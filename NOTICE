@@ -7,7 +7,9 @@ generated from Inconsolata, SIL Open Font License 1.1
 Nav/chart/obstacle data: FAA CIFP/NASR/d-TPP and Digital Obstacle
 File (public domain). Taxiways, aprons, hot spots: FAA ADDS Airport
 Mapping (for public use). Terrain: USGS 3D Elevation Program (public
-domain). Geography: Natural Earth (public domain).
+domain). Water outlines in the US data tiles: USGS 3D Hydrography
+Program (public domain; acknowledgement appreciated). Geography:
+Natural Earth (public domain).
 Weather: IEM/Iowa State, NOAA/NWS/NHC, Open-Meteo (CC BY 4.0).
 Only through a host's own weather server (examples/weather-server), and
 none of it in this repository: temporary flight restrictions, FAA

@@ -225,13 +225,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {ref: main}
-      - name: Cache downloads (FAA, Natural Earth, USGS terrain tiles)
+      - name: Cache downloads (FAA, Natural Earth, USGS terrain/water tiles)
         uses: actions/cache@v4
         with:
           path: |
             ${{ runner.temp }}/faa
             ${{ runner.temp }}/mapdata
             ${{ runner.temp }}/terrain
+            ${{ runner.temp }}/water
           key: us-tiles-${{ env.CYCLE }}
           restore-keys: us-tiles-
       - name: Build US datasets
@@ -284,6 +285,19 @@ jobs:
           python3 tools/fetch_terrain.py --tiles "$RUNNER_TEMP/terrain-list.txt" \
             --out-dir "$RUNNER_TEMP/terrain" --cache "$RUNNER_TEMP/faa" \
             ${cifp:+--cifp "$RUNNER_TEMP/cifp/FAACIFP18"}
+          # Sharp water outlines for every nav tile (USGS 3DHP, public
+          # domain; docs/us-data.md). Cached like terrain: the first
+          # run queries every tile, later cycles only new ones. A
+          # failed tile falls back to the wet mask in the shell; the
+          # tool itself refuses a publish with holes over a tenth.
+          python3 - "$RUNNER_TEMP/tiles-$CYCLE/index.json.gz" > "$RUNNER_TEMP/water-list.txt" <<'PY'
+          import gzip, json, sys
+          index = json.loads(gzip.decompress(open(sys.argv[1], "rb").read()))
+          for name in index["navTiles"]:
+              print(*name.split("_"))
+          PY
+          python3 tools/fetch_water.py --tiles "$RUNNER_TEMP/water-list.txt" \
+            --out-dir "$RUNNER_TEMP/water"
       - name: Build final tile tree with terrain
         run: |
           python3 tools/build_tiles.py --nav "$RUNNER_TEMP/us-nav.json" \
@@ -291,6 +305,7 @@ jobs:
             --obstacles "$RUNNER_TEMP/us-obstacles.json" \
             --airport-maps "$RUNNER_TEMP/us-airport-maps.json" \
             --terrain-dir "$RUNNER_TEMP/terrain" \
+            --water-dir "$RUNNER_TEMP/water" \
             --cycle "$CYCLE" --tree "${{ inputs.tiles_tree || env.CYCLE }}" \
             --out "$RUNNER_TEMP/tiles-$CYCLE"
           python3 tools/test_tiles.py

@@ -45,9 +45,14 @@ with tempfile.TemporaryDirectory() as td:
     json.dump(meta, open(os.path.join(tdir, "-106_38.json"), "w"))
     open(os.path.join(tdir, "-106_38.bin"), "wb").write(
         struct.pack("<12h", *range(5000, 5012)) + bytes([0, 255] * 6))
+    wdir = os.path.join(td, "water"); os.makedirs(wdir)
+    water = {"west": -106, "south": 38, "pad": 0.05, "unit": 0.0001,
+             "source": "USGS 3D Hydrography Program (public domain)",
+             "sea": [], "lakes": [[1000, 1000, 500, 0, 0, 500, -500, 0]]}
+    json.dump(water, open(os.path.join(wdir, "-106_38.json"), "w"))
     out = os.path.join(td, "out")
     manifest = bt.build(nav, map_data, obstacles, tdir, None, out, "2026-12-24",
-                        airport_maps=airport_maps)
+                        airport_maps=airport_maps, water_dir=wdir)
     assert manifest["cycle"] == "2026-12-24" and manifest["counts"]["points"] == 5
     assert manifest["tree"] == "2026-12-24", "tree defaults to cycle"
     assert manifest["counts"]["airportMaps"] == 2
@@ -77,6 +82,20 @@ with tempfile.TemporaryDirectory() as td:
     index = read_gz(os.path.join(out, "index.json.gz"))
     assert index["procedures"] == ["KAAA"] and len(index["points"]) == 5
     assert index["airportMaps"] == ["KAAA", "KZZZ"], index["airportMaps"]
+    assert manifest["counts"]["waterTiles"] == 1
+    assert index["waterTiles"] == ["-106_38"], index["waterTiles"]
+    wtile = read_gz(os.path.join(out, "water/-106_38.json.gz"))
+    assert wtile == {**water, "cycle": "2026-12-24"}, wtile
+    # malformed water refused: rings must be even-length integer deltas
+    json.dump({**water, "lakes": [[1, 2, 3]]},
+              open(os.path.join(wdir, "-106_38.json"), "w"))
+    try:
+        bt.build(nav, None, None, None, None, os.path.join(td, "badwater"),
+                 "x", water_dir=wdir)
+        raise SystemExit("bad water not refused")
+    except SystemExit as e:
+        assert "water" in str(e), e
+    json.dump(water, open(os.path.join(wdir, "-106_38.json"), "w"))
     assert index["points"][0]["var"] == "8E"
     raw = gzip.decompress(open(os.path.join(out, "terrain/-106_38.bin.gz"), "rb").read())
     head, body = raw.split(b"\n", 1)
@@ -85,7 +104,7 @@ with tempfile.TemporaryDirectory() as td:
     # deterministic rebuild (bare {APT: map} accepted too, same bytes)
     out2 = os.path.join(td, "out2")
     m2 = bt.build(nav, map_data, obstacles, tdir, None, out2, "2026-12-24",
-                  airport_maps=airport_maps["airports"])
+                  airport_maps=airport_maps["airports"], water_dir=wdir)
     assert m2["files"] == manifest["files"], "byte-identical rebuild"
     # malformed airport maps refused before anything is written
     assert bt.airport_maps_of({}) == {} and bt.airport_maps_of(None) == {}
@@ -125,7 +144,8 @@ with tempfile.TemporaryDirectory() as td:
     # airway crosses only the diagonal tiles, not the bbox corners
     assert m["counts"]["navTiles"] == 2, m["counts"]
     # no airport maps given: empty index list + count, no apt/ files
-    assert m["counts"]["airportMaps"] == 0
+    assert m["counts"]["airportMaps"] == 0 and m["counts"]["waterTiles"] == 0
+    assert read_gz(os.path.join(out, "index.json.gz"))["waterTiles"] == []
     assert read_gz(os.path.join(out, "index.json.gz"))["airportMaps"] == []
     assert not any(f.startswith("apt/") for f in m["files"])
     tile = read_gz(os.path.join(out, "nav/-106_38.json.gz"))
