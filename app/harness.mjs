@@ -5056,6 +5056,12 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
   A(!w(true,false,true).water,"bundled outlines do it alone, unchanged");}
  console.log("ALL PASS (terrain of a host)");}
 
+// --- The altitude and the altimeter setting given together ---
+{const keep=Object.fromEntries(["alt","altTrue","baro","vs","paused","pitch"].map(k=>[k,S[k]])),r=Math.round,set=o=>{Object.assign(S,o);api.stepSim(1/40);};
+ S.paused=true;set({baro:29.92,alt:3000,altTrue:3000});set({alt:5000,baro:30.42});A(r(S.alt)===5000&&r(S.altTrue)===4500,"5,000 ft with 30.42 shows 5,000 ft: "+r(S.alt)+", "+r(S.altTrue)+" at 29.92");
+ set({baro:29.92});A(r(S.alt)===4500,"the setting alone moves the altitude shown, as the knob does: "+r(S.alt));set({alt:6000});A(r(S.alt)===6000&&r(S.altTrue)===6000,"and the altitude alone is that altitude");
+ Object.assign(S,keep);S.paused=true;api.stepSim(1/40);S.paused=keep.paused;console.log("ALL PASS (altitude and altimeter)");}
+
 // --- The Terrain page, and TAWS-B [guide p. 372-401] ---
 {const m=S.mfd,keep=JSON.parse(JSON.stringify({lat:S.lat,lon:S.lon,hdg:S.hdg,trk:S.trk,alt:S.alt,altTrue:S.altTrue,vs:S.vs,gs:S.gs,fpl:S.fpl,directTo:S.directTo,magvar:S.magvar,page:m.page,terInh:!!S.terInh,range:m.rangeIdx,layer:m.layers.TERRAIN})),svt=api.svt;
  let clock=2.2e10;const see=()=>{api.setSimRate(1);const p=S.paused;S.paused=true;globalThis.__glyphLog=[];const cb=rafCb;rafCb=null;if(cb)cb(clock+=2000);const l=globalThis.__glyphLog;globalThis.__glyphLog=null;S.paused=p;return l.map(String);};
