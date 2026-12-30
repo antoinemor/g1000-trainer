@@ -4415,6 +4415,16 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  // An active hold: its fix has dashes, and only the pattern is flown [guide Fig 5-149, 5-150]
  go("KCDW","SAX","HUO");Object.assign(S,api.destPt(api.wpt("SAX"),0,.5));m.legAlt={1:3000};api.loadHold("SAX",{course:300},1);A(api.legShown({idx:1}),"before: a course and a distance");api.enterHold(S.hold);A(api.legShown({idx:1})===null&&api.legShown({idx:2}),"in it: dashes, and the next leg as it is");api.clearPlan();
  S.fmsAsk=S.awy=S.num=null;m.menu=null;m.catalog=keep.cat;m.catCursor=keep.at;api.setMfdPage("NAVMAP");m.page=keep.page;m.cursorOn=false;S.proc.view="window";for(const k of["lat","lon","gs","alt","altTrue","cdiSource"])S[k]=keep[k];console.log("ALL PASS (flight plan pages)");}
+// --- Gauges in the color of what is wrong: readout, pointer, label; warnings flash [guide p. 81] ---
+{const was=S.aircraft,page=S.mfd.eis,T=S.time,K=api.EIS_KINDS,g=()=>api.AIRCRAFT[S.aircraft].gauges,color={"#FFFFFF":"white"},ink=(name,r,...at)=>{const got=new Set(),polys=new Set(),c=new Proxy({},{get:(o,k)=>k in o?o[k]:k==="fill"?()=>polys.add(o.fillStyle):()=>({addColorStop(){}}),set:(o,k,v)=>(o[k]=v,true)});
+  globalThis.__glyphColorLog=[];K[g()[name].kind](c,g()[name],{fuelUnit:"GAL",cyl:0,...r},...at);const l=globalThis.__glyphColorLog;globalThis.__glyphColorLog=null;for(const[s,col]of l)if(/[A-Z_]{2}|\d{2}/.test(s))got.add(col);return[...got].join();};
+ const Y=globalThis.eisColors.yellow,R=globalThis.eisColors.red,Wh=globalThis.eisColors.white;S.time=Math.floor(T);
+ for(const ac of["172S","182T"]){api.setAircraft(ac);
+  A(ink("oilP",{oilP:70},318)===Wh,ac+": oil pressure in the green, white");const on=ink("oilP",{oilP:15},318);S.time+=.5;const off=ink("oilP",{oilP:15},318);S.time-=.5;A([on,off].includes(R)&&[on,off].includes(Wh),"15 psi: red, flashing "+[on,off]);
+  S.time+=on===R?0:.5;A(ink("oilT",{oilT:249},366)===R,"oil temperature 249");A(ink("oilTRow",{oilT:249},366)===R&&ink("oilTRow",{oilT:180},366)===Wh,"its line on SYSTEM too");A(ink("volts",{volts:23,essVolts:28},610).split(",").includes(R)&&ink("volts",{volts:28,essVolts:28},610)===Wh,"23 volts on one bus");
+  A(ink("fuel",{fuelL:3,fuelR:20},509).split(",").includes(Y)&&ink("fuel",{fuelL:20,fuelR:20},509)===Wh,"3 gallons on the left: yellow");A(ink("vac",{vac:3},411).split(",").includes(Y)&&ink("vac",{vac:5},411)===Wh,"vacuum 3: yellow");
+  const top=ac==="172S"?2700:2400;A(ink("rpm",{rpm:top+10},180)===Wh&&ink("rpm",{rpm:top+80},180).split(",").includes(R),"RPM over its red line, not for the 10 it wanders");S.time=Math.floor(T);}
+ S.time=T;api.setAircraft(was);S.mfd.eis=page;console.log("ALL PASS (gauge colors)");}
 
 // --- Flying the approach: SBAS, the minimums on the ALT knob, status box and messages ---
 {const a=S.afcs,keep=JSON.parse(JSON.stringify({afcs:S.afcs,lat:S.lat,lon:S.lon,hdg:S.hdg,trk:S.trk,alt:S.alt,altTrue:S.altTrue,vs:S.vs,pitch:S.pitch,roll:S.roll,tas:S.tas,ias:S.ias,gs:S.gs,throttle:S.throttle,windSpd:S.windSpd,cdiSource:S.cdiSource,crs:S.crs,altBug:S.altBug,demoAlt:S.demoAlt,refs:S.refs,timer:S.timer,setup:S.setup}));
