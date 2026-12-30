@@ -120,7 +120,7 @@ const S={ // flaps = selector detent (deg), flapPos = where the surfaces are (de
  setup:{...SETUP_DEFAULTS},
  vnv:{wpt:null,alt:null,offset:0,fpa:2.5,now:null,at:null,down:null,seen:[],edit:false,field:0,active:true,set:false,plan:false,on:null,done:null,held:null,ack:false,coupled:false,immediate:false,nonPathAt:0,nonPathDev:0,prevVdev:null}, // coupled = a descent has been flown on the path: the next ones are not asked about; active = VNV guidance enabled (ENBL VNV); on until canceled [guide p. 231]; set = waypoint chosen by hand, plan = at the altitude it has in the plan; on = being descended to; done = the last one leveled off at
  altAlert:{bug:null,phase:"",at:-9},alerts:[],timer:{running:false,elapsed:0,mode:"UP",preset:0},refs:{...AIRCRAFT["182T"].speeds,mins:0,field:"start",on:{vglide:true,vr:true,vx:true,vy:true},minsMode:"OFF",minsTemp:null},backlight:Object.fromEntries(["PFD DSPL","PFD KEY","MFD DSPL","MFD KEY"].map(k=>[k,{mode:"AUTO",pct:100}])),pfdPanel:null,pfdMenu:null,alertMsg:"",
- demoMode:"TRK FPL+V",demoOverlayUntil:0,demoHdg:360,demoAlt:3000,seqSuspended:false,dtoFrom:null,dtoIndex:null,dtoCourse:null, // demo setup [E enum MANUAL/TRK FPL/TRK FPL+V gains §6; default MANUAL here so HDG bug steers no-input, trainer param default is TRK FPL+V - flagged]
+ demoMode:"TRK FPL+V",demoOverlayUntil:0,demoHdg:360,demoAlt:3000,seqSuspended:false,dtoFrom:null,dtoTurn:null,dtoIndex:null,dtoCourse:null, // demo setup [E enum MANUAL/TRK FPL/TRK FPL+V gains §6; default MANUAL here so HDG bug steers no-input, trainer param default is TRK FPL+V - flagged]
  vol:{nav:[5,5],com:[5,5]},navId:[false,false],comSq:[false,false], // audio state only, no numeric display on GDU [scale U]
  // GMA 1347 audio panel [guide sec.4, Fig 4-2]: mic = transmitter
  // selected (0 = PA, 1/2 = COM1/COM2); comRx/navRx = receiver audio
@@ -323,7 +323,7 @@ function ptkStep(){ if(!S.ptk)return; const L=aprLoaded(),past=L&&legTo()>=L.sta
 function legTo(){ if(S.hold&&S.hold.active)return S.hold.idx??-1;
  return S.directTo?S.dtoIndex??-1:S.proc.vtf?fafIdx():S.fpl.length>1?S.fplActive+1:-1; }
 const onApproach=()=>{const L=aprLoaded(),i=legTo();return !!L&&S.proc.active&&!S.proc.missedActive&&i>=fafIdx()&&i<=L.mapIdx;}; // from the leg to the FAF until the MAP
-function xtkNm(){ if(hdgLeg())return 0; const from=legFrom()||{lat:S.lat,lon:S.lon}; const to=activeDest(); return to?xtkFrom(from,to):0; }
+function xtkNm(){ if(hdgLeg())return 0; const T=dtoOnTurn(); if(T)return T.off; const from=legFrom()||{lat:S.lat,lon:S.lon}; const to=activeDest(); return to?xtkFrom(from,to):0; }
 function xtkFrom(from,to){ // DTO leg origin is position at activation, else XTK is identically 0
  const d13=distNm(from,{lat:S.lat,lon:S.lon})/3440, th13=brgTo(from,{lat:S.lat,lon:S.lon})*Math.PI/180, th12=brgTo(from,to)*Math.PI/180;
  return Math.asin(Math.sin(d13)*Math.sin(th13-th12))*3440; }
@@ -847,6 +847,7 @@ function gpsSteerRoll(){ const d=activeDest(); if(!d)return 0;
  if(S.obs)return steerTo(S.crs,-cdiDev()*cdiFullScale());
  if(hdgLeg()){ let t=angDiff(d.crs,S.hdg); // the way the procedure turns, until the heading is near
   if(Math.abs(t)<5)d.near=true; else if(d.turn&&!d.near)t+=d.turn==="R"&&t<0?360:d.turn==="L"&&t>0?-360:0; return clamp(t*0.8,-25,25); }
+ const T=dtoOnTurn(); if(T)return clamp((T.turning?T.way*stdBank():0)+angDiff(T.dir-clamp(T.off*onCourse(),-45,45),S.trk)*0.8,-25,25);
  const t=turnAhead(); if(t&&t.left<=0)return steerTo(t.crs,xtkFrom(d,t.next),20,40); // rounds the corner
  return steerTo(dtkLeg(),xtkNm()); }
 // The turn at the next waypoint, flown at some 15 degrees of bank [guide p. 629]:
@@ -1668,6 +1669,21 @@ function activateLeg(i){ if(i<0||i>=S.fpl.length-1)return false; S.ptk=null;
   else if(i<L.mapIdx-1){S.proc.missedActive=false;S.proc.susp=false;} }
  gpsCrs(); return true; }
 const leaveHold=()=>{const h=S.hold;if(h&&h.active){S.hold=null;if(h.fix==="PPOS-H")dropPpos();}};
+// A direct-to begins with the turn to it: a standard rate turn from here, the short way, until the fix is straight ahead
+// [CFII]. In the air as it moves, a second to roll in [I]; one path, drawn and flown. None when it is ahead already, on the
+// ground, or when the fix is inside the turn
+function dtoTurnTo(w){ const step=1,rate=3; if(S.gs<30||S.tas<30||noPos())return null; let p={lat:S.lat,lon:S.lon},hdg=S.hdg,trk=S.trk; const first=angDiff(brgTo(p,w),trk),s=first<0?-1:1,pts=[p]; if(Math.abs(first)<10)return null;
+ const wind=[S.windSpd*Math.sin((S.windDir+180)*Math.PI/180),S.windSpd*Math.cos((S.windDir+180)*Math.PI/180)],go=dt=>{const x=S.tas*Math.sin(hdg*Math.PI/180)+wind[0],y=S.tas*Math.cos(hdg*Math.PI/180)+wind[1];trk=wrap360(Math.atan2(x,y)*180/Math.PI);p=destPt(p,trk,Math.hypot(x,y)*dt/3600);};
+ go(step); pts.push(p); let was=Math.abs(first);
+ for(let i=0;i<360/rate/step;i++){ hdg+=s*rate*step/2; go(step); hdg+=s*rate*step/2; pts.push(p);
+  const left=angDiff(brgTo(p,w),trk); if(left*s<=rate*step/2&&Math.abs(left)<90&&was<=180){return distNm(p,w)>0.1?{id:w.id,from:p,pts,step,way:s,at:0}:null;} was=Math.abs(left); }
+ return null; }
+// Where the airplane is along that turn: how far right of it, and its direction there; null once it is flown or left
+function dtoOnTurn(){ const T=S.dtoTurn; if(!T||T.done||S.directTo!==T.id||S.dtoFrom!==T.from||S.obs||S.hold&&S.hold.active)return null; const P=T.pts;
+ while(T.at<P.length-2&&Math.cos(angDiff(brgTo(P[T.at+1],S),brgTo(P[T.at],P[T.at+1]))*Math.PI/180)>0&&distNm(P[T.at+1],S)>1e-5)T.at++;
+ const a=P[T.at],b=P[T.at+1],dir=brgTo(a,b),q=angDiff(brgTo(b,S),dir)*Math.PI/180,n=distNm(b,S),off=n*Math.sin(q);
+ if(Math.abs(off)>0.5||T.at>=P.length-2&&n*Math.cos(q)>=0){T.done=true;return null;}
+ return{off,dir,turning:T.at>0,way:T.way}; }
 // Direct-to activation [guide 5.5]: point-to-point from present
 // position, or along a manually selected COURSE through the
 // destination. opts.vnvAlt/offset designates a VNV constraint at the
@@ -1677,9 +1693,10 @@ const leaveHold=()=>{const h=S.hold;if(h&&h.active){S.hold=null;if(h.fix==="PPOS
 function dtoActivate(id,idx,opts={}){ const w=wpt(id); if(!w)return false; leaveHold(); if(S.hold&&S.hold.idx==null&&S.hold.fix!==id)S.hold=null;
  if(S.fpl[idx]!==id){idx=S.fpl.indexOf(id,S.fplActive+1);if(idx<0)idx=S.fpl.indexOf(id);} // in the plan more than once: the first one ahead
  S.directTo=id; S.dtoIndex=idx<0?null:idx;
+ S.dtoTurn=null;
  if(opts.course!=null){S.dtoCourse=wrap360(opts.course);
   S.dtoFrom=destPt(w,S.dtoCourse+180,Math.max(distNm({lat:S.lat,lon:S.lon},w),10));}
- else{S.dtoCourse=null;S.dtoFrom={lat:S.lat,lon:S.lon};}
+ else{S.dtoCourse=null;S.dtoTurn=dtoTurnTo(w);S.dtoFrom=S.dtoTurn?S.dtoTurn.from:{lat:S.lat,lon:S.lon};}
  S.obsLeg=null; S.seqSuspended=false; S.proc.vtf=false; S.proc.susp=false; S.obs=false; setCdi("GPS"); recall(id);
  const L=aprLoaded(); if(L&&idx>=L.start){S.proc.active=true;S.proc.missedActive=idx>L.mapIdx;if(idx<=reversalIdx())L.reversed=false;}
  else S.proc.active=S.proc.missedActive=false;

@@ -733,7 +733,7 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
  const dest=route?null:activeDest();
  if(oc&&mapItemVisible(cfg.aviation.activeFpl,effNm)){if(oc.on)way([oc.at,destPt(oc.at,oc.crs,100)],C.w,3);way([destPt(oc.at,oc.crs+180,100),oc.at],C.mag,3);} // through the waypoint, white beyond it [guide Fig 2-26]
  else if(S.directTo&&dest&&mapItemVisible(cfg.aviation.activeFpl,effNm))
-  way([legFrom()||S,...S.dtoIndex!=null?half(S.dtoIndex,false):[dest]],C.mag,3); // DTO leg solid magenta, along selected course
+  way([...S.dtoTurn&&S.dtoFrom===S.dtoTurn.from?S.dtoTurn.pts:[legFrom()||S],...S.dtoIndex!=null?half(S.dtoIndex,false):[dest]],C.mag,3); // DTO leg solid magenta, along selected course
  // Top of descent: a gray circle on the course [guide p. 272]
  {const v=!route&&S.vnv.active&&vnvCalc(),p=v&&v.altDiff>100&&v.distToTod>0&&alongPlan(v.distToTod);
   if(p){const[x,y]=proj(p,cx,cy,scale,rot);c.beginPath();c.arc(x,y,4.5,0,7);c.lineWidth=2;c.strokeStyle="#B0B0B0";c.stroke();txt(c,"TOD",x+8,y,14,C.w);}
