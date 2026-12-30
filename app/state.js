@@ -1754,7 +1754,8 @@ function activateLeg(i){ if(i<0||i>=S.fpl.length-1)return false; S.ptk=null;
  S.proc.vtf=false;
  if(L&&i>=L.start-1){ S.proc.active=true; if(i<reversalIdx())L.reversed=false;
   if(i>=L.mapIdx){S.proc.missedActive=true;S.proc.susp=false;} // ACT LEG into missed pre-MAP [guide]
-  else if(i<L.mapIdx-1){S.proc.missedActive=false;S.proc.susp=false;} }
+  else if(i<L.mapIdx-1||S.proc.missedActive){S.proc.missedActive=false;S.proc.susp=false;} }
+ else if(L){Object.assign(S.proc,{active:false,missedActive:false,susp:false});L.reversed=false;} // before the approach: it is not flown, and nothing waits at its missed approach point
  gpsCrs(); return true; }
 const leaveHold=()=>{const h=S.hold;if(h&&h.active){S.hold=null;if(h.fix==="PPOS-H")dropPpos();}};
 // A direct-to begins with the turn to it: a standard rate turn from here, the short way, until the fix is straight ahead
