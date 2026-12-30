@@ -209,7 +209,7 @@ def airport_maps_of(data):
     return dict(sorted(data.items()))
 
 
-def build(nav, map_data, obstacles, terrain_dir, charts_dir, out, cycle,
+def build(nav, map_data, obstacles, terrain_dir, charts_dir, out, cycle, tree_name=None,
           airport_maps=None):
     airport_maps = airport_maps_of(airport_maps)
     tree = Tree(out)
@@ -407,7 +407,8 @@ def build(nav, map_data, obstacles, terrain_dir, charts_dir, out, cycle,
     }
     tree.write_json_gz("index.json.gz", index)
     manifest = {
-        "version": 1, "cycle": cycle, "region": "UNITED STATES",
+        "version": 1, "cycle": cycle, "tree": tree_name or cycle,
+        "region": "UNITED STATES",
         "tileDeg": TILE,
         "counts": {"points": len(points),
                    "procedures": len(nav.get("procedures", {})),
@@ -433,6 +434,9 @@ def main():
     ap.add_argument("--charts-dir", help="per-airport chart JSON (fetch_charts --out-dir)")
     ap.add_argument("--airport-maps", help="US airport maps JSON (fetch_airport_maps --us --out-json)")
     ap.add_argument("--cycle", required=True)
+    ap.add_argument("--tree", help="published tree name under /data/ "
+                    "(default: the cycle; use <cycle>r2 for a mid-cycle "
+                    "revision so cached clients are not stranded)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     load = lambda p: json.load(open(p)) if p else None
@@ -442,7 +446,7 @@ def main():
         raise SystemExit(f"airport maps: {a.airport_maps} holds no airports")
     manifest = build(load(a.nav), load(a.map),
                      obstacles["obstacles"] if obstacles else None,
-                     a.terrain_dir, a.charts_dir, a.out, a.cycle,
+                     a.terrain_dir, a.charts_dir, a.out, a.cycle, tree_name=a.tree,
                      airport_maps=maps)
     print(json.dumps(manifest["counts"], indent=1))
     print(f"{len(manifest['files'])} files, "
