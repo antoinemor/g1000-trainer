@@ -1112,7 +1112,7 @@ function mfdSoftkey(i){ { const labels=mfdSoftLabels(); const lb=labels[i]; if(!
    layerSet(m.layers,lb,!m.layers[lb]);
    if(lb==="TOPO")mapCfg().topoData=m.layers.TOPO; } // same setting as Map Setup TOPO DATA [guide]
   // --- EIS level ---
-  else if(lb==="CYL SLCT"){if(!S.engine.assist)S.engine.cyl=(S.engine.cyl+1)%acft().cylinders;}
+  else if(lb==="CYL SLCT"){const e=S.engine;e.cyl=(e.cyl+1)%acft().cylinders;e.cylOwn=true;}
   else if(lb==="ASSIST")leanReset(!S.engine.assist); // ASSIST off removes peak + delta-peak [Cessna guide sec.3.2]
   else if(lb==="RST FUEL"){S.engine.fuelUsed=0; // Cessna: USED+REM zero; DA40: REM to capacity [guides]
    S.engine.galRem=acft().fuel.tabs===undefined?acft().fuel.full:0;}

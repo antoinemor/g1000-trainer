@@ -1048,8 +1048,12 @@ function engineState(){ const mix=mixModel(),c=engModel(),
 function leanReset(on){ const e=S.engine;e.assist=!!on;
  e.peaks=Array(acft().cylinders).fill(null);e.peakOrder=[];
  e.leanMax=leanEgts();e.leanMaxMix=e.leanMax.map(()=>clamp(S.egtMix??S.mixture??1,0,1));e.leanPeak=null;
- if(on){ const ok=e.leanMax.map((v,i)=>failOn("egt")||failOn("egt"+(i+1))?-1e9:v);
-  e.cyl=ok.indexOf(Math.max(...ok)); } }
+ e.cylOwn=false; if(on)hottestCyl(); }
+// The cylinder selected: the hottest one, sought all the time, until the pilot takes another with CYL SLCT; again after
+// ASSIST and when the page is left [guide p. 88-89]. By its EGT [I]
+function hottestCyl(){ const v=(S.engine.egts||leanEgts()).map((x,i)=>x==null||failOn("egt")||failOn("egt"+(i+1))?-1e9:x); S.engine.cyl=Math.max(0,v.indexOf(Math.max(...v))); }
+// No other one while a cylinder is in its caution or warning range, or with ASSIST [guide p. 88]
+const cylHot=()=>{const g=acft().gauges.cht;return !!g&&!failOn("cht")&&(S.engine.chts||leanChts()).some((v,i)=>!failOn("cht"+(i+1))&&eisLevel(g,"chts",v)>0);};
 // Peak detection: a cylinder has peaked when, the mixture having
 // been leaned past where its EGT was highest, its EGT has fallen
 // clear of that maximum [I: the 3 F / lever-travel gates keep the
@@ -1062,7 +1066,7 @@ function leanReset(on){ const e=S.engine;e.assist=!!on;
 // enriching back through peak reads delta-peak through zero. DA40
 // marks every cylinder and tags 1st/Last [sec.3.3]; the Cessna
 // strip identifies the first cylinder to peak only [sec.3.2].
-function leanStep(){ const e=S.engine;if(!e.assist)return;
+function leanStep(){ const e=S.engine;if(!e.assist){if(!acft().eisFull&&S.mfd.eis!=="LEAN")e.cylOwn=false;if(!acft().eisFull&&!e.cylOwn)hottestCyl();return;}
  const m=clamp(S.egtMix??S.mixture??1,0,1),egts=leanEgts(); // peak when the indication peaks, not the lever
  egts.forEach((v,i)=>{ if(e.peaks[i]!=null||failOn("gea")||failOn("egt")||failOn("egt"+(i+1)))return;
   if(!acft().eisFull&&e.peakOrder.length)return; // Cessna: first peak only
@@ -1154,7 +1158,7 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
   S.engine.cht+=(chtTgt-S.engine.cht)*Math.min(1,h/25);
   const egtTgt=eng.mix.stopped?250:950+550*eng.power;
   S.engine.egt+=(egtTgt-S.engine.egt)*Math.min(1,h/8);
-  leanStep();
+  leanStep();eisGuard();
   if(S.xpdr.ident>0)S.xpdr.ident-=h;
   if(S.timer.running){S.timer.elapsed+=S.timer.mode==="DOWN"?-h:h;
    if(S.timer.mode==="DOWN"&&S.timer.elapsed<0){S.timer.expired=true;S.timer.mode="UP";S.timer.elapsed=-S.timer.elapsed;}} // countdown through zero counts up [guide p.41]
@@ -2140,7 +2144,7 @@ function setAircraft(id){ if(!Object.hasOwn(AIRCRAFT,id))return false;
  const changed=id!==S.aircraft;
  if(changed)S.engine.fuelUsed=0; // what the last airplane used isn't this one's
  S.aircraft=id; if(changed){S.prop=acft().propDefault??1;S.mixEff=S.egtMix=clamp(S.mixture??1,0,1);} // no lag carry-over between types
- const{fuel,gauges,speeds}=acft(),side=gauges.fuel.scale[1],e=S.engine;
+ const{fuel,gauges,speeds}=acft(),b=gauges.fuel.bands,side=b&&b.length?b[b.length-1][1]:gauges.fuel.scale[1],e=S.engine; // what a full tank reads
  e.fuelL=Math.min(e.fuelL,side); e.fuelR=Math.min(e.fuelR,side); e.galRem=Math.min(e.galRem??fuel.full,fuel.full);
  e.cyl=Math.min(e.cyl,acft().cylinders-1); leanReset(false);
  Object.assign(S.refs,speeds); Object.assign(S.mfd,{chkCat:0,chkItem:0,chkEmerg:false,editing:false}); return true; }
