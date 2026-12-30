@@ -172,8 +172,11 @@ update (or manually with the `tiles` dispatch input):
    `us-tiles-v2-<cycle>`: the pre-water cache exact-hit by cycle and
    would never have saved water tiles fetched into it. A manual
    dispatch builds the dispatched ref (publish stays gated to main),
-   so a branch dry-run exercises that branch's pipeline end to end
-   without publishing.
+   so a branch dry-run exercises that branch's pipeline without
+   publishing — but Actions caches are branch-scoped, so a branch
+   run cannot restore main's terrain cache and re-fetches terrain
+   (the long step); the publish run on main restores it via the
+   `us-tiles-` restore key and only fetches water.
 6. `tools/publish_tiles.sh` — force-push the tree as a single root
    commit to the `data-tiles` branch (new + previous cycle,
    `manifest-latest.json` flipped in the same atomic push; a cycle

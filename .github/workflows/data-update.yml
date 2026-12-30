@@ -225,7 +225,9 @@ jobs:
     steps:
       # Schedule builds main; a manual dispatch builds the dispatched
       # ref, so a branch dry-run exercises that branch's pipeline
-      # (publish below stays gated to main).
+      # (publish below stays gated to main). Branch runs cannot
+      # restore main's download cache (Actions cache scoping), so a
+      # branch dry-run re-fetches terrain and is slow.
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event_name == 'schedule' && 'main' || github.ref }}
