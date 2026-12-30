@@ -188,4 +188,27 @@ assert ff.approach_freq("X20R", "IOJW", "111.75", {}, {**locs, "IOJW": "108.30"}
 assert ff.approach_freq("I26", "IBUR", None, {}, locs) == "109.50", "one that NASR has under another airport code, as in Alaska and Hawaii"
 assert ff.approach_freq("I20R", "ISNA", "111.75", {}, {}) == "111.75" and ff.approach_freq("R20R", None, None, {}, locs) is None
 
+# Procedures from CIFP records [ARINC 424]: the arcs of AF and RF legs
+import fetch_faa_data as ff
+def leg(seq, fix, path, turn=" ", nav="", theta="", rho="", crs="", radius="", center="", desc=" "):
+    l = [" "] * 132
+    def put(at, s): l[at:at + len(s)] = s
+    put(0, "SUSAP KACYK6FS31   A"); put(20, "SMITS"); put(26, seq); put(29, fix); put(34, "K6PC"); put(38, "0"); put(42, desc); put(43, turn); put(47, path)
+    put(50, nav); put(54, "K6" if nav else ""); put(56, radius); put(62, theta); put(66, rho); put(70, crs); put(106, center); put(112, "K6PC" if center else ""); put(78, "D " if nav else "  ")
+    return "".join(l)
+af = [leg("010", "SMITS", "IF"), leg("020", "BAZES", "AF", "R", "ACY", "1220", "0110", "0900")]
+at = {"ACY": (39.455861, -74.576314), "SMITS": (39.4875, -74.343094), "BAZES": (39.391469, -74.354853)}
+place = lambda ident, region, section, apt: at.get(ident)
+[a], bad = ff.leg_arcs(af, place)
+assert a[:2] == ["SMITS", "BAZES"] and abs(a[2] - 39.455861) < 1e-5 and abs(a[3] + 74.576314) < 1e-5 and a[4:] == [11.0, "R"] and not bad, a
+[a], bad = ff.leg_arcs([leg("010", "SMITS", "IF"), leg("020", "BAZES", "RF", "L", radius="011000", center="CFABC")], lambda i, r, s, p: at["ACY"] if i == "CFABC" else at.get(i))
+assert a[4:] == [11.0, "L"], a
+assert ff.leg_arcs(af, lambda *k: None) == ([], ["SMITS BAZES"]), "a center that isn't known is said, not guessed"
+db = {"KAAA": {"APR": [{"cifp": "I08", "legs": ["AB"], "missed": ["AB"], "arcs": [["AB", "FIXAA", 39.5, -104.8, 11, "R"]]}], "ARR": [], "DEP": []}}
+pts = [{"id": "KAAA", "lat": 39.5, "lon": -104.8, "kind": "APT"}, {"id": "FIXAA", "lat": 39.7, "lon": -104.8, "kind": "FIX"},
+       {"id": "AB", "lat": 30.0, "lon": -90.0, "kind": "NDB"}, {"id": "AB", "lat": 39.6, "lon": -104.7, "kind": "NDB"}]
+ff.mark_duplicates(pts, db, [])
+p = db["KAAA"]["APR"][0]
+assert p["legs"] == p["missed"] == ["AB" + M] and p["arcs"][0][:2] == ["AB" + M, "FIXAA"], p
+
 print("ALL PASS (tiles publish)")

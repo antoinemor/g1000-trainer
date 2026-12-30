@@ -132,8 +132,9 @@ its `width`/`height` before mounting, to a whole multiple of
   `drawPFD(ctx)` / `drawMFD(ctx)` draw to a context you supply.
 - `setState(patch)` — documented fields: `lat, lon, alt` (indicated
   ft), `altTrue` (defaults to `alt`), `hdg, trk, pitch, roll, slip`
-  (deg, magnetic), `magvar` (variation, east positive; -13 until
-  set), `ias, tas, gs` (kt), `vs` (ft/min), `hdgBug, altBug, crs`,
+  (deg, magnetic), `magvar` (variation, east positive: the World
+  Magnetic Model's where the airplane is, until you set a number; `null`
+  hands it back), `ias, tas, gs` (kt), `vs` (ft/min), `hdgBug, altBug, crs`,
   `baro` (inHg), `windDir, windSpd, oat`, engine levers `throttle, prop, mixture` (0–1, full forward 1; prop selects governed RPM on constant-speed types, mixture 0 is idle cutoff), `cowlFlaps` (0–1, 182T), `flaps` (wing-flap selector in degrees, snapped to the type's detents — 172S/182T UP/10/20/FULL, DA40 UP/T/O/LDG — with the surfaces travelling to it in `step()`; `flapPos` sets where the surfaces are now, for starting configured or replaying a flight), `paused`,
   `time` (s), `engine` (any of `rpm, man, ff, oilP, oilT, cht, egt,
   fuelL, fuelR, volts, essVolts, amps, sbyAmps, vac, engHrs, fuelUsed,
@@ -358,7 +359,9 @@ The shapes are those of `app/data-faa.js`, `app/data-map.js` and
   (`["+", 3000]`, `["B", 4000, 3000]` between), `rw` the threshold
   `[lat, lon, elevation ft]`, `freq` the primary frequency as a string,
   `cifp` the CIFP identifier (`"I06-Y"`, `"L31"`) whose first letter
-  tells an ILS from a localizer-only approach. Holds, glidepath
+  tells an ILS from a localizer-only approach. `arcs` are the legs that
+  are a DME arc or a turn of a set radius: `[from, to, lat, lon, NM,
+  "R"]`, the center and the radius, `"L"` to the left. Holds, glidepath
   (`gp: [ft at the threshold, degrees]`), SBAS level and channel are in
   the types. An arrival or departure is `{ name, legs, rwys, trans,
   transLegs, alt, cifp }`, `legs` the part every runway shares and
@@ -423,8 +426,11 @@ And in use:
   one, nearest first.
 - With data or a source of yours, the nearest VOR on a frequency is the one
   received, up to 130 NM.
-- Variation is yours too: `setState({ magvar })`, east positive. A
-  localizer's `t` is true; the needle shows it magnetic by that variation.
+- Variation follows the airplane by itself; `setState({ magvar })`, east
+  positive, sets yours in its place. A localizer's `t` is true; the needle
+  shows it magnetic by that variation. A VOR's `var` (`"11W"`, `"15E"`) is
+  how the station was aligned: its radials go by that, or by the variation
+  if it has none.
 - Data of the wrong shape throws a `TypeError` naming what is wrong:
   a point without `id`, `lat` or `lon`, obstacles not in fives, an
   airport map without `at` or with a ring that isn't pairs, a
