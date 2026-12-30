@@ -206,7 +206,7 @@ function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
   // CHECK<->UNCHECK dynamic; RETURN from emergency [p.578]
   const o={1:"SYSTEM",6:chkIsDone(S.mfd.chkCat,S.mfd.chkItem)?"UNCHECK":"CHECK",
    11:"EXIT",12:"EMERGCY"};
-  if(m.chkEmerg)o[10]="RETURN"; return L(o); }
+  o[7]="RETURN"; return L(o); } // dim but from an emergency checklist [guide Fig 8-104, 8-105]
  if(p==="PROC"){ if(S.proc.view==="load")return L({1:"ENGINE",6:"DP",7:"STAR",8:"APR",11:"GO BACK",12:"CHKLIST"});
   return L({}); } // oracle: PROC window softkeys blank
  return L({1:"ENGINE",3:"MAP",12:"CHKLIST"}); }
@@ -246,8 +246,9 @@ function mfdSoftStateOf(lb){ const p=S.mfd.page,m=mfdSoftInit();
   return "";}
  if(nrstMine(p)&&nrstSoft(lb)!=null)return nrstSoft(lb);
  if(["BELOW","NORMAL","ABOVE","UNREST"].includes(lb))return (m.trafficAlt||"UNREST")===lb?"sel":"";
+ if(lb==="RETURN"&&S.mfd.page==="CHKLIST")return S.mfd.chkEmerg?"":"dim";
  if(lb==="CHECK"||lb==="UNCHECK")
-  return checklistCats()[S.mfd.chkCat][2][S.mfd.chkItem]?"":"dim"; // the CHECKLIST field, GO TO NEXT row
+  {const it=checklistCats()[S.mfd.chkCat][2][S.mfd.chkItem];return it&&!chkTitle(it)?"":"dim";} // the fields, a title [guide Fig 8-104], GO TO NEXT CHECKLIST?
  if(p==="TRIP"&&["AUTO","MANUAL"].includes(lb))return m.tripMode===lb?"sel":"";
  if(p==="TRIP"&&["FPL","WPTS"].includes(lb))return m.tripSel===lb?"sel":"";
  if(p==="GPS"&&["GPS1","GPS2"].includes(lb))return m.gpsRx===+lb[3]?"sel":"";
@@ -1287,46 +1288,25 @@ function drawAux(c,page){
    TERRAIN:"TERRAIN (SYNTHETIC)"}[page];
   rect(c,10,10,340,30,C.blk,C.w);txt(c,label,18,25,14,C.cyn);if(page==="TERRAIN")drawTerAnn(c,776,612);c.restore();}
 }
-function drawChecklist(c){ // [guide p.576-578] GROUP/CHECKLIST fields,
- // green checkmark in box + green line when checked, white box on the
- // selected item, finished banner, GO TO NEXT CHECKLIST? row. Long
- // club-checklist items wrap inside the box (checklistLines).
- c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");
- const cats=checklistCats(),cat=cats[Math.min(S.mfd.chkCat,cats.length-1)],items=cat[2];
- gbox(c,72,35,730,600,"CHECKLIST - "+S.aircraft+(checklistTail()?" "+checklistTail():""));
- lab(c,"GROUP",100,72);txt(c,cat[0],782,64,checklistFieldSize(cat[0]),C.cyn,"r");
- if(S.mfd.cursorOn&&S.mfd.chkItem<0)rect(c,96,82,690,26,S.mfd.editing?"rgba(255,255,0,0.25)":"rgba(0,255,255,0.18)");
- lab(c,"CHECKLIST",100,102);{const v=S.mfd.editing?S.mfd.editing.value:cat[1];txt(c,v,782,94,checklistFieldSize(v),C.cyn,"r");}
- LN(c,90,116,784,116,C.w,1);
- const rows=[];cats.forEach(([group,name,its],ci)=>{rows.push({cat:name,emg:group.startsWith("EMERGENCY"),ci,h:28});
-  its.forEach((it,ii)=>{const lines=checklistLines(it);rows.push({it,lines,ci,ii,h:lines.length*22+6});});
-  rows.push({next:true,ci,ii:its.length,h:28});});
- const cur=rows.findIndex(r=>r.ci===S.mfd.chkCat&&r.ii===Math.max(S.mfd.chkItem,0));
- let off=Math.max(0,cur-3),used=rows.slice(off,cur+1).reduce((a,r)=>a+r.h,0);
- while(used>470&&off<cur){used-=rows[off].h;off++;}
- c.save();c.beginPath();c.rect(74,122,726,470);c.clip();
- let y=146,shown=0;
- for(let ri=off;ri<rows.length&&shown<470;ri++){const r=rows[ri];
-  if(r.cat!==undefined)txt(c,r.cat,100,y,17,r.emg?C.yel:C.cyn);
-  else if(r.next){const sel=S.mfd.cursorOn&&r.ci===S.mfd.chkCat&&r.ii===S.mfd.chkItem;
-   if(sel)rect(c,96,y-20,680,28,null,C.w);
-   txt(c,"GO TO NEXT CHECKLIST?",110,y,17,sel?C.w:C.cyn);}
-  else{const done=chkIsDone(r.ci,r.ii),
-    sel=S.mfd.cursorOn&&r.ci===S.mfd.chkCat&&r.ii===S.mfd.chkItem;
-   if(sel)rect(c,96,y-20,680,r.h,null,C.w); // white box [p.576]
-   rect(c,110,y-17,18,18,null,done?"#00C000":C.w);
-   if(done)txt(c,"\u2713",119,y-2,17,"#00C000","c");
-   const warn=/^(WARNING|CAUTION)/.test(r.it);
-   r.lines.forEach((ln,li)=>txt(c,ln,140,y+li*22,17,
-    done?"#00C000":warn?C.yel:sel?C.w:"#7FB2FF"));}
-  y+=r.h;shown+=r.h;}
- c.restore();
- if(off>0)txt(c,"^",790,146,17,C.cyn,"c");
- if(off+1<rows.length&&shown>=470)txt(c,"v",790,570,17,C.cyn,"c");
- const allDone=items.every((_,ii)=>chkIsDone(S.mfd.chkCat,ii));
- txt(c,allDone?"*Checklist Finished*":"*CHECKLIST NOT FINISHED*",
-  100,622,17,allDone?"#00C000":C.yel); // [guide p.577]
- c.restore();}
+// One checklist on the page, as measured in guide Fig 8-104 and 8-105: the two fields after their labels, a line every
+// 30, the one selected in a white box, GO TO NEXT CHECKLIST? in a box of its own
+function drawChecklist(c){ const m=S.mfd,cats=checklistCats(),k=Math.min(m.chkCat,cats.length-1),cat=cats[k],items=cat[2],at=m.cursorOn?m.chkItem:null,e=m.editing&&m.editing.list?m.editing:null;
+ c.save();c.translate(151,56);rect(c,0,0,873,686,"#202020");rect(c,65,23,801,607,"#1A1C1C",C.w);
+ [["GROUP",cat[0],46,-2],["CHECKLIST",cat[1],76,-1]].forEach(([l,v,y,f])=>{txt(c,l,71,y,14,C.w);const x=75+txtW(c,l,14),z=checklistFieldSize(v);if(at===f)rect(c,x-2,y-11,txtW(c,v,z)+4,21,C.cyn);txt(c,v,x,y,z,at===f?C.blk:C.cyn);});
+ LN(c,71,91,860,91,"#808080",1);LN(c,71,600,860,600,"#808080",1);
+ const rows=checklistRows(k),vis=16,first=rows.findIndex(r=>r.ii===Math.min(Math.max(m.chkItem,0),items.length-1)),n=rows.filter(r=>r.ii===rows[first]?.ii).length,off=clamp(first-(vis>>1)+(n>>1),0,Math.max(rows.length-vis,0));
+ rows.slice(off,off+vis).forEach((r,q)=>{ const y=109+30*q,on=r.ii===at,done=chkIsDone(k,r.ii)&&!r.title,col=done?"#00C000":r.note?C.yel:r.title||on?C.w:C.cyn;
+  if(on&&(!r.li||!q)){const h=30*Math.min(n-(r.li||0),vis-q)-3;rect(c,74,y-14,769,h,null,C.w);}
+  if(r.title){txt(c,r.what,81,y,20,col);return;}
+  if(!r.li){rect(c,81,y-6,12,12,null,done?"#00C000":C.w);if(done){c.strokeStyle="#00C000";c.lineWidth=2.5;c.beginPath();c.moveTo(83,y-1);c.lineTo(87,y+4);c.lineTo(96,y-8);c.stroke();}txt(c,r.num,101,y,17,col);}
+  const x=r.num.length>2?140:130;txt(c,r.what,x,y,17,col); if(!r.act)return;
+  const X=r.li&&!r.what?Math.max(...rows.filter(z=>z.ii===r.ii&&z.act).map(z=>txtW(c,z.act,17))):txtW(c,r.act,17),ax=836-(r.li&&!r.what?X:txtW(c,r.act,17)); txt(c,r.act,ax,y,17,col);
+  if(r.what){const from=x+txtW(c,r.what,17)+3,dot=txtW(c,". ",17),N=Math.floor((ax-from-2)/dot);if(N>0)txt(c,". ".repeat(N).trim(),ax-N*dot,y,17,col);} });
+ winScroll(c,112,582,off,vis,rows.length,857);
+ const fin=chkFinished(k);txt(c,fin?"*Checklist Finished*":"*CHECKLIST NOT FINISHED*",71,615,17,fin?"#00C000":C.yel); // [guide p. 577]
+ const go=at===items.length;rect(c,637,600,229,30,go?C.cyn:"#1A1C1C",C.w);rect(c,638,601,227,28,null,"#909090");txt(c,"GO TO NEXT CHECKLIST?",751,615,17,go?C.blk:C.cyn,"c");
+ if(e)pickList(c,75+txtW(c,e.key==="group"?"GROUP":"CHECKLIST",14),e.key==="group"?58:88,{items:e.list.map(i=>[(e.key==="group"?cats[i][0]:cats[i][1]).slice(0,52)]),at:e.at},14,680);
+ c.restore(); }
 // Terminal charts [guide 8.4, p. 528-543]: they take the place of the Airport page's map, and follow its views
 const _chartImgs={};
 const chartTab=()=>WPT_PROC[wptSt().v]?wptSt().v:"INFO"; // the weather is beside the airport diagram [guide Fig 8-61]
@@ -1351,18 +1331,11 @@ function chartNormApt(id){ // CDW -> KCDW, case/space tolerant
  const w=wpt(id)||wpt("K"+id); return w?w.id:id;}
 function chartHas(id){return typeof CHARTS!=="undefined"&&!!CHARTS[chartNormApt(id)];}
 function chartAptIds(){return typeof CHARTS!=="undefined"?Object.keys(CHARTS):[];}
-function chartDefaultApt(){ // generic SHW CHRT: an AIRPORT, never the
- // active leg fix (default plan KCDW-DOWDY-KTEB made DOWDY the
- // "destination" -> permanent CHART NOT AVAILABLE)
- const fplApts=S.fpl.filter(id=>{const w=wpt(id);return w&&w.kind==="APT";});
- const cand=[S.mfd.info, // selected/info airport if it has plates
-   aprLoaded()&&aprLoaded().apt, // loaded approach airport
-   S.mfd.page==="PROC"?S.procAirport:null,
-   fplApts[fplApts.length-1], // FPL destination airport
-   activeDest()&&activeDest().kind==="APT"?activeDest().id:null,
-   fplApts[0],S.procAirport]; // origin, then PROC airport
- for(const c of cand)if(c&&chartHas(c))return chartNormApt(c);
- const near=nearest("APT").find(w=>chartHas(w.id));
+function chartDefaultApt(){ // an airport, never the fix of the active leg
+ const apt=id=>{const w=id&&wpt(id);return w&&w.kind==="APT"?w.id:null;},plan=S.fpl.map(apt).filter(Boolean),L=aprLoaded();
+ // Where it is going, or the airport selected in the plan, whether it has a chart or not: CHART NOT AVAILABLE says so
+ const to=apt(S.mfd.info)||S.mfd.page==="FPL"&&S.mfd.cursorOn&&apt(S.fpl[S.fplCursor])||S.mfd.page==="PROC"&&apt(S.procAirport)||apt(S.directTo)||L&&apt(L.apt)||plan[plan.length-1]; if(to)return chartNormApt(to);
+ const near=nearest("APT").find(w=>chartHas(w.id)); // with no plan the nearest one, of those that have charts here [guide p. 531]
  return near?near.id:(chartAptIds()[0]||"KCDW");}
 // The airport's page, with the chart that belongs to it: its diagram, else an approach [guide p. 531]
 function chartOpen(apt){const m=mfdSoftInit(),id=apt?chartNormApt(apt):chartDefaultApt();fmsDrop("MFD");

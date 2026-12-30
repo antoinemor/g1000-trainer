@@ -145,6 +145,12 @@ and HI SENS. A COM MIC key has its own receiver alone, the DME key only opens an
 closes its window, and a transponder code is active 5 seconds after its last
 digit. Without air data the transponder keeps its mode.
 
+The checklist page is as in the guide: one checklist at a time, numbered, dots to
+the action at the right, GO TO NEXT CHECKLIST? in its own box. GROUP and
+CHECKLIST have their lists, EMERGCY lets the pilot choose, and EXIT goes back to
+the page before. SHW CHRT shows the destination's chart or that it has none, and
+INFO-1 does nothing on the airport diagram.
+
 An approach is previewed to its end: the altitude after the runway, the
 missed approach and its hold.
 
