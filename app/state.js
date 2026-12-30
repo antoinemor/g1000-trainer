@@ -99,7 +99,9 @@ const S={
  lat:40.895,lon:-74.30,hdg:360,trk:360,alt:2500,altTrue:2500,ias:105,tas:108,gs:108,vs:0,pitch:2,roll:0,slip:0, // S.alt = INDICATED alt (baro-driven, drawn by PFD/MFD); altTrue = pressure/geometric alt integrated by the flight model
  magvar:-13, // variation, east positive: New York's
  hdgBug:360,altBug:3000,crs:360,crsKept:360,baro:29.92,vsBug:0,iasBug:100,windDir:270,windSpd:8,oat:12,
- throttle:0.62,prop:1,mixture:1,mixEff:1,egtMix:1,cowlFlaps:0,ail:0,ele:0,rud:0,paused:false,time:0,aircraft:"182T",
+ throttle:0.62,prop:1,mixture:1,mixEff:1,egtMix:1,cowlFlaps:0,ail:0,ele:0,rud:0,brake:0,
+ onGround:false,groundElev:null, // ground/taxi model: set by a ground slew or a touchdown, cleared at liftoff; groundElev = surface altitude on the altTrue datum, so the baro knob still moves the tape
+ paused:false,time:0,aircraft:"182T",
  com:[{a:118.1,s:124.85},{a:121.9,s:118.0}],nav:[{a:115.7,s:110.3},{a:112.9,s:108.4}],
  tune:"COM1",xpdr:{mode:"ALT",code:1200,ident:0,entry:null,reply:0},marker:null,
  cdiSource:"GPS",obs:false,phase:"TERM",brgSrc:["NAV1","GPS"],xpdrSel:1,
@@ -1090,6 +1092,9 @@ function leanStep(){ const e=S.engine;if(!e.assist){if(!acft().eisFull&&S.mfd.ei
 // airplane at a named point / lat-lon / runway / preset, level, at a
 // chosen altitude, heading and IAS, with the throttle set to hold
 // roughly that speed so it does not immediately surge or decay.
+// A ground slew (ramp / hold-short / runway lineup) also sets
+// S.onGround, which switches stepSim to the taxi model below until
+// liftoff; every other slew clears it.
 function slewThrottleFor(tas){ let best=S.throttle,bd=1e9;const keep=S.throttle;
  for(let t=0;t<=1.001;t+=0.02){S.throttle=t;const d=Math.abs(engineState().tas-tas);
   if(d<bd){bd=d;best=t;}} S.throttle=keep;return best; }
@@ -1098,15 +1103,69 @@ function slewTo(o){ if(!o||!isFinite(o.lat)||!isFinite(o.lon))return null;
   hdg=o.hdg!=null?wrap360(o.hdg)||360:S.hdg,ias=o.ias!=null?clamp(o.ias,0,200):S.ias;
  Object.assign(S,{lat:clamp(o.lat,-89,89),lon:((o.lon+540)%360)-180,
   alt,altTrue:alt-baroOffset(),hdg,trk:hdg,hdgBug:hdg,demoHdg:hdg,
-  altBug:Math.round(alt/100)*100,demoAlt:alt,pitch:ias>40?2:0,roll:0,vs:0,ail:0,ele:0});
+  altBug:Math.round(alt/100)*100,demoAlt:alt,pitch:ias>40?2:0,roll:0,vs:0,ail:0,ele:0,rud:0,brake:0,
+  onGround:!!o.ground,groundElev:o.ground?alt-baroOffset():null,slip:0});
  _altIndSeen=S.alt;
- const sigma=Math.max(densityRatio(),0.2);S.tas=ias/Math.sqrt(sigma);S.ias=ias;S.gs=S.tas;
+ const sigma=Math.max(densityRatio(),0.2);S.tas=ias/Math.sqrt(sigma);S.ias=ias;S.gs=o.ground?0:S.tas;
  if(o.throttle!=null)S.throttle=clamp(o.throttle,0,1);
  else if(o.ias!=null)S.throttle=slewThrottleFor(S.tas);
  S.gps.lat=S.lat;S.gps.lon=S.lon;_seq={};
  if(S.mfd){S.mfd.panX=0;S.mfd.panY=0;}
  if(S.pfd){S.pfd.insetPanX=0;S.pfd.insetPanY=0;}
- return{lat:S.lat,lon:S.lon,alt:S.alt,hdg:S.hdg,ias:S.ias,label:o.label||""}; }
+ return{lat:S.lat,lon:S.lon,alt:S.alt,hdg:S.hdg,ias:S.ias,label:o.label||"",onGround:S.onGround}; }
+// Airport-map geometry for the ground presets, in the maps' own
+// encoding (navmap.js draws them): outlines are whole metres
+// [east, north, ...] from the map origin, each point from the last.
+const slewMaps=()=>NAVD.airportMaps||(typeof AIRPORT_MAPS==="undefined"?{}:AIRPORT_MAPS);
+function ringAbs(r){ const p=[];let x=0,y=0;
+ for(let i=0;i+1<r.length;i+=2)p.push([x+=r[i],y+=r[i+1]]);return p; }
+function ringCentroid(p){ let a=0,cx=0,cy=0; // shoelace area and centroid
+ for(let i=0,j=p.length-1;i<p.length;j=i++){ const cr=p[j][0]*p[i][1]-p[i][0]*p[j][1];
+  a+=cr;cx+=(p[j][0]+p[i][0])*cr;cy+=(p[j][1]+p[i][1])*cr; }
+ if(Math.abs(a)<2)return{x:p.reduce((s,q)=>s+q[0],0)/p.length,
+  y:p.reduce((s,q)=>s+q[1],0)/p.length,area:0};
+ return{x:cx/(3*a),y:cy/(3*a),area:Math.abs(a/2)}; }
+const mapPt=(a,x,y)=>({lat:a.at[0]+y/111120,
+ lon:a.at[1]+x/(111120*Math.cos(a.at[0]*Math.PI/180))}); // metres east/north of the origin
+// The middle of the largest apron on the airport's map, or null
+function apronCentre(apt){ const a=slewMaps()[identOf(apt.id)];if(!a||!a.apron)return null;
+ let best=null; for(const[, ...rings]of a.apron)for(const r of rings){
+  const c=ringCentroid(ringAbs(r)); if(!best||c.area>best.area)best=c; }
+ return best&&best.area>0?mapPt(a,best.x,best.y):null; }
+// A runway end of the airport: the loaded approach's runway if there
+// is one, else the into-wind end of the longest runway.
+function slewRunwayEnd(apt){ const ends=(apt.rwys||[]).flatMap(r=>{
+  const[x,y]=r[0].split("/");return[{id:x,pt:r[5],len:r[1]||0},{id:y,pt:r[6],len:r[1]||0}];})
+  .filter(e=>e.pt&&parseInt(e.id,10));
+ if(!ends.length)return null;
+ const L=aprLoaded(),want=L&&L.apt===apt.id&&L.rwy,longest=Math.max(...ends.map(e=>e.len));
+ return ends.find(e=>e.id===want)||ends.filter(e=>e.len===longest)
+  .sort((p,q)=>Math.abs(angDiff(parseInt(p.id,10)*10,S.windDir))-
+   Math.abs(angDiff(parseInt(q.id,10)*10,S.windDir)))[0]; }
+const aptCourse=apt=>apt.rwyTrue!=null?wrap360(apt.rwyTrue-S.magvar):360;
+// Where to hold short of a runway end: a mapped holding line if the
+// map has one, else the middle of the taxiway outline nearest the
+// threshold but clear of the runway, else a spot offset back from
+// the threshold. Heading faces the threshold / down the runway.
+function holdShortSpot(apt,end){ const thr={lat:end.pt[0],lon:end.pt[1]},
+  course=parseInt(end.id,10)*10,a=slewMaps()[identOf(apt.id)];
+ if(a&&a.hold&&a.hold.length){ let best=null;
+  for(const line of a.hold){ const p=ringAbs(line);if(!p.length)continue;
+   const at=mapPt(a,p.reduce((s,q)=>s+q[0],0)/p.length,
+    p.reduce((s,q)=>s+q[1],0)/p.length),d=distNm(at,thr);
+   if(!best||d<best.d)best={at,d}; }
+  if(best)return{...best.at,hdg:brgTo(best.at,thr)}; }
+ if(a&&a.twy){ let best=null;
+  for(const[, ...rings]of a.twy)for(const r of rings){
+   const c=ringCentroid(ringAbs(r));if(!c.area)continue;
+   const at=mapPt(a,c.x,c.y),d=distNm(at,thr);
+   // Near the threshold, but not on the runway centreline itself
+   const off=Math.abs(distNm(at,thr)*Math.sin(
+    angDiff(brgTo(thr,at),course)*Math.PI/180));
+   if(d<0.4&&off>0.02&&(!best||d<best.d))best={at,d}; }
+  if(best)return{...best.at,hdg:brgTo(best.at,thr)}; }
+ const back=destPt(thr,course+180,0.06); // ~365 ft before the threshold,
+ return{...destPt(back,course+90,0.03),hdg:course}; } // offset to the side
 function slewNamed(id,o={}){ const w=wpt(String(id||"").trim().toUpperCase());
  if(!w)return null;
  return slewTo({lat:w.lat,lon:w.lon,label:identOf(w.id),
@@ -1127,13 +1186,28 @@ function slewRunway(aptId,rwyId){ const w=wpt(String(aptId||"").trim().toUpperCa
  const e=ends.find(x=>x.id===want)||ends[0];if(!e||!e.pt)return null;
  const num=parseInt(e.id,10);if(!num)return null;
  return slewTo({lat:e.pt[0],lon:e.pt[1],alt:w.elev??0,hdg:num*10,ias:0,
-  throttle:0,label:identOf(w.id)+" RWY "+e.id}); }
+  throttle:0,ground:true,label:identOf(w.id)+" RWY "+e.id}); }
 const slewDest=()=>{const L=aprLoaded();if(L&&wpt(L.apt))return wpt(L.apt);
  const last=S.fpl[S.fpl.length-1],w=last&&wpt(last);
  return w&&w.kind==="APT"?w:wpt(S.procAirport)||(nearestApt()[0]||{}).wpt||nearestApt()[0];};
 function slewPreset(name){ const apt=slewDest(),L=aprLoaded();
  if(name==="cruise")return slewTo({lat:S.lat,lon:S.lon,alt:6500,ias:120,label:"Cruise"});
  if(!apt)return null;const elev=apt.elev??0;
+ // Ground presets, stopped at field elevation with the taxi model
+ // engaged: ramp (largest apron's centre, else the airport point),
+ // hold-short of the runway, and the runway lineup itself.
+ if(name==="ramp"){ const at=apronCentre(apt)||apt;
+  return slewTo({lat:at.lat,lon:at.lon,alt:elev,hdg:aptCourse(apt),ias:0,
+   throttle:0,ground:true,label:"Ramp "+identOf(apt.id)}); }
+ if(name==="runway"){ const e=slewRunwayEnd(apt);
+  return e?slewRunway(identOf(apt.id),e.id)
+   :slewTo({lat:apt.lat,lon:apt.lon,alt:elev,hdg:aptCourse(apt),ias:0,
+    throttle:0,ground:true,label:"Runway "+identOf(apt.id)}); }
+ if(name==="holdshort"){ const e=slewRunwayEnd(apt);
+  if(!e)return slewPreset("ramp");
+  const at=holdShortSpot(apt,e);
+  return slewTo({lat:at.lat,lon:at.lon,alt:elev,hdg:at.hdg,ias:0,
+   throttle:0,ground:true,label:"Hold short "+identOf(apt.id)+" RWY "+e.id}); }
  if(name==="faf"||name==="missed"){
   const course=L?finalCourse():(apt.rwyTrue!=null?wrap360(apt.rwyTrue-S.magvar):360);
   const faf=L&&wpt(L.faf),map=L&&(wpt(S.fpl[L.mapIdx])||wpt(L.apt));
@@ -1149,6 +1223,56 @@ function slewPreset(name){ const apt=slewDest(),L=aprLoaded();
  if(name==="hold"){ const d=activeDest()||apt;
   return slewTo({lat:d.lat,lon:d.lon,alt:Math.round(S.alt/500)*500,ias:100,label:"Hold "+identOf(d.id||apt.id)}); }
  return null; }
+// --- Ground / taxi model (web chrome; not a G1000 function): while
+// S.onGround the airplane rolls on the surface at field elevation,
+// pitch and roll level, instead of flying. Throttle asks for a
+// ground speed: up to ~20 kt of taxi at part throttle, and past
+// ~55% the takeoff roll takes over toward the level-flight speed,
+// so full throttle accelerates through rotation. The brake (hold
+// B) overrides the throttle and stops the airplane. Nosewheel
+// steering is the rudder input (,/. keys): the turn rate grows
+// with ground speed and is nothing at a standstill. Liftoff at
+// rotation speed with the nose raised (ArrowUp), or a little past
+// it hands-off; the airborne model then resumes untouched.
+function groundStep(h,eng,lvl){
+ S.pitch=0;S.roll=0;S.slip=0;S.vs=0;
+ S.altTrue=S.groundElev??S.altTrue;S.alt=S.altTrue+baroOffset();_altIndSeen=S.alt;
+ const thr=clamp(S.throttle,0,1),brake=clamp(S.brake||0,0,1);
+ const taxi=20*clamp((thr-0.08)/0.42,0,1), // idle to ~50%: 0-20 kt
+  roll=lvl.tas*clamp((thr-0.55)/0.45,0,1), // past ~55%: the takeoff roll
+  target=brake>0?0:Math.max(taxi,roll),d=target-S.gs;
+ const accel=d>0?clamp(d*0.4,0,3.2) // kt/s: brisk taxi, ~16 s to rotation
+  :d===0?0:brake>0?-clamp(-d*1.2,2,7) // brakes stop it, no long creeping tail
+  :clamp(d*0.4,-2.5,-0.5); // idle coasts down, rolling friction finishes
+ S.gs=clamp(S.gs+accel*h,0,240); if(Math.abs(target-S.gs)<0.02)S.gs=target;
+ const steer=clamp(S.rud||0,-1,1)*Math.min(S.gs*1.5,20)*
+  (S.gs>25?Math.max(0.25,25/S.gs):1); // deg/s, tapering on the roll
+ S.hdg=wrap360(S.hdg+steer*h);S.trk=S.hdg;
+ if(S.gs>0.05){ const np=destPt({lat:S.lat,lon:S.lon},S.hdg,S.gs*h/3600);
+  S.lat=np.lat;S.lon=np.lon; }
+ // Airspeed is ground speed less the wind, as in the air
+ const wx=S.windSpd*Math.sin((S.windDir+180)*Math.PI/180),
+  wy=S.windSpd*Math.cos((S.windDir+180)*Math.PI/180),
+  vx=S.gs*Math.sin(S.hdg*Math.PI/180)-wx,vy=S.gs*Math.cos(S.hdg*Math.PI/180)-wy;
+ S.tas=clamp(Math.hypot(vx,vy),0,240);
+ S.ias=clamp(S.tas*Math.sqrt(Math.max(eng.sigma,0.2)),0,220);
+ const vr=acft().speeds.vr;
+ if(S.ias>=vr&&(S.ele>0||S.ias>=vr+15)){ // rotation, or flown off
+  S.onGround=false;S.groundElev=null;S.pitch=Math.max(S.pitch,S.ele>0?5:3);
+  S.demoHdg=S.hdg;S.demoAlt=Math.max(S.demoAlt,S.alt+500);
+  S.vs=Math.sin(S.pitch*Math.PI/180)*S.tas*101.27; } }
+// A descent onto a field: within a few feet of a nearby airport's
+// elevation, slow and going down, the airplane is on the ground
+// and rolls out under the taxi model. Cheap gates first: the
+// nearest-airport scan only runs low, slow and descending.
+let _tdApt={at:-9,apt:null};
+function touchdownCheck(){
+ if(S.vs>=-50||S.tas>100)return;
+ if(S.time-_tdApt.at>1)_tdApt={at:S.time,apt:nearest("APT")[0]};
+ const apt=_tdApt.apt;
+ if(!apt||apt.elev==null||S.alt>apt.elev+10||S.alt<apt.elev-30||distNm(S,apt)>3)return;
+ S.onGround=true;S.groundElev=S.altTrue;S.pitch=0;S.roll=0;S.vs=0;
+ S.gs*=Math.max(0,Math.cos(angDiff(S.trk,S.hdg)*Math.PI/180));S.trk=S.hdg; }
 let _acc=0,_wob=0;
 function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
  while(_acc>=h&&n<10){ _acc-=h; n++;
@@ -1159,42 +1283,45 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
   if(S.altBug!==_altBugSeen){S.demoAlt=S.altBug;_altBugSeen=S.altBug;} // ALT bug -> demo altitude, like HDG bug: knob climbs/descends no-input demo (tapes live)
   if(S.paused)continue; S.time+=h; markerCheck();
   hdgWayStep(); fdRefs(); const fd=fdCommands(); const a=S.afcs;
-  if(S.ias>=30||S.gs>=30){ if(a.ap&&!a.cws){ S.pitch+=(clamp(fd.pitchCmd,-40,40)-S.pitch)*Math.min(1,3*h); S.roll+=(clamp(fd.rollCmd,-60,60)-S.roll)*Math.min(1,3*h); }
-   else if(S.ail||S.ele){ // manual body rates 30deg/s [E]; ail+ = right bank, ele+ = nose up
-    S.roll=clamp(S.roll+S.ail*30*h,-60,60); S.pitch=clamp(S.pitch+S.ele*30*h,-25,25);
-    S.demoAlt=S.alt; S.demoHdg=S.hdg; } // release: demo holds alt/heading where left [I]
-   else if(a.cws){ S.demoAlt=S.alt; S.demoHdg=S.hdg; } // CWS held, no input: hand-flown attitude stays, demo does not steer back
-   else { const dc=demoCommands(fd);
-    S.pitch+=(clamp(dc.pitchCmd,-40,40)-S.pitch)*Math.min(1,dc.pitchLag*h);
-    S.roll+=(clamp(dc.rollCmd,-60,60)-S.roll)*Math.min(1,dc.rollLag*h); } }
-  // TAS: throttle target [E slew +5/-20 kt/s] with pitch energy coupling
-  // (trainer has none; Guy: tapes must respond — climb bleeds, descent gains)
   mixLagStep(h);
   const lvl0=levelFlight(S.throttle),eng=engineState(),lvl={...lvl0,tas:eng.tas};
-  // Below the stall the nose drops, whatever holds it up. [rate U]
-  const{stall}=acft().performance; if(S.tas<stall&&S.pitch>-10)S.pitch-=(stall-S.tas)*3*h;
-  // clamp AFTER gravity: clamping thrust first locked TAS at 0 in a held
-  // nose-up stall (frozen tapes, reset-only recovery — Guy). Light
-  // deterministic turbulence keeps IAS/ALT tapes alive in level cruise;
-  // engine gauges deliberately excluded (stable MP/RPM).
-  const turb=0.25*Math.sin(S.time*0.9)+0.15*Math.sin(S.time*2.3);
-  // Drag such that a climb costs this airplane the speed its handbook says.
-  const tasAccel=clamp(19.07*((lvl.tas-S.tas)/climbCost()-Math.sin(S.pitch*Math.PI/180))+turb,-20,5);
-  S.tas=clamp(S.tas+tasAccel*h,0,240);
-  S.ias=clamp(S.tas*Math.sqrt(Math.max(eng.sigma,0.2)),0,220); // IAS = TAS x sqrt(sigma)
-  S.vs=Math.sin(S.pitch*Math.PI/180)*S.tas*101.27
-    +(S.tas>40?90*Math.sin(S.time*0.8)+40*Math.sin(S.time*2.1):0) // turbulence wander
-    -Math.max(0,stall-S.tas)*30; // stall sink: never frozen mid-air at TAS 0
-  S.altTrue=clamp(S.altTrue+S.vs/60*h,-1000,20000); S.alt=S.altTrue+baroOffset(); _altIndSeen=S.alt;
   const held=ptrHold();
-  const hdgRate=S.tas>10? Math.tan(S.roll*Math.PI/180)*9.81/(S.tas*0.51444)*180/Math.PI:0;
-  S.hdg=wrap360(S.hdg+hdgRate*h);
-  // Wind triangle: air vector along HEADING at TAS + wind vector (windDir =
-  // FROM); ground track/GS from the sum, position moves along track.
-  const wx=S.windSpd*Math.sin((S.windDir+180)*Math.PI/180), wy=S.windSpd*Math.cos((S.windDir+180)*Math.PI/180);
-  const vx=S.tas*Math.sin(S.hdg*Math.PI/180)+wx, vy=S.tas*Math.cos(S.hdg*Math.PI/180)+wy; S.gs=Math.hypot(vx,vy);
-  if(S.gs>1){ S.trk=wrap360(Math.atan2(vx,vy)*180/Math.PI);
-   const np=destPt({lat:S.lat,lon:S.lon},S.trk,S.gs*h/3600); S.lat=np.lat; S.lon=np.lon; }
+  if(S.onGround)groundStep(h,eng,lvl); // taxi / takeoff roll, above
+  else {
+   if(S.ias>=30||S.gs>=30){ if(a.ap&&!a.cws){ S.pitch+=(clamp(fd.pitchCmd,-40,40)-S.pitch)*Math.min(1,3*h); S.roll+=(clamp(fd.rollCmd,-60,60)-S.roll)*Math.min(1,3*h); }
+    else if(S.ail||S.ele){ // manual body rates 30deg/s [E]; ail+ = right bank, ele+ = nose up
+     S.roll=clamp(S.roll+S.ail*30*h,-60,60); S.pitch=clamp(S.pitch+S.ele*30*h,-25,25);
+     S.demoAlt=S.alt; S.demoHdg=S.hdg; } // release: demo holds alt/heading where left [I]
+    else if(a.cws){ S.demoAlt=S.alt; S.demoHdg=S.hdg; } // CWS held, no input: hand-flown attitude stays, demo does not steer back
+    else { const dc=demoCommands(fd);
+     S.pitch+=(clamp(dc.pitchCmd,-40,40)-S.pitch)*Math.min(1,dc.pitchLag*h);
+     S.roll+=(clamp(dc.rollCmd,-60,60)-S.roll)*Math.min(1,dc.rollLag*h); } }
+   // TAS: throttle target [E slew +5/-20 kt/s] with pitch energy coupling
+   // (trainer has none; Guy: tapes must respond — climb bleeds, descent gains)
+   // Below the stall the nose drops, whatever holds it up. [rate U]
+   const{stall}=acft().performance; if(S.tas<stall&&S.pitch>-10)S.pitch-=(stall-S.tas)*3*h;
+   // clamp AFTER gravity: clamping thrust first locked TAS at 0 in a held
+   // nose-up stall (frozen tapes, reset-only recovery — Guy). Light
+   // deterministic turbulence keeps IAS/ALT tapes alive in level cruise;
+   // engine gauges deliberately excluded (stable MP/RPM).
+   const turb=0.25*Math.sin(S.time*0.9)+0.15*Math.sin(S.time*2.3);
+   // Drag such that a climb costs this airplane the speed its handbook says.
+   const tasAccel=clamp(19.07*((lvl.tas-S.tas)/climbCost()-Math.sin(S.pitch*Math.PI/180))+turb,-20,5);
+   S.tas=clamp(S.tas+tasAccel*h,0,240);
+   S.ias=clamp(S.tas*Math.sqrt(Math.max(eng.sigma,0.2)),0,220); // IAS = TAS x sqrt(sigma)
+   S.vs=Math.sin(S.pitch*Math.PI/180)*S.tas*101.27
+     +(S.tas>40?90*Math.sin(S.time*0.8)+40*Math.sin(S.time*2.1):0) // turbulence wander
+     -Math.max(0,stall-S.tas)*30; // stall sink: never frozen mid-air at TAS 0
+   S.altTrue=clamp(S.altTrue+S.vs/60*h,-1000,20000); S.alt=S.altTrue+baroOffset(); _altIndSeen=S.alt;
+   const hdgRate=S.tas>10? Math.tan(S.roll*Math.PI/180)*9.81/(S.tas*0.51444)*180/Math.PI:0;
+   S.hdg=wrap360(S.hdg+hdgRate*h);
+   // Wind triangle: air vector along HEADING at TAS + wind vector (windDir =
+   // FROM); ground track/GS from the sum, position moves along track.
+   const wx=S.windSpd*Math.sin((S.windDir+180)*Math.PI/180), wy=S.windSpd*Math.cos((S.windDir+180)*Math.PI/180);
+   const vx=S.tas*Math.sin(S.hdg*Math.PI/180)+wx, vy=S.tas*Math.cos(S.hdg*Math.PI/180)+wy; S.gs=Math.hypot(vx,vy);
+   if(S.gs>1){ S.trk=wrap360(Math.atan2(vx,vy)*180/Math.PI);
+    const np=destPt({lat:S.lat,lon:S.lon},S.trk,S.gs*h/3600); S.lat=np.lat; S.lon=np.lon; }
+   touchdownCheck(); }
   ptrKeep(held); ptkStep(); sequenceCheck(); autoZoomStep(); ptrIdle();
   // EIS wobble: trainer table is +-5% [E] but rendered as a slow 5 s swing
   // it reads as MP/RPM wandering on their own (Guy) — keep only a trace:

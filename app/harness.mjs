@@ -4174,6 +4174,63 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  A(api.slewPreset("bogus")===null,"slew preset rejects unknown");
  api.slewNamed("KCDW",{alt:2500,hdg:360,ias:105});
  console.log("ALL PASS (instructor slew)");}
+{ // Ground slew presets + taxi model: ramp/hold-short/runway stopped
+ // at field elevation, part-throttle taxi capped ~20 kt, nosewheel
+ // steering only while moving, brake stops, full-throttle takeoff
+ // roll lifts off, a descent to field elevation touches down.
+ const wind=[S.windSpd,S.windDir],demo=S.demoMode,step=s=>{for(let i=0;i<s*40;i++)api.stepSim(1/40);};
+ S.windSpd=0;S.windDir=270;api.setDemoMode("MANUAL");api.clearPlan();S.fpl=["KCDW","KTEB"];S.fplActive=0;
+ const ramp=api.slewPreset("ramp"); // KTEB has a mapped apron
+ A(ramp&&S.onGround&&S.gs===0&&S.throttle===0&&Math.abs(S.alt-api.wpt("KTEB").elev)<1,
+  "ramp preset stopped on ground at KTEB elevation");
+ A(api.distNm(S,api.wpt("KTEB"))>0.05&&api.distNm(S,api.wpt("KTEB"))<1.5,
+  "ramp at apron centre, not the airport point ("+api.distNm(S,api.wpt("KTEB")).toFixed(2)+" NM)");
+ const hs=api.slewPreset("holdshort");
+ A(hs&&S.onGround&&S.gs===0&&api.distNm(S,api.wpt("KTEB"))<1.5,"hold-short preset stopped near the runway ("+(hs&&hs.label)+")");
+ S.fpl=["KTEB","KCDW"]; // KCDW has no airport map: airport point
+ const ramp2=api.slewPreset("ramp");
+ A(ramp2&&S.onGround&&api.distNm(S,api.wpt("KCDW"))<0.01&&Math.abs(S.alt-api.wpt("KCDW").elev)<1,
+  "ramp without a map falls back to the airport point");
+ const rwy=api.slewPreset("runway");
+ A(rwy&&S.onGround&&S.gs===0&&rwy.label==="KCDW RWY 22"&&S.hdg===220,
+  "runway preset lined up stopped, into wind ("+(rwy&&rwy.label)+" hdg "+S.hdg+")");
+ // Taxi: part throttle accelerates, caps ~20 kt, alt pinned, level
+ api.slewRunway("KCDW","22");const p0={lat:S.lat,lon:S.lon};
+ S.throttle=0.5;step(30);
+ A(S.onGround&&S.gs>17&&S.gs<=20.5,"taxi caps ~20 kt at part throttle (gs "+S.gs.toFixed(1)+")");
+ A(api.distNm(p0,S)>0.05&&Math.abs(S.alt-api.wpt("KCDW").elev)<1&&S.pitch===0&&S.roll===0&&S.vs===0,
+  "taxi moves along heading, alt pinned at field elevation, level");
+ // Steering: ,/. keys set the rudder input; heading turns moving
+ keydown(".");A(S.rud===1,". key: nosewheel right");
+ const h0=S.hdg;step(2);keyup(".");
+ A(Math.abs(((S.hdg-h0+540)%360)-180)>10&&S.rud===0,"steering turns while moving, keyup centres");
+ // Brake: B held overrides throttle and stops; no turn at a stop
+ keydown("b");A(S.brake===1,"B key: brakes on");
+ step(6);keyup("b");
+ A(S.gs<0.5&&S.brake===0,"brake stops the airplane (gs "+S.gs.toFixed(2)+")");
+ S.throttle=0;S.rud=1;const h1=S.hdg;step(2);S.rud=0;
+ A(Math.abs(((S.hdg-h1+540)%360)-180)<0.1&&S.gs===0,"no steering at a standstill");
+ // Takeoff roll: full throttle through rotation, ArrowUp rotates
+ api.slewRunway("KCDW","22");S.throttle=1;S.ele=1;
+ let t=0;while(S.onGround&&t<60){api.stepSim(1/40);t+=1/40;}
+ A(!S.onGround&&S.ias>=55,"takeoff roll lifts off at rotation (ias "+S.ias.toFixed(0)+" after "+t.toFixed(0)+" s)");
+ S.ele=0;step(15);
+ A(!S.onGround&&S.alt>api.wpt("KCDW").elev+100,"airborne climb after liftoff (alt "+Math.round(S.alt)+")");
+ // Airborne model unaffected: cruise slew flies, no ground capture
+ const cr=api.slewPreset("cruise");step(5);
+ A(cr&&!S.onGround&&S.gs>80&&S.alt>6000,"cruise slew airborne, ground model off");
+ // Touchdown: descent to field elevation captures, rollout brakes
+ api.slewNamed("KCDW",{alt:api.wpt("KCDW").elev+40,hdg:220,ias:65});
+ S.throttle=0;S.pitch=-4;S.demoAlt=api.wpt("KCDW").elev-200;
+ t=0;while(!S.onGround&&t<30){api.stepSim(1/40);t+=1/40;}
+ A(S.onGround&&Math.abs(S.alt-api.wpt("KCDW").elev)<15&&S.pitch===0&&S.roll===0,
+  "touchdown captures on the ground at field elevation (alt "+Math.round(S.alt)+")");
+ S.brake=1;step(12);S.brake=0;
+ A(S.onGround&&S.gs<0.5,"landing rollout brakes to a stop");
+ [S.windSpd,S.windDir]=wind;api.setDemoMode(demo);
+ api.slewNamed("KCDW",{alt:2500,hdg:360,ias:105});
+ A(!S.onGround,"airborne slew clears the ground state");
+ console.log("ALL PASS (ground slew + taxi)");}
 { // Cross-country at max sim rate: KTEB WENTZ1 DP, enroute SBJ, KBLM
  // WAALK2 STAR, flown from 25 NM before WAALK at 8x. STAR altitudes
  // are reference-only until designated with ENT [guide 5.7]; VNV then

@@ -2,6 +2,13 @@
 
 ## Next
 
+Ground slew presets and a taxi model: the instructor panel can place the
+airplane stopped on the ramp (the largest mapped apron's centre, else the
+airport point), holding short of the runway, or lined up on it. On the
+ground, part throttle taxis up to about 20 kt, full throttle is the takeoff
+roll (rotate with ArrowUp at Vr), `,`/`.` steer the nosewheel and holding
+`B` brakes; a descent to field elevation touches down and rolls out.
+
 Instructor slew: reposition to a named fix/airport (altitude, heading, IAS), lat/lon, a runway threshold lineup, or FAF/downwind/hold/cruise/missed presets, from the instructor panel.
 
 The altitudes of class B, C and D are no longer printed on the maps: the unit
