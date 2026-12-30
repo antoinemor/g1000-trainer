@@ -100,6 +100,9 @@ joined after it (SPHNX in KEKS's ENNIS TWO). The corner was cut as at any other.
 in a procedure lists them; the importer writes it. The bundled region has none, the US
 tiles get theirs with their next build.
 
+Activating an enroute leg while waiting at the missed approach point, or in the missed
+approach, goes on with the plan. It stayed suspended, with the approach still active.
+
 ## 0.15.0 — 2026-12-30
 
 ### Flying

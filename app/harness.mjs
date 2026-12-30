@@ -4897,6 +4897,17 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  const list=(ap,kind,cifp)=>{api.clearPlan();S.fpl=[ap];api.setMfdPage("PROC");S.proc.view="load";S.proc.kind=kind;S.procAirport=ap;Object.assign(S.proc,{idx:api.procList(ap,kind).findIndex(p=>p.cifp===cifp),trans:0,rwy:0,stage:4,into:null});const l=see();return l.slice(l.indexOf("SEQUENCE")+1);};
  const d=list("KEWR","DEP","PORTT4"),a=list("KSWF","ARR","TRESA2");A(d[0]==="KEWR","a departure's sequence starts at its airport [guide Fig 5-68]: "+d.slice(0,3));A(a.includes("KSWF")||a.length>=6,"an arrival's ends at it [Fig 5-71]: "+a.slice(0,8));S.proc.view="window";api.setMfdPage("NAVMAP");api.clearPlan();}
  console.log("ALL PASS (legs without a fix)");}
+// --- An enroute leg activated from the missed approach point or from the missed approach [guide p. 68, 278] ---
+{const keep=Object.fromEntries(["lat","lon","hdg","trk","alt","altTrue","gs","tas","ias","vs","cdiSource","crs","windSpd","throttle","directTo"].map(k=>[k,S[k]])),afcs=JSON.parse(JSON.stringify(S.afcs)),p=api.PROCDB.KCDW.APR.find(p=>/^R/.test(p.cifp)&&p.missed.length&&p.trans.length>1);
+ const wait=()=>{api.clearPlan();S.fpl=["KTEB","SAX","HUO","KCDW"];S.fplActive=0;api.procApply("APR","KCDW",p,p.trans.find(t=>t!=="VECTORS"),false);const L=api.aprLoaded(),m=api.wpt(S.fpl[L.mapIdx]),c=api.finalCourse();api.activateLeg(L.mapIdx-1);
+  Object.assign(S,{...api.destPt(m,c+180,.5),hdg:c,trk:c,alt:1500,altTrue:1500,vs:0,pitch:0,roll:0,gs:90,tas:90,ias:88,throttle:.5,windSpd:0,cdiSource:"GPS",obs:false,paused:false});Object.assign(S.afcs,{ap:true,fd:true,rollCoupled:"GPS",rollArmed:"",pitchCoupled:"ALT",altRef:1500});for(let i=0;i<40*60&&!S.proc.susp;i++)api.stepSim(1/40);return L;};
+ const L=wait();A(S.proc.susp&&api.obsLabel()==="SUSP","waiting at the missed approach point: SUSP");
+ api.activateLeg(0);api.stepSim(1/40);A(!S.proc.susp&&api.obsLabel()===""&&api.activeDest().id==="SAX","the leg to SAX activated: no longer suspended");A(!S.proc.active&&/^(TERM|ENR)$/.test(S.phase),"the approach isn't active on it: "+S.phase);
+ {const w=api.wpt("SAX"),c=api.brgTo(api.wpt("KTEB"),w);Object.assign(S,{...api.destPt(w,c+180,1.5),hdg:c,trk:c,gs:110,tas:110});for(let i=0;i<40*90&&S.fplActive===0;i++)api.stepSim(1/40);A(S.fplActive===1&&api.activeDest().id==="HUO","and the plan goes on after it: to "+api.activeDest().id);}
+ wait();api.suspPress();A(S.proc.missedActive,"in the missed approach");api.activateLeg(1);A(!S.proc.missedActive&&!S.proc.active&&!S.proc.susp,"an enroute leg ends that too");
+ api.activateLeg(L.mapIdx);api.activateLeg(L.mapIdx-1);A(S.proc.active&&!S.proc.missedActive,"and so does the leg to the missed approach point again");
+ api.clearPlan();Object.assign(S,keep);Object.assign(S.afcs,afcs);console.log("ALL PASS (enroute leg from the MAP)");}
+
 // --- LOW ALT: under the altitude at the FAF, where no terrain alerts would say so [guide p. 76, 387] ---
 {const keep=JSON.parse(JSON.stringify({afcs:S.afcs,lat:S.lat,lon:S.lon,hdg:S.hdg,trk:S.trk,alt:S.alt,altTrue:S.altTrue,vs:S.vs,gs:S.gs,tas:S.tas,ias:S.ias,cdiSource:S.cdiSource,terInh:!!S.terInh,altBug:S.altBug,throttle:S.throttle})),svt=api.svt,was=svt.state;
  const f=api.PROCDB.KCDW.APR.find(q=>q.cifp==="R22"),load=(p,leg=0,act=true)=>{api.clearPlan();S.fpl=["KTEB","KCDW"];S.fplActive=0;api.procApply("APR","KCDW",p,"VECTORS",false);if(act)api.activateLeg(S.fpl.indexOf(p.faf)-1+leg);},
