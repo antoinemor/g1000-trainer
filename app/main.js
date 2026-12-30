@@ -229,21 +229,88 @@ document.getElementById("btnReset").onclick=()=>{setBaro(29.92);
    :"Not found — check the identifier / coordinates.";
   syncQuadrant();renderDirty=true; };
  const on=(id,fn)=>{const e=$(id);if(e)e.onclick=()=>show(fn());};
+ // The Airport field's selected identifier, marks and all, while the
+ // field still shows it: duplicate identifiers stay the chosen one.
+ const aptValue=()=>{const e=$("slewApt");
+  return e&&e.dataset.slewId&&e.dataset.slewIdent===e.value.trim().toUpperCase()?
+   e.dataset.slewId:e?e.value:"";};
+ // Typeahead on Place (airports, intersections, VORs...) and Airport
+ // (airports only), from slewMatches: bundled points plus the host
+ // source, which on the web trainer is the global point index.
+ // Arrows highlight, Enter or a click picks; picking a Place slews
+ // there, picking an Airport fills the field for runway/ground use.
+ const KIND_LABEL={APT:"Airport",FIX:"Intersection",VOR:"VOR",NDB:"NDB",USER:"User"};
+ function typeahead(input,kind,onPick){ if(!input||!input.parentNode||
+   !input.setAttribute||!document.createElement)return;
+  const probe=document.createElement("div");
+  if(!probe.setAttribute||!probe.classList)return; // harness DOM stub
+  const list=document.createElement("div");
+  list.className="slew-suggest";list.id=input.id+"Suggest";list.hidden=true;
+  list.setAttribute("role","listbox");
+  input.parentNode.classList.add("slew-typeahead");
+  input.parentNode.appendChild(list);
+  input.setAttribute("role","combobox");input.setAttribute("aria-autocomplete","list");
+  input.setAttribute("aria-expanded","false");input.setAttribute("aria-controls",list.id);
+  let items=[],active=-1;
+  const close=()=>{items=[];active=-1;list.hidden=true;list.textContent="";
+   input.setAttribute("aria-expanded","false");input.removeAttribute("aria-activedescendant");};
+  const paint=()=>{ [...list.children].forEach((el,i)=>{
+    el.classList.toggle("active",i===active);
+    el.setAttribute("aria-selected",i===active?"true":"false"); });
+   if(active>=0)input.setAttribute("aria-activedescendant",list.id+"-"+active);
+   else input.removeAttribute("aria-activedescendant"); };
+  const pick=w=>{ input.value=w.ident;input.dataset.slewId=w.id;
+   input.dataset.slewIdent=w.ident;close();onPick(w); };
+  const update=()=>{ items=slewMatches(input.value,kind);active=-1;
+   list.textContent="";
+   if(!items.length){close();return;}
+   items.forEach((w,i)=>{ const el=document.createElement("div");
+    el.className="slew-option";el.id=list.id+"-"+i;
+    el.setAttribute("role","option");el.setAttribute("aria-selected","false");
+    const head=document.createElement("b");head.textContent=w.ident;
+    const kindEl=document.createElement("span");kindEl.className="slew-kind";
+    kindEl.textContent=KIND_LABEL[w.kind]||w.kind;
+    const name=document.createElement("span");name.className="slew-name";
+    name.textContent=[w.name&&w.name!==w.ident&&w.name!==w.ident+" fix"?w.name:"",w.city||""]
+     .filter(Boolean).join(" · ");
+    const dist=document.createElement("span");dist.className="slew-dist";
+    dist.textContent=Math.round(w.dist)+" NM";
+    el.append(head,kindEl,name,dist);
+    el.addEventListener("mousedown",ev=>{ev.preventDefault();pick(w);});
+    el.addEventListener("mouseenter",()=>{active=i;paint();});
+    list.appendChild(el); });
+   list.hidden=false;input.setAttribute("aria-expanded","true");paint(); };
+  input.addEventListener("input",()=>{delete input.dataset.slewId;
+   delete input.dataset.slewIdent;update();});
+  input.addEventListener("focus",update);
+  input.addEventListener("blur",close);
+  input.addEventListener("keydown",ev=>{
+   if(ev.key==="ArrowDown"||ev.key==="ArrowUp"){ ev.preventDefault();
+    if(list.hidden)update();
+    if(items.length){active=(active+(ev.key==="ArrowDown"?1:-1)+items.length)%items.length;
+     paint();} }
+   else if(ev.key==="Enter"&&active>=0&&items[active]){
+    ev.preventDefault();ev.stopImmediatePropagation();pick(items[active]); }
+   else if(ev.key==="Escape"&&!list.hidden){
+    ev.preventDefault();ev.stopImmediatePropagation();close(); } }); }
+ typeahead($("slewPlace"),null,w=>show(slewNamed(w,
+   {alt:num("slewAlt"),hdg:num("slewHdg"),ias:num("slewIas")})));
+ typeahead($("slewApt"),"APT",()=>{const r=$("slewRwy");if(r)r.focus();});
  on("btnSlewPlace",()=>slewNamed($("slewPlace").value,
    {alt:num("slewAlt"),hdg:num("slewHdg"),ias:num("slewIas")}));
  on("btnSlewLatLon",()=>{const p=parseLatLon($("slewLatLon").value);
    return p&&slewTo({...p,alt:num("slewAlt"),hdg:num("slewHdg"),
      ias:num("slewIas")??105});});
- on("btnSlewRwy",()=>slewRunway($("slewApt").value,$("slewRwy").value));
+ on("btnSlewRwy",()=>slewRunway(aptValue(),$("slewRwy").value));
  if(document.querySelectorAll)
   document.querySelectorAll("[data-slew]").forEach(b=>
-   b.onclick=()=>show(slewPreset(b.getAttribute("data-slew"),$("slewApt").value)));
+   b.onclick=()=>show(slewPreset(b.getAttribute("data-slew"),aptValue())));
  for(const id of["slewPlace","slewLatLon","slewApt","slewRwy"]){
   const e=$(id);if(e)e.addEventListener("keydown",ev=>{
    if(ev.key==="Enter"){ev.preventDefault();
     show(id==="slewPlace"?slewNamed(e.value,{alt:num("slewAlt"),hdg:num("slewHdg"),ias:num("slewIas")}):
      id==="slewLatLon"?(()=>{const p=parseLatLon(e.value);return p&&slewTo({...p,alt:num("slewAlt"),hdg:num("slewHdg"),ias:num("slewIas")??105});})():
-     slewRunway($("slewApt").value,$("slewRwy").value));}}); }
+     slewRunway(aptValue(),$("slewRwy").value));}}); }
 })();
 // Keyboard help overlay (web chrome, not a G1000 display): H toggles.
 const helpEl=document.createElement("div"); helpEl.id="kbdHelp";
@@ -472,4 +539,4 @@ if(document.addEventListener)document.addEventListener("fullscreenchange",()=>{
    document.body.classList.add("fs-active"); fsLayout(); }
  else fsRestore(); });
 if(window.addEventListener)window.addEventListener("resize",()=>{ if(fsActive())fsLayout(); });
-window.__G1000={invertPlan,tawsCheck,terStatus,terSays,terSys,terShown,edrCheck,lineAt,PDA_LIMIT:PDA,acft,wptPush,wptWxRead,wptSt,wxInfoLines,dbRows,dbDates,metarFor,ptrMetar,proj,ptrWpt,rotForOrient,mapScale,mapFrame,nrstFreqName,enterHold,catExport,fmsWinTurn,vnvFrom,fmsAnswer,gpsCrs,obsCourse,navParts,lowAlt,stepLowAlt,hdgBugBy,wxActiveProducts,windAloft,mapRangeText,navTest,joyMove,mfdSoftInit,mapData:typeof MAP_DATA==="undefined"?null:MAP_DATA,ringCenter,setNavData,NAVD,vorOn,topoColor,terrainColor,topoGrid,topoPaint,topoExtent,topoScaleY,unprojLL,projLL,topoScaleOn,mapSetupFields,nrstRows,nrstFreqs,wptFreqs,nrstWx,chartHas,airspaceMessages,airspaceAlerts,setAlerts,auxField,auxStep,tripEte,raimText,sbasOk,posText,xmList,checkAlerts,stdBaro,svt,svtSet,svtLoad,svtWhy,svtGround,svtCam,svtAt,svtXY,svtBoxes,svtRoute,svtGl,fltaNeed,fltaCheck,fltaInhibited,svtStep,terPopKey,alertsTurn,drawRoadShield,svtProject,svtOn,chanEnt,facMatch,wpeBack,setMfdPage,compOn,planPt,ptkOn,ptkWhy,ptkPt,ptkStep,closestPoint,fplWinOpen,turnArc,aprShort,catUsed,catPut,fplXml,fplParse,catTake,planView,planEdit,planName,fplTitle,catTurn,catClear,catProc,nameOpen,atkAdd,atkOpen,atkRoom,idParts,ptrToggle,ptrMove,ptrSpot,ptrOn,loadWpt,fplSeg,catEdit,holdsAt,procTitle,vnvShown,alongPlan,vnvPrompt,vnvPath,vnvStep,vnvAlt,numOpen,numTurn,numType,numEnt,tempAlt,minsAlt,procNextField,procKind,procLegs,drawMapSymbols,procChoices,transOf,iafOf,procTrans,fplMenu,fplDo,catDo,planSave,planLoad,awyOpen,awyTurn,awyEnt,airwaysAt,airwayEntry,procRemove,routeLegs,wpeTabs,dtoTurn,holdTurn,wpeOpen,wpeTurn,wpeType,wpeMatch,fplClear,fmsWin,fplTurn,fplAt,legShown,turnPrompt,locOf,obsPress,obsLabel,turnAhead,flightPhase,legTo,angDiff,clearPlan,fafIdx,procService,procApply,loadHold,holdExpired,holdInbound,holdEntry,holdAtPresentPosition,removeHold,fplSplice,fplAddAirway,airwayFixes,pubAlt,legRole,legAltAt,txtW,EIS_DUAL,EIS_KINDS,drawEIS,drawEisFull,LEAN_DY,setFail,eisReadings,leanEgts,leanChts,leanReset,leanStep,FAIL_NAMES,navSignal,failAlerts,brgTo,destPt,distNm,AIRCRAFT,startAircraft,checklistText,placeMapLabels,mapWpts,drawMapSymbol,fsScale,fsEnter,fsExit,fsLayout,get fsMode(){return fsMode;},S,MAP_DATA:(typeof MAP_DATA!=="undefined"?MAP_DATA:null),ringContains,airspaceVisible,aptSizeClass,aptRangeNm,aptRunwayFt,obstacleColor,obstacleVisible,drawObstacles,OBSTACLE_META:(typeof OBSTACLE_META!=="undefined"?OBSTACLE_META:null),OBSTACLES:(typeof OBSTACLES!=="undefined"?OBSTACLES:null),wpt,WPTS,PROCDB,SETUP_FIELDS,afcsPress,swapFreq,stepFreq,stepSim,cdiDev,activeDest,onSoftkey,fplAdd,fplDelete,activateLeg,dtoActivate,procLoad,setupCycle,nearest,dtoMatches,legStats,rightKey,entPress,clrPress,fmsTurn,RANGE_STEPS,drumOffset,altDrum,iasDrum,dtoCancel,procCycleAirport,procOpen,procEnt,procTurn,procChooseOption,procActivateApproach,procVectorToFinal,procMissed,procRemoveApproach,suspPress,fplRows,aprLoaded,finalCourse,procOptionDisabled,procList,procSel,wptSearch,nrstSelect,setAircraft,vnvCalc,vnvAdjust,vnvCancel,U,dispAngle,nearestApt,clockStrings,cdiFullScale,dataBarValue,stepFreq,openDtoWindow,openPageMenu,menuChoose,wptRows,nearestOfKind,chkToggle,checklistCats,checklistLines,checklistFieldSize,checklistTail,chkEmergIdx,chkIsDone,mfdSoftLabels,pfdSoftLabels,PFD_SOFT,PROC_OPTIONS,cdiLabel,cdiCycle,vertDev,dtkLeg,toFrom,noseAdjust,afcsCapture,setBaro,setAltBug,setDemoMode,cycleDemoMode,DEMO_MODES,fdCommands,xtkNm,sequenceCheck,demoCommands,baroOffset,WX,wxFetchLive,wxCsv,wxFrzContours,wxBlitzDecode:(typeof wxBlitzDecode!=="undefined"?wxBlitzDecode:undefined),wxParseSfc,wxParseGairmet,wxMarkLive,wxIsLive,windAloft,legWind,parseMetar,metarCat,wxAgeMin,wxExpired,chartOpen,chartList,tripCalc,tripInputs,lruRows,mfdSoftState,sunTimes,audioPress,audioIcsMode,audioKnob,audioKnobPush,gaPress,cwsPress,apDiscPress,mapCfg,mapSetupFields,mapSetupOpen,mapSetupClose,mapSetupTurn,mapSetupEnt,mapSymbolItem,mapItemVisible,autoZoomStep,autoZoomRangeIdx,autoZoomEnabled,turnRange,MAP_GROUPS,MAP_AVIATION_ITEMS,MAP_LAND_ITEMS,vnvEnable,vnvConstraint,altTarget,vnvArmable,vnvIndications,vnvDirectTo,dtoEnt,dtoClr,instanceHeard,instanceClaim,instancePaused,startSim,SIM_RATES,setSimRate,stepSimRate,setInstructor,slewTo,slewNamed,slewPreset,slewRunway,parseLatLon,leverList,hasLever,setLever,stepLever,buildQuadrant,syncQuadrant,flapCfg,flapPositions,flapSnap,setFlaps,stepFlaps,flapState,flapStall,flapVfe,propRpmSel,mixModel,engineState,ambientPressure,manifoldPressure,densityRatio,powerAvailable,get instructorOpen(){return instrOpen;},get simRate(){return simRate;},get simStarted(){return simStarted;},get instanceSuperseded(){return instSuperseded;}};
+window.__G1000={invertPlan,tawsCheck,terStatus,terSays,terSys,terShown,edrCheck,lineAt,PDA_LIMIT:PDA,acft,wptPush,wptWxRead,wptSt,wxInfoLines,dbRows,dbDates,metarFor,ptrMetar,proj,ptrWpt,rotForOrient,mapScale,mapFrame,nrstFreqName,enterHold,catExport,fmsWinTurn,vnvFrom,fmsAnswer,gpsCrs,obsCourse,navParts,lowAlt,stepLowAlt,hdgBugBy,wxActiveProducts,windAloft,mapRangeText,navTest,joyMove,mfdSoftInit,mapData:typeof MAP_DATA==="undefined"?null:MAP_DATA,ringCenter,setNavData,NAVD,vorOn,topoColor,terrainColor,topoGrid,topoPaint,topoExtent,topoScaleY,unprojLL,projLL,topoScaleOn,mapSetupFields,nrstRows,nrstFreqs,wptFreqs,nrstWx,chartHas,airspaceMessages,airspaceAlerts,setAlerts,auxField,auxStep,tripEte,raimText,sbasOk,posText,xmList,checkAlerts,stdBaro,svt,svtSet,svtLoad,svtWhy,svtGround,svtCam,svtAt,svtXY,svtBoxes,svtRoute,svtGl,fltaNeed,fltaCheck,fltaInhibited,svtStep,terPopKey,alertsTurn,drawRoadShield,svtProject,svtOn,chanEnt,facMatch,wpeBack,setMfdPage,compOn,planPt,ptkOn,ptkWhy,ptkPt,ptkStep,closestPoint,fplWinOpen,turnArc,aprShort,catUsed,catPut,fplXml,fplParse,catTake,planView,planEdit,planName,fplTitle,catTurn,catClear,catProc,nameOpen,atkAdd,atkOpen,atkRoom,idParts,ptrToggle,ptrMove,ptrSpot,ptrOn,loadWpt,fplSeg,catEdit,holdsAt,procTitle,vnvShown,alongPlan,vnvPrompt,vnvPath,vnvStep,vnvAlt,numOpen,numTurn,numType,numEnt,tempAlt,minsAlt,procNextField,procKind,procLegs,drawMapSymbols,procChoices,transOf,iafOf,procTrans,fplMenu,fplDo,catDo,planSave,planLoad,awyOpen,awyTurn,awyEnt,airwaysAt,airwayEntry,procRemove,routeLegs,wpeTabs,dtoTurn,holdTurn,wpeOpen,wpeTurn,wpeType,wpeMatch,fplClear,fmsWin,fplTurn,fplAt,legShown,turnPrompt,locOf,obsPress,obsLabel,turnAhead,flightPhase,legTo,angDiff,clearPlan,fafIdx,procService,procApply,loadHold,holdExpired,holdInbound,holdEntry,holdAtPresentPosition,removeHold,fplSplice,fplAddAirway,airwayFixes,pubAlt,legRole,legAltAt,txtW,EIS_DUAL,EIS_KINDS,drawEIS,drawEisFull,LEAN_DY,setFail,eisReadings,leanEgts,leanChts,leanReset,leanStep,FAIL_NAMES,navSignal,failAlerts,brgTo,destPt,distNm,AIRCRAFT,startAircraft,checklistText,placeMapLabels,mapWpts,drawMapSymbol,fsScale,fsEnter,fsExit,fsLayout,get fsMode(){return fsMode;},S,MAP_DATA:(typeof MAP_DATA!=="undefined"?MAP_DATA:null),ringContains,airspaceVisible,aptSizeClass,aptRangeNm,aptRunwayFt,obstacleColor,obstacleVisible,drawObstacles,OBSTACLE_META:(typeof OBSTACLE_META!=="undefined"?OBSTACLE_META:null),OBSTACLES:(typeof OBSTACLES!=="undefined"?OBSTACLES:null),wpt,WPTS,PROCDB,SETUP_FIELDS,afcsPress,swapFreq,stepFreq,stepSim,cdiDev,activeDest,onSoftkey,fplAdd,fplDelete,activateLeg,dtoActivate,procLoad,setupCycle,nearest,dtoMatches,legStats,rightKey,entPress,clrPress,fmsTurn,RANGE_STEPS,drumOffset,altDrum,iasDrum,dtoCancel,procCycleAirport,procOpen,procEnt,procTurn,procChooseOption,procActivateApproach,procVectorToFinal,procMissed,procRemoveApproach,suspPress,fplRows,aprLoaded,finalCourse,procOptionDisabled,procList,procSel,wptSearch,nrstSelect,setAircraft,vnvCalc,vnvAdjust,vnvCancel,U,dispAngle,nearestApt,clockStrings,cdiFullScale,dataBarValue,stepFreq,openDtoWindow,openPageMenu,menuChoose,wptRows,nearestOfKind,chkToggle,checklistCats,checklistLines,checklistFieldSize,checklistTail,chkEmergIdx,chkIsDone,mfdSoftLabels,pfdSoftLabels,PFD_SOFT,PROC_OPTIONS,cdiLabel,cdiCycle,vertDev,dtkLeg,toFrom,noseAdjust,afcsCapture,setBaro,setAltBug,setDemoMode,cycleDemoMode,DEMO_MODES,fdCommands,xtkNm,sequenceCheck,demoCommands,baroOffset,WX,wxFetchLive,wxCsv,wxFrzContours,wxBlitzDecode:(typeof wxBlitzDecode!=="undefined"?wxBlitzDecode:undefined),wxParseSfc,wxParseGairmet,wxMarkLive,wxIsLive,windAloft,legWind,parseMetar,metarCat,wxAgeMin,wxExpired,chartOpen,chartList,tripCalc,tripInputs,lruRows,mfdSoftState,sunTimes,audioPress,audioIcsMode,audioKnob,audioKnobPush,gaPress,cwsPress,apDiscPress,mapCfg,mapSetupFields,mapSetupOpen,mapSetupClose,mapSetupTurn,mapSetupEnt,mapSymbolItem,mapItemVisible,autoZoomStep,autoZoomRangeIdx,autoZoomEnabled,turnRange,MAP_GROUPS,MAP_AVIATION_ITEMS,MAP_LAND_ITEMS,vnvEnable,vnvConstraint,altTarget,vnvArmable,vnvIndications,vnvDirectTo,dtoEnt,dtoClr,instanceHeard,instanceClaim,instancePaused,startSim,SIM_RATES,setSimRate,stepSimRate,setInstructor,slewTo,slewNamed,slewMatches,slewPreset,slewRunway,parseLatLon,leverList,hasLever,setLever,stepLever,buildQuadrant,syncQuadrant,flapCfg,flapPositions,flapSnap,setFlaps,stepFlaps,flapState,flapStall,flapVfe,propRpmSel,mixModel,engineState,ambientPressure,manifoldPressure,densityRatio,powerAvailable,get instructorOpen(){return instrOpen;},get simRate(){return simRate;},get simStarted(){return simStarted;},get instanceSuperseded(){return instSuperseded;}};

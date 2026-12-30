@@ -1247,11 +1247,41 @@ function holdShortSpot(apt,end){ const thr={lat:end.pt[0],lon:end.pt[1]},
   if(best)return{...best.at,hdg:brgTo(best.at,thr)}; }
  const back=destPt(thr,course+180,0.06); // ~365 ft before the threshold,
  return{...destPt(back,course+90,0.03),hdg:course}; } // offset to the side
-function slewNamed(id,o={}){ const w=wpt(String(id||"").trim().toUpperCase());
- if(!w)return null;
+function slewNamed(id,o={}){ const w=id&&typeof id==="object"?id:wpt(String(id||"").trim().toUpperCase());
+ if(!w||!isFinite(w.lat)||!isFinite(w.lon))return null;
  return slewTo({lat:w.lat,lon:w.lon,label:identOf(w.id),
   alt:o.alt!=null?o.alt:(w.kind==="APT"&&w.elev!=null?w.elev+1000:undefined),
   hdg:o.hdg,ias:o.ias!=null?o.ias:105}); }
+// Typeahead for the instructor Place/Airport fields: identifier
+// prefixes first (exact, then nearest), then facility-name and city
+// matches. Bundled points and the host source alike -- on the web
+// trainer the source is the global point index, so an airport or
+// intersection anywhere in the US is offered before its tile loads.
+// kind limits the kinds offered ("APT" for the Airport field).
+function slewMatches(q,kind,limit=8){ q=String(q||"").trim().toUpperCase();
+ if(q.length<2)return[];
+ const ident=q.replace(/[^A-Z0-9]/g,""),found=new Map();
+ const add=(w,rank)=>{ if(!w||!isFinite(w.lat)||!isFinite(w.lon)||kind&&w.kind!==kind||
+   noFix(w)||["ATK","RWY"].includes(w.kind))return;
+  const k=w.id+"|"+w.lat+"|"+w.lon,old=found.get(k);
+  if(!old||rank<old.rank)found.set(k,{w,rank}); };
+ if(ident)for(const w of wptsFrom(ident,kind))add(w,identOf(w.id)===ident?0:1);
+ if(q.length>=3){ const named=w=>{ const name=(w.name||"").toUpperCase(),
+    city=(w.city||"").toUpperCase();
+   if(name.startsWith(q)||city.startsWith(q))add(w,2);
+   else if(name.includes(q)||city.includes(q))add(w,3); };
+  WPTS.forEach(named);
+  if(NAVD.source&&NAVD.source.named)for(const p of
+   [...(NAVD.source.named(q,{city:false,airport:kind==="APT"})||[]),
+    ...(NAVD.source.named(q,{city:true,airport:kind==="APT"})||[])])
+   named(navPoint(p)); }
+ const kindRank={APT:0,FIX:1,VOR:2,NDB:3,USER:4};
+ return[...found.values()].map(({w,rank})=>({...w,ident:identOf(w.id),
+   dist:distNm(S,w),_rank:rank}))
+  .sort((a,b)=>a._rank-b._rank||a.dist-b.dist||
+   (kindRank[a.kind]??9)-(kindRank[b.kind]??9)||
+   a.ident.length-b.ident.length||a.ident.localeCompare(b.ident))
+  .slice(0,limit).map(({_rank,...w})=>w); }
 function parseLatLon(txt){ const m=String(txt||"").trim().toUpperCase()
   .match(/^(-?\d+(?:\.\d+)?)\s*([NS])?[,\s]+(-?\d+(?:\.\d+)?)\s*([EW])?$/);
  if(!m)return null;let lat=+m[1],lon=+m[3];
