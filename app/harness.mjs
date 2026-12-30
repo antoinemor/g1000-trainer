@@ -4518,6 +4518,17 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
 {const A0=api.WPTS.filter(w=>w.kind==="APT"&&w.freqs),odd=A0.filter(a=>a.freqs.some(f=>f[0]==="Tower")!==!!a.towered).map(a=>a.id);A(A0.length>100&&!odd.length,A0.length+" airports: blue with a tower frequency, magenta without; not so: "+odd);
  A(["KPHL","KACY","KABE","KAVP","KWRI"].every(i=>api.wpt(i).towered),"a tower that has approach control too is a tower");const fuel=A0.filter(a=>!!a.fuel!==!!a.svc).map(a=>a.id);A(!fuel.length,"marks for fuel: "+fuel);
  const m=globalThis.aptMark;A(m({rwy:"04/22 4552FT"})===""&&m({rwy:"04/22 4552FT",rstr:1})==="R"&&m({heli:1})==="H"&&m({})==="?"&&m({rwyLen:3000})==="","a runway, R, H, or ? "+[m({rstr:1}),m({heli:1}),m({})]);}
+// --- Airspace on every map [guide p. 140] ---
+{const m=S.mfd,keep={lat:S.lat,lon:S.lon,page:m.page,k:m.rangeIdx,view:m.fplView,orient:m.orient,cat:m.catalog,at:m.catCursor,d:S.declutterLevel,inset:S.pfd.inset};let clock=1.45e10;
+ const see=()=>{api.setSimRate(1);const p=S.paused;S.paused=true;globalThis.__strokes=[];const cb=rafCb;rafCb=null;if(cb)cb(clock+=2000);const l=globalThis.__strokes.filter(x=>x[0]==="#1E90FF"&&[2.4,2.8].includes(x[1])).map(x=>x[1]);globalThis.__strokes=null;S.paused=p;return l;}; // the lines of class B and D
+ const both=name=>{S.declutterLevel=1;const on=see();S.declutterLevel=2;const off=see();S.declutterLevel=1;A(on.length>0&&!off.length,name+": "+on.length+" outlines"+", none at DCLTR-2");return on;};
+ api.clearPlan();S.fmsUnit="MFD";S.pfd.inset=false;S.wpe=S.fmsAsk=S.dtoWin=null;const w=api.wpt("KCDW");S.lat=w.lat;S.lon=w.lon;S.fpl=["KCDW","KTEB"];S.fplActive=0;m.orient="N-UP";m.rangeIdx=api.RANGE_STEPS.indexOf(20);
+ api.setMfdPage("FPL");m.fplView="NARROW";A(both("flight plan").includes(2.8),"class D dashed");m.fplView="WIDE";both("flight plan, wide");m.fplView="NARROW";
+ m.catalog=[{legs:["KCDW","KTEB"]}];m.catCursor=0;api.setMfdPage("FPLCAT");both("catalog");api.setMfdPage("NAVMAP");{const a=see().length;api.openDtoWindow(false,"KTEB");const b=see().length;A(b>a,"Direct-to window: "+a+" on the map, "+b+" with its own");S.dtoWin=null;S.wpe=null;}
+ api.setMfdPage("TRIP");both("Trip Planning");api.setMfdPage("PROC");S.proc.view="load";S.proc.kind="APR";S.procAirport="KCDW";Object.assign(S.proc,{idx:0,trans:0,stage:1,into:null});both("approach loading");S.proc.view="window";
+ // Once each: the page of the nearest airspaces draws its own
+ api.setMfdPage("NRSTAIRSPACE");{m.rangeIdx=api.RANGE_STEPS.indexOf(5);const l=see(),n=l.filter(x=>x===2.8).length;A(l.length>0&&n>0&&n<=3,"nearest airspaces: drawn once "+n);}
+ api.clearPlan();Object.assign(m,{page:keep.page,rangeIdx:keep.k,fplView:keep.view,orient:keep.orient,catalog:keep.cat,catCursor:keep.at});S.declutterLevel=keep.d;S.pfd.inset=keep.inset;S.lat=keep.lat;S.lon=keep.lon;console.log("ALL PASS (airspace on every map)");}
 
 // --- Flying the approach: SBAS, the minimums on the ALT knob, status box and messages ---
 {const a=S.afcs,keep=JSON.parse(JSON.stringify({afcs:S.afcs,lat:S.lat,lon:S.lon,hdg:S.hdg,trk:S.trk,alt:S.alt,altTrue:S.altTrue,vs:S.vs,pitch:S.pitch,roll:S.roll,tas:S.tas,ias:S.ias,gs:S.gs,throttle:S.throttle,windSpd:S.windSpd,cdiSource:S.cdiSource,crs:S.crs,altBug:S.altBug,demoAlt:S.demoAlt,refs:S.refs,timer:S.timer,setup:S.setup}));

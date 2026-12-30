@@ -931,9 +931,9 @@ function drawFPL(c){ if(S.awy&&S.awy.unit==="MFD")return drawAirwayPage(c);
  const wide=S.mfd.fplView==="WIDE",bx=wide?9:447,bw=wide?855:420,mb=wide?[0,315,440,371]:[0,0,440,686];
  {c.save();c.beginPath();c.rect(...mb);c.clip(); // the map goes under the list in the wide view [guide Fig 5-87]
   const cx=wide?220:180,cy=wide?505:470,scale=mb[3]/Math.max(RANGE_STEPS[S.mfd.rangeIdx]||20,0.1);
-  drawTerrain(c,...mb,cx,cy,scale,rotForOrient());drawTfrs(c,cx,cy,scale,rotForOrient(),RANGE_STEPS[S.mfd.rangeIdx]||20);
+  drawTerrain(c,...mb,cx,cy,scale,rotForOrient());drawAirspace(c,cx,cy,scale,rotForOrient(),mb);
   const names=drawAirways(c,cx,cy,scale,rotForOrient(),mb,RANGE_STEPS[S.mfd.rangeIdx]||20);
-  drawMapSymbols(c,cx,cy,scale,mb,[...names,[mb[2]-98,mb[1],mb[2],mb[1]+28],[mb[2]-80,658,mb[2],686]]);
+  drawMapSymbols(c,cx,cy,scale,mb,[...names,[mb[2]-98,mb[1],mb[2],mb[1]+28],[mb[2]-80,658,mb[2],686]]);drawAirspaceLabels(c);
   drawWxOverlay(c,cx,cy,scale,rotForOrient(),mb,wxProducts());
   drawOwnMarks(c,cx+S.mfd.panX,cy+S.mfd.panY,scale,{ring:686/4,k:S.mfd.rangeIdx,arc:true});if(windShown())drawWindVector(c,mb[2]-96,mb[1]+1);
   drawOwnshipMap(c,cx+S.mfd.panX,cy+S.mfd.panY,S.hdg+S.magvar-rotForOrient());
@@ -1169,10 +1169,10 @@ function procMapDraw(c,x,y,w,h,legs,at,o,own1){
  if(still){const f=S.mfd.ownMap;if(f.scale!==scale){const g=ptrGround();f.scale=scale;f.h=tall;ptrKeep(g);}cx=f.cx;cy=f.cy;}
  else{const[ox,oy]=proj(mid,0,0,scale,rotForOrient()),p=mapPan||S.mfd;cx=x+w/2-ox+p.panX;cy=y+h/2-oy+p.panY;}
  if(own1&&!still)S.mfd.ownMap={page:S.mfd.page,cx,cy,h:tall,scale,mid:[x+w/2,y+h/2],box:[x+20,y+PTR_BOX_H+12,x+w-20,y+h-30]};
- drawTerrain(c,x,y,w,h,cx,cy,scale,rotForOrient());if(o.under)o.under(cx,cy,scale);
+ drawTerrain(c,x,y,w,h,cx,cy,scale,rotForOrient());const pan=mapPan||S.mfd;if(o.under)o.under(cx,cy,scale);else drawAirspace(c,cx,cy,scale,rotForOrient(),[x,y,w,h],0,pan.panX,pan.panY); // as every map has it [guide p. 140]
  mapRoute=at||way.length<2?null:{pts:way,airways:o.airways};
  const names=drawAirways(c,cx,cy,scale,rotForOrient(),[x,y,w,h],RANGE_STEPS[k]);
- drawMapSymbols(c,cx,cy,scale,[x,y,w,h],[...names,[x+w-98,y,x+w,y+28],[x+w-80,y+h-26,x+w,y+h]]);mapRoute=null;
+ drawMapSymbols(c,cx,cy,scale,[x,y,w,h],[...names,[x+w-98,y,x+w,y+28],[x+w-80,y+h-26,x+w,y+h]]);mapRoute=null;if(!o.under)drawAirspaceLabels(c);
  {const wp=/^WPT/.test(S.mfd.page),small=w<400;drawOwnMarks(c,...proj(S,cx,cy,scale,rotForOrient()),scale,{ring:wp||small||/^NRST/.test(S.mfd.page)?0:tall/4,k});if(!wp&&!small&&windShown())drawWindVector(c,x+w-96,y+1);}
  drawOwnshipMap(c,cx,cy,S.hdg+S.magvar-rotForOrient());
  if(o.over)o.over(cx,cy,scale);
