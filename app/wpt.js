@@ -88,7 +88,7 @@ function wptNear(c,title,y,n,s){ gbox(c,WX0,y,270,title==="NEAREST VOR"?104:74,t
 // as in guide p. 168; of two, the first. The other words are the directory's [Fig 5-34]
 const RW_TOP={ASPH:["HARD","asphalt"],CONC:["HARD","concrete"],PEM:["HARD","asphalt"],TURF:["TURF","turf"],GRVL:["GRAVEL","gravel"],GRAVEL:["GRAVEL","gravel"],DIRT:["DIRT","dirt"],TRTD:["SEALED","treated"],SAND:["SOFT","sand"],WATER:["WATER","water"]};
 function wptRwys(a){ const m=/^(\S+)\s+(\d+)FT/.exec(a.rwy||""),L=a.rwys||(m?[[m[1],+m[2]]]:[]);
- return L.map(([id,len,wid,top,light,...e])=>({n:id.split("/"),len,wid,top:RW_TOP[(top||"").split("-")[0]]||["UNKNOWN",""],light:light||"UNKNOWN",e})); }
+ return L.map(([id,len,wid,top,light,p,q])=>({n:id.split("/"),len,wid,top:RW_TOP[(top||"").split("-")[0]]||["UNKNOWN",""],light:light||"UNKNOWN",e:[p,q]})); }
 // Named as in guide Table 5-5, which has no CTAF: a UNICOM frequency, MULTICOM, or OTHER [AIM Table 4-1-1, 4-1-2]
 const FREQ_NAMES={"D-ATIS":"ATIS","CLNC DEL":"CLEARANCE","Apch/Dep":"APPROACH",Emergency:"OTHER"},UNICOMS=[122.7,122.725,122.8,122.95,122.975,123,123.05,123.075];
 function wptFreqs(a){ const out=[],put=(n,f)=>{f=+f;if(f&&!out.some(x=>x[1]===f&&(x[0]===n||n==="OTHER")))out.push([n,f]);},l=a.freqs||(a.freq?[[a.towered?"Tower":"CTAF",a.freq]]:[]);
@@ -104,9 +104,10 @@ function wptFit(a,w=588,h=686){ const e=a?wptRwys(a).flatMap(r=>r.e).filter(Bool
  return{at,k:k<0?RANGE_STEPS.length-1:k}; }
 if(typeof globalThis!=="undefined")globalThis.wptFitTest={wptFit,wptRwys,wptGo};
 // Runways under the symbols: white, a dashed line in the middle, their names at the ends [guide Fig 5-33]
-function wptRunways(a){ const l=a?wptRwys(a).filter(x=>x.e[0]&&x.e[1]):[]; return l.length?{under:(cx,cy,sc)=>l.forEach(x=>{const[p,q]=x.e.map(e=>proj({lat:e[0],lon:e[1]},cx,cy,sc,rotForOrient())),w=Math.max((x.wid||75)/6076*sc,2);LN(c0,...p,...q,C.w,w);
+// Not where the airport's own map has them (drawAirportMaps)
+function wptRunways(a){ const l=a?wptRwys(a).filter(x=>x.e[0]&&x.e[1]):[],own=sc=>mapDecl()>2||!mapItemVisible(mapCfg().aviation.safeTaxi,686/sc); return l.length?{under:(cx,cy,sc)=>own(sc)&&l.forEach(x=>{const[p,q]=x.e.map(e=>proj({lat:e[0],lon:e[1]},cx,cy,sc,rotForOrient())),w=Math.max((x.wid||75)/6076*sc,2);LN(c0,...p,...q,C.w,w);
    if(w>4){c0.setLineDash([6,4]);LN(c0,...p,...q,C.blk,1);c0.setLineDash([]);}}),
-  over:(cx,cy,sc)=>{if(sc>130)l.forEach(x=>{const P=x.e.map(e=>proj({lat:e[0],lon:e[1]},cx,cy,sc,rotForOrient()));P.forEach((p,i)=>{const q=P[1-i],d=Math.hypot(p[0]-q[0],p[1]-q[1])||1,X=p[0]+(p[0]-q[0])/d*14,Y=p[1]+(p[1]-q[1])/d*12,w=txtW(c0,x.n[i],14)+6;rect(c0,X-w/2,Y-7,w,14,C.w,C.blk);txt(c0,x.n[i],X,Y,14,C.blk,"c");});});}}:{}; }
+  over:(cx,cy,sc)=>{if(sc>130&&own(sc))l.forEach(x=>{const P=x.e.map(e=>proj({lat:e[0],lon:e[1]},cx,cy,sc,rotForOrient()));P.forEach((p,i)=>{const q=P[1-i],d=Math.hypot(p[0]-q[0],p[1]-q[1])||1,X=p[0]+(p[0]-q[0])/d*14,Y=p[1]+(p[1]-q[1])/d*12,w=txtW(c0,x.n[i],14)+6;rect(c0,X-w/2,Y-7,w,14,C.w,C.blk);txt(c0,x.n[i],X,Y,14,C.blk,"c");});});}}:{}; }
 // The Airport Directory's text: what there is of it here, a white label and cyan values [guide Fig 5-34]
 function wptDirText(a){ const F={},out=[],add=(l,t)=>{if(t)out.push([l,t]);};
  for(const[n,f]of wptFreqs(a))(F[n]||=[]).push(wptFreq(f));

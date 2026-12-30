@@ -151,6 +151,16 @@ a.setState({ cdiSource: "GPS" });
   const w = createG1000(), said = f => { try { f(); return ""; } catch (e) { return e instanceof TypeError ? e.message : "?"; } };
   A(/lat, lon/.test(said(() => w.setNavData({ points: [{ id: "X" }] }))) && /five/.test(said(() => w.setNavData({ obstacles: [1, 2] }))) && /bbox/.test(said(() => w.setNavData({ map: { meta: {} } }))) && /point/.test(said(() => w.setNavSource({}))), "nav data of the wrong shape is refused");
   A(/localizer/.test(said(() => w.setNavData({ localizers: [{ apt: "KAAA", rwy: "18", freq: 110.3 }] }))), "and a localizer without its antenna, course and width");
+  // A host's own airport maps: drawn at close range where its airport is, the wrong shape refused
+  { const q = createG1000(), map = { at: [39.5, -104.8], twy: [["A", [0, 0, 400, 0, 0, 30, -400, 0]]], apron: [["", [0, 60, 300, 0, 0, 200, -300, 0]]], hot: [["1", [0, 0, 50, 0, 0, 50]]] };
+    A(["{}", '{"at":[1]}', '{"at":[1,2],"twy":[["A",[1,2,3]]]}'].every(m => /airport map/.test(said(() => q.setNavData({ airportMaps: { KAAA: JSON.parse(m) } })))), "an airport map without its place or its outlines is refused");
+    const m = q.state.mfd, fills = () => { let n = 0; const c = new Proxy(ctx2d(), { get: (t, k) => k === "fill" ? () => { n++; } : t[k] }); q.drawMFD(c); return n; };
+    q.setNavData({ points: [{ id: "KAAA", kind: "APT", lat: 39.5, lon: -104.8 }], airportMaps: {} }); q.setState({ lat: 39.5, lon: -104.8 }); m.page = "NAVMAP"; m.rangeIdx = 8; const none = fills();
+    q.setNavData({ airportMaps: { KAAA: map } }); A(fills() === none + 2, "a host's airport map: its taxiways and aprons, " + none + " and " + fills()); q.setNavData({ airportMaps: {} }); A(fills() === none, "{} is none");
+    const full = { at: [39.5, -104.8], way: [["B", 15, [0, 0, 300, 0]]], bldg: [["TERMINAL", [0, 90, 200, 0, 0, 80, -200, 0]]], hold: [[100, -8, 0, 16]] };
+    q.setNavData({ airportMaps: { KAAA: full } }); A(fills() === none + 1, "buildings, holding lines, taxiways by their centre line");
+    A(["way", "hold", "bldg"].every(k => /airport map/.test(said(() => q.setNavData({ airportMaps: { KAAA: { at: [39.5, -104.8], [k]: [["B", 0]] } } })))), "and refused in the wrong shape");
+    q.destroy(); }
   w.setNavData({ localizers: [{ apt: "KAAA", rwy: "18", freq: 110.3, lat: 39.49, lon: -104.8, t: 180, w: 5, thr: [39.51, -104.8, 5000], gs: [3, 50] }] });
   A(true, "a host's localizer is taken");
   A(w.waypoint("KCDW").elev === 172 && w.waypoint("KCDW").city === "CALDWELL NJ" && !w.waypoint("KAAA"), "a page that gives none keeps the bundled data"); w.destroy();

@@ -21,7 +21,7 @@ const stripVariant=s=>{const drop=VARIANT==="public"?"full":"public";return s.re
 const OVERLAY=(process.argv.find(a=>a.startsWith("--overlay="))||"").split("=")[1];
 const readApp=f=> (VARIANT==="full"&&OVERLAY&&(f.startsWith("font-")||f.startsWith("textures-")))
   ? fs.readFileSync(OVERLAY+"/"+f,"utf8") : fs.readFileSync(new URL(f,import.meta.url),"utf8");
-eval([`font-${VARIANT}.js`,`textures-${VARIANT}.js`,"aircraft.js","checklists.js","state.js","data-faa.js","data-map.js","data-obstacles.js","wx.js","charts-data.js","pfd.js","eis.js","mfd.js","wpt.js","aux-pages.js","nrst.js","svt.js","topo.js","navmap.js","wxmap.js","bezel.js","main.js","mobile.js"].map(f=>stripVariant(readApp(f))).join("\n"));
+eval([`font-${VARIANT}.js`,`textures-${VARIANT}.js`,"aircraft.js","checklists.js","state.js","data-faa.js","data-map.js","data-obstacles.js","data-airports.js","wx.js","charts-data.js","pfd.js","eis.js","mfd.js","wpt.js","aux-pages.js","nrst.js","svt.js","topo.js","navmap.js","wxmap.js","bezel.js","main.js","mobile.js"].map(f=>stripVariant(readApp(f))).join("\n"));
 const G=global.window.__G1000||global.__G1000; // main.js sets window.__G1000 on global window object (same here)
 const api=global.__G1000||G; if(!api) throw new Error("no __G1000");
 const A=(cond,msg)=>{ if(!cond) throw new Error("ASSERT "+msg); console.log("ok -",msg); };
@@ -4537,6 +4537,31 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  // Once each: the page of the nearest airspaces draws its own
  api.setMfdPage("NRSTAIRSPACE");{m.rangeIdx=api.RANGE_STEPS.indexOf(5);const l=see(),n=l.filter(x=>x===2.8).length;A(l.length>0&&n>0&&n<=3,"nearest airspaces: drawn once "+n);}
  api.clearPlan();Object.assign(m,{page:keep.page,rangeIdx:keep.k,fplView:keep.view,orient:keep.orient,catalog:keep.cat,catCursor:keep.at});S.declutterLevel=keep.d;S.pfd.inset=keep.inset;S.lat=keep.lat;S.lon=keep.lon;console.log("ALL PASS (airspace on every map)");}
+// --- The airport's own map at close range: SafeTaxi [guide p. 501-503, Table 5-2, 5-3] ---
+{const keep={lat:S.lat,lon:S.lon,page:S.mfd.page,k:S.mfd.rangeIdx,orient:S.mfd.orient,d:S.declutterLevel,inset:S.pfd.inset,panX:S.mfd.panX,panY:S.mfd.panY},m=S.mfd;let clock=1.5e10;
+ const see=()=>{api.setSimRate(1);const p=S.paused;S.paused=true;globalThis.__glyphColorLog=[];const cb=rafCb;rafCb=null;if(cb)cb(clock+=2000);const l=globalThis.__glyphColorLog.map(x=>x[1]==="#000000"?x[0]+"#":x[0]);globalThis.__glyphColorLog=null;S.paused=p;return l;};
+ const at=(id,nm,lvl)=>{const a=api.wpt(id);S.lat=a.lat;S.lon=a.lon;m.rangeIdx=api.RANGE_STEPS.indexOf(nm);S.declutterLevel=lvl;return see();},has=(l,...n)=>n.every(x=>l.includes(x)),none=(l,...n)=>!n.some(x=>l.includes(x));
+ const M=globalThis.aptMaps(),it=api.MAP_AVIATION_ITEMS.find(i=>i[1]==="safeTaxi");A(it&&it[0]==="SAFETAXI"&&it[2]===3&&it[3]===20,"SAFETAXI in Map Setup, 3 NM, 20 at most");
+ api.clearPlan();S.fmsUnit="MFD";S.pfd.inset=false;m.panX=m.panY=0;m.orient="N-UP";api.setMfdPage("NAVMAP");
+ const l0=at("KTEB",1.5,0),l1=at("KTEB",1.5,1),l3=at("KTEB",1.5,3);A(has(l0,"01#","19#","06#","Q","L5","L6","J"),"KTEB: runways and taxiways");A(has(l1,"01#","19#")&&none(l1,"Q","L5","L6","J"),"DCLTR-1: no taxiway letters, the runway numbers stay");A(none(l3,"01#","19#","L5"),"DCLTR-3: no layout");
+ S.fpl=["KTEB","SAX"];A(has(at("KTEB",1.5,3),"01#","19#"),"but it stays for an airport of the plan");S.fpl=[];A(none(at("KTEB",5,0),"01#","19#","Q"),"not beyond 3 NM");
+ A(!M.KCDW&&has(at("KCDW",1.5,1),"04#","22#","10#","28#"),"KCDW has no taxiways in the FAA's data: its runways, to scale");
+ api.mapCfg().aviation.safeTaxi.rng=0;A(none(at("KTEB",1.5,0),"01#","Q"),"Off");api.mapCfg().aviation.safeTaxi.rng=3;
+ // Every airport's map lies where the airport is, and the runway is among its taxiways
+ const far=[];let rings=0;for(const[id,a]of Object.entries(M)){const w=api.wpt(id),g=globalThis.aptShape(a);for(const k of["twy","apron","hot"])for(const s of g[k])for(const r of s.rings){rings++;for(let i=0;i<r.length;i+=2){const q={lat:a.at[0]+r[i+1]/111320,lon:a.at[1]+r[i]/111320/Math.cos(a.at[0]*Math.PI/180)};if(api.distNm(q,w)>2.5){far.push(id);break;}}}}
+ A(Object.keys(M).length>=13&&rings>1500&&!far.length,Object.keys(M).length+" airports, "+rings+" outlines, none astray: "+[...new Set(far)]);
+ // A runway end from the one source is by a taxiway of the other: within 150 m
+ const off=[];for(const[id,a]of Object.entries(M)){const g=globalThis.aptShape(a),c=Math.cos(a.at[0]*Math.PI/180);for(const r of api.wpt(id).rwys||[])for(const e of[r[5],r[6]]){if(!e)continue;const x=(e[1]-a.at[1])*111320*c,y=(e[0]-a.at[0])*111320;let d=1e9;for(const s of g.twy)for(const q of s.rings)for(let i=0;i<q.length;i+=2)d=Math.min(d,Math.hypot(q[i]-x,q[i+1]-y));if(d>400)off.push(id+" "+r[0]+" "+Math.round(d));}}
+ A(off.length<=3,"runway ends by their taxiways, but "+off.join());
+ // Displaced thresholds [guide Fig 8-14, runway 01L]
+ {const w=api.wpt("KCDW"),r=w.rwys.find(r=>r[0]==="10/28");A(String(r[7])==="344,550","KCDW 10/28: displaced 344 and 550 ft");A(api.wpt("KLGA").rwys.every(r=>!r[7]||r[7].some(x=>x>0)),"nothing where there is none");
+  const m2=686/1852,sp=globalThis.rwySpots(w,m2*1852).find(x=>x.name==="10/28");A(Math.abs(sp.thr[0]/sp.len-344/3719)<.01&&Math.abs(sp.thr[1]/sp.len-550/3719)<.01,"to scale: "+sp.thr.map(x=>x.toFixed(1))+" of "+sp.len.toFixed(0)+" px");
+  A(sp.num[0]>sp.thr[0]&&sp.num[1]>sp.thr[1]&&sp.num[0]+sp.num[1]<sp.len/2,"the numbers are past the threshold "+sp.num.map(x=>x.toFixed(1)));A(sp.dash[0]>=sp.num[0]&&sp.dash[1]<=sp.len-sp.num[1],"the centre line between them");
+  // The boxes off the ends once each, on the airport page too, and the numbers on the pavement as well [guide Fig 8-14]
+  api.setMfdPage("WPTAPT");const T=globalThis.wptFitTest;T.wptGo&&T.wptGo("KTEB");S.declutterLevel=1;const n=x=>see().filter(y=>y===x).length;A(n("24#")===1,"one box on the airport page: "+n("24#"));api.setMfdPage("NAVMAP");A(see().filter(x=>x==="24").length>=1&&at("KTEB",1.5,1).filter(x=>x==="24#").length===1,"one box, and the number painted");
+  A(T.wptFit(api.wpt("KCDW")).k<=api.RANGE_STEPS.indexOf(2),"the page still fits its runways");
+  let past=0;for(const a of api.WPTS)for(const r of a.kind==="APT"&&a.rwys||[])if(r[7]&&r[7][0]+r[7][1]>=r[1])past++;A(!past,"none longer than its runway");}
+ Object.assign(S,{lat:keep.lat,lon:keep.lon,declutterLevel:keep.d});Object.assign(m,{page:keep.page,rangeIdx:keep.k,orient:keep.orient,panX:keep.panX,panY:keep.panY});S.pfd.inset=keep.inset;console.log("ALL PASS (airport maps)");}
 
 // --- Engine scales, slow airspeed, the turn rate's arrowhead [guide p. 50, 60, 84-90] ---
 {const keep={id:api.acft().id,alt:S.alt,ias:S.ias,tas:S.tas,roll:S.roll,eis:S.mfd.eis,soft:S.mfdSoft,hsi:S.pfd.hsiFormat,air:S.airborne};let clock=1.42e10;

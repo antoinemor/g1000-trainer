@@ -45,7 +45,7 @@ Manual runs: Actions → "Data cycle update" → Run workflow, with
 dispatch only commits when run from `main`.
 
 Out of scope for the pipeline: npm release and site deploy (private
-pin-bump) remain deliberate maintainer steps, as do map/obstacle/terrain
+pin-bump) remain deliberate maintainer steps, as do map/obstacle/terrain/airport-map
 data (slower cadence, separate fetchers). CIFP redistribution carries an
 error-notification obligation — subscribe to FAA Safety Alerts for the
 cycle. Training only, NOT for navigation; the in-app cycle label is the

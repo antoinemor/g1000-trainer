@@ -706,6 +706,7 @@ function mapSymbolItem(p){ const cfg=mapCfg(),av=cfg.aviation;
 function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
  const rot=rotForOrient(),mx=clip?clip[0]:151,my=clip?clip[1]:56,mw=clip?clip[2]:873,mh=clip?clip[3]:686;
  const cfg=mapCfg(),effNm=itemNm||mh/Math.max(scale,0.01); // inset: two levels sooner [guide]
+ const signs=mapItemVisible(cfg.aviation.safeTaxi,effNm)?drawAirportMaps(c,cx,cy,scale,rot,[mx,my,mw,mh]):[]; // under the plan
  // The plan: 3 wide, white with gray edges, the leg flown magenta with black ones [guide Table 5-7, Fig 5-14]
  // inactive legs white, active leg magenta [guide]
  // Vectors to final: one line, the final approach course extended to the FAF
@@ -796,7 +797,7 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
  const baseObstacles=mapLabelObstacles;mapLabelObstacles=[];
  const[ox,oy]=proj(S,cx,cy,scale,rot);
  placeMapLabels(c,labs,syms,
-  [[ox-12,oy-16,ox+12,oy+16],...baseObstacles,...(extraObstacles||[])],
+  [[ox-12,oy-16,ox+12,oy+16],...baseObstacles,...signs,...(extraObstacles||[])],
   [mx,my,mx+mw,my+mh],14,{APT:13,VOR:10,NDB:13,FIX:13,USER:8}); // NDB 13: redrawn ellipse half-width 10.5 would touch label at 10; APT 13 clears the Large disc
  // The name of an airway that is part of the plan, on its longest leg [guide Fig 5-61, 5-65]
  for(const a of route?route.airways||[]:S.airways.map(a=>({id:a.id,pts:S.fpl.slice(Math.max(a.start-1,0),a.start+a.len).map(wpt).filter(Boolean)}))){

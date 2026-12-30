@@ -58,17 +58,27 @@ removes obstacles at -2/-3 (Table 5-3).
   but tiling, licensing checks and a shaded-relief renderer for the
   100 NM region are a separate batch; obstacle colours above do not
   depend on it because DOF carries AMSL tops.
-- **SafeTaxi.** Taxiway geometry is Garmin's proprietary SafeTaxi
-  database (Table 5-2: default range 3 NM); there is no public FAA
-  vector source in the bundle, and the nav data carries only the
-  longest runway's length/alignment — no threshold coordinates, widths
-  or taxiways — so a scaled airport plan view would be invented
-  geometry. The public substitute already ships: FAA airport-diagram
-  plates for KCDW/KTEB/KHPN via SHW CHRT → INFO (not georeferenced,
-  labelled NOT TO SCALE).
 - **Gray (safe) obstacle tier.** It needs the OBSTACLE map-setup
   feature on; the map-setup panel is display-only, so no toggle was
   invented. `obstacleColor()` implements the gray tier for when a
   setup editor lands.
 - **Obstacle height labels.** Not shown; symbol + colour only, per
   App. F. Exact label behaviour on the legacy unit is unverified.
+
+## Airport maps (SafeTaxi, guide p. 501-503)
+
+`app/data-airports.js`, by `tools/fetch_airport_maps.py`: taxiways,
+aprons and hot spots from the FAA's Airport Mapping layers (ADDS open
+data, for public use), 13 airports of the bundled region. Shown up to
+SAFETAXI in Map Setup, 3 NM by default, 20 NM at most (Table 5-2).
+Runways are drawn to scale at every airport, from the ends and widths in
+the NASR data, with their displaced thresholds. DCLTR-1 takes the names of taxiways and ramps away,
+DCLTR-3 the layout, but not of an airport in the flight plan (p. 502).
+
+- [U] Colours are read off Fig 8-14; which names give way when they
+  would overlap, and how a turf runway looks, are not in the guide.
+- Buildings and holding lines are not in the FAA's layers. They are drawn
+  when a host gives them (`bldg`, `hold`); what the pointer says over them
+  is not.
+- Few airports are mapped yet, the larger ones first: not KCDW or KMMU.
+  Run the tool again for more; the scheduled data update does not.
