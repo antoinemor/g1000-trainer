@@ -1673,7 +1673,7 @@ console.log("ALL PASS (charts)");
  A(seen.join()==="time,dir,start,vglide,vglide.on,vr,vr.on,vx,vx.on,vy,vy.on,minsMode,mins","REFERENCES: the large knob stops at every field "+seen);
  R.field="vglide";const g0=R.vglide;turn(1);ent();A(R.vglide===g0+1&&R.field==="vglide.on","ENT goes from the speed to its ON/OFF field [guide p. 51]");R.vglide=g0;
  turn(-1);A(R.on.vglide===false&&R.on.vr,"small knob left: GLIDE OFF, only GLIDE");turn(1);A(R.on.vglide===true,"small knob right: ON");big(1);A(R.field==="vr","then the next speed");
- R.field="minsMode";R.minsMode="OFF";turn(1);ent();A(R.minsMode==="BARO"&&R.field==="mins","MINIMUMS: BARO, ENT goes to the altitude [guide p. 77]");big(-1);turn(-1);A(R.minsMode==="OFF","and OFF again");
+ R.field="minsMode";R.minsMode="OFF";turn(1);ent();A(R.minsMode==="BARO"&&R.field==="mins","MINIMUMS: BARO, ENT goes to the altitude [guide p. 77]");{const m=R.mins;R.mins=0;turn(-1);const lo=R.mins;turn(1);turn(1);A(lo===0&&R.mins===20,"from 0, 10 ft at a time "+R.mins);R.mins=16000;turn(1);A(R.mins===16000,"16,000 at most");R.mins=m;}big(-1);turn(-1);A(R.minsMode==="OFF","and OFF again");
  Object.assign(T,{running:false,elapsed:0,mode:"UP",preset:0});R.field="time";
  // The time is entered place by place, hours, minutes and seconds
  turn(1);A(S.num?.unit==="PFD"&&S.num.ch.join("")==="00:00:00"&&T.elapsed===0,"the small knob opens the timer's time");
@@ -2749,12 +2749,12 @@ console.log("ALL PASS (NRST/TMR)");
  key("PROC");S.proc.option=3;api.entPress();api.entPress();api.entPress();
  A2(S.proc.stage===3&&S.refs.minsMode==="OFF","minimums, OFF");
  small(1);A2(S.refs.minsMode==="BARO","small knob: BARO");api.entPress();A2(S.proc.stage===3&&S.proc.mf===1,"ENT: the altitude");
- small(1);A2(S.num&&S.num.ch.join("")==="00500FT","the small knob starts the entry");big(1);big(1);small(1);big(1);small(1);small(1);
- api.entPress();A2(S.refs.mins===620&&S.proc.stage===4,"place by place, 620 ft, then LOAD? "+S.refs.mins);
+ small(1);A2(!S.num&&S.refs.mins===510,"the small knob: 10 ft, not digit by digit "+S.refs.mins);small(-1);for(let i=0;i<12;i++)small(1);
+ api.entPress();A2(S.refs.mins===620&&S.proc.stage===4,"620 ft, then LOAD? "+S.refs.mins);
  big(1);A2(S.procCursor===1&&S.proc.stage===4,"the large knob goes on to ACTIVATE? [guide p. 243]");big(-1);A2(S.procCursor===0,"and back to LOAD?");
  big(-1);A2(S.proc.stage===3&&S.proc.mf===1,"and back to the altitude");big(-1);small(-1);A2(S.refs.minsMode==="OFF"&&S.proc.mf===0,"and OFF again");
  small(1);small(1);small(1);A2(S.refs.minsMode==="TEMP COMP","TEMP COMP");api.entPress();api.entPress();A2(S.proc.mf===2,"ENT twice: the temperature");
- small(1);A2(S.num.ch.join("")==="+15°C","from 15 degrees");api.numType("x");small(1);api.entPress();A2(S.refs.minsTemp===-15&&S.proc.stage===4,"below zero "+S.refs.minsTemp);
+ small(1);A2(!S.num&&S.refs.minsTemp===16,"a degree at a time, from 15");for(let i=0;i<31;i++)small(-1);api.entPress();A2(S.refs.minsTemp===-15&&S.proc.stage===4,"below zero "+S.refs.minsTemp);
  A2(Math.abs(api.tempAlt(7800,6187,25)-7679)<4&&Math.abs(api.tempAlt(1500,2457,-59)-1193)<6,"compensated as in guide Fig 5-102 and 2-41: "+api.tempAlt(7800,6187,25).toFixed(0)+" "+api.tempAlt(1500,2457,-59).toFixed(0));
  A2(api.minsAlt("KHPN")>620,"cold: higher than the published one "+api.minsAlt("KHPN"));S.refs.minsMode="OFF";
  // Missed approach
@@ -3827,7 +3827,7 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  A(JSON.stringify([S.proc,S.fpl])===P0&&S.procAirport==="KCDW","what is loaded, or being loaded, is left alone");
  soft("STAR");A(shows(see(),"WPT - ARRIVAL INFORMATION","ARRIVAL"),"arrivals");
  soft("APR");l=see();A(shows(l,"WPT - APPROACH INFORMATION","APPROACH","MINIMUMS","PRIMARY FREQUENCY","SEQUENCE")&&!l.includes("APPROACH CHANNEL"),"approaches");
- {const R={...S.refs};A(S.mfd.cursorOn&&W().f==="id","the cursor is on the identifier");big(1,3);key("ENT");key("ENT");A(W().p.stage===3,"minimums "+W().p.stage);small(1);A(S.refs.minsMode!=="OFF","on: "+S.refs.minsMode);key("ENT");small(1);A(S.num&&S.num.key==="mins","digit by digit");small(1);key("ENT");A(!S.num&&W().p.stage===4,"then the sequence "+W().p.stage);Object.assign(S.refs,R);}
+ {const R={...S.refs};A(S.mfd.cursorOn&&W().f==="id","the cursor is on the identifier");big(1,3);key("ENT");key("ENT");A(W().p.stage===3,"minimums "+W().p.stage);small(1);A(S.refs.minsMode!=="OFF","on: "+S.refs.minsMode);key("ENT");const m0=S.refs.mins;small(1);A(!S.num&&S.refs.mins===m0+10,"10 ft up");key("ENT");A(!S.num&&W().p.stage===4,"then the sequence "+W().p.stage);Object.assign(S.refs,R);}
  {const at=W().at;see();small(1,2);A(W().seq>1&&W().at>=at,"it scrolls "+W().at+" of "+W().seq);}
  soft("INFO-1");A(W().v==="INFO-1","INFO goes back to the airport");
  {const r=api.wptRows("WPTAPT").find(w=>!api.procList(w.id,"APR").length);open("WPTAPT",r.id);A(api.mfdSoftState("APR")==="dim","none here: APR is dim");}

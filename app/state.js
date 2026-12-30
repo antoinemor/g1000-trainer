@@ -117,7 +117,7 @@ const S={
   trafficMode:"OPERATE",strmMode:"CELL",wxMode:"METAR"},
  setup:{...SETUP_DEFAULTS},
  vnv:{wpt:null,alt:null,offset:0,fpa:2.5,now:null,at:null,down:null,seen:[],edit:false,field:0,active:true,set:false,plan:false,on:null,done:null,held:null,ack:false,coupled:false,immediate:false,nonPathAt:0,nonPathDev:0,prevVdev:null}, // coupled = a descent has been flown on the path: the next ones are not asked about; active = VNV guidance enabled (ENBL VNV); on until canceled [guide p. 231]; set = waypoint chosen by hand, plan = at the altitude it has in the plan; on = being descended to; done = the last one leveled off at
- altAlert:{bug:null,phase:"",at:-9},alerts:[],timer:{running:false,elapsed:0,mode:"UP",preset:0},refs:{...AIRCRAFT["182T"].speeds,mins:500,field:"start",on:{vglide:true,vr:true,vx:true,vy:true},minsMode:"OFF",minsTemp:null},backlight:Object.fromEntries(["PFD DSPL","PFD KEY","MFD DSPL","MFD KEY"].map(k=>[k,{mode:"AUTO",pct:100}])),pfdPanel:null,pfdMenu:null,alertMsg:"",
+ altAlert:{bug:null,phase:"",at:-9},alerts:[],timer:{running:false,elapsed:0,mode:"UP",preset:0},refs:{...AIRCRAFT["182T"].speeds,mins:0,field:"start",on:{vglide:true,vr:true,vx:true,vy:true},minsMode:"OFF",minsTemp:null},backlight:Object.fromEntries(["PFD DSPL","PFD KEY","MFD DSPL","MFD KEY"].map(k=>[k,{mode:"AUTO",pct:100}])),pfdPanel:null,pfdMenu:null,alertMsg:"",
  demoMode:"TRK FPL+V",demoOverlayUntil:0,demoHdg:360,demoAlt:3000,seqSuspended:false,dtoFrom:null,dtoIndex:null,dtoCourse:null, // demo setup [E enum MANUAL/TRK FPL/TRK FPL+V gains §6; default MANUAL here so HDG bug steers no-input, trainer param default is TRK FPL+V - flagged]
  vol:{nav:[5,5],com:[5,5]},navId:[false,false],comSq:[false,false], // audio state only, no numeric display on GDU [scale U]
  // GMA 1347 audio panel [guide sec.4, Fig 4-2]: mic = transmitter
@@ -1543,9 +1543,8 @@ const MINS=["OFF","BARO","TEMP COMP"],minsApt=()=>aprLoaded()?aprLoaded().apt:S.
 const minsLast=()=>MINS.indexOf(S.refs.minsMode); // the fields after it: the altitude, and the temperature
 const minsAlt=apt=>S.refs.minsMode==="TEMP COMP"&&S.refs.minsTemp!=null?Math.round(tempAlt(S.refs.mins,(wpt(apt||minsApt())||{}).elev||0,S.refs.minsTemp)):S.refs.mins;
 function minsMode(d){ S.refs.minsMode=MINS[clamp(minsLast()+d,0,2)]; }
-function minsOpen(unit,k,next){ const R=S.refs; // 0 to 16,000 ft, -59 to 59 degrees [guide p. 77]
- if(k===1)numOpen(unit,"mins","00000..",altText(R.mins),v=>{R.mins=clamp(v,0,16000);next();});
- else numOpen(unit,"minsTemp","+00..",signed(R.minsTemp??15,2)+"\u00b0C",v=>{R.minsTemp=clamp(v,-59,59);next();}); }
+function minsTurn(k,d){ const R=S.refs; // the small knob selects: 0 to 16,000 ft, -59 to 59 degrees [guide p. 77, 242]; by 10 ft [CFII]
+ if(k===1)R.mins=clamp(R.mins+10*d,0,16000); else R.minsTemp=clamp((R.minsTemp??15)+d,-59,59); }
 function procTune(){ const L=aprLoaded(),f=L&&+L.freq; if(!f)return;
  // and sets the Selected Course; with GPS on the CDI it shows with the next NAV source
  S[S.cdiSource==="GPS"?"crsKept":"crs"]=Math.round(L.p.crs??finalCourse());
@@ -1837,7 +1836,7 @@ function procTurn(d){ const P=S.proc;
  else if(procField(P.kind,P.stage)==="rwy")P.rwy=clamp((P.rwy||0)+d,0,rwysOf(procSel()).length-1);
  else if(procField(P.kind,P.stage)==="trans"){ const p=procSel(),n=p?(p.trans||[]).length:0;
   P.trans=clamp(P.trans+d,0,Math.max(n-1,0)); }
- else if(P.stage===3&&P.kind==="APR"){ if(P.mf)minsOpen(S.fmsUnit,P.mf,procEnt); else minsMode(d); }
+ else if(P.stage===3&&P.kind==="APR"){ if(P.mf)minsTurn(P.mf,d); else minsMode(d); }
  else if(P.stage===4){ S.procCursor=clamp(S.procCursor+d,0,P.kind==="APR"?1:0); } }
 // The next or the last field that has something to choose
 function procNextField(d){ const P=S.proc,p=procSel(); d=Math.sign(d);
