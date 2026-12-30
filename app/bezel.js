@@ -273,7 +273,7 @@ function buildUnit(unit,isPFD){
  makeKnob(unit,1338,516,66,"RANGE — turn: range; push: pointer on and off, the arrows or I/J/K/L move it",
   (d)=>{ const isPFD=onPfd(unit); if(isPFD)turnRange(true,d); // PFD RANGE = inset range
    else if(S.mfd.chart){const m=mfdSoftInit();
-    m.chartZoom=clamp(m.chartZoom*(d>0?1.25:0.8),0.6,4);}
+    m.chartZoom=clamp(m.chartZoom*(d>0?0.8:1.25),0.6,4);} // clockwise shows more, as on a map [CFII]
    else turnRange(false,d); },
   ()=>{ const isPFD=onPfd(unit); if(isPFD){S.pfd.insetPan=!S.pfd.insetPan; // PUSH PAN on PFD inset [guide]
     if(!S.pfd.insetPan){S.pfd.insetPanX=0;S.pfd.insetPanY=0;} return;}
