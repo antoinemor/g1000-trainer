@@ -307,6 +307,20 @@ def in_us(lat, lon):
     170E are in, and tile longitudes wrap (docs/us-data.md)."""
     return 13 <= lat <= 72 and (lon <= -60 or lon >= 170)
 
+def add_legs(procdb, legs):
+    """The legs without a fix, into the procedures themselves as `more`: what addLegs() of the app does
+    with FAA_LEGS, for the tiles."""
+    for apt, entry in legs.items():
+        for kind, of in entry.items():
+            procs = procdb.setdefault(apt, {"APR": [], "ARR": [], "DEP": []}).setdefault(kind, [])
+            for cifp, x in of.items():
+                p = next((q for q in procs if q["cifp"] == cifp), None)
+                if kind != "APR":
+                    if not p: p = {"name": cifp, "cifp": cifp, "legs": [], "trans": []}; procs.append(p)
+                    for k in ("rwys", "transLegs"): p[k] = {**{n: [] for n in x[k]}, **p.get(k, {})}
+                    p["trans"] = [*p["trans"], *(n for n in x["transLegs"] if n not in p["trans"])]
+                if p: p["more"] = x
+
 def arc_centers(cifp):
     """Where arcs are flown around: {(identifier, region, section, airport or None): (lat, lon)}. A
     navaid's DME where it has one [ARINC 424 4.1.2, 4.1.4]."""
@@ -359,7 +373,7 @@ def mark_duplicates(points, procdb, airways):
             return (p["lat"] - lat) ** 2 + (dlon * math.cos(math.radians(lat))) ** 2
         return min(group, key=d2)["id"]
     def fix_list(ids, at):
-        return [resolve(f, at["lat"], at["lon"]) if at else f for f in ids]
+        return [resolve(f, at["lat"], at["lon"]) if at and f[0] != "~" else f for f in ids]
     def fix_dict(d, at):
         return {resolve(k, at["lat"], at["lon"]) if at else k: v for k, v in d.items()}
     for apt, entry in procdb.items():
@@ -370,6 +384,10 @@ def mark_duplicates(points, procdb, airways):
                     if k in p: p[k] = fix_list(p[k], at)
                 for k in ("transLegs", "rwys"):
                     if k in p: p[k] = {t: fix_list(v, at) for t, v in p[k].items()}
+                m = p.get("more")
+                if isinstance(m, dict): p["more"] = {"legs": fix_list(m["legs"], at), **{k: {t: fix_list(v, at) for t, v in m[k].items()} for k in ("rwys", "transLegs")}}
+                elif m: p["more"] = fix_list(m, at)
+
                 for a in p.get("arcs", []): a[:2] = fix_list(a[:2], at)
                 for k in ("alt", "missedAlt"):
                     if k in p: p[k] = fix_dict(p[k], at)
@@ -386,6 +404,12 @@ def mark_duplicates(points, procdb, airways):
         awy["f"] = [resolve(f, awy["p"][2 * i + 1], awy["p"][2 * i])
                     for i, f in enumerate(awy["f"])]
     return points
+
+def finish_us(points, procdb, legs, airways):
+    """The US dataset's last step: the app adds the legs without a fix to the bundled region itself
+    (FAA_LEGS), a tile has to come with them. Then identifiers that repeat are told apart."""
+    add_legs(procdb, legs)
+    return mark_duplicates(points, procdb, airways)
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--cycle", required="--localizers" not in sys.argv,
@@ -795,7 +819,7 @@ def main():
             "unresolvedLegs": bad[:20]}
     if lost: print(len(lost), "arcs without a center, straight:", "; ".join(lost[:10]))
     if a.us:
-        mark_duplicates(wpts, procdb, airways)
+        finish_us(wpts, procdb, legs_out, airways)
         meta["centre"] = None; meta["counts"]["points"] = len(wpts)
         meta["unresolvedLegs"] = bad[:20]
         dest = a.out_json or "us-nav.json"
