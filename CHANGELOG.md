@@ -77,6 +77,11 @@ until told) are in the procedures, as they are in the bundled region. Without th
 RWY 08 missed approach at KBUR went straight to VTU, and departures that begin with vectors
 had no vectors. They are in the tiles from their next build on.
 
+Fly-over waypoints: a procedure's are flown over before the turn, and the next leg is
+joined after it (SPHNX in KEKS's ENNIS TWO). The corner was cut as at any other. `over`
+in a procedure lists them; the importer writes it. The bundled region has none, the US
+tiles get theirs with their next build.
+
 ## 0.15.0 — 2026-12-30
 
 ### Flying

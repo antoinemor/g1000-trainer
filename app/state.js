@@ -906,10 +906,12 @@ function turnArc(a,w,b){ const inb=brgTo(w,a)+180,t=angDiff(brgTo(w,b),inb),k=Ma
  const v=Math.max(S.gs,60),lead=Math.min(v*v/(11.26*Math.tan(turnBank()*Math.PI/180))/6076*k,distNm(a,w)*.45,distNm(w,b)*.45),r=lead/Math.tan(Math.abs(t)/2*Math.PI/180),s=t>0?1:-1;
  const mid=destPt(destPt(w,inb+180,lead),inb+90*s,r),n=2*Math.max(1,Math.ceil(Math.abs(t)/16)),pts=[]; for(let i=0;i<=n;i++)pts.push(destPt(mid,inb-90*s+t*i/n,r));
  return{lead,pts}; }
+// A fly-over waypoint of a procedure: over it first, then the turn [ARINC 424 5.17; AIM 1-1-17]
+const flyOver=i=>Object.values(S.proc.loaded).some(L=>L&&((L.p||L).over||[]).includes(S.fpl[i]));
 function turnAhead(){ const i=legTo(),a=activeDest(),b=i>=0&&planPt(i+1),L=aprLoaded();
  if(!a||!b||noFix(a)||b.hdg||S.obs||S.proc.susp||holdFor(i)||L&&i>=L.mapIdx&&(i===L.mapIdx||a.kind==="ALT")||distNm(a,b)<0.1)return null;
  const own={lat:S.lat,lon:S.lon},A=arcNow(),arc=legArc(i+1),inb=A?arcCrs(A,a):dtkLeg(),crs=arc?arcCrs(arc,a):brgTo(a,b),turn=angDiff(crs,inb);
- const r=S.gs*S.gs/(11.26*Math.tan(turnBank()*Math.PI/180))/6076,lead=Math.abs(turn)>150?0:Math.min(r*Math.tan(Math.min(Math.abs(turn),120)/2*Math.PI/180),distNm(a,b)/2); // back the way it came: over the waypoint first [I], as the map has it
+ const r=S.gs*S.gs/(11.26*Math.tan(turnBank()*Math.PI/180))/6076,lead=Math.abs(turn)>150||flyOver(i)?0:Math.min(r*Math.tan(Math.min(Math.abs(turn),120)/2*Math.PI/180),distNm(a,b)/2); // back the way it came: over the waypoint first [I], as the map has it
  const dis=distNm(own,a),left=(A&&dis>2?legLeft():dis*Math.cos(angDiff(brgTo(own,a),inb)*Math.PI/180))-lead;
  return{next:b,arc,crs,turn,left,secs:S.gs>20?left/S.gs*3600:Infinity}; }
 function legSteerRoll(){ return gpsSteerRoll(); }
@@ -936,7 +938,7 @@ function demoTrack(fd){ const a=S.afcs;
 let _seq={};
 const legKey=()=>[legTo(),(activeDest()||{}).id,S.directTo,S.proc.vtf].join();
 function wptPassed(d,i){ const own={lat:S.lat,lon:S.lon},dis=distNm(own,d),b=i>=0&&planPt(i+1),L=aprLoaded(),A=arcNow(),inb=A?arcCrs(A,d):dtkLeg();
- const half=b&&!(L&&i===L.mapIdx)&&!noFix(b)&&distNm(d,b)>0.1?clamp(angDiff(crsOut(i),inb)/2,-60,60):0;
+ const half=b&&!(L&&i===L.mapIdx)&&!flyOver(i)&&!noFix(b)&&distNm(d,b)>0.1?clamp(angDiff(crsOut(i),inb)/2,-60,60):0;
  const past=A&&dis>2?arcAngle(A,own,d)>180:dis*Math.cos(angDiff(brgTo(own,d),inb+half)*Math.PI/180)<=0,key=legKey(),was=_seq.key===key&&_seq.ahead;
  _seq={key,ahead:!past}; return dis<0.03||was&&past; }
 function sequenceCheck(){ if(noPos())return; if(S.hold&&S.hold.active){holdStep();return;}
@@ -1901,7 +1903,7 @@ function procApply(kind,apt,p,trans,activate,rwy){
    if(S.fpl[start-1]===all[0])fixes=all.slice(1); }
   const none=S.fpl.length<=1; if(fixes.length)fplSplice(start,0,...fixes);
   if(none)S.fplActive=0; // it begins a plan that had no leg
-  S.proc.loaded[kind]={apt,name:p.name,cifp:p.cifp,arcs:p.arcs,trans:trans||null,rwy,legs,start,len:fixes.length,own}; syncDest();
+  S.proc.loaded[kind]={apt,name:p.name,cifp:p.cifp,arcs:p.arcs,over:p.over,trans:trans||null,rwy,legs,start,len:fixes.length,own}; syncDest();
   if(activate)activateLeg(Math.max(start-1,0));
   return true; }
  procRemoveApproach(); // replace previous approach region
