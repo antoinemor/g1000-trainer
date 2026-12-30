@@ -135,16 +135,17 @@ function directTo(c,x,y,col){
  c.strokeStyle=col;c.lineWidth=2;c.beginPath();c.moveTo(x+5,y-6.5);c.lineTo(x+8,y-6.5);
  c.quadraticCurveTo(x+12,y-6,x+12,y);c.quadraticCurveTo(x+12,y+6,x+8,y+6.5);c.lineTo(x+5,y+6.5);c.closePath();c.stroke();
  rect(c,x,y-2,16,4,col);poly(c,[[x+16,y-7.5],[x+23,y],[x+16,y+7.5]],col);}
+// The leg in the Navigation Status Box: names, their size, and the symbol between them
+function navParts(d){ const L=aprLoaded(),i=S.fplActive,hold=S.hold&&S.hold.active,vtf=S.proc.vtf&&L,o=obsCourse(),from=!o&&!S.directTo&&!vtf&&!hold&&i+1<S.fpl.length?i:-1,to=S.fpl.indexOf(d.par||d.id,from<0?0:from+1),parts=[];
+ const name=(id,k)=>{parts.push([id+(ptkAt(k)&&!/-p$/.test(id)?"-p":""),20]);if(legRole(k))parts.push([legRole(k),14]);};
+ if(from>=0)name(S.fpl[from],from); if(o&&o.on)parts.push(["obs",20],[ang3(dispAngle(o.crs)),20]); // and a Direct-to after it [guide Fig 2-26]
+ parts.push([hold?"HOLD":o&&o.on?"ARROW":o?"DTO":vtf?"vtf":from>=0?"ARROW":"DTO",0]);name(d.id,to); return parts; }
 function drawNavStatus(c,d,dis,brg){
  LN(c,542.5,0,542.5,27,C.w,1);
- const L=aprLoaded(),i=S.fplActive,km=S.setup.disSpd==="KM/KPH";
- const hold=S.hold&&S.hold.active,vtf=S.proc.vtf&&L,from=!S.directTo&&!vtf&&!hold&&i+1<S.fpl.length?i:-1;
+ const km=S.setup.disSpd==="KM/KPH";
  const turn=turnPrompt();
  if(turn){const tw=txtW(c,turn,17);rect(c,403-Math.min(136,tw/2+6),3,Math.min(272,tw+12),22,C.w);txt(c,turn,403,14.5,17,C.blk,"c");} // [guide Fig 5-122]
- else if(d){const to=S.fpl.indexOf(d.par||d.id,from<0?0:from+1),parts=[];
-  const name=(id,k)=>{parts.push([id+(ptkAt(k)&&!/-p$/.test(id)?"-p":""),20]);if(legRole(k))parts.push([legRole(k),14]);};
-  if(from>=0)name(S.fpl[from],from);
-  parts.push([hold?"HOLD":vtf?"vtf":from>=0?"ARROW":"DTO",0]);name(d.id,to);
+ else if(d){const parts=navParts(d);
   const wide=([t,p])=>p?txtW(c,t,p):t==="vtf"?txtW(c,t,17):t==="HOLD"?34:t==="DTO"?23:25;
   let x=Math.round(403-(parts.reduce((s,p)=>s+wide(p)+7,0)-7)/2);
   for(const p of parts){const[t,pix]=p,w=wide(p);
@@ -833,7 +834,7 @@ function softState(unit,lb){
  if(unit==="PFD"&&eisKeys()&&lb!==alertKey())return mfdSoftState(lb);
  if(unit==="PFD"){
   if(lb==="SUSP")return "sel";
-  if(lb==="OBS")return (cdiLabel()!=="GPS"||!activeDest())?"dim":S.obs?"sel":"";
+  if(lb==="OBS")return S.obs?"sel":obsOk()?"":"dim";
   if(lb==="INSET")return S.pfd.inset?"sel":"";
   if(S.pfdFlash&&S.pfdFlash.lb===lb&&S.time<S.pfdFlash.until)return "sel"; // momentary CDI/IDENT/TMR/REF/NRST/ALERTS [guide]
   if(lb.startsWith("TRFC-"))return "sel";

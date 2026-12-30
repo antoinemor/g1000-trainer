@@ -25,6 +25,10 @@ approach with vertical guidance, when terrain alerts are inhibited or out.
 The minimums start at 0 and go 10 feet at a time, on the approach loading page
 too, not digit by digit.
 
+OBS mode is on the maps: the course through the waypoint, which stays after it.
+The box reads "obs", and XTK, DTK and TO/FROM are of that course. It cannot be
+set on the final approach course of a GPS approach.
+
 ## 0.14.0 — 2026-12-30
 
 FAA data of cycle 2026-12-24. New cycles are fetched, checked and proposed

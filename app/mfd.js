@@ -717,17 +717,19 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
  const way=(l,col,w,dash)=>{const at=l.map(q=>proj(q,cx,cy,scale,rot));for(const[k,v]of[[col===C.mag?C.blk:"#8E9496",w+1.5],[col,w]]){if(dash)c.setLineDash?.([10,7]);for(let i=1;i<at.length;i++)LN(c,...at[i-1],...at[i],k,v);if(dash)c.setLineDash?.([]);}}; // a heading is dashed [guide Table 5-7]
  const hdgTo=i=>!!(wpt(S.fpl[i])||{}).hdg;
  // The turn at a waypoint, its first half with the leg into it: none where it is flown over
- const arcAt=i=>{const w=planPt(i),b=planPt(i+1),a=S.directTo&&S.dtoIndex===i?legFrom():i>0&&planPt(i-1);if(!w||!a||!b||noFix(w)||noFix(b)||noFix(a)||LA&&i===LA.mapIdx||holdFor(i))return null;const t=turnArc(a,w,b);return t&&t.lead*scale>2?t.pts:null;};
+ const oc=route?null:obsCourse(); // it takes the place of the leg flown [guide p. 67]
+ const arcAt=i=>{if(oc&&i===legTo())return null;const w=planPt(i),b=planPt(i+1),a=S.directTo&&S.dtoIndex===i?legFrom():i>0&&planPt(i-1);if(!w||!a||!b||noFix(w)||noFix(b)||noFix(a)||LA&&i===LA.mapIdx||holdFor(i))return null;const t=turnArc(a,w,b);return t&&t.lead*scale>2?t.pts:null;};
  const half=(i,second)=>{const t=arcAt(i),m=t&&(t.length-1)/2;return t?second?t.slice(m):t.slice(0,m+1):[planPt(i)];};
- if(!route){ if(vtf&&mapItemVisible(cfg.aviation.activeFpl,effNm))active.push([legFrom(),activeDest()]);
+ if(!route){ if(vtf&&!oc&&mapItemVisible(cfg.aviation.activeFpl,effNm))active.push([legFrom(),activeDest()]);
  if(ptkOn())for(let i=S.fplActive;i<ptkEnd();i++)way([wpt(S.fpl[i]),wpt(S.fpl[i+1])],C.w,1.5); // the original track [guide Fig 5-81]
  for(let i=0;i<S.fpl.length-1;i++){if(!planPt(i)||!planPt(i+1)||vtf&&i>=vtf.start-1&&i<vtf.mapIdx-1)continue;
   const l=[...i>0?half(i,true):[planPt(i)],...S.directTo&&S.dtoIndex===i+1?[planPt(i+1)]:half(i+1,false)];
-  if(i===S.fplActive&&!S.directTo){if(mapItemVisible(cfg.aviation.activeFpl,effNm))active.push(Object.assign(l,{dash:hdgTo(i+1)}));}else if(mapItemVisible(cfg.aviation.activeFpl,effNm))way(l,C.w,fplSeg(i+1)===seg?3:1.5,hdgTo(i+1));} // thin outside the part being flown [guide Table 5-7]
+  if(i===S.fplActive&&!S.directTo){if(!oc&&mapItemVisible(cfg.aviation.activeFpl,effNm))active.push(Object.assign(l,{dash:hdgTo(i+1)}));}else if(mapItemVisible(cfg.aviation.activeFpl,effNm))way(l,C.w,fplSeg(i+1)===seg?3:1.5,hdgTo(i+1));} // thin outside the part being flown [guide Table 5-7]
  for(const l of active)way(l,C.mag,3,l.dash);
  if(ptkOn())for(let i=S.fplActive+1;i<=ptkEnd();i++){const[x,y]=proj(planPt(i),cx,cy,scale,rot);c.beginPath();c.arc(x,y,3,0,7);c.lineWidth=2;c.strokeStyle="#FF9000";c.stroke();} }
  const dest=route?null:activeDest();
- if(S.directTo&&dest&&mapItemVisible(cfg.aviation.activeFpl,effNm))
+ if(oc&&mapItemVisible(cfg.aviation.activeFpl,effNm)){if(oc.on)way([oc.at,destPt(oc.at,oc.crs,100)],C.w,3);way([destPt(oc.at,oc.crs+180,100),oc.at],C.mag,3);} // through the waypoint, white beyond it [guide Fig 2-26]
+ else if(S.directTo&&dest&&mapItemVisible(cfg.aviation.activeFpl,effNm))
   way([legFrom()||S,...S.dtoIndex!=null?half(S.dtoIndex,false):[dest]],C.mag,3); // DTO leg solid magenta, along selected course
  // Top of descent: a gray circle on the course [guide p. 272]
  {const v=!route&&S.vnv.active&&vnvCalc(),p=v&&v.altDiff>100&&v.distToTod>0&&alongPlan(v.distToTod);

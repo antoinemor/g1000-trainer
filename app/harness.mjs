@@ -4330,6 +4330,24 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  {const box=()=>globalThis.insetBox?.();const n=box();S.displayBackup=true;const r=box();S.pfdPanel="TMR";const w=box();off();A(w===null,"a PFD window takes its place");A(n&&n[0]<20&&r&&r[0]>700&&r[0]+r[2]<=1024,"inset at "+n+", then "+r);}
  off();S.mfdSoft=keep.mfdSoft;S.pfdSoft=keep.pfdSoft;S.nav=keep.nav;S.cdiSource=keep.cdiSource;Object.assign(S.pfd,keep.pfd);Object.assign(S.mfd,{eis:keep.mfd.eis??null,menu:null,page:keep.mfd.page});console.log("ALL PASS (reversionary mode)");}
 
+// --- OBS mode: the course through the waypoint, on the maps and in the numbers [guide p. 67, 629] ---
+{const keep=JSON.parse(JSON.stringify({afcs:S.afcs,lat:S.lat,lon:S.lon,hdg:S.hdg,trk:S.trk,alt:S.alt,altTrue:S.altTrue,vs:S.vs,gs:S.gs,tas:S.tas,ias:S.ias,cdiSource:S.cdiSource,crs:S.crs,windSpd:S.windSpd,page:S.mfd.page}));
+ const put=(p,h)=>Object.assign(S,{lat:p.lat,lon:p.lon,hdg:h,trk:h,alt:3000,altTrue:3000,vs:0,gs:100,tas:100,ias:95,windSpd:0,cdiSource:"GPS",paused:true}),bar=()=>api.navParts(api.activeDest()).map(p=>p[0]).join(" ");
+ const go=()=>{api.clearPlan();S.obs=false;S.fpl=["KCDW","SAX","HUO"];S.fplActive=0;const a=api.wpt("KCDW"),b=api.wpt("SAX"),c=api.brgTo(a,b);put(api.destPt(b,c+180,6),c);S.cdiSource="GPS";api.gpsCrs?.();return{b,c};};
+ let{b,c}=go();A(Math.abs(api.xtkNm())<.02,"on the leg");A(api.obsCourse()===null,"no course line without OBS");
+ api.obsPress();S.crs=Math.round(c+30)%360;const want=6*Math.sin(30*Math.PI/180);
+ A(Math.abs(Math.abs(api.xtkNm())-want)<.15,"XTK from the course set: "+api.xtkNm().toFixed(2)+", "+want.toFixed(2));A(Math.sign(api.cdiDev())===-Math.sign(api.xtkNm()),"the needle and XTK agree");
+ A(Math.abs(api.angDiff(api.dtkLeg(),S.crs))<.6,"DTK is that course");{const o=api.obsCourse();A(o&&o.at.id==="SAX"&&o.crs===S.crs&&o.on,"the line goes through SAX at "+(o&&o.crs));}
+ A(bar()==="obs "+String(S.crs).padStart(3,"0")+"° ARROW SAX","the status box: "+bar());
+ put(api.destPt(b,S.crs,3),S.crs);A(api.toFrom()==="FROM","past it, FROM "+api.toFrom());put(api.destPt(b,S.crs+180,6),S.crs);A(api.toFrom()==="TO"&&Math.abs(api.xtkNm())<.05,"on the course, TO");
+ const set=S.crs,x=api.xtkNm();api.obsPress();{const o=api.obsCourse();A(!S.obs&&o&&o.crs===set&&!o.on,"off again: the line stays");A(Math.abs(api.xtkNm()-x)<.05,"and XTK does not jump");A(bar()==="DTO SAX","the box has the Direct-to arrow: "+bar());}
+ go();api.dtoActivate("SAX",90);api.obsPress();S.crs=200;A(Math.abs(api.angDiff(api.dtkLeg(),200))<.6,"with a direct-to on a course too");api.obsPress();A(Math.abs(api.angDiff(api.dtkLeg(),200))<.6,"and after");
+ // Not on the final approach course [guide p. 629]
+ const P=api.PROCDB.KCDW.APR.find(p=>p.cifp==="R22"),leg=k=>{api.clearPlan();S.obs=false;S.fpl=["KTEB","KCDW"];S.fplActive=0;api.procApply("APR","KCDW",P,"VECTORS",false);api.activateLeg(S.fpl.indexOf(P.faf)-1+k);const f=api.wpt(P.faf),fc=api.finalCourse();put(api.destPt(f,fc+(k?0:180),1),fc);api.obsPress();const on=S.obs;S.obs=false;return on;};
+ A(leg(0)===true,"to the FAF, yes");A(globalThis.softState("PFD","OBS")!=="dim","its key is live");A(leg(1)===false,"on the final approach course, no");A(globalThis.softState("PFD","OBS")==="dim","its key is subdued");
+ {const V=api.PROCDB.KCDW.APR.find(p=>/^LOC/.test(p.name));api.clearPlan();S.fpl=["KTEB","KCDW"];S.fplActive=0;api.procApply("APR","KCDW",V,"VECTORS",false);api.activateLeg(api.aprLoaded().mapIdx-1);S.cdiSource="GPS";api.obsPress();A(S.obs,"to the MAP of an approach GPS does not fly, yes, as in Fig 2-26");S.obs=false;}
+ api.clearPlan();S.obs=false;S.mfd.page=keep.page;delete keep.page;Object.assign(S,keep);console.log("ALL PASS (OBS mode)");}
+
 // --- Flying the approach: SBAS, the minimums on the ALT knob, status box and messages ---
 {const a=S.afcs,keep=JSON.parse(JSON.stringify({afcs:S.afcs,lat:S.lat,lon:S.lon,hdg:S.hdg,trk:S.trk,alt:S.alt,altTrue:S.altTrue,vs:S.vs,pitch:S.pitch,roll:S.roll,tas:S.tas,ias:S.ias,gs:S.gs,throttle:S.throttle,windSpd:S.windSpd,cdiSource:S.cdiSource,crs:S.crs,altBug:S.altBug,demoAlt:S.demoAlt,refs:S.refs,timer:S.timer,setup:S.setup}));
  const fly=s=>{for(let i=0;i<s*40;i++)api.stepSim(1/40);},has=t=>S.alerts.some(m=>m.startsWith(t)),apr=(ap,re)=>api.PROCDB[ap].APR.find(p=>re.test(p.name)),texts=()=>{const got=[];globalThis.__onTxt=t=>got.push(t);try{api.drawPFD?.();}catch(e){}globalThis.__onTxt=null;return got;};
