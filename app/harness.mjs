@@ -5199,6 +5199,18 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  S.crs=100;api.centerCrs();A(S.crs===240,"CRS pushed: 240 to the station, "+S.crs);
  A(near(api.vorBrg(v),240,.2)&&near(api.brgTo(S,v),240-mis,.3),"its bearing pointer too, but not the GPS's to the same place");
  A(near(api.vorBrg({...v,var:undefined}),api.brgTo(S,v),.3),"a station without one: by the variation");
+ // Where a fixed 13W went wrong: the ILS Z RWY 08 at KBUR, and its missed approach, heading 210 to meet the 266 course to VTU
+ {const n0=api.WPTS.length,was=api.PROCDB.KBUR,o=Object.fromEntries(["alt","altTrue","vs","gs","tas","ias","throttle","windSpd","hdgBug","altBug","crsKept"].map(k=>[k,S[k]])),af=JSON.parse(JSON.stringify(S.afcs)),nav=JSON.parse(JSON.stringify(S.nav));
+  for(const[id,kind,la,lo,m]of[["SILEX","FIX",34.198553,-118.569653],["BUDDE","FIX",34.198361,-118.490583],["VTU","VOR",34.115064,-119.049500,{freq:116.55,var:"15E"}],["KBUR","APT",34.200667,-118.358667,{elev:778,freq:"118.7",rwy:"08/26 5802FT"}]])api.WPTS.push({id,name:id,kind,lat:la,lon:lo,freq:null,...m});
+  const p={name:"ILS Z OR LOC Z RWY 08",legs:["SILEX","BUDDE","RW08"],missed:["VTU"],alt:{},faf:"BUDDE",map:"RW08",gp:[787,3],crs:79,climb:[1300,78.9],rw:[34.197911,-118.369142,727],trans:["VECTORS"],transLegs:{},reversal:[],rwy:"8",freq:"109.50",cifp:"I08-Z",hold:{fix:"VTU",course:130.6,turn:"LEFT",mode:"TIME",len:1,type:"HM"},more:["~VIR 210 266","VTU"]};api.PROCDB.KBUR={APR:[p],ARR:[],DEP:[]};api.setNavData({});
+  const put=(q,h,alt)=>Object.assign(S,{...q,hdg:h,trk:h,alt,altTrue:alt,vs:0,pitch:0,roll:0,gs:110,tas:110,ias:105,throttle:.6,windSpd:0,cdiSource:"GPS",obs:false,paused:false,directTo:null}),fly=(s,u)=>{for(let i=0;i<s*20;i++){api.stepSim(1/20);if(u&&u())return i/20;}return s;};
+  put(api.wpt("SILEX"),79,3000);S.nav[0].a=109.5;put(api.destPt(api.wpt("SILEX"),api.brgTo(api.wpt("SILEX"),api.wpt("BUDDE"))+180,1),api.brgTo(api.wpt("SILEX"),api.wpt("BUDDE")),3000);
+  api.procApply("APR","KBUR",p,"VECTORS",true);Object.assign(S.afcs,{fd:true,ap:true,cws:false,apr:false,rollCoupled:"LOC1",rollArmed:"",pitchCoupled:"ALT",altRef:3000,pitchArmed:"",pitchArmed2:""});let sw=0,side=0;fly(90,()=>{const s=Math.abs(S.roll)>4?Math.sign(S.roll):0;if(s&&s!==side){sw++;side=s;}});
+  A(S.afcs.rollCoupled==="LOC1"&&sw<=1&&Math.abs(api.cdiDev())<.1,"the localizer is held without rolling back and forth: "+sw+" rolls, needle "+api.cdiDev().toFixed(2));
+  const i=S.fpl.indexOf("RW08");put(api.wpt("RW08"),79,1500);S.cdiSource="GPS";api.activateLeg(i-1);S.proc.active=true;api.setAltBug(4600);api.procMissed();Object.assign(S.afcs,{fd:true,ap:true,rollCoupled:"GPS",rollArmed:"",pitchCoupled:"ALT",altRef:1500});
+  const t=fly(420,()=>api.activeDest().id==="VTU");fly(60);
+  A(t<420&&api.activeDest().id==="VTU"&&Math.abs(api.angDiff(S.trk,api.brgTo(S,api.wpt("VTU"))))<8&&Math.abs(api.xtkNm())<.2,"its missed approach meets the course to VTU after "+Math.round(t)+" s: track "+S.trk.toFixed(0)+", off by "+api.xtkNm().toFixed(2));
+  api.WPTS.splice(n0);if(was)api.PROCDB.KBUR=was;else delete api.PROCDB.KBUR;api.setNavData({});api.clearPlan();Object.assign(S,o);S.nav=nav;Object.assign(S.afcs,af);}
  S.magvar=keep.mv;Object.assign(S,{lat:keep.lat,lon:keep.lon,hdg:keep.hdg,trk:keep.trk,cdiSource:keep.cdi,crs:keep.crs,fpl:keep.fpl,fplActive:keep.act});S.nav[0].a=keep.f;console.log("ALL PASS (variation)");}
 
 { // A host's nav data, last here: it takes the place of the bundled data. Made up, around Denver.
