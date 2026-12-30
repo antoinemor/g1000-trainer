@@ -60,6 +60,13 @@ until told) are in the procedures, as they are in the bundled region. Without th
 RWY 08 missed approach at KBUR went straight to VTU, and departures that begin with vectors
 had no vectors. They are in the tiles from their next build on.
 
+Climb in a hold: departures that end in one, 34 of the FAA's charted obstacle departures
+among them (TRUCK FIVE at KTRK), have the hold in the plan. It ends by itself: on from
+the fix once the altitude is reached, and no hold if it is already. A track from a fix to
+an altitude is flown too (KDVT's departure, the missed approach of KTRM's VOR RWY 30). The
+importer writes both; the bundled region has none, the US tiles get theirs with their
+next build.
+
 ## 0.15.0 — 2026-12-30
 
 ### Flying

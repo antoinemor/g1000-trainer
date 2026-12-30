@@ -93,6 +93,15 @@ def leg_alts(rows):
         if f and a: out.setdefault(f, a)
     return out
 
+def climb_from_map(rows):
+    """A missed approach that begins with a track from its own missed approach point to an altitude
+    (FA) begins with a climb, as one with a CA does."""
+    at = next((i for i, x in enumerate(rows) if x[42] == "M"), None)
+    if at is None or at + 1 >= len(rows): return rows
+    x = rows[at + 1]
+    if x[47:49] != "FA" or x[29:34] != rows[at][29:34]: return rows
+    return [*rows[:at + 1], x[:29] + "     " + x[34:47] + "CA" + x[49:], *rows[at + 2:]]
+
 def approach_legs(rows):
     """The final approach and missed approach of one CIFP approach (ARINC 424 PF
     records, in order): legs to the missed approach point, which fix is the FAF
@@ -100,7 +109,7 @@ def approach_legs(rows):
     at each fix, the final course, and the altitude to climb to before the
     first missed approach fix (path CA or VA)."""
     legs, missed, alt, out = [], [], {}, {}
-    for x in rows:
+    for x in climb_from_map(rows):
         fid, path, crs, a = x[29:34].strip(), x[47:49], x[70:74].strip(), leg_alt(x)
         if "map" in out:  # after the missed approach point
             if fid and (not missed or missed[-1] != fid): missed.append(fid)
@@ -238,27 +247,38 @@ def leg_tokens(rows):
     """The legs of a route in order, those without a fix included: a fix is its identifier,
     any other "~" and its path terminator [ARINC 424 5.21], the course or heading, and what
     ends it: the altitude for CA and VA, the course to intercept for CI and VI; "L" or "R"
-    after the terminator is the way to turn. FM and VM go on until the pilot says so."""
+    after the terminator is the way to turn. FM and VM go on until the pilot says so. FA, a
+    track from a fix to an altitude, is a CA with that fix after it; a heading that ends at it too. HA and HM are a hold at the fix before
+    them, with its inbound course, its length ("T1" minute or "D7" NM) and for HA the altitude it
+    ends at."""
     out = []
     for i, x in enumerate(rows):
         fix, path, crs, turn = x[29:34].strip(), x[47:49], x[70:74].strip(), x[43].strip()
-        if fix and not fix.startswith("RW") and out[-1:] != [fix]: out.append(fix)
-        if path not in ("CA", "VA", "CI", "VI", "FM", "VM") or not crs.isdigit(): continue
+        on = path == "FA" and (i == 0 or rows[i - 1][29:34].strip() != fix)  # a course from the fix, joined where it is met
+        if fix and not fix.startswith("RW") and out[-1:] != [fix] and not on: out.append(fix)
+        if path not in ("CA", "VA", "FA", "CI", "VI", "FM", "VM", "HA", "HM") or not crs.isdigit(): continue
         end = ""
+        if path in ("HA", "HM"):
+            h, a = hold_record(x), leg_alt(x)
+            if not fix or path == "HA" and not a: continue
+            out.append(f"~{path}{h['turn'][0]} {h['course']:g} {h['mode'][0]}{h['len']:g}" + (f" {a[1]}" if path == "HA" else ""))
+            continue
+        if path == "FA": path = "CA"
         if path in ("CA", "VA"):
             a = leg_alt(x)
             if not a: continue
-            end = f" {a[1]}"
+            end = f" {a[1]}" + (f" {fix}" if x[47:49] == "FA" else "")
         elif path in ("CI", "VI"):
             nx = rows[i + 1] if i + 1 < len(rows) else None
-            if not nx or nx[47:49] != "CF" or not nx[70:74].strip().isdigit(): continue
-            end = f" {int(nx[70:74]) / 10:g}"
+            if not nx or nx[47:49] not in ("CF", "FA") or not nx[70:74].strip().isdigit(): continue
+            end = f" {int(nx[70:74]) / 10:g}" + (f" {nx[29:34].strip()}" if nx[47:49] == "FA" else "")
         out.append(f"~{path}{turn if turn in ('L', 'R') else ''} {int(crs) / 10:g}{end}")
     return out
 
 def missed_tokens(rows):
     """The missed approach after its first climb, which approach_legs() has, or None when every
-    leg has a fix."""
+    leg has a fix. Its hold is with the approach's others."""
+    rows = [x for x in climb_from_map(rows) if x[47:49] not in ("HA", "HM")]
     at = next((i for i, x in enumerate(rows) if x[42] == "M"), None)
     if at is None: return None
     t = leg_tokens(rows[at + 1:])
@@ -373,7 +393,10 @@ def mark_duplicates(points, procdb, airways):
             return (p["lat"] - lat) ** 2 + (dlon * math.cos(math.radians(lat))) ** 2
         return min(group, key=d2)["id"]
     def fix_list(ids, at):
-        return [resolve(f, at["lat"], at["lon"]) if at and f[0] != "~" else f for f in ids]
+        def one(f):  # a leg without a fix may name one, last: "~CA 321 4000 PXR"
+            head, _, last = f.rpartition(" ") if f[0] == "~" else ("", "", f)
+            return f if f[0] == "~" and not re.match(r"[A-Z]{2}", last) else f"{head} {resolve(last, at['lat'], at['lon'])}".strip()
+        return [one(f) if at else f for f in ids]
     def fix_dict(d, at):
         return {resolve(k, at["lat"], at["lon"]) if at else k: v for k, v in d.items()}
     for apt, entry in procdb.items():

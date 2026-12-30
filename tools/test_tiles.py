@@ -190,6 +190,28 @@ dp = db["KAAA"]["DEP"][0]
 assert dp["cifp"] == "VNY4" and dp["rwys"] == {"RW08": []} and dp["trans"] == ["DAG"] and dp["more"]["rwys"]["RW08"][1] == "~VM 210", dp
 assert db["KAAA"]["APR"][0]["more"] == ["~VI 210 266", "AB" + M], "the fixes among them are marked as elsewhere"
 assert dp["more"]["legs"] == ["AB" + M] and dp["more"]["transLegs"]["DAG"] == ["AB" + M] and dp["more"]["rwys"]["RW08"][0] == "~VA 78 1200", dp
+# Hold until an altitude, and a track from a fix to an altitude, from CIFP records [ARINC 424 5.21 HA, HM, FA]
+import fetch_faa_data as ff
+def row(fix, path, turn=" ", crs="", dist="", alt="", desc=" "):
+    l = [" "] * 132
+    for at, v in ((29, fix), (42, desc), (43, turn), (47, path), (70, crs), (74, dist), (82, "+" if alt else " "), (84, alt)): l[at:at + len(v)] = v
+    return "".join(l)
+truck = [row("", "VA", crs="0160", alt="06304"), row("", "VI", "L", crs="2750"), row("TRUCK", "CF", crs="0020", alt="11500"), row("TRUCK", "HA", "L", "0020", "T010", "11500")]
+assert ff.leg_tokens(truck) == ["~VA 16 6304", "~VIL 275 2", "TRUCK", "~HAL 2 T1 11500"], ff.leg_tokens(truck)
+assert ff.leg_tokens([row("HANIM", "TF"), row("HANIM", "HA", "R", "2536", "0070", "13000")]) == ["HANIM", "~HAR 253.6 D7 13000"]
+assert ff.leg_tokens([row("FBR", "DF"), row("FBR", "HM", "R", "2150", "T010")]) == ["FBR", "~HMR 215 T1"]
+# KSDL: 275 until the 321 course from PXR, on it to 4,000, then back to PXR. Not to PXR first
+assert ff.leg_tokens([row("", "CA", crs="2120", alt="01910"), row("", "VI", crs="2750"), row("PXR", "FA", crs="3210", alt="04000"), row("PXR", "DF", "L")]) == ["~CA 212 1910", "~VI 275 321 PXR", "~CA 321 4000 PXR", "PXR"]
+assert ff.leg_tokens([row("LGD", "CF", crs="3120"), row("LGD", "FA", crs="3420", alt="07000"), row("LGD", "CF", "R", "1920")]) == ["LGD", "~CA 342 7000 LGD", "LGD"], "KLGD: on from the fix it has come to"
+missed = [row("MECCA", "CF", crs="3160", desc="F"), row("TEDSE", "CF", crs="3160", desc="M"), row("TEDSE", "FA", crs="3160", alt="01300"), row("TRM", "DF", "R"), row("TRM", "HM", "R", "2890", "T010")]
+got = ff.approach_legs(missed)
+assert got["climb"] == [1300, 316.0] and got["missed"] == ["TRM"], got
+assert ff.missed_tokens(missed) is None, "nothing else in it is without a fix"
+
+# and the fix one of them names is marked as elsewhere
+db = {"KAAA": {"APR": [], "ARR": [], "DEP": []}}
+ff.finish_us([dict(p, id=p["id"].rstrip(M)) for p in pts], db, {"KAAA": {"DEP": {"X1": {"legs": ["~VI 275 321 AB", "~CA 321 4000 AB", "AB", "~HAL 2 T1 11500"], "rwys": {}, "transLegs": {}}}}}, [])
+assert db["KAAA"]["DEP"][0]["more"]["legs"] == ["~VI 275 321 AB" + M, "~CA 321 4000 AB" + M, "AB" + M, "~HAL 2 T1 11500"], db
 
 # An approach's localizer by its identifier: a back course has the one of the other runway end, a circling one may have another airport's
 import fetch_faa_data as ff
