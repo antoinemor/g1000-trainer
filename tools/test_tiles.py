@@ -155,10 +155,11 @@ with tempfile.TemporaryDirectory() as td:
     script = os.path.join(os.path.dirname(__file__), "publish_tiles.sh")
     pub = lambda d: subprocess.run(["bash", script, d, "2026-12-24", bare],
                                    capture_output=True, text=True)
-    assert pub(tree("a", {"nav/x.json.gz": b"one"})).returncode == 0
-    assert pub(tree("b", {"nav/x.json.gz": b"one",
+    assert pub(tree("a", {"nav/x.json.gz": b"one",
+                          "index.json.gz": b"v1"})).returncode == 0
+    assert pub(tree("b", {"nav/x.json.gz": b"one", "index.json.gz": b"v2",
                           "apt/KAAA.json.gz": b"map"})).returncode == 0, \
-        "additive republish allowed"
+        "additive republish allowed (index may change)"
     r = pub(tree("c", {"nav/x.json.gz": b"CHANGED",
                        "apt/KAAA.json.gz": b"map"}))
     assert r.returncode != 0 and "immutable" in r.stderr, r.stderr

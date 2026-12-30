@@ -38,7 +38,13 @@ if git clone -q --depth 1 --branch "$branch" "$remote" "$work/prev" 2>/dev/null;
 import json, sys
 old = json.load(open(sys.argv[1]))["files"]
 new = json.load(open(sys.argv[2]))["files"]
-sys.exit(0 if all(new.get(k, {}).get("sha256") == v["sha256"]
+# index.json.gz may change (it lists the new tile kind); stale
+# cached copies remain valid, clients fall back to the manifest.
+diff = [k for k, v in old.items() if k != "index.json.gz" and
+        new.get(k, {}).get("sha256") != v["sha256"]]
+if diff: print("mutated/dropped:", diff[:10], file=sys.stderr)
+sys.exit(0 if all(k == "index.json.gz" or
+                  new.get(k, {}).get("sha256") == v["sha256"]
                   for k, v in old.items()) else 1)
 PYEOF
     then
