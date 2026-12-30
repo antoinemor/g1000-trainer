@@ -471,7 +471,7 @@ function drawTapes(c){
   {const m=altMeters();if(m){const mt=(v,x,y)=>{txt(c,"MT",x,y+1,14,C.cyn,"r");txt(c,v,x-txtW(c,"MT",14)-1,y,17,C.cyn,"r");};
    if(air){rect(c,716,169,90,27,C.blk,C.w);mt(m.ind,800,182);}
    if(m.sel!=null){rect(c,703,1,106,26,C.boxBg,C.w);mt(m.sel,756+Math.round((txtW(c,String(m.sel),17)+1+txtW(c,"MT",14))/2),14);}}}
-  if(air&&S.refs.alert){const y=yv(minsAlt()),col={SHOWN:C.cyn,NEAR:C.w,REACHED:C.yel}[S.refs.alert]; // minimums [guide Fig 2-38]
+  if(air&&S.refs.alert){const y=yv(minsAlt()),col={SHOWN:S.refs.minsMode==="TEMP COMP"?C.mag:C.cyn,NEAR:C.w,REACHED:C.yel}[S.refs.alert]; // minimums [guide p. 77, Fig 2-38]
    rect(c,614,404,84,42,C.boxBg,C.w);txt(c,S.refs.minsMode==="TEMP COMP"?"COMP MIN":"BARO MIN",656,416,14,C.w,"c");txt(c,minsAlt()+"FT",656,435,14,col,"c");
    if(y>59&&y<398){c.save();c.beginPath();c.rect(704,59,104,339);c.clip();
     for(const[k,w]of[[C.blk,4],[col,2]]){LN(c,722,y-20,722,y-5,k,w);LN(c,722,y-5,713,y,k,w);LN(c,713,y,722,y+5,k,w);LN(c,722,y+5,722,y+20,k,w);}
@@ -486,10 +486,10 @@ function drawTapes(c){
     txt(c,big,x,41,20,col);txt(c,small,x+txtW(c,big,20),42.5,17,col);}}
   rect(c,703,400,106,27,C.boxBg,C.w);
   {const hpa=(S.pfd.baroUnit??(S.pfd.altUnit==="HPA"?"HPA":"IN"))==="HPA"; // the unit is smaller [guide Fig 2-8, 2-9]
-   if(S.baroAlert&&Math.floor(S.time*2)%2); // flashes [guide p. 55, Fig 2-10]
-   else if(S.baroStd&&Math.abs(S.baro-29.92)<0.005)txt(c,"STD BARO",756,413,17,C.cyn,"c");
+   const lit=S.baroAlert&&Math.floor(S.time*2)%2,ink=lit?C.blk:C.cyn;if(lit)rect(c,704,401,104,25,C.cyn); // flashes in light blue [guide p. 54-55, Fig 2-10]
+   if(S.baroStd&&Math.abs(S.baro-29.92)<0.005)txt(c,"STD BARO",756,413,17,ink,"c");
    else{const v=hpa?String(Math.round(S.baro*33.8639)):S.baro.toFixed(2),u=hpa?"HPA":"IN",vw=txtW(c,v,17),x=Math.round(756-(vw+1+txtW(c,u,14))/2);
-    txt(c,v,x,413,17,C.cyn);txt(c,u,x+Math.round(vw)+1,414,14,C.cyn);}} // ALT UNIT: METERS (alt) independent of IN/HPA (baro) [guide]
+    txt(c,v,x,413,17,ink);txt(c,u,x+Math.round(vw)+1,414,14,ink);}} // ALT UNIT: METERS (alt) independent of IN/HPA (baro) [guide]
   // VSI notched hexagon x809.5-854.5 y70.5-385.5, notch apex (809.5,228)
   const vsiBg=[[809.5,70.5],[854.5,70.5],[854.5,202.7],[809.5,228],[854.5,253.3],[854.5,385.5],[809.5,385.5]];
   poly(c,vsiBg,air?C.tapeBg:FAIL_BG,C.w,1);
@@ -771,33 +771,33 @@ function windComponents(dir,spd,hdg){
  return {head:spd*Math.cos(rel),cross:spd*Math.sin(rel)}; }
 function windArrow(c,x,y,deg,len){const col=gpsCol(C.w);  // shaft+head, deg = direction wind blows TOWARD, rel. nose (0=up/ahead)
  c.save();c.translate(x,y);c.rotate(deg*Math.PI/180);const L=len||13;
- poly(c,[[0,-L],[4.5,-L+8],[1.8,-L+8],[1.8,L-2],[-1.8,L-2],[-1.8,-L+8],[-4.5,-L+8]],col);
+ poly(c,[[0,-L],[6.5,-L+9],[1.5,-L+8],[1.5,L],[-1.5,L],[-1.5,-L+8],[-6.5,-L+9]],col);
  c.restore(); }
 // What the wind window says [guide p. 71, Fig 2-30]: head/tailwind and
 // crosswind, speed, or true direction and speed. windDir is in the heading's
 // frame (magnetic), so option 3 takes the variation in.
 function windText(mode,dir,spd,hdg){
  if(mode===2)return [""+Math.round(spd)];
- if(mode===3)return [String(Math.round(wrap360(dir+S.magvar))||360).padStart(3,"0"),""+Math.round(spd)];
+ if(mode===3&&!acft().windParts)return [String(Math.round(wrap360(dir+S.magvar))||360).padStart(3,"0"),""+Math.round(spd)];
  const w=windComponents(dir,spd,hdg);
- return [""+Math.round(Math.abs(w.head)),""+Math.round(Math.abs(w.cross))]; }
-// Wind box type36 (244,404) 78x56, black fill + white loop [E layout-audit
-// #26]; arrows and text placed as in guide Fig 2-30.
+ const h=""+Math.round(Math.abs(w.head)),x=""+Math.round(Math.abs(w.cross)); return mode===3?[(Math.round(w.head)<0?"T":"H")+h,"X"+x]:[h,x]; }
+// The wind window, 82 by 56, 68 without data; arrows and text as measured in guide Fig 2-30.
 function drawWindBox(c){const col=gpsCol(C.w);
- rect(c,244,404,78,56,C.blk,C.w);
  const wc=(S.windValid===false||hdgFail()||failOn("adc")||noPos())?null:windComponents(S.windDir,S.windSpd,S.hdg); // wind removed [guide]
- if(!wc){txt(c,"NO WIND",283,422,14,C.w,"c");txt(c,"DATA",283,438,14,C.w,"c");return;}
+ rect(c,243,404,wc?82:68,56,C.blk,C.w);if(!wc){txt(c,"NO WIND",277,422,12,C.w,"c");txt(c,"DATA",277,437,12,C.w,"c");return;}
  const [a,b]=windText(S.pfd.windMode,S.windDir,S.windSpd,S.hdg),to=S.windDir+180-S.hdg;
  if(S.pfd.windMode===1){ // OPTN 1: the two arrows cross, their numbers bare
-  if(a!=="0")windArrow(c,262,423,wc.head>0?180:0,12); // headwind blows toward the tail
-  if(b!=="0")windArrow(c,262,423,wc.cross>0?-90:90,12); // from the right blows toward the left
-  txt(c,a,262,447,17,col,"c");txt(c,b,277,423,17,col);
+  if(a!=="0")windArrow(c,263,423,wc.head>0?180:0,11.5); // headwind blows toward the tail
+  if(b!=="0")windArrow(c,263,423,wc.cross>0?-90:90,11.5); // from the right blows toward the left
+  txt(c,a,263,447,17,col,"c");txt(c,b,279,423,17,col);
  }else if(S.pfd.windMode===2){ // OPTN 2: arrow, speed
-  windArrow(c,262,432,to,12);txt(c,a,289,432,17,col,"c");
+  windArrow(c,262,432,to,12);txt(c,a,291,432,17,col,"c");
+ }else if(acft().windParts){ // OPTN 3 of the DA40 [DA40 guide Fig 2-33]
+  windArrow(c,262,432,to,12);txt(c,a,279,422,17,col);txt(c,b,279,442,17,col);
  }else{ // OPTN 3: arrow, true direction, speed
-  windArrow(c,260,432,to,12);
-  txt(c,a+"°",275,420,14,col);txt(c,"T",275+txtW(c,a+"°",14),421,12,col);
-  txt(c,b,275,441,14,col);txt(c,"KT",275+txtW(c,b,14),442,12,col);
+  windArrow(c,263,432,to,12.5);
+  txt(c,a+"°",278,421,14,col);txt(c,"T",278+txtW(c,a+"°",14),422,12,col);
+  txt(c,b,278,441,14,col);txt(c,"KT",278+txtW(c,b,14),442,12,col);
  } }
 if(typeof globalThis!=="undefined"){globalThis.windComponents=windComponents;globalThis.windText=windText;}
 //==BOTTOM==
@@ -816,7 +816,7 @@ const PFD_SOFT=[ // oracle-verified Dec 20 2026
 ["","","STBY","ON","ALT","GND","VFR","CODE","IDENT","","BACK","ALERTS"],
 ["0","1","2","3","4","5","6","7","IDENT","BKSP","BACK","ALERTS"],
 ["","SNGL CUE","X POINTR","","","","","","","","BACK","ALERTS"],
-["","","OPTN 1","OPTN 2","OPTN 3","","OFF","","","","BACK","ALERTS"],
+["","","OPTN 1","OPTN 2","OPTN 3","OFF","","","","","BACK","ALERTS"],
 ["","","","","","METERS","","IN","HPA","","BACK","ALERTS"],
 ["","","","","","360 HSI","ARC HSI","","","","BACK","ALERTS"],
 ["PATHWAY","SYN TERR","HRZN HDG","APTSIGNS","","","","","","","BACK","ALERTS"]]; // [guide Fig 8-2]
@@ -840,7 +840,7 @@ function softState(unit,lb){
   if(lb==="INSET")return S.pfd.inset?"sel":"";
   if(S.pfdFlash&&S.pfdFlash.lb===lb&&S.time<S.pfdFlash.until)return "sel"; // momentary CDI/IDENT/TMR/REF/NRST/ALERTS [guide]
   if(lb.startsWith("TRFC-"))return "sel";
-  if(lb==="DME")return S.pfd.dmeWin&&S.pfd.dmeWin.open?"sel":"";
+  if(lb==="DME")return (S.pfdSoft===2?S.pfd.dme:S.pfd.dmeWin&&S.pfd.dmeWin.open)?"sel":""; // its own window [guide Fig 1-14, 2-18]
   if(lb==="BRG1"||lb==="BRG2")return S.brgSrc[lb==="BRG1"?0:1]!=="OFF"?"sel":"";
   if(S.pfdSoft===1&&S.pfd.insetLayers.TRAFFIC===2&&(lb.startsWith("DCLTR")||["WX LGND","TOPO","TERRAIN","STRMSCP","NEXRAD","XM LTNG","METAR"].includes(lb)))return "dim"; // traffic only [DA40 guide p. 20-21]
   if(lb==="WX LGND")return S.pfd.wxLgnd?"sel":"";
@@ -1106,7 +1106,10 @@ function drawPFD(c){
  // Discrete bottom boxes field y662 h24 — no full-width strip
  {const[x,y]=reversion()?[153,446]:[0,662];rect(c,x,y,87,24,C.blk,C.w); // under the true airspeed with one display left [guide p. 69]
   if(failOn("adc")||failOn("oat")){txt(c,"OAT",x+43.5,y+12,14,C.yel,"c");redX(c,x,y,87,24);}
-  else txt(c,"OAT "+U.temp(S.oat),x+3,y+12,14,C.w);}
+  else{txt(c,"OAT",x+3,y+12,14,C.w);txt(c,U.temp(S.oat),x+84,y+12,14,C.w,"r");}
+  // How far from the standard temperature at this altitude; beside it with two displays [guide Fig 2-1, 2-30]
+  if(acft().isa&&!reversion()){rect(c,x+86,y,87,24,C.blk,C.w);if(failOn("adc")||failOn("oat")){txt(c,"ISA",x+129.5,y+12,14,C.yel,"c");redX(c,x+86,y,87,24);}
+   else{const d=S.oat-(15-1.98*S.alt/1000),v=Math.round(Math.abs(S.setup.temp==="°F"?d*9/5:d));txt(c,"ISA",x+89,y+12,14,C.w);txt(c,(d<0?"-":"+")+v+S.setup.temp,x+170,y+12,14,C.w,"r");}}}
  drawXpdrBox(c);drawTimeBox(c);
  // Annunciation Window, right of the vertical speed: warnings red, cautions yellow, a
  // white line under the ones not acknowledged [guide p. 589, Fig A-1]. Grows up from y410 [E audit-pfd]
