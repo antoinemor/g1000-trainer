@@ -246,3 +246,70 @@ function drawNavMap(c){
  if(profOn())drawProfile(c);
 }
 if(typeof globalThis!=="undefined")globalThis.navTest={setupFit,mapDecl,wideLake,greatLake,STATE_NAMES,navMapBox,mapFrame,mapScale,trackVector,drawTrackVector,fuelRings,altArcNm,altArcHalf,drawAltArc,ptrAirspaces,profGround,profLen,profMark,profWind,profOn,airwaysShown,arspcName,mapSetupRows,windShown};
+
+// ---- The airport's own map at close range: SafeTaxi [guide p. 501-503, Fig 8-14] ----
+// Taxiways, ramps and hot spots where the FAA has mapped them (data-airports.js); runways to scale from
+// their ends and widths, at any airport. A host's own maps can have buildings, holding lines and taxiways
+// given by their centre line too (docs/embedding.md). Colours read off Fig 8-14.
+const aptMaps=()=>NAVD.airportMaps||(typeof AIRPORT_MAPS==="undefined"?{}:AIRPORT_MAPS);
+const _aptShape=new WeakMap(),TAXI={twy:"#94999E",apron:"#E0E2E4",bldg:"#404848"};
+// Outlines in metres [east, north, ...] from the airport's origin, each with a place for its name
+function aptShape(a){ let g=_aptShape.get(a); if(g)return g; g={}; const abs=r=>{const p=[];let x=0,y=0;for(let i=0;i<r.length;i+=2)p.push(x+=r[i],y+=r[i+1]);return p;};
+ for(const k of["twy","apron","hot","bldg"])g[k]=(a[k]||[]).map(([name,...rings])=>{ const out=rings.map(abs); return{name,rings:out,mid:name?ringMid(out[0]):null}; });
+ g.way=(a.way||[]).map(([name,wide,...lines])=>({name,wide,rings:lines.map(abs)})); g.hold=(a.hold||[]).map(abs);
+ _aptShape.set(a,g); return g; }
+// The middle of the widest part at half its height: inside it, as the centre of a bent one isn't
+function ringMid(r){ let lo=1e9,hi=-1e9,best=[r[0],r[1],0]; for(let i=1;i<r.length;i+=2){lo=Math.min(lo,r[i]);hi=Math.max(hi,r[i]);}
+ for(const f of[.5,.3,.7]){ const y=lo+(hi-lo)*f+.01,xs=[]; for(let i=0,j=r.length-2;i<r.length;j=i,i+=2)if(r[i+1]>y!==r[j+1]>y)xs.push(r[i]+(y-r[i+1])/(r[j+1]-r[i+1])*(r[j]-r[i]));
+  xs.sort((a,b)=>a-b); for(let i=0;i+1<xs.length;i+=2)if(xs[i+1]-xs[i]>best[2]*1.5)best=[(xs[i]+xs[i+1])/2,y,xs[i+1]-xs[i]]; }
+ return best; }
+// Gives back the boxes of its names, for the labels of the map to keep clear of
+function drawAirportMaps(c,cx,cy,scale,rot,[mx,my,mw,mh]){ const lvl=mapDecl(),m2=scale/1852,far=Math.hypot(mw,mh)/2/scale+3,mid=[mx+mw/2,my+mh/2],taken=[];
+ const free=(x,y,w,h)=>{const b=[x-w/2,y-h/2,x+w/2,y+h/2];if(b[0]<mx||b[1]<my||b[2]>mx+mw||b[3]>my+mh||taken.some(t=>b[0]<t[2]+1&&b[2]>t[0]-1&&b[1]<t[3]+1&&b[3]>t[1]-1))return false;taken.push(b);return true;};
+ for(const p of mapWpts()){ if(p.kind!=="APT")continue; const s=proj(p,cx,cy,scale,rot); if(Math.hypot(s[0]-mid[0],s[1]-mid[1])>far*scale)continue;
+  if(lvl>2&&!S.fpl.includes(p.id)&&S.directTo!==p.id)continue; // gone at DCLTR-3, but for an airport of the route [guide p. 502]
+  const L=rwyEnds(p).map(r=>{const[a,b]=rwyLine(r,cx,cy,scale,rot);return{a,b,ids:r[0].split("/"),...rwyLay(r,Math.hypot(b[0]-a[0],b[1]-a[1]),m2)};}),a=aptMaps()[p.id]; if(!a){aptRunways(c,L);rwyNumbers(c,L,free);continue;}
+  const g=aptShape(a),o=proj({lat:a.at[0],lon:a.at[1]},cx,cy,scale,rot),t=rot*Math.PI/180,C1=Math.cos(t)*m2,S1=Math.sin(t)*m2,at=(e,n)=>[o[0]+e*C1-n*S1,o[1]-e*S1-n*C1];
+  const path=(r,open)=>{for(let i=0;i<r.length;i+=2){const q=at(r[i],r[i+1]);i?c.lineTo(...q):c.moveTo(...q);}if(!open)c.closePath();};
+  const area=k=>{if(!g[k].length)return;c.fillStyle=c.strokeStyle=TAXI[k];c.lineWidth=.8;c.beginPath();for(const f of g[k])f.rings.forEach(r=>path(r));c.fill("nonzero");c.stroke();}; // the stroke closes the seams between neighbours
+  c.save();c.lineJoin=c.lineCap="round"; area("apron");area("twy");
+  c.strokeStyle=TAXI.twy;for(const f of g.way){c.lineWidth=Math.max(f.wide*m2,1);c.beginPath();f.rings.forEach(r=>path(r,true));c.stroke();}
+  area("bldg"); if(m2*23>=4&&g.hold.length){c.lineCap="butt";c.strokeStyle=TAXI.bldg;c.lineWidth=Math.max(4*m2,2);c.beginPath();g.hold.forEach(r=>path(r,true));c.stroke();} c.restore();
+  aptRunways(c,L); if(g.hot.length){c.strokeStyle=C.mag;c.lineWidth=1;c.beginPath();for(const f of g.hot)f.rings.forEach(r=>path(r));c.stroke();} // hot spots
+  rwyNumbers(c,L,free); if(lvl||m2*23<4)continue;
+  // Taxiway letters and the names of ramps: without declutter [guide p. 502], and where a taxiway of 23 m is wide enough to carry one [I]
+  const last={},put=(n,x,y,sign)=>{ const z=sign?14:12,w=txtW(c,n,z)+(sign?2:4); if((last[n]||[]).some(q=>Math.hypot(q[0]-x,q[1]-y)<(sign?150:400))||!free(x,y,w,sign?14:13))return; (last[n]??=[]).push([x,y]);
+   if(sign){rect(c,x-w/2,y-7,w,14,C.blk);txt(c,n,x,y+.5,z,C.w,"c");}else{for(const[dx,dy]of[[-1,0],[1,0],[0,-1],[0,1]])txt(c,n,x+dx,y+dy,12,"#202424","c");txt(c,n,x,y,12,"#D0D4D6","c");} };
+  for(const f of g.twy.filter(f=>f.mid).sort((x,y)=>y.mid[2]-x.mid[2]))if(f.mid[2]*m2>=5)put(f.name,...at(...f.mid),true);
+  for(const f of g.way)if(f.name)for(const r of f.rings)for(const q of wayMarks(r,170/m2))put(f.name,...at(...q),true);
+  for(const k of["bldg","apron"])for(const f of g[k])if(f.mid&&f.mid[2]*m2>=txtW(c,f.name,12)*.6)put(f.name,...at(...f.mid),false); }
+ return taken; }
+// Places along a line for its letter: the middle, or one every so many metres
+function wayMarks(r,every){ let L=0;const d=[0]; for(let i=2;i<r.length;i+=2)d.push(L+=Math.hypot(r[i]-r[i-2],r[i+1]-r[i-1])); const n=Math.max(1,Math.round(L/every)),out=[];
+ for(let k=0;k<n;k++){ const w=L*(k+.5)/n,i=Math.max(1,d.findIndex(x=>x>=w)),f=(w-d[i-1])/(d[i]-d[i-1]||1); out.push([r[2*i-2]+(r[2*i]-r[2*i-2])*f,r[2*i-1]+(r[2*i+1]-r[2*i-1])*f]); }
+ return out; }
+const rwyEnds=p=>(p.rwys||[]).filter(r=>r[5]&&r[6]&&r[3]!=="WATER");
+function rwyLine(r,...v){ const pt=q=>proj({lat:q[0],lon:q[1]},...v); return[pt(r[5]),pt(r[6])]; }
+// What is where on a runway of len pixels, from each of its ends: the displaced threshold, the middle of the
+// number past it, and the centre line between the numbers; z the numbers' size
+function rwyLay(r,len,m2){ const w=Math.max((r[2]||60)*.3048*m2,1.5),z=clamp(w*.6,9,17),thr=(r[7]||[0,0]).map(ft=>r[1]?ft/r[1]*len:0),num=thr.map(d=>d+z*.8+(d>4?2:0)),show=w>=6&&len>=70&&num[0]+num[1]+2*z<len;
+ return{name:r[0],len,w,z,thr,num,show,dash:show?[num[0]+z*.6,len-num[1]-z*.6]:[thr[0],len-thr[1]]}; }
+const rwySpots=(p,scale)=>rwyEnds(p).map(r=>rwyLay(r,distNm({lat:r[5][0],lon:r[5][1]},{lat:r[6][0],lon:r[6][1]})*scale,scale/1852)); // for the harness
+const RWY_INK="#303434";
+// White, the centre line dashed when it is wide enough, and before a displaced threshold arrows up to a row of
+// their heads and a bar across [guide Fig 8-14, runway 01L]
+function aptRunways(c,L){ for(const{a,b,w}of L)LN(c,...a,...b,C.w,w); // all of them first: they cross
+ for(const l of L){ const{a,w,dash,thr,len}=l; c.save();c.translate(...a);c.rotate(Math.atan2(l.b[1]-a[1],l.b[0]-a[0])); // along x from the first end
+  if(w>=4&&dash[1]>dash[0]){c.setLineDash([5,4]);LN(c,dash[0],0,dash[1],0,RWY_INK,1);c.setLineDash([]);}
+  thr.forEach((d,k)=>{ if(d<4)return; c.save(); if(k){c.translate(len,0);c.rotate(Math.PI);} // on the way in from this end
+   const h=clamp(w*.16,1.6,4),head=(x,y)=>{c.beginPath();c.moveTo(x-h*1.3,y-h);c.lineTo(x,y);c.lineTo(x-h*1.3,y+h);c.stroke();}; c.strokeStyle=RWY_INK;c.lineWidth=1;
+   LN(c,d,-w/2,d,w/2,RWY_INK,1.5); const row=w>=11&&d>h*4; if(row)for(let n=Math.floor(w/(h*2.4)),i=0;i<n;i++)head(d-2.5,(i-(n-1)/2)*h*2.2);
+   if(w>=4){const end=d-(row?h*1.3+7:4),step=Math.max(18,h*7);for(let x=end;x>h*3;x-=step){LN(c,Math.max(x-step*.6,1),0,x,0,RWY_INK,1);head(x,0);}} c.restore(); }); c.restore(); } }
+// Its numbers twice, as in guide Fig 8-14: upright in a white box off the end of the pavement, and painted on it
+// past the threshold, to be read on the way in; the painted ones only where the runway is wide enough to read them [I]
+function rwyNumbers(c,L,free){ for(const{a,b,w,z,num,show,len,ids}of L){ if(len<50)continue; [[a,b],[b,a]].forEach(([e,o],k)=>{ const s=ids[k]; if(!s)return; const ux=(o[0]-e[0])/len,uy=(o[1]-e[1])/len;
+  { const W=txtW(c,s,14)+5,H=15,d=Math.abs(ux)*W/2+Math.abs(uy)*H/2+1,x=e[0]-ux*d,y=e[1]-uy*d; if(free(x,y,W,H)){rect(c,x-W/2,y-H/2,W,H,C.w,C.blk);txt(c,s,x,y+.5,14,C.blk,"c");} }
+  if(!show)return; const x=e[0]+ux*num[k],y=e[1]+uy*num[k],t=txtW(c,s,z),r=(t+z)/2; free(x,y,r,r); // nothing else goes over it
+  c.save();c.translate(x,y);c.rotate(Math.atan2(ux,-uy)); if(t>w-1)for(const[dx,dy]of[[-1,0],[1,0],[0,-1],[0,1]])txt(c,s,dx,dy,z,C.w,"c");
+  txt(c,s,0,0,z,RWY_INK,"c");c.restore(); }); } }
+if(typeof globalThis!=="undefined")Object.assign(globalThis,{aptMaps,aptShape,rwySpots});

@@ -408,7 +408,11 @@ def main():
         aid = aid_by_site.get(r["SITE_NO"])
         rw = airports[aid].get("_rwys", {}).get(r["RWY_ID"].strip()) if aid else None
         if rw and r["LAT_DECIMAL"].strip():  # its ends, in the order of its name
-            rw[5 + (r["RWY_END_ID"].strip() != rw[0].split("/")[0])] = [round(float(r["LAT_DECIMAL"]), 6), round(float(r["LONG_DECIMAL"]), 6)]
+            k = int(r["RWY_END_ID"].strip() != rw[0].split("/")[0])
+            rw[5 + k] = [round(float(r["LAT_DECIMAL"]), 6), round(float(r["LONG_DECIMAL"]), 6)]
+            if float(r["DISPLACED_THR_LEN"] or 0):  # feet from each end, only where there is one
+                if len(rw) == 7: rw.append([0, 0])
+                rw[7][k] = int(float(r["DISPLACED_THR_LEN"]))
         if not aid or not r["TRUE_ALIGNMENT"].strip(): continue
         if aid in best_rwy and r["RWY_ID"].strip() == best_rwy[aid][1] and aid not in rwy_true:
             rwy_true[aid] = int(float(r["TRUE_ALIGNMENT"]))

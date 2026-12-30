@@ -57,7 +57,7 @@ const PROCDB={
        ARR:[{name:"VALRE ARRIVAL",legs:["SBJ","VALRE","KEWR"],trans:["SBJ","VALRE"],rwy:"04L"}],
        DEP:[{name:"EWR DEPARTURE",legs:["KEWR","VALRE","SBJ"],trans:["SBJ","COL"],rwy:"22R"}]}};
 // Nav data from a host, in place of the bundled region (setNavData), and where to ask for what isn't in it (setNavSource)
-const NAVD={points:false,airways:null,mora:null,map:null,obstacles:null,localizers:null,markers:null,region:null,cycle:null,source:null};
+const NAVD={points:false,airways:null,mora:null,map:null,obstacles:null,localizers:null,markers:null,airportMaps:null,region:null,cycle:null,source:null};
 const hostNav=()=>NAVD.points||!!NAVD.source;
 const navAirways=()=>NAVD.airways||(typeof FAA_AIRWAYS==="undefined"?[]:FAA_AIRWAYS),navMora=()=>NAVD.mora||(typeof FAA_MORA==="undefined"?null:FAA_MORA),
  navMap=()=>NAVD.map||(typeof MAP_DATA==="undefined"?null:MAP_DATA),navObstacles=()=>NAVD.obstacles||(typeof OBSTACLES==="undefined"?[]:OBSTACLES);
@@ -1968,7 +1968,7 @@ function aptRangeNm(p){return APT_CLASS_RANGE[aptSizeClass(p)];}
 /* ---- Map Setup + Auto Zoom [guide p. 140-168, Tables 5-1 to 5-4; Fig 6-34, 6-107, 6-154] ----
    Seven groups. An Aviation or Land item has a text size and the largest range it is shown at;
    the ones the guide shows without a size have none here. Items with no data in the bundle are
-   left out, not faked: LOCAL ROAD, RAILROAD, SAFETAXI, and TFR without a weather server. Airport size class is aptSizeClass()
+   left out, not faked: LOCAL ROAD, RAILROAD, and TFR without a weather server. Airport size class is aptSizeClass()
    above (Table 5-2). The TEXT sizes in pixels are not in the guide [U]: relative only. */
 const MAP_GROUPS=["MAP","WEATHER","TRAFFIC","AVIATION","AIRWAYS","LAND","PROFILE"];
 const MAP_TEXT_SIZES=["NONE","SMALL","MED","LRG"];
@@ -1976,7 +1976,7 @@ const MAP_RNG_STEPS=[0,...[...new Set([...RANGE_STEPS,250])].sort((a,b)=>a-b)];
 // [label, key, default, largest range, text size]
 const MAP_AVIATION_ITEMS=[
  ["ACTIVE FPL","activeFpl",2000,2000],["ACTIVE FPL WPT","activeFplWpt",2000,2000,"MED"],
- ["LARGE APT","largeApt",250,500,"LRG"],["MEDIUM APT","mediumApt",150,300,"MED"],["SMALL APT","smallApt",50,100,"MED"],
+ ["LARGE APT","largeApt",250,500,"LRG"],["MEDIUM APT","mediumApt",150,300,"MED"],["SMALL APT","smallApt",50,100,"MED"],["SAFETAXI","safeTaxi",3,20],
  ["RWY EXTENSION","rwyExt",0,100],["INT WAYPOINT","intWpt",15,30,"MED"],
  ["NDB WAYPOINT","ndbWpt",15,30,"MED"],["VOR WAYPOINT","vorWpt",150,300,"MED"],
  ["CLASS B/TMA","classB",200,500],["CLASS C/TCA","classC",200,500],
@@ -2514,7 +2514,7 @@ function setNavData(d){ const page=WPT_KIND[S.mfd.page]&&wptSel();
   WPTS.length=0;for(const l of [d.points.map(navPoint),own])for(const w of l)WPTS.push(w); _wptAt.clear();MAP_ONLY.length=0;
   Object.assign(NAVD,{points:true,region:d.region||null,cycle:d.cycle||null}); }
  if(d.procedures){for(const k of Object.keys(PROCDB))delete PROCDB[k];Object.assign(PROCDB,d.procedures);}
- for(const k of ["airways","mora","map","obstacles","markers"])if(d[k])NAVD[k]=d[k];
+ for(const k of ["airways","mora","map","obstacles","markers","airportMaps"])if(d[k])NAVD[k]=d[k];
  if(d.localizers)NAVD.localizers=d.localizers; // [] too: none of the host's, and none of the bundled region's either
  _locs=_airwayFixes=_arspc=_apts=svt.aptKey=null; for(const w of used)if(!wpt(w.id))WPTS.push(w);
  if(page)S.wptCursor=Math.max(wptRows(S.mfd.page).findIndex(w=>w.id===page.id),0); }

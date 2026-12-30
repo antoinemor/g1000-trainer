@@ -81,6 +81,11 @@ Class B, C and D airspace, restricted areas and MOAs are on every map the guide
 lists, not only the Navigation Map: flight plan, catalog, loading, Direct-to,
 waypoint and Trip Planning.
 
+Airport maps at close range (SafeTaxi): taxiways, ramps and hot spots where the
+FAA has mapped them, and runways to scale at every airport, their
+displaced thresholds too. SAFETAXI in Map
+Setup, 3 NM by default. `setNavData({ airportMaps })` takes a host's own.
+
 ## 0.14.0 — 2026-12-30
 
 FAA data of cycle 2026-12-24. New cycles are fetched, checked and proposed
