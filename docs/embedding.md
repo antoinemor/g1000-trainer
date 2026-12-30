@@ -379,7 +379,8 @@ The shapes are those of `app/data-faa.js`, `app/data-map.js` and
   the airport it is near; merge each fetched `map` into the set you
   pass, since a call replaces the whole set. Runways need no map, only
   the airport's `rwys` with their ends.
-  Your own may have `bldg` (buildings), `hold` (holding lines) and `way`
+  Your own may have `bldg` (buildings), `lab` (`[letter, east, north]`: where
+  a taxiway's letter goes), `hold` (holding lines) and `way`
   (taxiways by centre line and width) as well, which the FAA's don't.
 - A localizer is where the antenna is (`lat`, `lon`, usually beyond
   the far end), `t` its course inbound in degrees true, `w` the width

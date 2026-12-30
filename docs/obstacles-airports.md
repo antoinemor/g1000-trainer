@@ -80,5 +80,15 @@ DCLTR-3 the layout, but not of an airport in the flight plan (p. 502).
 - Buildings and holding lines are not in the FAA's layers. They are drawn
   when a host gives them (`bldg`, `hold`); what the pointer says over them
   is not.
-- Few airports are mapped yet, the larger ones first: not KCDW or KMMU.
-  Run the tool again for more; the scheduled data update does not.
+- Few airports are mapped yet, the larger ones first. Run the tool again
+  for more; the scheduled data update does not.
+- Seven more are read off the FAA's airport diagrams (d-TPP, public domain)
+  by `tools/fetch_airport_diagrams.py`: KCDW, KMMU, and the five civil
+  airports with the longest runways among those with a diagram and no map
+  (KACY, KFOK, KILG, KPNE, KRDG). They have `ad`, the diagram's edition. The
+  drawing has no coordinates: it is laid on the runway ends of the NASR data,
+  within 3 m at all seven. They are approximate: a diagram is not drawn to be
+  measured, and pavement wider than 40 m is taken for a ramp [I]. Pavement
+  crossed out as closed is left out. An airport the FAA maps later takes the
+  place of its diagram. To refresh: `python3 tools/fetch_airport_diagrams.py
+  --cycle <d-TPP code>`; `--airports` takes others.

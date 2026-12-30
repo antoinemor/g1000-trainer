@@ -2,6 +2,11 @@
 
 ## Next
 
+SafeTaxi airport maps at KCDW, KMMU, KACY, KFOK, KILG, KPNE and KRDG, which the
+FAA has not mapped: taxiways with their letters, ramps, buildings and hot spots,
+read off the FAA's airport diagrams (`tools/fetch_airport_diagrams.py`). They are
+approximate. `lab` in an airport map places the letters.
+
 Charts from a host one at a time: registerCharts({ CHARTS, image }) asks for
 a chart when it is looked at, blank while it is on its way.
 `examples/chart-server` has the FAA's for every airport. Off by default.

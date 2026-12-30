@@ -4187,10 +4187,12 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
   "ramp at apron centre, not the airport point ("+api.distNm(S,api.wpt("KTEB")).toFixed(2)+" NM)");
  const hs=api.slewPreset("holdshort");
  A(hs&&S.onGround&&S.gs===0&&api.distNm(S,api.wpt("KTEB"))<1.5,"hold-short preset stopped near the runway ("+(hs&&hs.label)+")");
- S.fpl=["KTEB","KCDW"]; // KCDW has no airport map: airport point
+ S.fpl=["KTEB","KPOU"]; // KPOU has no airport map: airport point
  const ramp2=api.slewPreset("ramp");
- A(ramp2&&S.onGround&&api.distNm(S,api.wpt("KCDW"))<0.01&&Math.abs(S.alt-api.wpt("KCDW").elev)<1,
+ A(ramp2&&S.onGround&&api.distNm(S,api.wpt("KPOU"))<0.01&&Math.abs(S.alt-api.wpt("KPOU").elev)<1,
   "ramp without a map falls back to the airport point");
+ S.fpl=["KTEB","KCDW"];const ramp3=api.slewPreset("ramp"),r3=api.distNm(S,api.wpt("KCDW"));
+ A(ramp3&&S.onGround&&r3>.05&&r3<.5,"KCDW: on the ramp of its diagram ("+r3.toFixed(2)+" NM)");
  const rwy=api.slewPreset("runway");
  A(rwy&&S.onGround&&S.gs===0&&rwy.label==="KCDW RWY 22"&&S.hdg===220,
   "runway preset lined up stopped, into wind ("+(rwy&&rwy.label)+" hdg "+S.hdg+")");
@@ -4709,7 +4711,13 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  api.clearPlan();S.fmsUnit="MFD";S.pfd.inset=false;m.panX=m.panY=0;m.orient="N-UP";api.setMfdPage("NAVMAP");
  const l0=at("KTEB",1.5,0),l1=at("KTEB",1.5,1),l3=at("KTEB",1.5,3);A(has(l0,"01#","19#","06#","Q","L5","L6","J"),"KTEB: runways and taxiways");A(has(l1,"01#","19#")&&none(l1,"Q","L5","L6","J"),"DCLTR-1: no taxiway letters, the runway numbers stay");A(none(l3,"01#","19#","L5"),"DCLTR-3: no layout");
  S.fpl=["KTEB","SAX"];A(has(at("KTEB",1.5,3),"01#","19#"),"but it stays for an airport of the plan");S.fpl=[];A(none(at("KTEB",5,0),"01#","19#","Q"),"not beyond 3 NM");
- A(!M.KCDW&&has(at("KCDW",1.5,1),"04#","22#","10#","28#"),"KCDW has no taxiways in the FAA's data: its runways, to scale");
+ A(!M.KPOU&&has(at("KPOU",1.5,1),"06#","24#"),"KPOU has no map: its runways, to scale");
+ // Read off the FAA's airport diagrams where it has not mapped the airport
+ {const drawn=Object.keys(M).filter(k=>M[k].ad).sort();A(drawn.join()==="KACY,KCDW,KFOK,KILG,KMMU,KPNE,KRDG"&&drawn.every(k=>/^\d{5}$/.test(M[k].ad)),"from their diagrams: "+drawn);A(Object.keys(M).length-drawn.length===13,"the FAA's own maps stay");
+  const c0=at("KCDW",1.5,0),c1=at("KCDW",1.5,1);A(has(c0,"04#","22#","A","B","P","N","G","C","D"),"KCDW: runways, and the letters of its taxiways");{const n=(l,x)=>l.filter(y=>y===x).length;A(["B","D","K","L","T"].every(x=>n(c1,x)<n(c0,x))&&has(c1,"04#"),"DCLTR-1 takes them away");}A(has(at("KMMU",1.5,0),"05#","23#","A","B","C","H"),"KMMU too");
+  const bad=[];for(const k of drawn){const a=M[k],g=globalThis.aptShape(a),near=(x,y)=>[...g.twy,...g.apron].some(s=>s.rings.some(r=>{for(let i=0;i<r.length;i+=2){const j=(i+2)%r.length,dx=r[j]-r[i],dy=r[j+1]-r[i+1],t=Math.max(0,Math.min(1,((x-r[i])*dx+(y-r[i+1])*dy)/(dx*dx+dy*dy||1)));if(Math.hypot(r[i]+t*dx-x,r[i+1]+t*dy-y)<40)return true;}return false;}));
+   for(const[n,x,y]of a.lab)if(!/^[A-Z]{1,2}\d{0,2}$/.test(n)||!near(x,y))bad.push(k+" "+n);if(!a.lab.length||!g.bldg.length||!g.apron.length)bad.push(k);}A(!bad.length,"each letter by its pavement "+bad);
+  A(M.KCDW.hot.length===1&&M.KRDG.hot.length===4&&M.KILG.hot.length===3,"hot spots: one at KCDW, four at KRDG, three at KILG");}
  api.mapCfg().aviation.safeTaxi.rng=0;A(none(at("KTEB",1.5,0),"01#","Q"),"Off");api.mapCfg().aviation.safeTaxi.rng=3;
  // Every airport's map lies where the airport is, and the runway is among its taxiways
  const far=[];let rings=0;for(const[id,a]of Object.entries(M)){const w=api.wpt(id),g=globalThis.aptShape(a);for(const k of["twy","apron","hot"])for(const s of g[k])for(const r of s.rings){rings++;for(let i=0;i<r.length;i+=2){const q={lat:a.at[0]+r[i+1]/111320,lon:a.at[1]+r[i]/111320/Math.cos(a.at[0]*Math.PI/180)};if(api.distNm(q,w)>2.5){far.push(id);break;}}}}
