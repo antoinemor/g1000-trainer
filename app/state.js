@@ -2185,6 +2185,9 @@ function vnvTarget(P=vnvPath()){ const on=S.vnv.on; if(oneDisplay()&&!S.directTo
  const next=P.find(r=>r.ok)||null;
  if(on&&on.i>=0&&on.i<legTo()&&S.fpl[on.i]===on.id&&["VPTH","ALTV"].includes(S.afcs.pitchCoupled)&&on.set<S.alt+250&&!(S.afcs.pitchCoupled==="ALTV"&&next))return{...on,behind:true};
  return next; }
+// An altitude to come down to, behind a leg that has no path: a climb or a heading [guide p. 230, 603]
+function vnvBlocked(){ const L=aprLoaded(); if(S.cdiSource!=="GPS"||obsLabel()||S.hold&&S.hold.active||ptkOn()||noPos())return false;
+ for(let i=legTo(),no=false;i>=0&&i<S.fpl.length&&(!L||i<=L.mapIdx);i++){ if(/^(ALT|INT|MAN)$/.test((wpt(S.fpl[i])||{}).kind))no=true; const at=vnvAlt(i); if(at!=null&&S.alt>at)return no; } return false; }
 function vnvConstraint(){ const v=S.vnv,t=vnvTarget(); return t&&{id:t.id,alt:t.set,offset:v.set&&v.wpt===t.id?v.offset:0,idx:t.i}; }
 // VNV flight control availability [guide 7.3]: GPS source, enabled VNV
 // profile with a constraint, sequencing not suspended (VNV is inhibited
@@ -2402,7 +2405,9 @@ function checkAlerts(ddis){_alertT+=1/40;if(_alertT<1)return;_alertT=0;
   if(near)msgs.push("WPT ARRIVAL - Arriving at waypoint - ["+to.id+"]"); S.arvAt=near?S.arvAt??S.time:null;}
  if(S.timer.expired)msgs.push("TIMER EXPIRD - Timer has expired."); if(steepAhead())msgs.push("STEEP TURN - Steep turn ahead."); if(aprDown(aprLoaded()))msgs.push("APR DWNGRADE - Approach downgraded."); msgs.push(...aprSetup());
  if([S.hold,...S.holds].some(h=>holdExpired(h)))msgs.push("HOLD EXPIRED - Holding EFC time expired."); // [guide app. A]
- {const w=S.vnv.active&&(vnvCalc()||{}).why;if(w)msgs.push("VNV - Unavailable. Excessive "+w+".");
+ {const v=S.vnv.active&&vnvCalc(),w=v&&v.why;if(w)msgs.push("VNV - Unavailable. Excessive "+w+".");
+  else if(v&&!v.lost&&!v.reach&&S.cdiSource==="GPS")msgs.push("UNABLE V WPT - Can't reach current vertical waypoint."); // [guide p. 603]
+  else if(S.vnv.active&&!v&&vnvBlocked())msgs.push("VNV - Unavailable. Unsupported leg type in flight plan.");
   else if(S.vnv.active&&ptkOn()&&S.fpl.some((id,i)=>i>=legTo()&&vnvAlt(i)!=null))msgs.push("VNV - Unavailable. Parallel course selected.");} // [guide p. 603-604]
  msgs.push(...S.schedDue);
  // "TOD within 1 minute" is a Navigation Status Box annunciation, not

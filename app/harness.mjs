@@ -4496,7 +4496,15 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  // What the Alerts Window says [p. 603-604]
  {const says=()=>{for(let i=0;i<60;i++)api.stepSim(1/40);return S.alerts.filter(m=>/^VNV/.test(m)).join("|");};
   fly({do:{},end:r=>r.t<=200});a.rollCoupled="ROL";A(says()==="","on course: no message");S.lon+=.09;A(says()==="VNV - Unavailable. Excessive crosstrack error.",says());S.lon-=.09;S.hdg=S.trk=13;A(says()==="VNV - Unavailable. Excessive track angle error.",says());
-  S.mfd.legAlt={};A(says()==="","nothing to say without an altitude ahead");}
+  S.mfd.legAlt={};A(says()==="","nothing to say without an altitude ahead");
+  // Too high to be there in time; a leg without a fix before the altitude
+  {const un=()=>{for(let i=0;i<60;i++)api.stepSim(1/40);return S.alerts.filter(m=>/^(UNABLE V|VNV)/.test(m)).join("|");};
+   fly({do:{},end:r=>r.t<=100});A(un()==="","it can be made: no message "+un());a.rollCoupled="GPS";
+   const c=api.vnvCalc(),w=api.wpt(c.wpt),h=S.hdg;Object.assign(S,api.destPt(w,api.dtkLeg()+180,.5));A(un()==="UNABLE V WPT - Can't reach current vertical waypoint.",Math.round(c.altDiff)+" ft to lose in half a mile: "+un());
+   S.alt=S.altTrue=c.alt+150;A(un()==="","low enough again");
+   fly({do:{},end:r=>r.t<=100});const i=S.fpl.indexOf(api.vnvCalc().wpt),kept={...S.mfd.legAlt},alt=S.mfd.legAlt[i];api.WPTS.push({id:"9000FT",name:"9000FT",kind:"ALT",alt:9000,crs:S.trk,...api.destPt(S,S.trk,5)});S.fpl.splice(i,0,"9000FT");S.mfd.legAlt={[i+1]:alt};
+   A(un()==="VNV - Unavailable. Unsupported leg type in flight plan.","a climb leg before it: "+un());S.vnv.active=false;A(un()==="","VNV canceled, nothing");S.vnv.active=true;S.alt=S.altTrue=alt-500;A(un()==="","nothing to come down to, nothing");
+   S.fpl.splice(i,1);S.mfd.legAlt=kept;api.WPTS.splice(api.WPTS.findIndex(q=>q.id==="9000FT"),1);}}
  // An approach with a step on every leg: KMYF RNAV (GPS) RWY 28R from BARET [CIFP, 24 Dec 2026]. 200 ft in 4 NM, then 3.8 degrees round a corner
  {const F={BARET:[32.774108,-116.677464],OGOTE:[32.775522,-116.761903],BAKEL:[32.776839,-116.844378],MIBBY:[32.716422,-116.887075],NESTY:[32.739717,-116.945883],PENYY:[32.769803,-117.021992],PALOS:[32.793747,-117.082683],JOPDO:[32.863153,-117.259211],CARIF:[33.038597,-117.332706]},own=Object.entries(F).map(([id,[lat,lon]])=>({id,name:id,kind:"FIX",lat,lon}));own.push({id:"KMYF",name:"MONTGOMERY-GIBBS EXEC",kind:"APT",lat:32.815733,lon:-117.139556,elev:427,rwy:"10L/28R 4598FT"},{id:"RW28R",name:"RW28R",kind:"RWY",lat:32.814219,lon:-117.134656});for(const w of own)api.WPTS.push(w);
   const P={name:"RNAV (GPS) RWY 28R",legs:["MIBBY","NESTY","PENYY","PALOS","RW28R"],missed:["JOPDO","CARIF"],alt:{MIBBY:["+",4200],NESTY:["+",3600],PENYY:["+",2500]},faf:"PENYY",map:"RW28R",climb:[673,281.1],missedAlt:{CARIF:["+",3000]},rw:[32.814219,-117.134656,417],trans:["BARET","VECTORS"],transLegs:{BARET:["BARET","OGOTE","BAKEL","MIBBY"]},rwy:"28R",cifp:"R28R",gp:[458,3],level:"LPV",reversal:[],transAlt:{BARET:{OGOTE:["+",6100],BAKEL:["+",5900],MIBBY:["+",4200]}}},var0=S.magvar;api.PROCDB.KMYF={APR:[P]};S.magvar=11;
