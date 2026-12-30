@@ -410,7 +410,7 @@ A(typeof globalThis.S === "undefined" && typeof globalThis.drawPFD === "undefine
   const drawn = [];
   const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => { drawn.push([k, ...args]); }) });
   const x = createG1000();
-  x.setFlightPlan([{ id: "SOUTH", lat: 40, lon: -74 }, { id: "NORTH", lat: 41, lon: -74 }]);
+  x.setFlightPlan([{ id: "SOUTH", lat: 39.5, lon: -74 }, { id: "NORTH", lat: 41.5, lon: -74 }]); // enroute: more than 31 NM from both ends
   const box = nm => { // nm right of the leg
     x.setState({ lat: 40.5, lon: -74 + nm / 60 / Math.cos(40.5 * Math.PI / 180), hdg: 0, trk: 0, crs: 0, phase: "ENR", cdiSource: "GPS" });
     x.state.setup.cdiSel = "AUTO";
