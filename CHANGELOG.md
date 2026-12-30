@@ -37,6 +37,10 @@ Direct-to with an altitude some miles before flies to the waypoint; the point
 before it has the altitude. HOLD? and the two hold items are in its window, and
 after NRST on the PFD it opens on the nearest airport.
 
+Stored flight plans: Load Airway shows its page, altitudes are not kept, the
+catalog has the safe altitude, an import says what was left out, and an export's
+name can be changed. Distances are in whole miles from 100.
+
 ## 0.14.0 — 2026-12-30
 
 FAA data of cycle 2026-12-24. New cycles are fetched, checked and proposed
