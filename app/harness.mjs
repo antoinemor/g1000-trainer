@@ -4894,6 +4894,16 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  load(f);svt.state="ready";const db=svt.db;svt.db={north:42,rows:1000,step:.0025,west:-76,cols:1000};S.terInh=false;A(!put(-600),"terrain alerts working: theirs to say");S.terInh=true;A(put(-600),"inhibited: LOW ALT");S.terInh=false;svt.state="failed";A(put(-600),"failed: LOW ALT");svt.db=db;svt.state=was;
  api.clearPlan();Object.assign(S,keep);S.lowAltAt=null;console.log("ALL PASS (LOW ALT)");}
 
+// --- A full flight plan: a procedure that does not fit leaves the one there is [guide p. 200] ---
+{const keep=Object.fromEntries(["lat","lon","directTo"].map(k=>[k,S[k]])),D=api.PROCDB.KTEB.DEP[0],fill=n=>{while(S.fpl.length<n)S.fpl.splice(S.fpl.length-1,0,S.fpl.length%2?"SAX":"HUO");},is=()=>JSON.stringify([S.fpl,S.fplActive,S.proc.loaded]),big={...D,name:"BIG",cifp:"BIG",more:undefined,rwys:{},trans:[],transLegs:{},legs:["SAX","HUO","SBJ","CMK","IGN","SAX","HUO","SBJ","CMK","IGN"]};
+ const start=()=>{api.clearPlan();S.fpl=["KTEB","KCDW"];S.fplActive=0;api.procApply("DEP","KTEB",D,(D.trans||[])[0]||null,false);};
+ start();fill(98);let was=is(),r=api.procApply("DEP","KTEB",big,null,false);A(!r&&is()===was&&S.proc.loaded.DEP.cifp===D.cifp,"a longer departure is refused, and "+D.cifp+" is still there");
+ A(api.wpt(S.fpl[1]),"with its own waypoints");
+ start();fill(99);r=api.procApply("DEP","KTEB",D,(D.trans||[])[0]||null,false);A(r&&S.fpl.length===99&&S.proc.loaded.DEP.cifp===D.cifp,"one as long takes its place, in 99 waypoints");
+ const R=api.PROCDB.KCDW.ARR[0]||api.PROCDB.KEWR.ARR[0],ap=api.PROCDB.KCDW.ARR[0]?"KCDW":"KEWR";api.clearPlan();S.fpl=["KTEB",ap];S.fplActive=0;api.procApply("ARR",ap,R,(R.trans||[])[0]||null,false);{const k=S.proc.loaded.ARR.start;while(S.fpl.length<98)api.fplSplice?.(1,0,S.fpl.length%2?"SAX":"HUO")??S.fpl.splice(1,0,"SAX");}was=S.fpl.join();r=api.procApply("ARR",ap,{...big,legs:[...big.legs,...big.legs,...big.legs]},null,false);A(!r&&S.fpl.join()===was&&S.proc.loaded.ARR?.cifp===R.cifp,"an arrival likewise");
+ const P=api.PROCDB.KCDW.APR;api.clearPlan();S.fpl=["KTEB","KCDW"];S.fplActive=0;fill(98);was=is();r=api.procApply("APR","KCDW",P[0],"VECTORS",false);A(!r&&is()===was,"and an approach, which went past 99");
+ api.clearPlan();Object.assign(S,keep);console.log("ALL PASS (full plan)");}
+
 // --- VNV flown: what is captured, when it has to be acknowledged, and what the PFD shows [guide p. 72, 273-274, 451-454, 475, Table 2-2] ---
 {const keep=structuredClone({lat:S.lat,lon:S.lon,alt:S.alt,altTrue:S.altTrue,hdg:S.hdg,trk:S.trk,ias:S.ias,tas:S.tas,gs:S.gs,vs:S.vs,pitch:S.pitch,roll:S.roll,throttle:S.throttle,windSpd:S.windSpd,altBug:S.altBug,demoAlt:S.demoAlt,demoHdg:S.demoHdg,fpl:S.fpl,fplActive:S.fplActive,afcs:S.afcs,vnv:S.vnv,cdiSource:S.cdiSource,phase:S.phase}),legAlt=S.mfd.legAlt,a=S.afcs;
  const mine=[["VNVA",12],["VNVB",0],["VNVC",-25]].map(([id,nm])=>({id,name:id,kind:"FIX",lat:40.9+nm/60,lon:-74.3}));for(const w of mine)api.WPTS.push(w);
