@@ -159,6 +159,10 @@ heading along its course, as at KABE, no longer goes on for ever. A plan with a
 departure or an arrival can be inverted; it stopped the simulation. One waypoint
 alone is no leg to fly.
 
+Direct-to begins with a standard rate turn to the fix, drawn on the maps and flown,
+and goes straight on from there. The line began under the airplane, which swung
+wide of it.
+
 ## 0.14.0 — 2026-12-30
 
 FAA data of cycle 2026-12-24. New cycles are fetched, checked and proposed
