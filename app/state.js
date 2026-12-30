@@ -2411,6 +2411,7 @@ function turnRange(pfd,d){ // the map's range, or the rings of a Traffic Map
  if(pfd?S.pfd.inset&&S.pfd.insetLayers.TRAFFIC===2:S.mfd.page==="TRAFFIC")o.rings=clamp((o.rings??1)+d,0,2);
  else if(!pfd&&WPT_KIND[o.page])wptZoom(d); // these maps have their own [I]
  else if(!pfd&&nrstMine(o.page))nrstZoom(d);
+ else if(!pfd&&o.page==="TERRAIN")terZoom(d); // 1 to 200 NM [guide p. 383]
  else if(pfd){S.pfd.insetRangeIdx=clamp(S.pfd.insetRangeIdx+d,1,RANGE_STEPS.length-1);
   autoZoomManualOverride("PFD");} // joystick override [guide Auto Zoom]
  else{const at=ptrOn()&&ptrSpot().at;S.mfd.rangeIdx=clamp(S.mfd.rangeIdx+d,1,RANGE_STEPS.length-1);S.mfd.range=RANGE_STEPS[S.mfd.rangeIdx];

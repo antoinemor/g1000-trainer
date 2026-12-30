@@ -400,7 +400,7 @@ S.setup.clsD="ON";S.setup.clsB="ON";S.lat=40.895;S.lon=-74.30;S.alt=2500;
  S.mfd.page="FPL";A(api.obstacleVisible(15)&&!api.obstacleVisible(20),"FPL obstacle gate 15");
  S.mfd.page="TERRAIN";S.mfd.layers.TERRAIN=false;
  A(api.obstacleVisible(20)&&!api.obstacleVisible(80),"terrain page obstacles without layer");
- S.declutterLevel=2;A(!api.obstacleVisible(20),"declutter-2 removes obstacles [Table 5-3]");
+ S.mfd.page="NAVMAP";S.mfd.layers.TERRAIN=true;S.declutterLevel=2;A(!api.obstacleVisible(20),"declutter-2 removes obstacles [Table 5-3]");
  S.declutterLevel=1;S.pfd.insetLayers.TERRAIN=true;
  A(api.obstacleVisible(10,20)&&!api.obstacleVisible(15,20),"inset obstacle gate 10");
  S.pfd.insetLayers.TERRAIN=false;A(!api.obstacleVisible(10,20),"inset obstacles need TERRAIN layer");
@@ -1023,7 +1023,7 @@ console.log("ALL PASS");
   reset("WPTAPT");A(SK()==="ENGINE||MAP|CHRT|INFO-1|DP|STAR|APR|WX|NOTAM||CHKLIST","WPTAPT INFO-1 softkey [Fig 5-33, 8-50]");
   reset("NRSTVOR");A(SK()==="ENGINE||MAP||VOR|FREQ||||||CHKLIST","NRST VOR: VOR, FREQ [guide Fig 4-25, 5-44]");
   reset("FPLCAT");A(SK()==="ENGINE||MAP|NEW|ACTIVE|INVERT|EDIT|COPY|DELETE|IMPORT|EXPORT|CHKLIST","FPLCAT exact");
-  reset("TERRAIN");A(SK()==="ENGINE||MAP|||||||||CHKLIST","TERRAIN base only");
+  reset("TERRAIN");A(SK()==="ENGINE||VIEW|||||||||CHKLIST","TERRAIN PROXIMITY: VIEW, nothing to inhibit [guide p. 372, 375]");
   reset("GPS");A(SK()==="ENGINE|||GPS1|GPS2||RAIM|SBAS||||CHKLIST","GPS receiver/RAIM/SBAS keys [Fig 1-20]");
   reset("WPTUSR");A(SK()==="ENGINE||MAP||NEW|||DELETE|RENAME|HIDE LST||CHKLIST","WPTUSR softkeys [Fig 5-45]");
   // Chart levels via SHW CHRT
@@ -4794,6 +4794,45 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  api.svtSet(flat(40.5,-106,1000));A(color()===is(1000)&&e1.join()==="5300,5300"&&topoTest.topoExtent(m,v).join()==="1000,1000","and of the ground that takes its place, TOPO SCALE too");
  api.svtSet(flat(40.5,-106,1000,{wide:flat(45,-111,2000)}));const k=d=>topoTest.topoGrid(m,v,{alt:null},d).key;A(k(api.svt.db)!==k(api.svt.wide),"the wide grid's pictures are its own, whatever its size");
  console.log("ALL PASS (terrain of a host)");}
+
+// --- The Terrain page, and TAWS-B [guide p. 372-401] ---
+{const m=S.mfd,keep=JSON.parse(JSON.stringify({lat:S.lat,lon:S.lon,hdg:S.hdg,trk:S.trk,alt:S.alt,altTrue:S.altTrue,vs:S.vs,gs:S.gs,fpl:S.fpl,directTo:S.directTo,magvar:S.magvar,page:m.page,terInh:!!S.terInh,range:m.rangeIdx,layer:m.layers.TERRAIN})),svt=api.svt;
+ let clock=2.2e10;const see=()=>{api.setSimRate(1);const p=S.paused;S.paused=true;globalThis.__glyphLog=[];const cb=rafCb;rafCb=null;if(cb)cb(clock+=2000);const l=globalThis.__glyphLog;globalThis.__glyphLog=null;S.paused=p;return l.map(String);};
+ const SK=()=>api.mfdSoftLabels().join("|"),press=l=>api.onSoftkey("MFD",api.mfdSoftLabels().indexOf(l)),K=api.WPTS.find(w=>w.id==="KCDW"&&w.kind==="APT"),ST=()=>(api.terStatus()||[]).slice(0,3).join();
+ const flat=ft=>({north:K.lat+1,west:K.lon-1,step:.025,cols:80,rows:80,h:new Int16Array(6400).fill(ft),wet:new Uint8Array(6400),runways:{KCDW:[["04-22",K.lat-.005,K.lon,ft,0,K.lat+.005,K.lon,ft]]}});
+ const put=o=>Object.assign(S,{lat:K.lat,lon:K.lon,hdg:0,trk:0,vs:0,gs:110,terInh:false,magvar:0},o,{alt:o.altTrue??3000}),agl=(h,o)=>put({altTrue:200+h,...o}),north=nm=>K.lat+nm/60;
+ api.clearPlan();S.directTo=null;S.tawsB=false;svt.dep=null;api.svtSet(flat(200));api.setMfdPage("TERRAIN");S.mfdSoft=0;put({altTrue:3000,lat:north(30)});
+ // The page: its name, keys, boxes and ranges
+ let l=see();A(l.includes("MAP - TERRAIN-SVS")&&l.includes("HDG UP")&&l.includes("GSL")&&l.includes("5")&&l.includes("10"),"TERRAIN-SVS: heading up, GPS altitude, rings at 5 and 10 NM [Fig 6-131]");
+ A(SK()==="ENGINE||VIEW||INHIBIT|||||||CHKLIST","its keys");press("VIEW");A(SK()==="ENGINE||360|ARC|||||||BACK|CHKLIST"&&api.mfdSoftState("360")==="sel","VIEW: 360 or ARC [Fig 6-132]");
+ const five=l=>l.filter(x=>x==="NM").length,n360=five(see());press("ARC");l=see();A(m.terView==="ARC"&&n360-five(l)===1,"ARC: one range, on the arc");press("360");press("BACK");A(SK().includes("VIEW"),"BACK");
+ for(let i=0;i<20;i++)api.turnRange(false,1);A(api.RANGE_STEPS[api.terShown()]===200,"clockwise out to 200 NM");for(let i=0;i<30;i++)api.turnRange(false,-1);A(api.RANGE_STEPS[api.terShown()]===1&&m.rangeIdx===keep.range,"in to 1 NM; the Navigation Map keeps its own");
+ for(let i=0;i<30&&api.RANGE_STEPS[api.terShown()]<10;i++)api.turnRange(false,1);
+ const menu=()=>{if(m.menu)m.menu=null;api.rightKey("MENU");return m.menu.items.join();};A(menu()==="Inhibit Terrain-SVS,View Arc,Show Aviation Data","its menu [p. 383-387]");m.menu.idx=2;api.rightKey("ENT");A(m.terAv,"Show Aviation Data");l=see();A(menu().includes("Hide Aviation Data"),"then Hide");m.menu.idx=2;api.rightKey("ENT");A(!m.terAv,"hidden");m.menu=null;
+ // What it says of itself [Table 6-19]
+ const w="#FFFFFF",B=api.terStatus;A(!B(),"nothing to say");press("INHIBIT");A(ST().startsWith("TER INH,")&&api.mfdSoftState("INHIBIT")==="sel","TER INH, black on white: "+ST());const inh=B();S.gs=0;A(B()[0]==="TER INH","at rest too");press("INHIBIT");A(!B(),"enabled");
+ put({altTrue:3000,lat:45});A(B()[0]==="TER N/A"&&B()[2]!==inh[2]&&B()[1]===inh[1],"outside the data: TER N/A, black on yellow");put({altTrue:3000});for(const k of["gps1","gps2"])api.setFail(k,true);l=see();A(B()[0]==="TER N/A"&&l.includes("NO GPS POSITION")&&!l.includes("3000FT"),"no GPS: said in the middle, no altitude");
+ A(!api.obstacleVisible(5),"and no obstacles [p. 372]");m.layers.TERRAIN=true;api.setMfdPage("NAVMAP");l=see();A(l.includes("TER N/A"),"on the Navigation Map too, under the legend [Fig 6-134]");for(const k of["gps1","gps2"])api.setFail(k,false);
+ // TAWS-B takes its place
+ S.tawsB=true;api.setMfdPage("TERRAIN");l=see();A(l.includes("MAP - TAWS-B"),"MAP - TAWS-B");put({altTrue:3000,gs:0});A(menu()==="Inhibit TAWS,View Arc,Show Aviation Data,Test TAWS System","its menu [p. 393-400]");m.menu.idx=3;api.rightKey("ENT");A(B()[0]==="TAWS TEST"&&see().includes("TAWS TEST"),"the test");S.time+=6;A(!B(),"passed");S.gs=60;menu();A((m.menu.disabled||[]).includes("Test TAWS System"),"not above 30 knots");m.menu=null;
+ S.terInh=true;A(B()[0]==="TAWS INH","TAWS INH");S.terInh=false;
+ // Excessive descent rate, away from any airport [Fig 6-147]
+ const far={lat:north(40)},T=()=>{const a=api.tawsCheck();return a?a.level[0]+":"+api.terSays(a):"-";};
+ A(api.edrCheck(3000,2000)===null&&api.edrCheck(900,2000)==="CAUTION"&&api.edrCheck(700,2000)==="WARNING","2,000 fpm: nothing at 3,000 ft, caution at 900, warning at 700");agl(700,{...far,vs:-2000});A(T()==="W:PULL-UP","PULL-UP: "+T());S.terInh=true;A(T()==="W:PULL-UP","INHIBIT is not for it [p. 398]");
+ agl(620,{...far,vs:-1800,terInh:true});A(T()==="C:SINK RATE","SINK RATE: "+T());agl(1500,{...far,vs:-700});A(T()==="-","a normal descent: nothing");
+ // Premature descent, to the destination [Fig 6-149]
+ S.directTo="KCDW";agl(300,{lat:north(5.005),hdg:180,trk:180,vs:0,terInh:false});A(T()==="C:TOO LOW - TERRAIN","5 NM out at 300 ft: "+T());S.terInh=true;A(T()==="-","INHIBIT is for it");S.terInh=false;const pda=api.lineAt(api.PDA_LIMIT,5);A(pda===350,"350 ft at 5 NM");
+ agl(900,{lat:north(5.005),hdg:180,trk:180,vs:-500});A(T()==="-","on a normal approach: nothing, "+T());S.directTo=null;
+ // Sinking after takeoff [Fig 6-151, 6-152]
+ svt.dep=null;svt.stepAt=null;agl(60,{vs:600,gs:70});S.time+=1;api.svtStep();A(svt.dep&&svt.dep.apt==="KCDW","off the runway");agl(400,{vs:500,lat:north(1)});api.tawsCheck();agl(300,{vs:-80,gs:70,lat:north(.9)});
+ {const a=api.tawsCheck();A(a&&a.kind==="NCR"&&T()==="C:DON'T SINK","DON'T SINK: "+T());}agl(380,{vs:-60,lat:north(1.2)});A(T()==="-","a little: nothing, "+T());agl(300,{vs:-300,lat:north(1.2),hdg:120,trk:120});A(!/SINK$/.test(T())&&!svt.dep,"turned 110 degrees: over");
+ // Words of the alerts ahead [Table 6-22]
+ const say=(level,kind,below)=>api.terSays({level,kind,below});A([say("WARNING","TERRAIN"),say("WARNING","TERRAIN",true),say("WARNING","OBSTACLE"),say("WARNING","OBSTACLE",true),say("CAUTION","TERRAIN"),say("CAUTION","TERRAIN",true),say("CAUTION","OBSTACLE"),say("CAUTION","OBSTACLE",true)].join("|")==="TERRAIN - PULL-UP|TERRAIN AHEAD - PULL-UP|OBSTACLE - PULL-UP|OBSTACLE AHEAD - PULL-UP|CAUTION - TERRAIN|TERRAIN AHEAD|OBSTACLE AHEAD|CAUTION - OBSTACLE","the default words");
+ agl(700,{...far,vs:-2000});svt.stepAt=null;api.setMfdPage("NAVMAP");api.svtStep();A(m.terPop&&ST().startsWith("PULL UP"),"PULL UP, and a pop-up");l=see();A(l.includes('Press "ENT" for TAWS-B page')&&l.includes("PULL-UP"),"its words");api.terPopKey("CLR");A(!m.terPop,"CLR");
+ S.tawsB=false;A(api.terSays({level:"WARNING",kind:"TERRAIN"})==="WARNING - TERRAIN","Terrain-SVS keeps its own words [Table 6-18]");
+ // Closer in to an impact point
+ api.setMfdPage("TERRAIN");S.terAlert={level:"CAUTION",kind:"TERRAIN",at:{lat:K.lat,lon:K.lon},nm:1.6};A(api.RANGE_STEPS[api.terShown()]<=3&&api.RANGE_STEPS[api.terShown()]>=1.6,"the page zooms in to it [p. 383]");S.terAlert=null;
+ svt.dep=null;api.setMfdPage(keep.page);m.layers.TERRAIN=keep.layer;const{page,range,layer,...o}=keep;Object.assign(S,o);console.log("ALL PASS (the Terrain page and TAWS-B)");}
 
 // --- AFCS modes, flown [guide p. 445, 449, 459-464] ---
 {const a=S.afcs,keep=JSON.parse(JSON.stringify({afcs:S.afcs,lat:S.lat,lon:S.lon,hdg:S.hdg,trk:S.trk,alt:S.alt,altTrue:S.altTrue,vs:S.vs,pitch:S.pitch,roll:S.roll,tas:S.tas,ias:S.ias,gs:S.gs,throttle:S.throttle,windSpd:S.windSpd,windDir:S.windDir,cdiSource:S.cdiSource,crs:S.crs,hdgBug:S.hdgBug,iasBug:S.iasBug,nav:S.nav,altBug:S.altBug,demoAlt:S.demoAlt,demoHdg:S.demoHdg,mixture:S.mixture,aircraft:S.aircraft}));
