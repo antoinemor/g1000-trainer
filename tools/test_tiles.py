@@ -279,4 +279,16 @@ ff.mark_duplicates(pts, db, [])
 p = db["KAAA"]["APR"][0]
 assert p["legs"] == p["missed"] == ["AB" + M] and p["arcs"][0][:2] == ["AB" + M, "FIXAA"], p
 
+# Fly-over waypoints from CIFP records [ARINC 424 5.17: Y in column 41], as ENNIS TWO has SPHNX. Not the ones that are
+# flown over anyway: a missed approach point, or the fix of the hold that comes next
+import fetch_faa_data as ff
+def pt(fix, over=" ", desc=" ", path="TF"):
+    l = [" "] * 132; l[29:29 + len(fix)] = fix; l[40] = over; l[42] = desc; l[47:49] = path
+    return "".join(l)
+assert ff.fly_overs([[pt("", path="VA"), pt("SPHNX", "Y", path="DF"), pt("MDISN"), pt("HIA")]]) == ["SPHNX"]
+assert ff.fly_overs([[pt("BUDDE"), pt("RW08", "Y", "M"), pt("VTU", "Y"), pt("VTU", path="HM")], [pt("ZUSED", "Y", "M"), pt("SLI", path="DF")]]) == []
+db = {"KAAA": {"APR": [], "ARR": [], "DEP": [{"cifp": "E2", "legs": ["AB"], "over": ["AB"]}]}}
+ff.mark_duplicates([{"id": "KAAA", "lat": 39.5, "lon": -104.8, "kind": "APT"}, {"id": "AB", "lat": 30.0, "lon": -90.0, "kind": "FIX"}, {"id": "AB", "lat": 39.6, "lon": -104.7, "kind": "FIX"}], db, [])
+assert db["KAAA"]["DEP"][0]["over"] == db["KAAA"]["DEP"][0]["legs"] == ["AB" + M], db
+
 print("ALL PASS (tiles publish)")

@@ -5294,6 +5294,19 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  fly(120);A(S.afcs.rollCoupled==="BC"&&near(S.trk,c,3)&&Math.abs(api.cdiDev())<.1,"and on along it");
  api.WPTS.splice(n0);if(was)api.PROCDB.KSNA=was;else delete api.PROCDB.KSNA;api.NAVD.localizers=locs;api.setNavData({});api.clearPlan();Object.assign(S,keep);S.nav=nav;Object.assign(S.afcs,afcs);console.log("ALL PASS (back course)");}
 
+// --- Fly-over waypoints: ENNIS TWO (OBSTACLE) at KEKS, runway 16, by SPHNX [ARINC 424 5.17, fly-over; AIM 1-1-17] ---
+{const keep=Object.fromEntries(["lat","lon","hdg","trk","alt","altTrue","gs","tas","ias","vs","cdiSource","crs","windSpd","windDir","throttle","directTo","hdgBug","altBug"].map(k=>[k,S[k]])),afcs=JSON.parse(JSON.stringify(S.afcs)),n0=api.WPTS.length,had=api.PROCDB.KEKS,rng=S.mfd.rangeIdx;
+ for(const[id,kind,lat,lon,m]of[["SPHNX","FIX",45.333294,-111.6538],["MDISN","FIX",45.622394,-111.678225],["HIA","VOR",45.861789,-112.169608,{freq:113.7,var:"18E"}],["KEKS","APT",45.275725,-111.648917,{elev:5433,freq:"123.0",rwy:"16/34 7601FT"}]])api.WPTS.push({id,name:id,kind,lat,lon,freq:null,...m});
+ const p={name:"ENNIS2",cifp:"ENNIS2",legs:[],trans:[],transLegs:{},rwys:{RW16:["SPHNX","MDISN","HIA"]},alt:{},over:["SPHNX"],more:{legs:[],transLegs:{},rwys:{RW16:["~VA 164.6 5933","SPHNX","MDISN","HIA"]}}};api.PROCDB.KEKS={APR:[],ARR:[],DEP:[p]};S.magvar=null;api.setNavData({});
+ // Arriving from the southwest, some 60 degrees to turn
+ const fly=(over,fix="SPHNX")=>{p.over=over;api.clearPlan();const w=api.wpt("SPHNX"),b=api.brgTo(w,api.wpt("MDISN"));Object.assign(S,{...api.destPt(w,b+180+60,4),hdg:b+60-360*(b+60>360),trk:b+60-360*(b+60>360),alt:9000,altTrue:9000,vs:0,pitch:0,roll:0,gs:120,tas:120,ias:105,throttle:.6,windSpd:0,cdiSource:"GPS",obs:false,paused:false,directTo:null});S.fpl=["KEKS"];S.fplActive=0;api.procApply("DEP","KEKS",p,null,false,"RW16");
+  const o=api.destPt(w,b+240,6);api.WPTS.find(q=>q.id===S.fpl[1]).lat=o.lat;api.WPTS.find(q=>q.id===S.fpl[1]).lon=o.lon;S.fplActive=1;Object.assign(S.afcs,{fd:true,ap:true,cws:false,apr:false,rollCoupled:"GPS",rollArmed:"",pitchCoupled:"ALT",altRef:9000,pitchArmed:"",pitchArmedV:"",pitchArmed2:""});
+  let near=99,at=null,wide=0;for(let i=0;i<20*400;i++){api.stepSim(1/20);const d=api.distNm(S,w);if(S.fplActive===1)near=Math.min(near,d);else{at??=d;wide=Math.max(wide,Math.abs(api.xtkNm()));if(d>5)break;}}return{near,at,wide,xtk:Math.abs(api.xtkNm()),to:api.activeDest().id};};
+ const by=fly([]),ov=fly(["SPHNX"]);
+ A(by.near>.08,"by it: the corner is cut, "+by.near.toFixed(2)+" NM from it");
+ A(ov.near<.05&&by.near>ov.near+.05&&ov.to==="MDISN","over it: "+ov.near.toFixed(3)+" NM from it before the turn");A(ov.wide>by.wide+.05&&ov.xtk<.05,"it goes wide, "+ov.wide.toFixed(2)+" NM, and comes back onto the leg, "+ov.xtk.toFixed(2));
+ api.WPTS.splice(n0);if(had)api.PROCDB.KEKS=had;else delete api.PROCDB.KEKS;api.setNavData({});api.clearPlan();S.magvar=-13;S.mfd.rangeIdx=rng;Object.assign(S,keep);Object.assign(S.afcs,afcs);console.log("ALL PASS (fly-over)");}
+
 { // A host's nav data, last here: it takes the place of the bundled data. Made up, around Denver.
  const M="\u2060",P=(id,kind,lat,lon,more={})=>({id,name:id.replace(M,"")+" "+kind,kind,lat,lon,...more}),see=()=>{globalThis.__glyphLog=[];const cb=rafCb;rafCb=null;if(cb)cb(clock+=2000);const l=globalThis.__glyphLog;globalThis.__glyphLog=null;return l.map(String);}; let clock=4e10; // after the terrain block's clock, or no frame is due
  const first=f=>api.WPTS.find(w=>w.kind==="VOR"&&w.freq===f); Object.assign(S,{lat:43.4,lon:-79.4}); // Buffalo's side of the bundled data

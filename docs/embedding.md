@@ -361,7 +361,8 @@ The shapes are those of `app/data-faa.js`, `app/data-map.js` and
   `cifp` the CIFP identifier (`"I06-Y"`, `"L31"`) whose first letter
   tells an ILS from a localizer-only approach. `arcs` are the legs that
   are a DME arc or a turn of a set radius: `[from, to, lat, lon, NM,
-  "R"]`, the center and the radius, `"L"` to the left. Holds, glidepath
+  "R"]`, the center and the radius, `"L"` to the left. `over` lists its
+  fly-over waypoints. Holds, glidepath
   (`gp: [ft at the threshold, degrees]`), SBAS level and channel are in
   the types. An arrival or departure is `{ name, legs, rwys, trans,
   transLegs, alt, cifp }`, `legs` the part every runway shares and

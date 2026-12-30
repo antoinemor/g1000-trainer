@@ -727,7 +727,7 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
  const hdgTo=i=>!!(wpt(S.fpl[i])||{}).hdg;
  // The turn at a waypoint, its first half with the leg into it: none where it is flown over
  const oc=route?null:obsCourse(); // it takes the place of the leg flown [guide p. 67]
- const arcAt=i=>{if(oc&&i===legTo())return null;const w=planPt(i),b=planPt(i+1),a=S.directTo&&S.dtoIndex===i?legFrom():i>0&&planPt(i-1);if(!w||!a||!b||noFix(w)||noFix(b)||noFix(a)||LA&&i===LA.mapIdx||holdFor(i))return null;const A=legArc(i),B=legArc(i+1),t=turnArc(A&&!S.directTo?destPt(w,arcCrs(A,w)+180,distNm(a,w)):a,w,B?destPt(w,arcCrs(B,w),distNm(w,b)):b);return t&&t.lead*scale>2?t.pts:null;};
+ const arcAt=i=>{if(oc&&i===legTo())return null;const w=planPt(i),b=planPt(i+1),a=S.directTo&&S.dtoIndex===i?legFrom():i>0&&planPt(i-1);if(!w||!a||!b||noFix(w)||noFix(b)||noFix(a)||LA&&i===LA.mapIdx||flyOver(i)||holdFor(i))return null;const A=legArc(i),B=legArc(i+1),t=turnArc(A&&!S.directTo?destPt(w,arcCrs(A,w)+180,distNm(a,w)):a,w,B?destPt(w,arcCrs(B,w),distNm(w,b)):b);return t&&t.lead*scale>2?t.pts:null;};
  const half=(i,second)=>{const t=arcAt(i),m=t&&(t.length-1)/2;return t?second?t.slice(m):t.slice(0,m+1):[planPt(i)];};
  // Around an arc, between the turns at its ends
  const bend=i=>{const l=legArc(i+1)?legPts(i).slice(1,-1):[],a=arcAt(i),b=arcAt(i+1),lead=(t,w)=>t?distNm(t[0],w):0,u=lead(a,planPt(i)),v=lead(b,planPt(i+1));return l.filter(q=>distNm(q,planPt(i))>u&&distNm(q,planPt(i+1))>v);};
