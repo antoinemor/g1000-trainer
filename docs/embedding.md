@@ -354,8 +354,13 @@ The shapes are those of `app/data-faa.js`, `app/data-map.js` and
 - `airportMaps` take the place of the bundled region's thirteen. For
   all the FAA has (277 airports in December 2026, 2.1 MB, 0.7 MB
   compressed): `python3 tools/fetch_airport_maps.py --us --out-json
-  airports.json`, and pass its `airports`. Runways need no map, only the
-  airport's `rwys` with their ends.
+  airports.json`, and pass its `airports`. The US data tiles
+  (`docs/us-data.md`) publish the same maps one airport at a time —
+  `apt/<APT>.json.gz` is `{ apt, cycle, map }`, the index's
+  `airportMaps` lists the mapped ids — for a shell that fetches only
+  the airport it is near; merge each fetched `map` into the set you
+  pass, since a call replaces the whole set. Runways need no map, only
+  the airport's `rwys` with their ends.
   Your own may have `bldg` (buildings), `hold` (holding lines) and `way`
   (taxiways by centre line and width) as well, which the FAA's don't.
 - A localizer is where the antenna is (`lat`, `lon`, usually beyond

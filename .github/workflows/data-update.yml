@@ -240,6 +240,12 @@ jobs:
           python3 tools/fetch_obstacles.py --us --cache "$RUNNER_TEMP/faa" \
             --out-json "$RUNNER_TEMP/us-obstacles.json" || \
             echo "::warning::DOF obstacles failed (stale DOF cycle?); tiles ship without new obstacles"
+          # SafeTaxi airport maps (FAA ADDS, public use): every mapped
+          # airport, split per-airport by build_tiles (apt/<APT>).
+          # Fatal on failure, unlike DOF above: shipping a cycle with
+          # no airport maps would silently regress the hosted shell.
+          python3 tools/fetch_airport_maps.py --us \
+            --out-json "$RUNNER_TEMP/us-airport-maps.json"
           python3 tools/fetch_charts.py --cycle "$DTPP" --airports ALL \
             --index-only --out-dir "$RUNNER_TEMP/charts"
       - name: Terrain tiles for every nav tile and its neighbours
@@ -248,6 +254,7 @@ jobs:
           python3 tools/build_tiles.py --nav "$RUNNER_TEMP/us-nav.json" \
             --map "$RUNNER_TEMP/us-map.json" \
             --obstacles "$RUNNER_TEMP/us-obstacles.json" \
+            --airport-maps "$RUNNER_TEMP/us-airport-maps.json" \
             --cycle "$CYCLE" --out "$RUNNER_TEMP/tiles-$CYCLE"
           python3 - "$RUNNER_TEMP/tiles-$CYCLE/manifest.json" > "$RUNNER_TEMP/terrain-list.txt" <<'PY'
           import gzip, json, sys
@@ -278,6 +285,7 @@ jobs:
           python3 tools/build_tiles.py --nav "$RUNNER_TEMP/us-nav.json" \
             --map "$RUNNER_TEMP/us-map.json" \
             --obstacles "$RUNNER_TEMP/us-obstacles.json" \
+            --airport-maps "$RUNNER_TEMP/us-airport-maps.json" \
             --terrain-dir "$RUNNER_TEMP/terrain" \
             --cycle "$CYCLE" --out "$RUNNER_TEMP/tiles-$CYCLE"
           python3 tools/test_tiles.py

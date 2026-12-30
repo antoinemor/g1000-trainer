@@ -2,6 +2,11 @@
 
 ## Next
 
+US data tiles carry SafeTaxi airport maps one airport at a time
+(`apt/<APT>.json.gz` for every FAA-mapped airport, listed in the index),
+so a hosted shell fetches taxiways, aprons and hot spots on demand
+instead of the whole US set.
+
 Instructor slew: reposition to a named fix/airport (altitude, heading, IAS), lat/lon, a runway threshold lineup, or FAF/downwind/hold/cruise/missed presets, from the instructor panel.
 
 The altitudes of class B, C and D are no longer printed on the maps: the unit
