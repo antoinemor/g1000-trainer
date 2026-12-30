@@ -68,6 +68,9 @@ report. System Status has the databases' cycles and dates, yellow when expired.
 The range on every map is what it shows from top to bottom: the flight plan,
 catalog, loading and Direct-to maps said a quarter of it.
 
+Airports whose tower has approach control too, as Philadelphia and Allentown, are
+towered: `fetch_faa_data.py` knew only plain towers. A heliport has an H.
+
 ## 0.14.0 — 2026-12-30
 
 FAA data of cycle 2026-12-24. New cycles are fetched, checked and proposed

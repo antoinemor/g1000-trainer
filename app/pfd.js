@@ -1194,6 +1194,9 @@ function insetFrame(c,x,y,w,h){rect(c,x-1,y-1,w+2,h+2,null,C.w);rect(c,x-2,y-2,w
 // square frame, VORTAC tabbed hexagon, DME frame+cross; NDB magenta
 // double-ellipse 21x11; FIX/intersection cyan filled triangle
 // 12x7 black outline [extracted idx154; guide App F]. scale 1.
+// What an airport's symbol has in place of the runway: a heliport, a private one, one whose runways are not known [guide p. 633]
+const aptMark=p=>p.heli?"H":p.rstr?"R":p.rwy||p.rwyTrue!=null||p.rwyLen||p.soft||(p.rwys||[]).length?"":"?";
+if(typeof globalThis!=="undefined")globalThis.aptMark=aptMark;
 function drawMapSymbol(c,p,x,y,scale,mapUp){
  const s=scale||1;c.save();c.translate(x,y);c.scale(s,s);
  if(p.kind==="APT"){
@@ -1202,13 +1205,13 @@ function drawMapSymbol(c,p,x,y,scale,mapUp){
   // Serviced: protruding tick marks at screen top/bottom/left/right
   // [guide]. svc = fuel on field in NASR (proxy for serviced [U]).
   const tabs=(n,w,color)=>{c.strokeStyle=color;c.lineWidth=w;c.beginPath();c.moveTo(0,-n);c.lineTo(0,n);c.moveTo(-n,0);c.lineTo(n,0);c.stroke();};
-  if(p.svc)tabs(r+4.5,7.5,C.blk);
+  const svc=p.svc&&!aptMark(p);if(svc)tabs(r+4.5,7.5,C.blk);
   c.beginPath();c.arc(0,0,r,0,7);
   c.fillStyle=col;c.fill();
   c.strokeStyle=C.blk;c.lineWidth=1.5;c.stroke();
-  if(p.svc)tabs(r+3.5,5,col);
-  if(p.rstr){ // Restricted (private) [guide App F]: R centred, no runway
-   txt(c,"R",0,r*0.53,r*1.47,C.w,"c");}
+  if(svc)tabs(r+3.5,5,col);
+  const mark=aptMark(p); if(mark){ // no runway in it [guide App F]
+   txt(c,mark,0,r*0.53,r*1.47,C.w,"c");}
   else if(p.soft){ // soft-surface public [guide]: hollow circle centre
    c.beginPath();c.arc(0,0,r*0.42,0,7);c.strokeStyle=C.w;c.lineWidth=2;c.stroke();}
   else{c.save();c.beginPath();c.arc(0,0,r,0,7);c.clip();
