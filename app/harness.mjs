@@ -5213,6 +5213,58 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
   api.WPTS.splice(n0);if(was)api.PROCDB.KBUR=was;else delete api.PROCDB.KBUR;api.setNavData({});api.clearPlan();Object.assign(S,o);S.nav=nav;Object.assign(S.afcs,af);}
  S.magvar=keep.mv;Object.assign(S,{lat:keep.lat,lon:keep.lon,hdg:keep.hdg,trk:keep.trk,cdiSource:keep.cdi,crs:keep.crs,fpl:keep.fpl,fplActive:keep.act});S.nav[0].a=keep.f;console.log("ALL PASS (variation)");}
 
+// --- DME arcs and RF legs: legs around a station, as KACY's VOR RWY 31 has them, 11 NM from ACY [guide p. 139, 465, 478; ARINC 424 AF, RF] ---
+{const keep=Object.fromEntries(["lat","lon","hdg","trk","alt","altTrue","gs","tas","ias","cdiSource","crs","windSpd","throttle","directTo"].map(k=>[k,S[k]])),afcs=JSON.parse(JSON.stringify(S.afcs)),V={lat:39.455,lon:-74.576},R=11,n0=api.WPTS.length,on=(rad,nm)=>api.destPt(V,rad,nm),dme=()=>api.distNm(V,S),near=(a,b,d)=>Math.abs(api.angDiff(a,b))<d;
+ const P=(id,rad,nm)=>api.WPTS.push({id,name:id,kind:"FIX",freq:null,...on(rad,nm)}); P("ARCAA",90,R);P("ARCBB",122,R);P("ARCCC",122,5);P("ARCDD",122,.8);P("ARCEE",174,R);P("ARCFF",60,30);
+ const p={name:"VOR RWY 31",legs:["ARCBB","ARCCC","ARCDD"],faf:"ARCCC",map:"ARCDD",missed:["ARCAA"],alt:{},crs:302,trans:["ARCAA","ARCEE","VECTORS"],transLegs:{ARCAA:["ARCAA","ARCBB"],ARCEE:["ARCEE","ARCBB"]},reversal:[],rwy:"31",freq:null,cifp:"S31",
+  arcs:[["ARCAA","ARCBB",V.lat,V.lon,R,"R"],["ARCEE","ARCBB",V.lat,V.lon,R,"L"]]};
+ const had=api.PROCDB.KACY;api.PROCDB.KACY={APR:[p],ARR:[],DEP:[]};
+ const load=(tr,at,hdg,o={})=>{api.clearPlan();api.setAltBug(3000);Object.assign(S,{...at,hdg,trk:hdg,alt:3000,altTrue:3000,vs:0,pitch:0,roll:0,gs:110,tas:110,ias:105,throttle:.55,windSpd:0,cdiSource:"GPS",obs:false,paused:false,directTo:null});api.procApply("APR","KACY",p,tr,true);S.directTo=S.dtoFrom=S.dtoIndex=null;
+  Object.assign(S.afcs,{fd:true,ap:true,cws:false,apr:false,rollCoupled:"GPS",rollArmed:"",pitchCoupled:"ALT",altRef:3000,pitchArmed:"",pitchArmed2:""},o);api.activateLeg(S.fpl.indexOf("ARCBB")-1);},fly=(s,u)=>{for(let i=0;i<s*20;i++){api.stepSim(1/20);if(u&&u())return i/20;}return s;};
+ load("ARCAA",on(100,R),190);
+ A(near(api.dtkLeg(),190,.2)&&Math.abs(api.xtkNm())<.02,"on the 100 radial the course is 190, square to it: "+api.dtkLeg().toFixed(1)+", off by "+api.xtkNm().toFixed(2));
+ Object.assign(S,on(100,R+1));A(Math.abs(api.xtkNm()+1)<.02,"12 DME: a mile left of a right arc "+api.xtkNm().toFixed(2));Object.assign(S,on(100,R-1));A(Math.abs(api.xtkNm()-1)<.02,"10 DME: a mile right");
+ Object.assign(S,on(100,R));{const l=22*Math.PI/180*R;A(Math.abs(api.legLeft()-l)<.05&&Math.abs(api.legStats(S.fplActive).dis-32*Math.PI/180*R)<.05,"what is left is along the arc, "+api.legLeft().toFixed(2)+" of "+api.legStats(S.fplActive).dis.toFixed(2)+" NM");}
+ A(api.navParts(api.activeDest()).some(q=>q[0]==="ARCR"),"a right arc in the status box");
+ {let most=0;const t=fly(900,()=>{if(api.activeDest().id==="ARCBB"&&!(api.turnAhead()?.left<=0))most=Math.max(most,Math.abs(dme()-R));return api.activeDest().id!=="ARCBB";});A(most<.1&&near(S.trk,302,95),"flown at 11 DME, "+most.toFixed(2)+" off at most, "+Math.round(t)+" s");
+  fly(75);A(api.activeDest().id==="ARCCC"&&Math.abs(api.xtkNm())<.1&&near(S.trk,302,4),"and in on the 122 radial: "+S.trk.toFixed(0)+", off by "+api.xtkNm().toFixed(2));}
+ load("ARCEE",on(150,R),60);A(near(api.dtkLeg(),60,.2)&&api.navParts(api.activeDest()).some(q=>q[0]==="ARCL"),"the other way around, a left arc: "+api.dtkLeg().toFixed(1));
+ {let most=0;fly(900,()=>{if(api.activeDest().id==="ARCBB"&&!(api.turnAhead()?.left<=0))most=Math.max(most,Math.abs(dme()-R));return api.activeDest().id!=="ARCBB";});A(most<.1&&api.activeDest().id==="ARCCC","flown too, "+most.toFixed(2));}
+ load("ARCEE",on(172,R),82);fly(20);A(api.activeDest().id==="ARCBB","at its start, 52 degrees from its end, it is not over");
+ load("ARCAA",on(95,R+3),260);{fly(240,()=>Math.abs(api.xtkNm())<.05);fly(40);A(Math.abs(dme()-R)<.2&&api.activeDest().id==="ARCBB","activated from outside, NAV intercepts it and stays "+dme().toFixed(2));}
+ load("ARCAA",on(75,R+1.2),165);api.activateLeg(S.fpl.indexOf("ARCAA"));{fly(0);api.clearPlan();}
+ load("ARCAA",on(100,R),190);S.mfd.page="NAVMAP";{const pts=api.legPts(S.fplActive);A(pts.length>8&&pts.every(q=>Math.abs(api.distNm(V,q)-R)<.02),"drawn as an arc, "+pts.length+" points");}
+ {const L=api.svtRoute().filter(q=>q.a&&q.b),off=L.slice(0,4).map(q=>api.distNm(V,{lat:(q.a.lat+q.b.lat)/2,lon:(q.a.lon+q.b.lon)/2}));A(off.every(d=>Math.abs(d-R)<.05),"the pathway goes around too "+off.map(x=>x.toFixed(2)));}
+ S.afcs.rollCoupled="ROL";fly(5);A(S.afcs.rollCoupled==="ROL","in ROL it is not tracked");
+ // RF legs that need no RNP AR: ILS Z RWY 17R at Reno, by KLOCK and by HOBOA
+ {const mv=S.magvar,nav=S.nav[0].a;S.magvar=13;const at={KLOCK:[39.493778,-119.561122],BELBE:[39.636267,-119.614844],SLABS:[39.706717,-119.641489],ZOMPO:[39.694967,-119.768733],DISCS:[39.660936,-119.768825],HOBOA:[39.415925,-120.304892],JUDPU:[39.598081,-120.007906],ZONBI:[39.779736,-119.933794],AMIES:[39.819792,-119.823447],WALAR:[39.761308,-119.768550]};
+  for(const[id,[lat,lon]]of Object.entries(at))api.WPTS.push({id,name:id,kind:"FIX",freq:null,lat,lon});
+  const q={name:"ILS Z OR LOC Z RWY 17R",legs:["ZOMPO","DISCS","RW17R"],missed:[],alt:{ZOMPO:["I",7500,7400]},faf:"DISCS",map:"RW17R",gp:[4474,3.1],crs:167,rw:[39.5111,-119.769228,4415],trans:["HOBOA","KLOCK","VECTORS"],transLegs:{HOBOA:["HOBOA","JUDPU","ZONBI","AMIES","WALAR","ZOMPO"],KLOCK:["KLOCK","BELBE","SLABS","ZOMPO"]},reversal:[],rwy:"17R",freq:"110.90",cifp:"I17RZ",
+   arcs:[["ZONBI","AMIES",39.757836,-119.851631,3.99,"R"],["AMIES","WALAR",39.761408,-119.849814,3.76,"R"],["SLABS","ZOMPO",39.692617,-119.703806,3.01,"L"]]};
+  const was=api.PROCDB.KRNO;api.WPTS.push({id:"KRNO",name:"Reno",kind:"APT",lat:39.4991,lon:-119.7681,elev:4415,freq:"118.7",rwy:"17R/35L 11001FT"});api.PROCDB.KRNO={APR:[q],ARR:[],DEP:[]};api.setNavData({}); // its localizer is looked up anew
+  for(const[tr,a,b,rf]of[["KLOCK","BELBE","SLABS",["ZOMPO"]],["HOBOA","JUDPU","ZONBI",["AMIES","WALAR"]]]){api.clearPlan();const w=api.wpt(b),c=api.brgTo(w,api.wpt(a))+180;Object.assign(S,{...api.destPt(w,c+180,2),hdg:c,trk:c,alt:9000,altTrue:9000,vs:0,pitch:0,roll:0,gs:130,tas:130,ias:110,throttle:.8,windSpd:20,windDir:300,cdiSource:"GPS",obs:false});
+   api.procApply("APR","KRNO",q,tr,true);S.directTo=S.dtoFrom=S.dtoIndex=null;api.activateLeg(S.fpl.indexOf(b)-1);Object.assign(S.afcs,{fd:true,ap:true,cws:false,apr:false,rollCoupled:"GPS",rollArmed:"",pitchCoupled:"ALT",altRef:9000,pitchArmed:"",pitchArmed2:""});
+   const seen=new Set();let most=0,loc=null;fly(600,()=>{const i=S.fplActive+1,id=S.fpl[i];if(api.legArc(i)){seen.add(id);if(!(api.turnAhead()?.left<=0))most=Math.max(most,Math.abs(api.xtkNm()));if(S.cdiSource!=="GPS")loc="on "+id;}return id==="RW17R";});
+   A([...seen].join()===rf.join()&&most<.06&&!loc&&S.afcs.rollCoupled==="LOC1"&&Math.abs(api.cdiDev())<.1,"Reno by "+tr+": RF to "+[...seen].join(" and ")+" within "+most.toFixed(3)+" NM, then "+S.afcs.rollCoupled+", needle "+api.cdiDev().toFixed(2));}
+  if(was)api.PROCDB.KRNO=was;else delete api.PROCDB.KRNO;api.setNavData({});S.magvar=mv;S.nav[0].a=nav;}
+ api.WPTS.splice(n0);if(had)api.PROCDB.KACY=had;else delete api.PROCDB.KACY;api.clearPlan();Object.assign(S,keep);Object.assign(S.afcs,afcs);console.log("ALL PASS (DME arcs, RF legs)");}
+
+// --- Back course approach: LOC BC RWY 02L at KSNA, on the localizer of 20R [guide p. 63, 466] ---
+{const keep=Object.fromEntries(["lat","lon","hdg","trk","alt","altTrue","gs","tas","ias","cdiSource","crs","crsKept","windSpd","windDir","throttle","directTo","magvar","hdgBug"].map(k=>[k,S[k]])),afcs=JSON.parse(JSON.stringify(S.afcs)),nav=JSON.parse(JSON.stringify(S.nav)),n0=api.WPTS.length,was=api.PROCDB.KSNA,near=(a,b,d)=>Math.abs(api.angDiff(a,b))<d,locs=api.NAVD.localizers;
+ for(const[id,lat,lon]of[["MINOE",33.504269,-117.977250],["NEWPO",33.598803,-117.917503],["ZUSED",33.656800,-117.880750]])api.WPTS.push({id,name:id,kind:"FIX",freq:null,lat,lon}); api.WPTS.push({id:"KSNA",name:"John Wayne",kind:"APT",lat:33.6757,lon:-117.8682,elev:56,freq:"126.8",rwy:"02L/20R 5700FT"});
+ const p={name:"LOC BC RWY 02L",legs:["MINOE","NEWPO","ZUSED"],missed:[],alt:{},faf:"NEWPO",map:"ZUSED",crs:15.9,trans:["VECTORS"],transLegs:{},reversal:[],rwy:"02L",freq:"111.75",cifp:"B02L"};api.PROCDB.KSNA={APR:[p],ARR:[],DEP:[]};S.magvar=12;
+ api.setNavData({localizers:[{apt:"KSNA",rwy:"20R",freq:111.75,lat:33.665136,lon:-117.875525,t:207.9,w:5.9,thr:[33.68165,-117.865064,41],gs:[3,55]}]});
+ const N=api.wpt("NEWPO"),c=api.brgTo(N,api.wpt("ZUSED")),set=(d,off,ang,vec)=>{api.clearPlan();Object.assign(S,{...api.destPt(api.destPt(N,c+180,d),c+90,off),hdg:(c+ang+360)%360,trk:(c+ang+360)%360,alt:2500,altTrue:2500,vs:0,pitch:0,roll:0,gs:110,tas:110,ias:105,throttle:.55,windSpd:15,windDir:290,cdiSource:"GPS",obs:false,paused:false,directTo:null});S.hdgBug=Math.round(S.hdg);S.nav[0].a=115.7;
+  api.procApply("APR","KSNA",p,"VECTORS",vec);Object.assign(S.afcs,{fd:true,ap:true,cws:false,apr:false,rollCoupled:"HDG",rollArmed:"",pitchCoupled:"ALT",altRef:2500,pitchArmed:"",pitchArmed2:""});},fly=s=>{for(let i=0;i<s*20;i++)api.stepSim(1/20);};
+ set(8,2,-30,true);A(S.nav[0].a===111.75&&S.cdiSource==="VOR1"&&S.crs===196,"tuned, on the CDI, and the Selected Course is the front course, not 016: "+S.crs);
+ A(!api.vertDev(),"no glideslope of the front course");
+ api.afcsPress("BC");A(S.afcs.rollArmed==="BC","BC armed");fly(200);
+ A(S.afcs.rollCoupled==="BC"&&near(S.trk,c,3)&&Math.abs(api.cdiDev())<.1&&!api.vertDev(),"captured and tracked inbound: track "+S.trk.toFixed(0)+", needle "+api.cdiDev().toFixed(2));
+ {const r=api.svtRoute()[0];A(r&&near(api.brgTo(r.a,r.b),c,1.5)&&api.distNm(r.a,N)<20&&Math.abs(api.angDiff(api.brgTo(S,r.b),c))<5,"the pathway is the one ahead, not the one beyond the runway");}
+ set(8,0,0,false);S.fplActive=S.fpl.indexOf("NEWPO")-1;S.proc.active=true;S.proc.onLoc=false;Object.assign(S.afcs,{rollCoupled:"GPS"});fly(3);A(S.cdiSource==="VOR1"&&S.crs===196&&(S.afcs.rollCoupled==="BC"||S.afcs.rollArmed==="BC"),"by the plan: to the localizer by itself, in the backcourse direction, "+S.afcs.rollCoupled+"/"+S.afcs.rollArmed+" CRS "+S.crs);
+ fly(120);A(S.afcs.rollCoupled==="BC"&&near(S.trk,c,3)&&Math.abs(api.cdiDev())<.1,"and on along it");
+ api.WPTS.splice(n0);if(was)api.PROCDB.KSNA=was;else delete api.PROCDB.KSNA;api.NAVD.localizers=locs;api.setNavData({});api.clearPlan();Object.assign(S,keep);S.nav=nav;Object.assign(S.afcs,afcs);console.log("ALL PASS (back course)");}
+
 { // A host's nav data, last here: it takes the place of the bundled data. Made up, around Denver.
  const M="\u2060",P=(id,kind,lat,lon,more={})=>({id,name:id.replace(M,"")+" "+kind,kind,lat,lon,...more}),see=()=>{globalThis.__glyphLog=[];const cb=rafCb;rafCb=null;if(cb)cb(clock+=2000);const l=globalThis.__glyphLog;globalThis.__glyphLog=null;return l.map(String);}; let clock=4e10; // after the terrain block's clock, or no frame is due
  const first=f=>api.WPTS.find(w=>w.kind==="VOR"&&w.freq===f); Object.assign(S,{lat:43.4,lon:-79.4}); // Buffalo's side of the bundled data
