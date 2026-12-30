@@ -37,6 +37,10 @@ https://g1000.flyingclub.org/data/manifest-latest.json
 .../data/<cycle>/terrain/<west>_<south>.bin.gz
                                        header JSON line, then Int16LE heights
                                        (ft MSL) + Uint8 wet, 9 arc-second cells
+.../data/<cycle>/water/<west>_<south>.json.gz
+                                       sharp water outlines for the nav
+                                       tile: USGS 3DHP waterbody rings,
+                                       delta-encoded (below)
 .../data/<cycle>/charts/<APT>.json.gz  plates for one airport (when built)
 ```
 
@@ -71,6 +75,46 @@ airway references are rewritten to the nearest point of that name.
 The index carries the marked ids, so a source built from it resolves
 the same points the procedures name.
 
+Water outlines are per nav tile, fetched with the block and merged
+into `setTerrain({ shores })`: the shell decodes each ring (integer
+deltas on a 0.0001-degree grid from the padded box's north-west
+corner, dy southward; `lon = west - pad + x * unit`,
+`lat = south + 2 + pad - y * unit`) into
+`{ b: [west - pad, south - pad, west + 2 + pad, south + 2 + pad], sea, lakes }`
+and concatenates the block's tiles. `index.json.gz` lists the tiles
+that exist in `waterTiles` (the manifest counts them); a tile with no
+water file is not an error — the maps fall back to painting all the
+water from the terrain wet mask, as before. With outlines, the mask
+still paints the sea under them (the open coast is not a waterbody
+polygon) and the outlines draw lakes and wide rivers sharp.
+
+Why a new source: the unit's expanded basemap is vector land data
+separate from the terrain raster (Pilot's Guide App. B), and neither
+existing source is that. Natural Earth 10m is 1:10m cartography —
+13 lake features in the whole Northeast bbox, no Kensico Reservoir,
+simplified to ~0.0025 degrees in `fetch_map_data.py` — and the wet
+mask is 9-arc-second cells whose flat-water detection misses much of
+a reservoir (the bundled Northeast shore rings, derived from the
+same detection at 3 arc-seconds, are partial for the same reason).
+USGS 3D Hydrography Program waterbody polygons (public domain,
+successor to the National Hydrography Dataset) are 1:24,000-scale
+outlines. Weighed and rejected: NHD bulk downloads (46 GB of state
+shapefiles — no agent-free per-cycle pipeline), OpenStreetMap water
+polygons (ODbL share-alike would attach to the derived tile
+database; this repo is MIT), DEM-derived shores per terrain tile
+(the detection above). Generalisation, measured 2026-12-30:
+waterbodies of 0.1 km2 and up (the count and size roughly double at
+0.05), simplified to ~44 m (about a pixel at 5 NM range); a lake-rich
+tile is ~85-106 KB gzipped, a desert tile ~4-12 KB, against ~900 KB
+for its terrain tile. Measured over the whole 2026-12-24 nav set
+(715 tiles fetched 2026-12-30, none skipped, 233,931 rings): the
+tree gains 17.96 MB gzipped (+4.6% on 390 MB), median tile 6.3 KB
+(289 ocean/non-US tiles are empty and fall back to the wet mask),
+largest 309 KB (Yukon-Kuskokwim delta), and a 3x3 block a median
+~290 KB on first load (up to ~1.2 MB in Minnesota lake country),
+cached after. Narrow rivers remain Natural Earth centerlines; only
+wide rivers are polygons.
+
 Airport maps are per airport for the same reason procedures are: the
 whole FAA set is 277 airports, 2.1 MB (0.7 MB compressed), and the
 airplane is only ever at one of them. `index.json.gz` lists the mapped
@@ -91,7 +135,8 @@ the FAA DOF (56-day) current at build time, airport maps are the FAA
 ADDS Airport Mapping layers current at build time (they carry no AIRAC
 cycle of their own), terrain is USGS 3DEP
 (effectively static, cached across cycles), map geography is Natural
-Earth. The shell labels the AIRAC cycle in the UI and in AUX System
+Earth, water outlines are USGS 3DHP (effectively static, cached
+across cycles like terrain). The shell labels the AIRAC cycle in the UI and in AUX System
 Status (region `UNITED STATES`).
 
 ## Pipeline
@@ -114,6 +159,24 @@ update (or manually with the `tiles` dispatch input):
    byte-identical), splitting the airport maps into `apt/<APT>.json.gz`.
 5. `fetch_terrain.py --tiles` — USGS 3DEP for every nav tile and its
    neighbours, cached across cycles; existing tiles are kept.
+   `fetch_water.py --tiles` likewise for every nav tile's water
+   outlines (USGS 3DHP FeatureServer, 6-wide with retries; a tile
+   that fails is skipped with a warning and the shell falls back to
+   the wet mask there, but more than a tenth failing refuses the
+   publish; `build_tiles.py` repeats that coverage gate against the
+   nav tiles actually emitted, refuses a missing `--water-dir`, and
+   does not publish stale cached tiles outside the nav set). First
+   run queries every nav tile (measured 2026-12-30: all 715 in
+   5m46s 6-wide, none skipped); after that the cache holds them and a
+   cycle fetches only new tiles. The download cache key is
+   `us-tiles-v2-<cycle>`: the pre-water cache exact-hit by cycle and
+   would never have saved water tiles fetched into it. A manual
+   dispatch builds the dispatched ref (publish stays gated to main),
+   so a branch dry-run exercises that branch's pipeline without
+   publishing — but Actions caches are branch-scoped, so a branch
+   run cannot restore main's terrain cache and re-fetches terrain
+   (the long step); the publish run on main restores it via the
+   `us-tiles-` restore key and only fetches water.
 6. `tools/publish_tiles.sh` — force-push the tree as a single root
    commit to the `data-tiles` branch (new + previous cycle,
    `manifest-latest.json` flipped in the same atomic push; a cycle
@@ -163,7 +226,14 @@ lists it.
   `fetch_map_data.py --us`; nav/terrain tiles wrap correctly. Coast
   drawing near the seam may show a stray line until the clip is
   taught to split rings.
-- Terrain tiles carry no shore rings; the map tiles draw the coast.
+- Water: lakes, reservoirs and wide rivers of 0.1 km2 and up draw as
+  sharp 3DHP outlines where the shell has fetched the water tile;
+  smaller water, and the open coast, come from the terrain wet mask
+  (9-arc-second cells, smoothed) and Natural Earth centerlines, so a
+  small pond can still be a soft blob or missing, and the coastline
+  itself is only as sharp as the mask. The bundled Northeast terrain
+  keeps its 3-arc-second DEM-derived shore rings, which share the
+  wet mask's partial-reservoir detection.
 - Magnetic variation in the shell comes from the nearest airport /
   VOR in the loaded block, not a variation grid.
 - First live runs (2026-12-29): bundled-data gates passed for cycle
