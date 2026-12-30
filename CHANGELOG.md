@@ -2,6 +2,17 @@
 
 ## Next
 
+The wing-flap selector carries its extension limits beside the
+detents, as the Cessna placard does: shaded bands between the labels
+and the slot, each with the KIAS limit for extending to the detent
+below it (182T 140/120/100, 172S 110 then 85 to FULL, DA40 108/91).
+
+
+The R in a restricted (private) airport's map symbol is centred in
+the disc and sized to fit inside it, on the legacy and Perspective+
+maps. It was drawn below centre at a size that spilled out of the
+bottom of the disc; the H and ? marks share the fix.
+
 Water is back on the topography where the terrain comes from a host
 (the US tiles on the web trainer): the sea, lakes and wide rivers were
 painted the colour of sea-level ground, so the coast vanished inside
@@ -77,6 +88,13 @@ until told) are in the procedures, as they are in the bundled region. Without th
 RWY 08 missed approach at KBUR went straight to VTU, and departures that begin with vectors
 had no vectors. They are in the tiles from their next build on.
 
+Climb in a hold: departures that end in one, 34 of the FAA's charted obstacle departures
+among them (TRUCK FIVE at KTRK), have the hold in the plan. It ends by itself: on from
+the fix once the altitude is reached, and no hold if it is already. A track from a fix to
+an altitude is flown too (KDVT's departure, the missed approach of KTRM's VOR RWY 30). The
+importer writes both; the bundled region has none, the US tiles get theirs with their
+next build.
+
 Fly-over waypoints: a procedure's are flown over before the turn, and the next leg is
 joined after it (SPHNX in KEKS's ENNIS TWO). The corner was cut as at any other. `over`
 in a procedure lists them; the importer writes it. The bundled region has none, the US
@@ -84,6 +102,13 @@ tiles get theirs with their next build.
 
 The altitude and the altimeter setting given together, by a host's `setState` or a saved
 flight: that altitude is shown. With 5,000 ft and 30.42 it showed 5,500.
+
+A departure, arrival or approach that doesn't fit into a full flight plan (99 waypoints)
+leaves the one loaded before in place. It was removed first, and the new one refused then.
+One that fits in its place is no longer refused, and an approach can't go past 99.
+
+Activating an enroute leg while waiting at the missed approach point, or in the missed
+approach, goes on with the plan. It stayed suspended, with the approach still active.
 
 ## 0.15.0 — 2026-12-30
 
