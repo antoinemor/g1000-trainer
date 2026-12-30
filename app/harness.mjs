@@ -4180,18 +4180,26 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  // roll lifts off, a descent to field elevation touches down.
  const wind=[S.windSpd,S.windDir],demo=S.demoMode,step=s=>{for(let i=0;i<s*40;i++)api.stepSim(1/40);};
  S.windSpd=0;S.windDir=270;api.setDemoMode("MANUAL");api.clearPlan();S.fpl=["KCDW","KTEB"];S.fplActive=0;
- const ramp=api.slewPreset("ramp"); // KTEB has a mapped apron
- A(ramp&&S.onGround&&S.gs===0&&S.throttle===0&&Math.abs(S.alt-api.wpt("KTEB").elev)<1,
-  "ramp preset stopped on ground at KTEB elevation");
+ // Regression: at KCDW with KTEB the plan's destination, a ground
+ // preset used to land at KTEB; it is the nearest airport now, and
+ // the instructor's Airport field when one is selected.
+ api.slewNamed("KCDW",{alt:2500,hdg:360,ias:105});
+ const near=api.slewPreset("ramp");
+ A(near&&near.label==="Ramp KCDW"&&S.onGround&&Math.abs(S.alt-api.wpt("KCDW").elev)<1,
+  "ramp preset at nearest airport, not the plan destination ("+(near&&near.label)+")");
+ const dw=api.slewPreset("downwind");
+ A(dw&&dw.label==="Downwind KCDW","downwind preset at nearest airport ("+(dw&&dw.label)+")");
+ const ramp=api.slewPreset("ramp","KTEB"); // selected; KTEB has a mapped apron
+ A(ramp&&ramp.label==="Ramp KTEB"&&S.onGround&&S.gs===0&&S.throttle===0&&Math.abs(S.alt-api.wpt("KTEB").elev)<1,
+  "ramp preset stopped on ground at selected KTEB elevation");
  A(api.distNm(S,api.wpt("KTEB"))>0.05&&api.distNm(S,api.wpt("KTEB"))<1.5,
   "ramp at apron centre, not the airport point ("+api.distNm(S,api.wpt("KTEB")).toFixed(2)+" NM)");
- const hs=api.slewPreset("holdshort");
+ const hs=api.slewPreset("holdshort","KTEB");
  A(hs&&S.onGround&&S.gs===0&&api.distNm(S,api.wpt("KTEB"))<1.5,"hold-short preset stopped near the runway ("+(hs&&hs.label)+")");
- S.fpl=["KTEB","KPOU"]; // KPOU has no airport map: airport point
- const ramp2=api.slewPreset("ramp");
+ const ramp2=api.slewPreset("ramp","KPOU"); // KPOU has no airport map: airport point
  A(ramp2&&S.onGround&&api.distNm(S,api.wpt("KPOU"))<0.01&&Math.abs(S.alt-api.wpt("KPOU").elev)<1,
   "ramp without a map falls back to the airport point");
- S.fpl=["KTEB","KCDW"];const ramp3=api.slewPreset("ramp"),r3=api.distNm(S,api.wpt("KCDW"));
+ const ramp3=api.slewPreset("ramp","KCDW"),r3=api.distNm(S,api.wpt("KCDW"));
  A(ramp3&&S.onGround&&r3>.05&&r3<.5,"KCDW: on the ramp of its diagram ("+r3.toFixed(2)+" NM)");
  const rwy=api.slewPreset("runway");
  A(rwy&&S.onGround&&S.gs===0&&rwy.label==="KCDW RWY 22"&&S.hdg===220,

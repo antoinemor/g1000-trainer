@@ -2,6 +2,11 @@
 
 ## Next
 
+Instructor ground presets (ramp / hold short / runway) and downwind now
+use the Airport field when one is entered, else the nearest airport to
+the airplane. They used the flight plan's destination, so with the
+default plan every ground slew landed at KTEB wherever you were.
+
 US tiles can republish mid-cycle as a revision tree (`<cycle>r2`):
 manifest `tree` separates the published directory/cache key from the
 AIRAC cycle, so tile fixes need not wait for the next cycle.
