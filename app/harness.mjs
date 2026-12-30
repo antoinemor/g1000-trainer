@@ -5292,6 +5292,12 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  const o={name:"ODKAE1",cifp:"ODKAE1",legs:[],trans:[],transLegs:{},rwys:{RW05:["ODKAE"]},alt:{},more:{legs:[],transLegs:{},rwys:{RW05:["~VI 47.7 54.7","ODKAE"]}}};api.PROCDB.E38={APR:[],ARR:[],DEP:[o]};api.setNavData({});
  api.clearPlan();put(api.destPt(api.destPt(api.wpt("ODKAE"),54.7+180,8),54.7-90,.4),47.7,5000);S.fpl=["E38"];S.fplActive=0;api.procApply("DEP","E38",o,null,true,"RW05");ap(5000);
  {const t=fly(600,()=>api.activeDest().id==="ODKAE");A(t<60,"a heading that leads away from its course: on to the fix, after "+Math.round(t)+" s");}
+ // KRNO ILS RWY 35L, missed: heading 350 to the 332 course to PYRAM, 7 NM off. A wind from the right keeps it from meeting it
+ api.WPTS.push({id:"PYRAM",name:"PYRAM",kind:"FIX",lat:39.899386,lon:-119.7546,freq:null},{id:"KRNO",name:"KRNO",kind:"APT",lat:39.499111,lon:-119.768111,elev:4415,freq:"118.7",rwy:"17R/35L 11001FT"});
+ const k={name:"MISSED35L",cifp:"MISSED35L",legs:[],trans:[],transLegs:{},rwys:{RW35L:["PYRAM"]},alt:{},more:{legs:[],transLegs:{},rwys:{RW35L:["~VI 350 332","PYRAM"]}}},rno=api.PROCDB.KRNO;api.PROCDB.KRNO={APR:[],ARR:[],DEP:[k]};api.setNavData({});
+ api.clearPlan();put({lat:39.485858,lon:-119.779292},350,6000);S.windSpd=30;S.windDir=57;S.fpl=["KRNO"];S.fplActive=0;api.procApply("DEP","KRNO",k,null,true,"RW35L");api.setAltBug(6000);ap(6000);S.afcs.pitchCoupled="ALT";S.throttle=.6;
+ {const t=fly(1500,()=>api.activeDest().id==="PYRAM"),d=api.distNm(S,api.wpt("PYRAM"));const t2=fly(900,()=>api.distNm(S,api.wpt("PYRAM"))<.3);A(t<1500&&d<9&&t2<900,"never met in the wind: on to PYRAM once abeam it, "+d.toFixed(1)+" NM from it, and to it");}
+ if(rno)api.PROCDB.KRNO=rno;else delete api.PROCDB.KRNO;
  for(const a of["KSDL","E38"])delete api.PROCDB[a];
  api.WPTS.splice(n0);["KTRK","KTRM"].forEach((a,i)=>{if(had[i])api.PROCDB[a]=had[i];else delete api.PROCDB[a];});api.setNavData({});api.clearPlan();S.magvar=null;Object.assign(S,keep);Object.assign(S.afcs,afcs);console.log("ALL PASS (climb in a hold)");}
 

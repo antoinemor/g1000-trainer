@@ -949,7 +949,7 @@ function sequenceCheck(){ if(noPos())return; if(S.hold&&S.hold.active){holdStep(
   else if(distNm(S,d)<0.5)Object.assign(d,destPt(d,d.crs,1));
   return; }
  if(d.kind==="INT"&&!S.directTo){ // the heading until the course to the next fix, a turn before it
-  const n=wpt(d.by)||planPt(i+1); if(!n)return; const off=xtkFrom(destPt(n,d.to+180,60),n),t=Math.abs(angDiff(d.to,S.trk)),r=S.gs*S.gs/(11.26*Math.tan(15*Math.PI/180))/6076,on=Math.abs(off)<=r*Math.tan(Math.min(t,120)/2*Math.PI/180)+0.03||d.side!=null&&Math.sign(off)!==d.side,along=Math.abs(angDiff(d.to,d.crs))<5||Math.abs(angDiff(S.hdg,d.crs))<10&&off*Math.sin(angDiff(d.crs,d.to)*Math.PI/180)>0; // a heading along the course or away from it never meets it: on from here [I]
+  const n=wpt(d.by)||planPt(i+1); if(!n)return; const off=xtkFrom(destPt(n,d.to+180,60),n),t=Math.abs(angDiff(d.to,S.trk)),r=S.gs*S.gs/(11.26*Math.tan(15*Math.PI/180))/6076,on=Math.abs(off)<=r*Math.tan(Math.min(t,120)/2*Math.PI/180)+0.03||d.side!=null&&Math.sign(off)!==d.side,along=Math.abs(angDiff(d.to,d.crs))<5||Math.abs(angDiff(S.hdg,d.crs))<10&&(off*Math.sin(angDiff(S.trk,d.to)*Math.PI/180)>0||!d.by&&alongBy(n,d.to)>0); // a heading along the course never meets it, nor a track away from it, nor one that is abeam the fix already: on from here [I]
   d.side=Math.sign(off); if(on||along){Object.assign(d,along?{lat:S.lat,lon:S.lon}:destPt(n,d.to,alongBy(n,d.to)-0.5));nextLeg(i);_seq={key:legKey(),ahead:true};} else if(d.hdg)Object.assign(d,destPt(S,d.crs,clamp(Math.abs(off),1,5)));
   return; }
  if(d.kind==="MAN"&&!S.directTo){ if(d.hdg)Object.assign(d,destPt(S,d.crs,4)); else if(distNm(S,d)<1)Object.assign(d,destPt(d,d.crs,3)); return; } // flown until the pilot ends it
