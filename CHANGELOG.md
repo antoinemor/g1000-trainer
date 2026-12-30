@@ -40,6 +40,11 @@ A VOR's needle, TO/FROM, bearing pointer and CRS push go by the station's own
 alignment, as its radials do [AIM 1-1-3; ARINC 424-18 5.66]: Sparta's are at 11°W.
 A charted radial now centers on the charted course, whatever the variation is today.
 
+US data tiles: the legs without a fix (climb on a heading, fly a heading to a course, or
+until told) are in the procedures, as they are in the bundled region. Without them the ILS
+RWY 08 missed approach at KBUR went straight to VTU, and departures that begin with vectors
+had no vectors. They are in the tiles from their next build on.
+
 ## 0.15.0 — 2026-12-30
 
 ### Flying

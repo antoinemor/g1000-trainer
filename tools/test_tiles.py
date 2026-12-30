@@ -178,4 +178,17 @@ with tempfile.TemporaryDirectory() as td:
     for n in ("-102_38", "-102_40"):
         assert got[n + ".json.gz"] == [], n
 
+# The legs without a fix (climb on a heading, fly one to intercept, fly one until told) are in the US dataset, in the
+# procedures as `more`: KBUR's missed approach flies 210 to the 266 course, its departures are vectors from the runway
+import fetch_faa_data as ff
+db = {"KAAA": {"APR": [{"cifp": "I08", "legs": ["AB"], "missed": ["AB"]}], "ARR": [], "DEP": []}}
+legs = {"KAAA": {"APR": {"I08": ["~VI 210 266", "AB"]}, "DEP": {"VNY4": {"legs": ["AB"], "rwys": {"RW08": ["~VA 78 1200", "~VM 210"]}, "transLegs": {"DAG": ["AB"]}}}}}
+pts = [{"id": "KAAA", "lat": 39.5, "lon": -104.8, "kind": "APT"},
+       {"id": "AB", "lat": 30.0, "lon": -90.0, "kind": "NDB"}, {"id": "AB", "lat": 39.6, "lon": -104.7, "kind": "NDB"}]
+ff.finish_us(pts, db, legs, [])
+dp = db["KAAA"]["DEP"][0]
+assert dp["cifp"] == "VNY4" and dp["rwys"] == {"RW08": []} and dp["trans"] == ["DAG"] and dp["more"]["rwys"]["RW08"][1] == "~VM 210", dp
+assert db["KAAA"]["APR"][0]["more"] == ["~VI 210 266", "AB" + M], "the fixes among them are marked as elsewhere"
+assert dp["more"]["legs"] == ["AB" + M] and dp["more"]["transLegs"]["DAG"] == ["AB" + M] and dp["more"]["rwys"]["RW08"][0] == "~VA 78 1200", dp
+
 print("ALL PASS (tiles publish)")
