@@ -1169,7 +1169,7 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
    if(L&&S.afcs.rollCoupled==="GPS"&&S.cdiSource!=="GPS"&&onApproach()&&legTo()>fafIdx()){S.afcs.rollCoupled="ROL";S.afcs.rollLost="GPS";S.afcs.rollLostAt=S.time;}
    S.proc.onLoc=onLoc;
    gpsCrs();}
-  afcsCapture();altitudeAlert();stepMinimums();
+  afcsCapture();altitudeAlert();stepMinimums();stepLowAlt();
   {const burn=S.engine.ff*h/3600; S.engine.fuelUsed+=burn; S.engine.galRem=Math.max(0,(S.engine.galRem??60)-burn); const side=S.engine.fuelL>=S.engine.fuelR?"fuelL":"fuelR"; S.engine[side]=Math.max(0,S.engine[side]-burn);
    if(S.engine.rpm>0)S.engine.engHrs+=h/3600;} // ENG HRS is a running-time meter [guide sec.3]
   if(S.xpdr.reply>0)S.xpdr.reply-=h;
@@ -1181,6 +1181,11 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
 // 2500 ft, white within 100 ft, yellow once reached, off after a climb of 50 ft
 // from there. A new altitude or an approach activated starts it again.
 let _min={};
+// LOW ALT: 164 ft under the altitude at the FAF on the way to it, with vertical guidance; not when terrain alerts work [guide p. 76, 387]
+function lowAlt(){ const L=aprLoaded(),i=fafIdx();
+ if(!L||!S.proc.active||S.proc.missedActive||legTo()!==i||S.gs<30||failOn("adc")||noPos()||!["LPV","L/VNAV","LNAV+V"].includes(aprService(L)))return false; // in flight [I]
+ if(svt.state==="ready"&&svtIn(S)&&!S.terInh)return false; const at=pubAltAt(i); return at!=null&&S.alt<=at-164; }
+function stepLowAlt(){ if(!lowAlt())S.lowAltAt=null; else S.lowAltAt??=S.time; }
 function stepMinimums(){const r=S.refs,mins=minsAlt(),key=[r.minsMode,mins,S.proc.active].join();
  if(_min.key!==key)_min={key};
  const up=S.alt-mins;
