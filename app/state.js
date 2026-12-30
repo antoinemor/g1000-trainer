@@ -437,6 +437,7 @@ function legFrom(){ const h=S.hold,d=activeDest();
  if(h&&h.active&&d)return destPt(d,holdInbound(h)+180,30);
  const o=obsCourse(); if(o)return destPt(d,o.crs+180,30);
  if(S.directTo)return S.dtoFrom||null;
+ if(d&&d.kind==="ALT"&&d.by&&wpt(d.by))return destPt(wpt(d.by),d.crs+180,60);
  if(S.proc.vtf&&aprLoaded()){ const f=wpt(aprLoaded().faf); // extended final course, 30 NM back [guide VTF]
   return f?destPt(f,finalCourse()+180,30):null; }
  return planPt(S.fplActive)||null; }
@@ -946,11 +947,12 @@ function sequenceCheck(){ if(noPos())return; if(S.hold&&S.hold.active){holdStep(
  if(d.kind==="ALT"&&!S.directTo){ // straight ahead until the altitude, then direct to the next fix [guide p. 248]
   if(S.alt>=d.alt){d.lat=S.lat;d.lon=S.lon;if(S.fplActive<S.fpl.length-2)S.fplActive++;gpsCrs();}
   else if(d.hdg)Object.assign(d,destPt(S,d.crs,clamp((d.alt-S.alt)/360,0.5,5)));
+  else if(d.by&&wpt(d.by))Object.assign(d,destPt(wpt(d.by),d.crs,alongBy(wpt(d.by),d.crs)+3));
   else if(distNm(S,d)<0.5)Object.assign(d,destPt(d,d.crs,1));
   return; }
  if(d.kind==="INT"&&!S.directTo){ // the heading until the course to the next fix, a turn before it
-  const n=planPt(i+1); if(!n)return; const off=xtkFrom(destPt(n,d.to+180,60),n),t=Math.abs(angDiff(d.to,S.trk)),r=S.gs*S.gs/(11.26*Math.tan(15*Math.PI/180))/6076,on=Math.abs(off)<=r*Math.tan(Math.min(t,120)/2*Math.PI/180)+0.03||d.side!=null&&Math.sign(off)!==d.side,along=Math.abs(angDiff(d.to,d.crs))<5; // a heading along the course never meets it: to the fix from here [I]
-  d.side=Math.sign(off); if(on||along){Object.assign(d,along?{lat:S.lat,lon:S.lon}:destPt(n,d.to+180,distNm(S,n)+0.5));nextLeg(i);_seq={key:legKey(),ahead:true};} else if(d.hdg)Object.assign(d,destPt(S,d.crs,clamp(Math.abs(off),1,5)));
+  const n=wpt(d.by)||planPt(i+1); if(!n)return; const off=xtkFrom(destPt(n,d.to+180,60),n),t=Math.abs(angDiff(d.to,S.trk)),r=S.gs*S.gs/(11.26*Math.tan(15*Math.PI/180))/6076,on=Math.abs(off)<=r*Math.tan(Math.min(t,120)/2*Math.PI/180)+0.03||d.side!=null&&Math.sign(off)!==d.side,along=Math.abs(angDiff(d.to,d.crs))<5||Math.abs(angDiff(S.hdg,d.crs))<10&&(off*Math.sin(angDiff(S.trk,d.to)*Math.PI/180)>0||!d.by&&alongBy(n,d.to)>0); // a heading along the course never meets it, nor a track away from it, nor one that is abeam the fix already: on from here [I]
+  d.side=Math.sign(off); if(on||along){Object.assign(d,along?{lat:S.lat,lon:S.lon}:destPt(n,d.to,alongBy(n,d.to)-0.5));nextLeg(i);_seq={key:legKey(),ahead:true};} else if(d.hdg)Object.assign(d,destPt(S,d.crs,clamp(Math.abs(off),1,5)));
   return; }
  if(d.kind==="MAN"&&!S.directTo){ if(d.hdg)Object.assign(d,destPt(S,d.crs,4)); else if(distNm(S,d)<1)Object.assign(d,destPt(d,d.crs,3)); return; } // flown until the pilot ends it
  if(!wptPassed(d,i))return;
@@ -1683,7 +1685,7 @@ function fplAddAirway(route,from,to,at=fplEnd()){ const seg=airwayFixes(route,fr
 // at the present position, and the published ones: the missed approach's, and
 // the one flown once in place of a procedure turn (HF).
 function holdInbound(h){return h.dir==="OUTBOUND"?wrap360(h.course+180):h.course;}
-const makeHold=(fix,o,idx)=>({fix,idx,course:o.course??(Math.round(dtkLeg())||360),dir:o.dir||"INBOUND",mode:o.mode||"TIME",len:o.len??1,turn:o.turn||"RIGHT",efc:o.efc||"",published:!!o.published,once:!!o.once,active:false,...o.pt!=null?{pt:o.pt,max:o.max}:{}});
+const makeHold=(fix,o,idx)=>({fix,idx,course:o.course??(Math.round(dtkLeg())||360),dir:o.dir||"INBOUND",mode:o.mode||"TIME",len:o.len??1,turn:o.turn||"RIGHT",efc:o.efc||"",published:!!o.published,once:!!o.once,active:false,...o.to!=null?{to:o.to}:{},...o.pt!=null?{pt:o.pt,max:o.max}:{}});
 // Closest point of the plan to a waypoint, kept as a user waypoint named after it [guide p. 226; its name U]
 function closestPoint(id){ const w=wpt(id); let best=null; if(!w)return null;
  for(let i=1;i<S.fpl.length;i++){const a=wpt(S.fpl[i-1]),b=wpt(S.fpl[i]);if(!a||!b)continue;const len=distNm(a,b),crs=brgTo(a,b),along=clamp(distNm(a,w)*Math.cos(angDiff(brgTo(a,w),crs)*Math.PI/180),0,len),p=along<.01?a:len-along<.01?b:destPt(a,brgTo(a,b),along),d=distNm(w,p);if(!best||d<best.dis)best={lat:p.lat,lon:p.lon,dis:d};}
@@ -1697,9 +1699,11 @@ function holdAtPresentPosition(opts){ const id="PPOS-H",own={lat:S.lat,lon:S.lon
  WPTS.push({id,name:"Hold present position",...own,kind:"USER",freq:null});
  const at=Math.max(legTo(),0)||S.fpl.length; fplSplice(at,0,id); S.fplActive=Math.max(at-1,0); S.directTo=S.dtoFrom=S.dtoIndex=null;
  loadHold(id,{course:Math.round(S.trk)||360,...opts},at); enterHold(S.hold); return true; }
+// A climb in a hold ends at its altitude [ARINC 424 5.21 HA]: within the 50 ft of Altitude Hold [I]
+const holdDone=h=>h.to!=null&&S.alt>=h.to-50;
 // The hold to fly at this place in the plan, if any
 function holdFor(i){ const L=aprLoaded(); if(i<0)return null;
- const mine=holdsAt(i).find(h=>!h.active); if(mine)return mine.leaving?null:mine;
+ const mine=holdsAt(i).find(h=>!h.active); if(mine)return mine.leaving||holdDone(mine)?null:mine; // high enough already: on without it [I]
  if(!L)return null;
  if(L.hold&&S.proc.missedActive&&i===S.fpl.length-1&&S.fpl[i]===L.hold.fix)return makeHold(L.hold.fix,{...L.hold,dir:"INBOUND",published:true},i);
  return !L.reversed&&i===reversalIdx()?makeHold(L.reversal.fix,{...L.reversal,dir:"INBOUND",published:true,once:true},i):null; }
@@ -1712,6 +1716,7 @@ function enterHold(h){ S.holds=S.holds.filter(x=>x!==h); if(S.hold&&S.hold!==h&&
 function holdSpot(h,d){ const own={lat:S.lat,lon:S.lon},n=distNm(d,own),a=angDiff(brgTo(d,own),holdInbound(h))*Math.PI/180; return[n*Math.cos(a),n*Math.sin(a)]; }
 // Outbound for the time or the distance, inbound to the fix, and around again [AIM 5-3-8]
 function holdStep(){ const h=S.hold,d=wpt(h.fix),inb=holdInbound(h); if(!d)return;
+ if(!h.leaving&&holdDone(h))exitHold(); // on at the next pass over the fix
  const[past]=holdSpot(h,d),before=h.past; h.past=past;
  // A procedure turn: outbound as far as a minute goes without wind, a minute at 45 degrees to it, around and back to the course, inside its distance [AIM 5-4-9]
  if(h.pt!=null&&h.part!=="IN"){ const to=h.part==="OUT"?inb+180:h.pt;
@@ -1871,13 +1876,18 @@ function addLegs(all){ for(const[apt,e]of Object.entries(all))for(const[kind,of]
   if(kind!=="APR"){ const none=o=>Object.fromEntries(Object.keys(o).map(k=>[k,[]])); if(!p)list.push(p={name:cifp,cifp,legs:[],trans:[]});
    p.rwys={...none(x.rwys),...p.rwys};p.transLegs={...none(x.transLegs),...p.transLegs};p.trans=[...new Set([...p.trans||[],...Object.keys(x.transLegs)])]; } // the runways and transitions that have no fix too
  if(p)p.more=x; } }
+// A course of a leg without a fix may be one through a fix, that the airplane need not come to: "~CA 321 4000 PXR", on the
+// 321 course from PXR to 4,000 ft [ARINC 424 FA]. How far along it from the fix the airplane, or another place, is
+const alongBy=(n,crs,p=S)=>distNm(n,p)*Math.cos(angDiff(brgTo(n,p),crs)*Math.PI/180);
 // Their places: a climb at 360 ft a mile, a heading to the course it meets, or 4 NM for the pilot to end. The names are
 // Garmin's, "800FT" and "MANSEQ" [DA62 guide p. 210]; INTRCPT is ours [U]. Two of a name differ by a space that is not drawn.
 function legPlaces(tokens,from){ const out=[]; let at=from,alt=from.elev??from.alt??0;
- tokens.forEach((t,k)=>{ const m=/^~([A-Z]{2})([LR]?) ([\d.]+)(?: ([\d.]+))?$/.exec(t); if(!m){const w=wpt(t);if(w){out.push(w);at=w;}return;}
-  const[,path,turn,c,end]=m,crs=+c,kind={A:"ALT",I:"INT",M:"MAN"}[path[1]],q={kind,crs,hdg:path[0]==="V",turn,freq:null,own:true}; let id=kind==="ALT"?end+"FT":kind==="MAN"?"MANSEQ":"INTRCPT",far=4;
-  if(kind==="ALT"){q.alt=+end;far=clamp((q.alt-alt)/360,0.5,5);alt=q.alt;}
-  else if(kind==="INT"){q.to=+end;const n=wpt(tokens[k+1]);far=2;if(n){const o=destPt(n,q.to+180,60);let was=null;for(let d=0;d<30;d+=.1){const p=destPt(at,crs,d),x=Math.sin(angDiff(brgTo(o,p),brgTo(o,n))*Math.PI/180);if(was!=null&&Math.sign(x)!==Math.sign(was)){far=Math.max(d,.5);break;}was=x;}}}
+ // A hold at the fix before it, for the pilot to end or until an altitude: "~HAL 2 T1 11500", 1 minute, or D7 for 7 NM [ARINC 424 HA, HM]
+ tokens.forEach((t,k)=>{ const o=/^~H[AM]([LR]) ([\d.]+) ([TD])([\d.]+)(?: (\d+))?$/.exec(t); if(o){if(out.length)(out.holds||=[]).push({at:out.length-1,course:+o[2],turn:o[1]==="L"?"LEFT":"RIGHT",mode:o[3]==="T"?"TIME":"DIST",len:+o[4],...o[5]?{to:+o[5]}:{}});return;}
+  const m=/^~([A-Z]{2})([LR]?) ([\d.]+)(?: ([\d.]+))?(?: (\S+))?$/.exec(t); if(!m){const w=wpt(t);if(w){out.push(w);at=w;}return;}
+  const[,path,turn,c,end,by]=m,crs=+c,kind={A:"ALT",I:"INT",M:"MAN"}[path[1]],q={kind,crs,hdg:path[0]==="V",turn,freq:null,own:true}; let id=kind==="ALT"?end+"FT":kind==="MAN"?"MANSEQ":"INTRCPT",far=4;
+  if(by&&wpt(by))q.by=by; if(kind==="ALT"){q.alt=+end;if(q.by)at=destPt(wpt(by),crs,alongBy(wpt(by),crs,at));far=clamp((q.alt-alt)/360,0.5,5);alt=q.alt;}
+  else if(kind==="INT"){q.to=+end;const n=wpt(by||tokens[k+1]);far=2;if(n){const o=destPt(n,q.to+180,60);let was=null;for(let d=0;d<30;d+=.1){const p=destPt(at,crs,d),x=Math.sin(angDiff(brgTo(o,p),brgTo(o,n))*Math.PI/180);if(was!=null&&Math.sign(x)!==Math.sign(was)){far=Math.max(d,.5);break;}was=x;}}}
   while(wpt(id)||out.some(w=>w.id===id))id+=MARK;
   Object.assign(q,{id,name:kind==="ALT"?"Climb to "+end+" FT":"Heading "+Math.round(crs)},destPt(at,crs,far)); out.push(q); at=q; });
  return out; }
@@ -1904,6 +1914,7 @@ function procApply(kind,apt,p,trans,activate,rwy){
   const none=S.fpl.length<=1; if(fixes.length)fplSplice(start,0,...fixes);
   if(none)S.fplActive=0; // it begins a plan that had no leg
   S.proc.loaded[kind]={apt,name:p.name,cifp:p.cifp,arcs:p.arcs,over:p.over,trans:trans||null,rwy,legs,start,len:fixes.length,own}; syncDest();
+  for(const{at,...h}of way.holds||[]){const i=start+at-(all.length-fixes.length);loadHold(S.fpl[i],{...h,published:true},i);}
   if(activate)activateLeg(Math.max(start-1,0));
   return true; }
  procRemoveApproach(); // replace previous approach region
