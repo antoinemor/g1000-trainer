@@ -1,7 +1,7 @@
 // Node DOM/canvas harness: node app/harness.mjs  (dependency-free stubs, executes real app scripts)
 import fs from "fs";
 const calls={text:0};
-function ctx2d(){ return new Proxy({canvas:null,measureText:()=>({width:10}),createLinearGradient:()=>({addColorStop(){}}),createRadialGradient:()=>({addColorStop(){}})}, {get(t,k){ if(k in t)return t[k]; return (...a)=>{ if(k==="fillText")calls.text++; }; }, set(t,k,v){t[k]=v;return true;}}); }
+function ctx2d(){ return new Proxy({canvas:null,measureText:()=>({width:10}),createLinearGradient:()=>({addColorStop(){}}),createRadialGradient:()=>({addColorStop(){}})}, {get(t,k){ if(k in t)return t[k]; return (...a)=>{ if(k==="fillText")calls.text++;if(k==="stroke"&&globalThis.__strokes)globalThis.__strokes.push([t.strokeStyle,t.lineWidth]); }; }, set(t,k,v){t[k]=v;return true;}}); }
 class El{ constructor(t){this.tag=t;this.children=[];this.style={};this.className="";this._listeners={};}
  appendChild(c){this.children.push(c);return c;} addEventListener(n,f){(this._listeners[n]??=[]).push(f);}
  getContext(){return ctx2d();} querySelectorAll(){return [];} }
@@ -308,12 +308,7 @@ S.setup.clsD="ON";S.setup.clsB="ON";S.lat=40.895;S.lon=-74.30;S.alt=2500;
  S.declutterLevel=3;A(!api.airspaceVisible("M",20),"declutter-3: MOA off");
  S.declutterLevel=0;A(!api.airspaceVisible("D",200)&&api.airspaceVisible("B",200),"range gates D150 B200");
  S.declutterLevel=0;
- // Class D shelf label: plain bold ceiling, no brackets, offset
- // above-left of the airport marker first [oracle]
- {const mfd=fs.readFileSync("app/mfd.js","utf8");
-  A(!mfd.includes('"["+hund'),"class D label has no brackets");
-  A(mfd.includes('txt(c,s,x,y,px,col,"c",true)'),"class D label bold");
-  A(mfd.includes("of[[-22,-18]"),"shelf label prefers above-left offset");}
+ {const mfd=fs.readFileSync("app/mfd.js","utf8");A(mfd.includes("of[[-22,-18]"),"an area's name prefers above-left of an airport marker");}
  // Map label placement: coincident airport + RNAV waypoint + fix must
  // not stack labels; FPL waypoint label always placed; host-added
  // coordinate waypoints are in the live map list.
@@ -4033,7 +4028,7 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  shows("NRST - NEAREST AIRSPACES","AIRSPACE ALERTS","INSIDE","__:__:__","AIRSPACE, AGENCY","VERTICAL LIMITS","msl","FREQUENCIES");
  S.wptCursor=a.findIndex(x=>x.id==="KCDW");shows("CL D","KCDW","ATIS","RX");A(keys().includes(" 8FREQ"),"it has frequencies: FREQ");soft("FREQ");small(1);const f=api.wptFreqs(cdw)[m.nrstFreq][1];ent();A(com()===f||nav()===f,"ENT puts it in standby "+f);
  soft("ALERTS");const n0=S.wptCursor;small(1);A(S.wptCursor===Math.min(n0+1,a.length-1),"the next alert");A(menu()==="Select Alerts Window,Select Frequency Window"||/\| Select Frequency Window/.test(menu()),"menu "+menu());
- {const n=()=>see().filter(t=>t==="27").length,av=api.mapCfg().aviation,was=av.classD,dc=S.declutterLevel;S.declutterLevel=0;const on=n();av.classD={...was,rng:0};A(on>n(),"the map has Caldwell's class D and its ceiling [p. 187]: "+on);av.classD=was;S.declutterLevel=dc;}
+ {const n=()=>{globalThis.__strokes=[];globalThis.__glyphColorLog=[];see();const t=globalThis.__glyphColorLog.filter(x=>x[1]==="#B4D3FA").map(x=>x[0]);globalThis.__glyphColorLog=null;const k=globalThis.__strokes.filter(x=>x[0]==="#1E90FF"&&x[1]===2.8).length;globalThis.__strokes=null;A(!t.some(x=>/^(SFC|\d+)$/.test(x)),"no altitude on the map "+t);return k;},av=api.mapCfg().aviation,was=av.classD,dc=S.declutterLevel;S.declutterLevel=0;const on=n();av.classD={...was,rng:0};A(on>n(),"the map has Caldwell's class D [p. 187]: "+on);av.classD=was;S.declutterLevel=dc;}
  {const r=api.MAP_DATA.airspace.find(x=>x.cls==="R"&&x.areas.length===1&&x.areas[0].c>3000),ring=r.areas[0].r,lat=(Math.min(...ring.filter((_,i)=>i%2))+Math.max(...ring.filter((_,i)=>i%2)))/2,lon=Math.min(...ring.filter((_,i)=>!(i%2)));
   S.gs=120;const at=api.destPt({lat,lon},270+13,12);put(at.lat,at.lon,Math.max(r.areas[0].f||0,1000)+200,90+13,120);a=api.airspaceAlerts();const x=a.find(q=>q.id===r.id&&q.cls==="R");
   A(x&&x.st===1&&x.hrs>.07&&x.hrs<.2,"ahead: "+r.id+" in "+(x&&(x.hrs*60).toFixed(1))+" min");S.wptCursor=a.indexOf(x);l=shows("AHEAD","RESTRICTED");A(l.some(t=>/^00:0\d:\d\d$/.test(t))&&state("FREQ")==="dim","with its time, and no frequencies");

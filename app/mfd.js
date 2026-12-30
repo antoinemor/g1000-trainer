@@ -593,16 +593,16 @@ function drawAirspace(c,cx,cy,scale,rot,clip,rangeNm,panX,panY){
    if(st.sua){ // a line with ticks inside it [guide p. 153, Fig 5-48]
     c.save();c.clip();c.strokeStyle=st.col;c.lineWidth=2*st.w;c.stroke();c.restore();c.setLineDash([]);c.strokeStyle=st.col;c.lineWidth=1.6;c.stroke();}
    else{c.strokeStyle=st.col;c.lineWidth=st.w;c.stroke();c.setLineDash([]);}
-   if(rangeNm<=100&&airspaceTextPx(a.cls))labels.push({a,ar,b}); } }
+   if(!"BCD".includes(a.cls)&&rangeNm<=100&&airspaceTextPx(a.cls))labels.push({a,ar,b}); } }
  drawTfrs(c,cx,cy,scale,rot,rangeNm,panX,panY);
- // shelf labels: ceiling/floor hundreds (B/C), ceiling (D), name (SUA)
+ // The name of a special use area. The unit prints no altitudes of class B, C and D [CFII; no figure of the guide has them]:
+ // they are under the pointer and on the nearest airspaces page
  const placed=[];
  for(const{a,ar,b}of labels){
   let[lon,lat]=ringCenter(ar.r);
   if(typeof ringContains==="function"&&!ringContains(ar.r,lat,lon)){lon=(b[0]+b[2])/2;lat=(b[1]+b[3])/2;}
   let[x,y]=projLL(lon,lat,cx,cy,scale,rot,panX,panY);
-  // Offset shelf label clear of any airport marker it would sit on
-  // (Class D centroid is the airport itself), preferring above-left
+  // Offset the label clear of any airport marker it would sit on, preferring above-left
   // of the marker [oracle].
   const aptXY=mapWpts().filter(p=>p.kind==="APT").map(p=>proj(p,cx,cy,scale,rot));
   if(aptXY.some(([ax,ay])=>Math.hypot(ax-x,ay-y)<24)){
@@ -611,27 +611,15 @@ function drawAirspace(c,cx,cy,scale,rot,clip,rangeNm,panX,panY){
     if(!aptXY.some(([ax,ay])=>Math.hypot(ax-nx,ay-ny)<24)){x=nx;y=ny;break;} } }
   if(x<clip[0]+26||x>clip[0]+clip[2]-26||y<clip[1]+14||y>clip[1]+clip[3]-14)continue;
   if(placed.some(p=>Math.abs(p[0]-x)<54&&Math.abs(p[1]-y)<26))continue;
-  // Defer shelf labels: drawn after map symbols (drawAirspaceLabels)
-  // so airport markers never cover the limits. Obstacle registered
+  // Drawn after map symbols (drawAirspaceLabels), so airport markers never cover them. Obstacle registered
   // now so waypoint labels still declutter around them.
-  pendingAirspaceLabels.push({x,y,cls:a.cls,id:a.id,c:ar.c,f:ar.f,px:airspaceTextPx(a.cls)});
+  pendingAirspaceLabels.push({x,y,cls:a.cls,id:a.id,px:airspaceTextPx(a.cls)});
   placed.push([x,y]);
   mapLabelObstacles.push([x-26,y-14,x+26,y+14]); }
 }
 function drawAirspaceLabels(c){
- const hund=v=>v==null?"":v===0?"SFC":String(Math.round(v/100));
- for(const{x,y,cls,id,c:ceil,f:floor,px}of pendingAirspaceLabels){
-  const col=(AIRSPACE_STYLE[cls]||AIRSPACE_STYLE.U).col===AIR_MAG?"#EBB4F7":"#B4D3FA"; // light, to read on topo [U]: no figure has them
-  if(cls==="B"||cls==="C"){
-   txt(c,hund(ceil),x+1,y-6,px,C.blk,"c");txt(c,hund(ceil),x,y-7,px,col,"c");
-   LN(c,x-11,y+1,x+11,y+1,col,1);
-   txt(c,hund(floor),x+1,y+10,px,C.blk,"c");txt(c,hund(floor),x,y+9,px,col,"c");
-  }else if(cls==="D"){ // plain bold ceiling, no brackets [oracle]
-   const s=hund(ceil);
-   txt(c,s,x+1,y+1,px,C.blk,"c",true);txt(c,s,x,y,px,col,"c",true);
-  }else{
-   const s=id.toUpperCase();
-   txt(c,s,x+1,y+1,px,C.blk,"c");txt(c,s,x,y,px,col,"c"); } }
+ for(const{x,y,cls,id,px}of pendingAirspaceLabels){ const col=(AIRSPACE_STYLE[cls]||AIRSPACE_STYLE.U).col===AIR_MAG?"#EBB4F7":"#B4D3FA",s=id.toUpperCase(); // light, to read on topo [U]: no figure has them
+  txt(c,s,x+1,y+1,px,C.blk,"c");txt(c,s,x,y,px,col,"c"); }
  pendingAirspaceLabels=[]; }
 // Obstacles (app/data-obstacles.js, FAA DOF public domain, >=200 ft
 // AGL [guide App. B]): caret symbol, larger at >=1000 ft AGL, rays when

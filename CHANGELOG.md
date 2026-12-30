@@ -2,6 +2,9 @@
 
 ## Next
 
+The altitudes of class B, C and D are no longer printed on the maps: the unit
+does not. They are under the map pointer and on the nearest airspaces page.
+
 Failures as the guides show them. The Annunciation Window has the airplane's
 own alerts only (172S, 182T and DA40, `cas` in a config), from the readings:
 a failed unit is a red X and the guide's message in the Alerts Window, whose
