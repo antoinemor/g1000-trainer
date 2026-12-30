@@ -2,6 +2,13 @@
 
 ## Next
 
+Ground slew presets and a taxi model: the instructor panel can place the
+airplane stopped on the ramp (the largest mapped apron's centre, else the
+airport point), holding short of the runway, or lined up on it. On the
+ground, part throttle taxis up to about 20 kt, full throttle is the takeoff
+roll (rotate with ArrowUp at Vr), `,`/`.` steer the nosewheel and holding
+`B` brakes; a descent to field elevation touches down and rolls out.
+
 US data tiles carry SafeTaxi airport maps one airport at a time
 (`apt/<APT>.json.gz` for every FAA-mapped airport, listed in the index),
 so a hosted shell fetches taxiways, aprons and hot spots on demand

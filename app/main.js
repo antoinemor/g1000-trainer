@@ -216,7 +216,8 @@ document.getElementById("btnPause").onclick=()=>{S.paused=!S.paused;};
 document.getElementById("btnAP").onclick=()=>afcsPress("AP");
 document.getElementById("btnReset").onclick=()=>{setBaro(29.92);
  Object.assign(S,{lat:40.895,lon:-74.30,hdg:360,hdgBug:360,alt:2500,altTrue:2500,
-  pitch:2,roll:0,throttle:0.62,prop:acft().propDefault??1,mixture:1,cowlFlaps:0,flaps:0,flapPos:0,altBug:3000,demoHdg:360,demoAlt:3000,seqSuspended:false});syncQuadrant();};
+  pitch:2,roll:0,throttle:0.62,prop:acft().propDefault??1,mixture:1,cowlFlaps:0,flaps:0,flapPos:0,altBug:3000,demoHdg:360,demoAlt:3000,seqSuspended:false,
+  onGround:false,groundElev:null,rud:0,brake:0});syncQuadrant();};
 
 // Instructor slew controls (web chrome): named place, lat/lon,
 // runway lineup and presets. Core placement is slewTo/slewNamed/
@@ -224,7 +225,7 @@ document.getElementById("btnReset").onclick=()=>{setBaro(29.92);
 (function(){ const $=id=>document.getElementById(id),msg=$("slewMsg");
  const num=id=>{const e=$(id),v=e&&e.value.trim();return v===""||v==null?undefined:+v;};
  const show=r=>{ if(msg)msg.textContent=r?
-   "Slewed to "+(r.label||r.lat.toFixed(3)+", "+r.lon.toFixed(3))+" · "+Math.round(r.alt)+" ft · "+String(Math.round(r.hdg)).padStart(3,"0")+"° · "+Math.round(r.ias)+" kt"
+   "Slewed to "+(r.label||r.lat.toFixed(3)+", "+r.lon.toFixed(3))+" · "+Math.round(r.alt)+" ft · "+String(Math.round(r.hdg)).padStart(3,"0")+"° · "+Math.round(r.ias)+" kt"+(r.onGround?" · on ground — throttle to taxi, ,/. steer, hold B brake":"")
    :"Not found — check the identifier / coordinates.";
   syncQuadrant();renderDirty=true; };
  const on=(id,fn)=>{const e=$(id);if(e)e.onclick=()=>show(fn());};
@@ -257,6 +258,8 @@ function renderHelp(){ helpEl.textContent=
  "Shift+Up/Dn throttle\n"+"Shift+L/R   mixture lean / enrich\n"+"[ / ]       prop RPM down / up\n"+"; / '       cowl flaps close / open (182)\n"+"F / Shift+F flaps extend / retract one detent\n"+
  "Q / A       HDG bug -/+  (steers demo in MANUAL)\n"+
  "W / S       ALT bug +100 / -100\n"+
+ ", / .       nosewheel / rudder left / right (ground)\n"+
+ "B (hold)    brakes (ground)\n"+
  "D           demo mode: MANUAL / TRK FPL / TRK FPL+V\n"+
  "G           GA go-around switch (throttle)\n"+
  "C (hold)    CWS: hand-fly, release re-engages\n"+
@@ -270,6 +273,13 @@ function renderHelp(){ helpEl.textContent=
 const arrowsDown=new Set();
 function syncArrows(){ S.ail=(arrowsDown.has("ArrowRight")?1:0)-(arrowsDown.has("ArrowLeft")?1:0);
  S.ele=(arrowsDown.has("ArrowUp")?1:0)-(arrowsDown.has("ArrowDown")?1:0); }
+// Ground keys, held like the arrows: ,/. nosewheel steering (the
+// rudder input; Q/A is the HDG bug, arrows are pitch/roll) and
+// B for the brakes. Both feed S.rud / S.brake for the taxi model
+// in state.js, and do nothing in the air.
+const groundDown=new Set();
+function syncGroundKeys(){ S.rud=(groundDown.has(".")?1:0)-(groundDown.has(",")?1:0);
+ S.brake=groundDown.has("b")?1:0; }
 window.addEventListener("keydown",e=>{
  if(e.target&&/INPUT|SELECT|TEXTAREA/.test(e.target.tagName||""))return; // instructor text fields
  if(!simStarted){ startSim(); return; } // first key starts; swallowed, no accidental input
@@ -310,6 +320,7 @@ window.addEventListener("keydown",e=>{
  else if(k==="x"){ apDiscPress(); if(centreRefresh)centreRefresh(); }
  else if(k==="h"){ const show=helpEl.style.display==="none";
   helpEl.style.display=show?"block":"none"; if(show)renderHelp(); }
+ else if(k===","||k==="."||k==="b"){ groundDown.add(k);syncGroundKeys(); }
  else if(S.mfd.chart&&"ijkl".includes(k)){const m=mfdSoftInit();
   if(k==="i")m.chartPanY+=40; else if(k==="k")m.chartPanY-=40;
   else if(k==="j")m.chartPanX+=40; else m.chartPanX-=40; }
@@ -317,7 +328,9 @@ window.addEventListener("keydown",e=>{
   ptrMove(k==="j"?-14:k==="l"?14:0,k==="i"?-14:k==="k"?14:0); }
 });
 window.addEventListener("keyup",e=>{ if(e.key.startsWith("Arrow")){arrowsDown.delete(e.key);syncArrows();}
- if(e.key.toLowerCase()==="c"){ cwsPress(false); if(centreRefresh)centreRefresh(); } });
+ const k=e.key.toLowerCase();
+ if(k===","||k==="."||k==="b"){ groundDown.delete(k);syncGroundKeys(); }
+ if(k==="c"){ cwsPress(false); if(centreRefresh)centreRefresh(); } });
 
 // --- Click-to-start + single-instance + visibility guard ---
 // Old demo versions keep rendering in chat and burn CPU, so a fresh panel
@@ -381,7 +394,7 @@ if(document.addEventListener){ document.addEventListener("visibilitychange",()=>
   document.addEventListener(ev,()=>{renderDirty=true;},true); }
 function instancePaused(){ return !!(!simStarted||instSuperseded||document.hidden||
  (instBlurredAt&&Date.now()-instBlurredAt>60000)); }
-function statusText(){ return `IAS ${Math.round(S.ias)} ALT ${Math.round(S.alt)} HDG ${Math.round(S.hdg)} TRK ${Math.round(S.trk)} AP ${S.afcs.ap?S.afcs.rollCoupled+"/"+S.afcs.pitchCoupled:"off"} DEMO ${S.demoMode} THR ${Math.round(S.throttle*100)}%${hasLever("prop")?" PROP "+Math.round(propRpmSel()):""} MIX ${Math.round((S.mixture??1)*100)}% FLAPS ${Math.round(S.flapPos??0)}°${flapState().overspeed?" VFE!":""} XPDR ${S.xpdr.mode} ${String(S.xpdr.code).padStart(4,"0")}${simRate>1?" RATE "+simRate+"x":""}`; }
+function statusText(){ return `IAS ${Math.round(S.ias)} ALT ${Math.round(S.alt)} HDG ${Math.round(S.hdg)} TRK ${Math.round(S.trk)}${S.onGround?" GND "+Math.round(S.gs)+"kt":""} AP ${S.afcs.ap?S.afcs.rollCoupled+"/"+S.afcs.pitchCoupled:"off"} DEMO ${S.demoMode} THR ${Math.round(S.throttle*100)}%${hasLever("prop")?" PROP "+Math.round(propRpmSel()):""} FLAPS ${Math.round(S.flapPos??0)}°${flapState().overspeed?" VFE!":""} MIX ${Math.round((S.mixture??1)*100)}% XPDR ${S.xpdr.mode} ${String(S.xpdr.code).padStart(4,"0")}${simRate>1?" RATE "+simRate+"x":""}`; }
 let last=null;
 function frame(now){ rafRunning=false;
  if(instancePaused()){ last=null; return; } // chain stops; resume via claim/focus/visibility
