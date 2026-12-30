@@ -49,6 +49,7 @@ with tempfile.TemporaryDirectory() as td:
     manifest = bt.build(nav, map_data, obstacles, tdir, None, out, "2026-12-24",
                         airport_maps=airport_maps)
     assert manifest["cycle"] == "2026-12-24" and manifest["counts"]["points"] == 5
+    assert manifest["tree"] == "2026-12-24", "tree defaults to cycle"
     assert manifest["counts"]["airportMaps"] == 2
     # every manifest hash is the file's
     for rel, info in manifest["files"].items():

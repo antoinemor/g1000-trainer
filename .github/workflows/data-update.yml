@@ -28,6 +28,10 @@ on:
         description: "Build and publish US-wide tiles for the current cycle to the data-tiles branch"
         type: boolean
         default: false
+      tiles_tree:
+        description: "Tree name under /data/ (blank = cycle; e.g. 2026-12-24r2 for a mid-cycle revision)"
+        type: string
+        default: ""
 permissions:
   contents: write
   issues: write
@@ -287,7 +291,8 @@ jobs:
             --obstacles "$RUNNER_TEMP/us-obstacles.json" \
             --airport-maps "$RUNNER_TEMP/us-airport-maps.json" \
             --terrain-dir "$RUNNER_TEMP/terrain" \
-            --cycle "$CYCLE" --out "$RUNNER_TEMP/tiles-$CYCLE"
+            --cycle "$CYCLE" --tree "${{ inputs.tiles_tree || env.CYCLE }}" \
+            --out "$RUNNER_TEMP/tiles-$CYCLE"
           python3 tools/test_tiles.py
       - name: Publish to data-tiles branch (Pages origin for /data)
         if: >-
@@ -298,7 +303,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           du -sh "$RUNNER_TEMP/tiles-$CYCLE"
-          tools/publish_tiles.sh "$RUNNER_TEMP/tiles-$CYCLE" "$CYCLE" \
+          tools/publish_tiles.sh "$RUNNER_TEMP/tiles-$CYCLE" \
+            "${{ inputs.tiles_tree || env.CYCLE }}" \
             "https://x-access-token:$GH_TOKEN@github.com/${{ github.repository }}.git"
       - name: Tiles dry-run summary
         if: inputs.dry_run

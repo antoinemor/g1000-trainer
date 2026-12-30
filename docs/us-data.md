@@ -11,7 +11,13 @@ Training only, NOT for navigation.
 
 ## Tile tree
 
-Published immutable per AIRAC cycle, pointer flipped last:
+Published immutable per AIRAC cycle, pointer flipped last. A mid-cycle
+fix that mutates files publishes as a revision tree (`<cycle>r2`, via
+the workflow's `tiles_tree` input): the manifest's `tree` names the
+directory and the client cache key, `cycle` stays the AIRAC date.
+Reusing a published tree name for changed files would strand cached
+clients (cache-first by tree+path, immutable HTTP headers), so the
+publish guard refuses it.
 
 ```
 https://g1000.flyingclub.org/data/manifest-latest.json
