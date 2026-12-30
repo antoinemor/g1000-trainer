@@ -79,7 +79,7 @@ const wptFuel=s=>[["AVGAS",/100/],["JET",/(^|,)(A|J)/],["MOGAS",/MOGAS/]].filter
 // An airport's map never turns with the Navigation Map [guide p. 167], the others do [p. 141]; its range is top to bottom, 1NM is the whole height [guide p. 142]
 // The range of a map in a window is what its height covers [guide Fig 5-31]
 function wptMap(c,s,o={}){ const up=S.mfd.orient,f=o.fit; if(S.mfd.page==="WPTAPT")S.mfd.orient="N-UP"; mapFocus=s||{};
- try{wptSt().fit=procMapPreview(c,o.x||0,o.y||0,o.w||588,o.h||686,o.legs||[s||S],o.legs?null:f?f.at:s||S,{k:wptK()??(f?f.k:o.legs?undefined:8),full:true,tall:o.k?0:o.h,...o});}finally{S.mfd.orient=up;mapFocus=null;} }
+ try{wptSt().fit=procMapPreview(c,o.x||0,o.y||0,o.w||588,o.h||686,o.legs||[s||S],o.legs?null:f?f.at:s||S,{k:wptK()??(f?f.k:o.legs?undefined:8),...o});}finally{S.mfd.orient=up;mapFocus=null;} }
 const wptName=s=>["VOR","NDB"].includes(s.kind)?s.name.replace(/ (vortac|vor\/dme|vor|ndb|ndb\/dme|dme|tacan)$/i,""):s.name; // the FAA's names end in the type
 function wptNear(c,title,y,n,s){ gbox(c,WX0,y,270,title==="NEAREST VOR"?104:74,title); wptVal(c,n?n.id:wptNone(4),WXT,y+23); if(n)drawMapSymbol(c,n,title==="NEAREST VOR"?671:702,y+23,.85);
  if(title==="NEAREST VOR"){txt(c,"RAD",WXT,y+54,14,C.w);wptVal(c,n?navAng((brgTo(n,s))):"___°",704,y+53,{r:1});txt(c,"DIS",WXT,y+84,14,C.w);wptVal(c,n?U.dis(n.dist):"___._NM",704,y+83,{r:1});} // the VOR's radial the intersection is on

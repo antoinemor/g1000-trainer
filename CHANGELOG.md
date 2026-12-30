@@ -65,6 +65,9 @@ An alert that is over turns gray until the ALERTS key is pressed. The flight pla
 has METAR flags, hollow for a station nearby, and the map pointer shows the
 report. System Status has the databases' cycles and dates, yellow when expired.
 
+The range on every map is what it shows from top to bottom: the flight plan,
+catalog, loading and Direct-to maps said a quarter of it.
+
 ## 0.14.0 — 2026-12-30
 
 FAA data of cycle 2026-12-24. New cycles are fetched, checked and proposed

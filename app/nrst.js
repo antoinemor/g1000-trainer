@@ -65,7 +65,7 @@ function nrstFit(w){ if(!w||w.dist==null)return 15; const a=(w.brg+S.magvar-rotF
 function nrstZoom(d){ const f=nrstFit(S.mfd.page==="NRSTAIRSPACE"?null:nrstSel()); S.mfd.nrstK=clamp(f+(S.mfd.nrstK||0)+d,0,RANGE_STEPS.length-1)-f; }
 function nrstMap(c,w){ const own={lat:S.lat,lon:S.lon},k=clamp(nrstFit(w)+(S.mfd.nrstK||0),0,RANGE_STEPS.length-1); mapFocus=w||{}; // turned as the Navigation Map is [guide p. 141]
  const under=(cx,cy,sc)=>{ const rot=rotForOrient(); drawAirspace(c,cx,cy,sc,rot,[0,0,588,686],RANGE_STEPS[k],0,0); if(w){c.setLineDash([12,4,3,4]);LN(c,...proj(own,cx,cy,sc,rot),...proj(w,cx,cy,sc,rot),C.w,2);c.setLineDash([]);} };
- try{procMapPreview(c,0,0,588,686,[own],own,{k,full:true,under,over:()=>drawAirspaceLabels(c)});}finally{mapFocus=null;} }
+ try{procMapPreview(c,0,0,588,686,[own],own,{k,under,over:()=>drawAirspaceLabels(c)});}finally{mapFocus=null;} }
 
 const NRX=597,NRT=604,NRR=850; // the boxes' left edge, their text's, and the values' right
 function nrstList(c,title,vis,rows,h,none="NONE WITHIN 200NM"){ gbox(c,NRX,25,270,h,title); const at=clamp(S.wptCursor,0,Math.max(rows.length-1,0)),on=nrstAt(NRST_BOXES[S.mfd.page][0]),L=listWindow(rows,at,vis);
