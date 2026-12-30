@@ -10,6 +10,10 @@ ADVISORY. Loss of GPS: LOI, INTEG OK, NO GPS POSITION and dashes, or dead
 reckoning enroute; a GIA takes its GPS receiver with it. HSI Track Mode,
 ATTITUDE FAIL and the air data tapes redrawn.
 
+What is not set for the approach is in the Alerts Window from 15 NM of the FAF:
+not active, the frequency, the NAV on the CDI, the course. Loaded with only its
+airport in the plan, an approach is active: its first leg is.
+
 ## 0.14.0 — 2026-12-30
 
 FAA data of cycle 2026-12-24. New cycles are fetched, checked and proposed

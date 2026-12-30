@@ -1461,7 +1461,7 @@ function procApply(kind,apt,p,trans,activate,rwy){
   start,mapIdx:start+legs.length-1,missedStart:start+legs.length,
   faf:p.faf||legs[legs.length-2],service:procLevel(p),hold:p.hold||null,
   reversal:(p.reversal||[]).includes(trans)?p.holds.find(h=>h.type==="HF"&&legs.includes(h.fix))||null:null,reversed:false};
- S.proc.active=false; S.proc.susp=false; S.proc.vtf=false; S.proc.missedActive=false;
+ S.proc.active=!S.directTo&&legTo()>=start; S.proc.susp=false; S.proc.vtf=false; S.proc.missedActive=false; // active once a leg of it is [guide p. 278]
  procTune();
  if(activate)return trans==="VECTORS"?procVectorToFinal():procActivateApproach();
  return true; }
@@ -1740,6 +1740,14 @@ function wpeEnt(){ if(S.wpe.tab!=null&&S.wpe.row<0){wpeTurn(1,true);return true;
  if(u==="DTO"){const same=S.dtoWin.id===w.id;Object.assign(S.dtoWin,{id:w.id,stage:"activate",...same?{}:{idx:null,crs:null}});return true;}
  return fplAdd(w.id,S.fplCursor); } // in front of the highlighted one, which stays highlighted [guide p. 201]
 // "Turn right to 262\u00b0 in 7 seconds" from 10 s before the turn, "Next DTK" for a small one [guide p. 263, 595]
+// What is not set for the loaded approach [guide p. 603-604]. When each comes is not in the guide: from 15 NM of the FAF, as
+// the switch from GPS to the localizer; which NAV is on the CDI matters once the FAF is ahead [U]
+function aprSetup(){ const L=aprLoaded(),faf=L&&wpt(L.faf); if(!faf||noPos()||S.proc.missedActive||S.proc.susp||S.hold&&S.hold.active||distNm(S,faf)>15)return[];
+ if(!S.proc.active)return["APR INACTV - Approach is not active."]; const need=+L.freq,lab=cdiLabel(); if(!need||legTo()>L.mapIdx)return[];
+ const on=S.nav.findIndex(n=>Math.abs(n.a-need)<0.005); if(on<0)return["SLCT FREQ - Select appropriate frequency for approach."];
+ if(lab==="GPS"||navIdx(lab)!==on&&Math.abs(S.nav[navIdx(lab)].a-need)>0.005)return legTo()>=fafIdx()?["SLCT NAV - Select NAV on CDI for approach."]:[];
+ const crs=L.p&&L.p.crs||finalCourse(),loc=lab.startsWith("LOC")&&(locOf(lab)||{});
+ return loc&&Math.abs(angDiff(S.crs,crs))>10?["CHECK CRS - Database course for "+lab+" / "+(loc.ident||L.apt)+" is "+ang3(crs)+"."]:[]; }
 // Status box, "Arriving at waypoint": at the distance set, for 10 seconds [I]; with the alert off some 10 seconds before the last one [guide p. 37]
 function arriving(){ if(S.setup.arvAlert==="ON")return S.arvAt!=null&&S.time-S.arvAt<10;
  const w=wayAhead(),d=activeDest(); return w.length>1&&d&&!noPos()&&w[w.length-1].id===d.id&&d.kind!=="ALT"&&S.gs>20&&distNm(S,d)/S.gs*3600<=10; }
@@ -2347,7 +2355,7 @@ function checkAlerts(ddis){_alertT+=1/40;if(_alertT<1)return;_alertT=0;
  {const L=aprLoaded(),w=wayAhead(),to=w.length>1&&(L&&wpt(L.apt)||w[w.length-1]); // the direct-to waypoint or the last of the plan, within the distance set [guide p. 37]
   const near=S.setup.arvAlert==="ON"&&to&&!noPos()&&distNm(S,to)<=parseFloat(S.setup.arvDist)/(S.setup.disSpd==="KM/KPH"?1.852:1);
   if(near)msgs.push("WPT ARRIVAL - Arriving at waypoint - ["+to.id+"]"); S.arvAt=near?S.arvAt??S.time:null;}
- if(S.timer.expired)msgs.push("TIMER EXPIRD - Timer has expired."); if(steepAhead())msgs.push("STEEP TURN - Steep turn ahead."); if(aprDown(aprLoaded()))msgs.push("APR DWNGRADE - Approach downgraded.");
+ if(S.timer.expired)msgs.push("TIMER EXPIRD - Timer has expired."); if(steepAhead())msgs.push("STEEP TURN - Steep turn ahead."); if(aprDown(aprLoaded()))msgs.push("APR DWNGRADE - Approach downgraded."); msgs.push(...aprSetup());
  if([S.hold,...S.holds].some(h=>holdExpired(h)))msgs.push("HOLD EXPIRED - Holding EFC time expired."); // [guide app. A]
  {const w=S.vnv.active&&(vnvCalc()||{}).why;if(w)msgs.push("VNV - Unavailable. Excessive "+w+".");
   else if(S.vnv.active&&ptkOn()&&S.fpl.some((id,i)=>i>=legTo()&&vnvAlt(i)!=null))msgs.push("VNV - Unavailable. Parallel course selected.");} // [guide p. 603-604]
