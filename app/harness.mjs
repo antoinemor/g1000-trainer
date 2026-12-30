@@ -4347,6 +4347,17 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  A(leg(0)===true,"to the FAF, yes");A(globalThis.softState("PFD","OBS")!=="dim","its key is live");A(leg(1)===false,"on the final approach course, no");A(globalThis.softState("PFD","OBS")==="dim","its key is subdued");
  {const V=api.PROCDB.KCDW.APR.find(p=>/^LOC/.test(p.name));api.clearPlan();S.fpl=["KTEB","KCDW"];S.fplActive=0;api.procApply("APR","KCDW",V,"VECTORS",false);api.activateLeg(api.aprLoaded().mapIdx-1);S.cdiSource="GPS";api.obsPress();A(S.obs,"to the MAP of an approach GPS does not fly, yes, as in Fig 2-26");S.obs=false;}
  api.clearPlan();S.obs=false;S.mfd.page=keep.page;delete keep.page;Object.assign(S,keep);console.log("ALL PASS (OBS mode)");}
+// --- The current approach activated again before the MAP: it asks [guide p. 630] ---
+{const keep=JSON.parse(JSON.stringify({lat:S.lat,lon:S.lon,cdiSource:S.cdiSource,page:S.mfd.page})),P=api.PROCDB.KCDW.APR.find(p=>p.cifp==="R22"&&p.trans.length)||api.PROCDB.KCDW.APR.find(p=>(p.trans||[]).some(t=>t!=="VECTORS")),t=P.trans.find(t=>t!=="VECTORS"),to=()=>S.fpl[api.legTo()];
+ const load=()=>{api.clearPlan();S.fmsAsk=null;S.fpl=["KTEB","KCDW"];S.fplActive=0;api.procApply("APR","KCDW",P,t,false);},again=u=>{S.fmsUnit=u;S.proc.view="window";S.proc.option=1;return api.procChooseOption();};
+ load();A(again("PFD")==="active"&&!S.fmsAsk,"the first time it does not ask");const first=to();
+ const L=S.proc.loaded.APR;api.activateLeg(S.fpl.indexOf(P.faf));const on=to();
+ A(!again("PFD")&&S.fmsAsk&&S.fmsAsk.text==="Are you sure you want to discontinue the current approach?"&&to()===on,"past the FAF it asks, still to "+to());
+ S.fmsAsk.no=true;api.fmsAnswer(true);A(!S.fmsAsk&&to()===on,"NO: nothing changes");again("PFD");api.fmsAnswer(false);A(!S.fmsAsk&&to()===on,"nor with CLR");
+ again("PFD");api.fmsAnswer(true);A(to()===first&&S.pfd.fplWindow,"YES: to the first fix, "+to()+", and the plan is shown");
+ again("MFD");S.mfd.page="PROC";api.fmsAnswer(true);A(S.mfd.page==="FPL","on the MFD its page");
+ api.activateLeg(L.mapIdx-1);S.proc.susp=true;A(again("PFD")==="active"&&!S.fmsAsk,"past the MAP it does not");load();again("PFD");S.proc.missedActive=true;A(again("PFD")==="active","nor in the missed approach");
+ api.clearPlan();S.pfd.fplWindow=false;S.mfd.page=keep.page;delete keep.page;Object.assign(S,keep);console.log("ALL PASS (approach activated again)");}
 
 // --- Flying the approach: SBAS, the minimums on the ALT knob, status box and messages ---
 {const a=S.afcs,keep=JSON.parse(JSON.stringify({afcs:S.afcs,lat:S.lat,lon:S.lon,hdg:S.hdg,trk:S.trk,alt:S.alt,altTrue:S.altTrue,vs:S.vs,pitch:S.pitch,roll:S.roll,tas:S.tas,ias:S.ias,gs:S.gs,throttle:S.throttle,windSpd:S.windSpd,cdiSource:S.cdiSource,crs:S.crs,altBug:S.altBug,demoAlt:S.demoAlt,refs:S.refs,timer:S.timer,setup:S.setup}));

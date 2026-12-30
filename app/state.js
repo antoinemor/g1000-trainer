@@ -1531,7 +1531,9 @@ function procOpen(){ S.proc.view="window"; S.proc.into=S.proc.chan=null;
 function procChooseOption(){ const o=PROC_OPTIONS[S.proc.option];
  if(procOptionDisabled(S.proc.option))return false;
  if(o.startsWith("SELECT")){ procKind(o.includes("APPROACH")?"APR":o.includes("ARRIVAL")?"ARR":"DEP"); return "load"; }
- if(o==="ACTIVATE APPROACH")return procActivateApproach()?"active":false;
+ if(o==="ACTIVATE APPROACH"){ const L=aprLoaded(),go=()=>{ if(!procActivateApproach())return; if(S.fmsUnit==="PFD"){pfdShow("FPL");S.fplCursor=clamp(S.fplActive+1,0,S.fpl.length-1);}else setMfdPage("FPL"); };
+  if(L&&S.proc.active&&!S.proc.missedActive&&!S.proc.susp&&legTo()>=L.start)return !fmsConfirm("Are you sure you want to discontinue the current approach?",go,"YES",["NO",()=>{}]); // before the MAP [guide p. 630]
+  return procActivateApproach()?"active":false; }
  if(o==="ACTIVATE VECTOR-TO-FINAL")return procVectorToFinal()?"vtf":false;
  if(o==="ACTIVATE MISSED APPROACH")return procMissed()?"missed":false; // [guide p. 246]
  return false; }

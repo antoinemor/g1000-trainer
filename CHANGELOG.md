@@ -29,6 +29,8 @@ OBS mode is on the maps: the course through the waypoint, which stays after it.
 The box reads "obs", and XTK, DTK and TO/FROM are of that course. It cannot be
 set on the final approach course of a GPS approach.
 
+Activating the approach being flown again, before the MAP, asks first.
+
 ## 0.14.0 — 2026-12-30
 
 FAA data of cycle 2026-12-24. New cycles are fetched, checked and proposed
