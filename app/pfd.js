@@ -856,7 +856,7 @@ function softState(unit,lb){
   if(lb==="IN"||lb==="HPA")return (S.pfd.baroUnit??(S.pfd.altUnit==="HPA"?"HPA":"IN"))===lb?"sel":"";
   if(lb==="360 HSI")return S.pfd.hsiFormat==="360"?"sel":"";
   if(lb==="ARC HSI")return S.pfd.hsiFormat==="ARC"?"sel":"";
-  if(lb==="ALERTS")return S.pfdPanel==="ALERTS"||S.alerts.length||casRows().length?"sel":""; // black on white while there are any [guide p. 589]
+  if(lb==="ALERTS")return S.pfdPanel==="ALERTS"||S.alerts.length||(S.alertsOver||[]).length||casRows().length?"sel":""; // black on white while there are any [guide p. 589]
   if(["WARNING","CAUTION","ADVISORY"].includes(lb))return Math.floor(S.time*2)%2?"":{WARNING:"warn",CAUTION:"caut",ADVISORY:"sel"}[lb]; // flashes [guide Fig A-2 to A-4]
  }
  if(typeof mfdSoftState==="function")return mfdSoftState(lb);
@@ -1056,11 +1056,11 @@ function drawDmeTuning(c){const y=pfdWin(c,"DME TUNING"),dw=S.pfd.dmeWin;
 
 // Alerts Window, lower right, only while the softkey asks for it: three messages of two
 // lines, a rule under each, the FMS knob scrolls [guide p. 73, Fig 2-32]
-function drawAlerts(c){const y=pfdWin(c,"ALERTS",193),x=WIN.x,msgs=S.alerts.length?S.alerts:["NO ALERTS"],n=3;
+function drawAlerts(c){const y=pfdWin(c,"ALERTS",193),x=WIN.x,over=S.alertsOver||[],msgs=S.alerts.length||over.length?[...S.alerts,...over]:["NO ALERTS"],n=3; // gray when it is over [guide p. 592]
  const first=clamp(S.pfd.alertIdx||0,0,Math.max(msgs.length-n,0));
  msgs.slice(first,first+n).forEach((m,i)=>{const yy=y+33+55*i,l=[""];
   for(const word of m.split(" ")){const s=(l[l.length-1]+" "+word).trim();if(l[l.length-1]&&txtW(c,s,17)>281)l.push(word);else l[l.length-1]=s;}
-  l.slice(0,2).forEach((s,k)=>txt(c,s,x+6,yy+24*k,17,C.w));
+  l.slice(0,2).forEach((s,k)=>txt(c,s,x+6,yy+24*k,17,first+i>=S.alerts.length&&over.length?"#909090":C.w));
   if(yy+38<y+190)rect(c,x+6,yy+38,284,1,"#808080");});
  winScroll(c,y+27,y+183,first,n,msgs.length);}
 const PFD_WINDOWS={ALERTS:drawAlerts,TMR:drawReferences,NRST:drawNearest,FPL:drawFlightPlan,PROC:drawProcedures,DTO:drawDirectTo,DME:drawDmeTuning};

@@ -215,7 +215,7 @@ function mfdSoftStateOf(lb){ const p=S.mfd.page,m=mfdSoftInit();
  if(lb==="INHIBIT")return S.terInh?"sel":"";
  if(S.mfdSoft===1&&["TRAFFIC","TOPO","TERRAIN","STRMSCP","NEXRAD","XM LTNG","METAR","RADAR"].includes(lb))
   return m.layers[lb]?"sel":"";
- if(lb==="LEGEND")return !wxProducts().length?"dim":m.wxLegend?"sel":""; // it needs a product [guide p. 295]
+ if(lb==="LEGEND")return !wxLegendOf().length?"dim":m.wxLegend?"sel":""; // it needs a product [guide p. 295]
  if(S.mfdSoft===1&&lb==="PROFILE")return p!=="NAVMAP"?"dim":m.profile?"sel":"";
  if(S.mfdSoft===1&&(lb==="AIRWAYS"||lb.startsWith("AIRWY")))return m.airwy?"sel":"";
  if(lb==="ENGINE"||lb==="LEAN"||lb==="SYSTEM")return m.eis===lb?"sel":"";
@@ -666,10 +666,10 @@ function drawObstacles(c,cx,cy,scale,rot,clip,rangeNm,itemNm){
   if(col==="#A0A0A0"&&!gray)continue;
   const[x,y]=projLL(lon,lat,cx,cy,scale,rot,pan.panX,pan.panY);
   if(x<mx-14||x>mx+mw+14||y<my-14||y>my+mh+14)continue;
-  const h=agl>=1000?13:9,w=h*0.65;
+  const tall=agl>=1000,h=tall?16:9,w=5.85; // from 1000 ft a tower with a stem [guide p. 381, 635]
   for(const[cc,lw]of[[C.blk,3.5],[col,2]]){
    c.strokeStyle=cc;c.lineWidth=lw;c.beginPath();
-   c.moveTo(x-w,y+h/2);c.lineTo(x,y-h/2);c.lineTo(x+w,y+h/2);c.stroke();
+   if(tall){c.moveTo(x-w,y+h/2);c.lineTo(x,y);c.lineTo(x+w,y+h/2);c.moveTo(x,y);c.lineTo(x,y-h/2);}else{c.moveTo(x-w,y+h/2);c.lineTo(x,y-h/2);c.lineTo(x+w,y+h/2);}c.stroke();
    if(lit)for(const dx of[-0.7,0,0.7]){c.beginPath();
     c.moveTo(x+dx*4,y-h/2-1.5);c.lineTo(x+dx*6,y-h/2-4.5);c.stroke();}}
   n++; }
@@ -932,6 +932,10 @@ function val(c,s,x,y,align){txt(c,s,x,y-8,17,C.cyn,align);}
 function altRef(c,a,x,y,col){ const s=altShown(a.v),m=/^(.*?)(FT|M)?$/.exec(s),w1=txtW(c,m[1],14),w=w1+(m[2]?txtW(c,m[2],12)+1:0),x0=x-w;
  if(a.comp)slant(c,m[1],x0,y,14,col);else txt(c,m[1],x0,y,14,col); if(m[2])txt(c,m[2],x0+w1+1,y+1,12,col);
  if(a.how&&a.how!=="+")rect(c,x0-2,y-10,w+4,1.2,col); if(a.how&&a.how!=="-")rect(c,x0-2,y+9,w+4,1.2,col); }
+// The report for a waypoint: its own, or the nearest within 50 NM [how near is U], with where it is from [guide p. 308]
+function metarFor(id){ const w=wpt(id); if(!w||w.lat==null||["ALT","INT","MAN"].includes(w.kind))return null; const own=wxMetar(id); if(own)return{m:own}; let b=null,d=50;
+ for(const k in WX.metars){const a=wpt(k);if(!a||a.kind!=="APT")continue;const n=distNm(w,a);if(n<d&&wxMetar(k)){d=n;b=a;}} if(!b)return null;
+ const dir=["N","NE","E","SE","S","SW","W","NW"][Math.round(wrap360(brgTo(w,b)+S.magvar)/45)%8]; return{m:wxMetar(b.id),from:b.id+" "+Math.round(d)+"NM "+dir+" of "+identOf(id)}; }
 function drawFPL(c){ if(S.awy&&S.awy.unit==="MFD")return drawAirwayPage(c);
  // VIEW stateful: WIDE = full-width table (wide view stream f9de0 approx),
  // NARROW = map + table; columns LEG-LEG or CUM [E softkey positions]
@@ -971,6 +975,7 @@ function drawFPL(c){ if(S.awy&&S.awy.unit==="MFD")return drawAirwayPage(c);
    const i=r.idx,st=legShown(r),[id0,ofs]=idParts(r.id),dial=k=>on&&S.num&&S.num.key===k,lit=on&&!S.fplAlt&&!dial("atk");let tw=cell(id0+(ptkAt(i)?"-p":""),x,y,{on:lit,w:100});if(ofs)tw+=5+cell(ofs,x+tw+5,y+1.5,{pix:14,on:lit});
    if(on&&numDraw(c,"atk",x+tw+12,y));
    if(legRole(i))txt(c,legRole(i),x+7+tw,y+1.5,14,on&&!S.fplAlt?C.blk:C.w);
+   {const q=metarFor(r.id);if(q){const X=bx+(wide?170:158),col=WX_CAT_COL[q.m.cat]||WX_CAT_COL.UNKNOWN;LN(c,X-1,y-7,X+13,y-7,"#A0A4A6",1);poly(c,[[X,y-7],[X+11,y-7],[X+5.5,y+8]],q.from?"#101414":col,q.from?col:C.blk,q.from?2:1);}} // solid its own report, hollow one near [guide p. 308]
    if(i>0){const w=wpt(r.id)||{};if(w.hdg)txt(c,"hdg",cxD-32,y+1.5,14,C.w,"r"); // a heading [DA62 guide p. 210]
     cell(st&&st.dtk!=null?navAng((st.dtk)):"___°",cxD,y,{align:"c"});
     if(!(dial("alt")&&S.num.tpl===".~"))cell(st&&w.kind!=="MAN"?U.dis(S.mfd.fplCols==="CUM"?st.cum:st.dis):"____NM",cxDis,y,{align:"c"});} // MSL or AGL is asked there
@@ -1001,8 +1006,8 @@ function drawFPL(c){ if(S.awy&&S.awy.unit==="MFD")return drawAirwayPage(c);
   lab("V DEV",x2+22,y3);put(on?U.alt(vc.vdev):"_____FT",x2+80,y3);
   const down=vc&&vc.on&&vc.down;lab(down?"BOD":"TOD",x3+18,y3);put(vc&&vc.altDiff>50?mm(down?vc.timeToBod:Math.max(0,vc.timeToTod)):"__:__",x3+60,y3);
   // Its METAR, for the airport the cursor is on [guide Fig 5-62]
-  gbox(c,bx,vy+118,bw,91,"SELECTED WAYPOINT WEATHER");const sel=S.mfd.cursorOn&&S.fplHead==null&&wxMetar(S.fpl[S.fplCursor]);
-  if(sel&&sel.raw){let l="",yy=vy+144;for(const t of (sel.raw.replace(/^(METAR|SPECI) /,"")+" ").split(" ")){if(!t||txtW(c,l+" "+t,14)>bw-22){if(yy<vy+205)txt(c,l,bx+10,yy,14,C.cyn);l=t;yy+=18;}else l=l?l+" "+t:t;}}
+  gbox(c,bx,vy+118,bw,91,"SELECTED WAYPOINT WEATHER");const sel=S.mfd.cursorOn&&S.fplHead==null&&metarFor(S.fpl[S.fplCursor]);
+  if(sel&&sel.m.raw){let l="",yy=vy+144;for(const t of (sel.m.raw.replace(/^(METAR|SPECI) /,"")+(sel.from?" Reporting from: "+sel.from:"")+" ").split(" ")){if(!t||txtW(c,l+" "+t,14)>bw-22){if(yy<vy+205)txt(c,l,bx+10,yy,14,C.cyn);l=t;yy+=18;}else l=l?l+" "+t:t;}}
   fplFoot(c);}
  c.restore();
 }

@@ -42,10 +42,12 @@ function wptTurn(d,outer){ const w=wptSt(),F=wptFields(),f=wptF(),s=Math.sign(d)
 function wptGot(w,e){ if(e.use!=="WPT"||!w&&S.mfd.page==="WPTUSR")return usrGot(w,e); if(!w)return false; S.wpe=null; wptGo(w.id); S.wptCursor=Math.max(wptRows(S.mfd.page).indexOf(w),0); recall(w.id); wptSt().f="id"; return true; }
 // A frequency goes to standby, of the radio with the tuning box [guide p. 108-109]
 function wptTune(f){ f=+f; if(!f)return; const nav=f<118; (nav?S.nav:S.com)[(nav?S.tuneNav||"NAV1":S.tuneCom||"COM1").endsWith("2")?1:0].s=f; }
-function wptEnt(){ const pk=wptSt().pick; if(pk){wptSt().pick=null;return pk.set(pk.items[pk.at][0]);} if(wptSt().setup)return chartSetupTurn(1,true); if(!S.mfd.cursorOn)return S.mfd.chart?false:wptBack(); const s=wptSel(),f=wptF(),w=wptSt(); if(!s)return; if(S.mfd.page==="WPTUSR")return usrEnt(s,f);
+// Opened from the weather map: ENT and the knob go through the text, the push goes back [guide p. 307-308]
+const wptWxRead=()=>S.mfd.page==="WPTAPT"&&!S.mfd.cursorOn&&!S.mfd.chart&&wptSt().v==="WX"&&!!wptSt().back;
+function wptEnt(){ if(wptWxRead())return wptScroll(1); const pk=wptSt().pick; if(pk){wptSt().pick=null;return pk.set(pk.items[pk.at][0]);} if(wptSt().setup)return chartSetupTurn(1,true); if(!S.mfd.cursorOn)return S.mfd.chart?false:wptBack(); const s=wptSel(),f=wptF(),w=wptSt(); if(!s)return; if(S.mfd.page==="WPTUSR")return usrEnt(s,f);
  if(f[0]==="f"&&f!=="fac"){ wptTune(S.mfd.page==="WPTAPT"?wptFreqs(s)[+f.slice(1)][1]:s.freq); const F=wptFields(); w.f=F[Math.min(F.indexOf(f)+1,F.length-1)]; } // and the cursor goes to the next one [guide p. 108]
  else if(f==="s")wptScroll(1); else if(f==="p")wptProc(P=>{if(P.stage<4)procEnt();P.shut=true;}); } // the next field, last the sequence [guide p. 237-243]
-function wptPush(){ const m=S.mfd,w=wptSt(); m.menu=null; m.tabsUntil=0; if(w.setup){w.setup=null;m.cursorOn=false;} else if(S.num||S.wpe||w.pick)S.num=S.wpe=w.pick=null; else{m.cursorOn=!m.cursorOn;w.f="id";} } // what is being entered is dropped, and nothing else [guide p. 122, I here]
+function wptPush(){ if(wptWxRead()&&!S.num&&!S.wpe)return wptBack(); const m=S.mfd,w=wptSt(); m.menu=null; m.tabsUntil=0; if(w.setup){w.setup=null;m.cursorOn=false;} else if(S.num||S.wpe||w.pick)S.num=S.wpe=w.pick=null; else{m.cursorOn=!m.cursorOn;w.f="id";} } // what is being entered is dropped, and nothing else [guide p. 122, I here]
 const wptZoomKey=()=>S.mfd.page==="WPTAPT"&&!/INFO/.test(wptSt().v)?wptSt().v:S.mfd.page;
 const wptK=()=>wptSt().k[wptZoomKey()]??WPT_RANGE[wptZoomKey()]; // none for a procedure, all of it is shown, nor for an airport until it is turned
 function wptZoom(d){ wptSt().k[wptZoomKey()]=clamp((wptK()??wptSt().fit??18)+d,0,RANGE_STEPS.length-1); }

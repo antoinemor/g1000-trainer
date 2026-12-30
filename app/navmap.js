@@ -18,7 +18,9 @@ function mapRangeBox(c,right,bottom,nm){ const[num,unit]=mapRangeText(nm),glass=
 function drawTerrainIcon(c,x,y){ mapBox(c,x,y,32,24);poly(c,[[x+12,y+19],[x+19,y+5],[x+28,y+19]],"#EF461B",C.blk,1);poly(c,[[x+4,y+19],[x+10,y+10],[x+17,y+19]],"#FFE428",C.blk,1); } // terrain is on [guide Fig 6-107]
 const TER_LEGEND=[110,66];
 function drawTerrainLegend(c,x,y){ const[w,h]=TER_LEGEND; mapBox(c,x,y,w,h); txt(c,"TERRAIN",x+w/2,y+12,14,C.w,"c");
- [["#EF461B","-100FT"],["#FFE428","-1000FT"]].forEach(([col,s],i)=>{rect(c,x+6,y+22+20*i,26,18,col);const n=s.slice(0,-2);txt(c,"FT",x+w-6,y+33+20*i,12,C.w,"r");txt(c,n,x+w-7-txtW(c,"FT",12),y+32+20*i,14,C.w,"r");}); }
+ // One stack, a height on each border [guide p. 391, Fig 6-138]
+ rect(c,x+5,y+21,w-10,14,"#EF461B");rect(c,x+5,y+35,w-10,15,"#FFE428");rect(c,x+5,y+50,w-10,12,C.blk);LN(c,x+22,y+19.5,x+w-22,y+19.5,"#A0A4A6",1);
+ [["-100",35],["-1000",50]].forEach(([n,Y])=>{const u=txtW(c,"FT",12),X=x+w-22;halo(c,"FT",X-u,y+Y+1,12);halo(c,n,X-u-1,y+Y,14,"r");}); }
 
 /* --- Vectors and rings --- */
 // Where the airplane will be [guide p. 160]: along the turn, up to 90 degrees, when it looks 30 or 60 seconds ahead
@@ -96,6 +98,9 @@ function drawPtrBox(c,x,y,w){ const{at,on}=ptrSpot(),from=ptrFrom(),h=PTR_BOX_H,
 const fitText=(c,s,w)=>{while(s.length>1&&txtW(c,s,17)>w)s=s.slice(0,-1);return s;};
 function drawPtrAirspace(c,cx,cy,scale,rot){ const as=ptrAirspaces(ptrSpot().at)[0]; if(!as)return; const col=as.a.tfr?WX_TFR:(AIRSPACE_STYLE[as.a.cls]||AIRSPACE_STYLE.U).col===AIR_MAG?"#CD00CD":"#87CEFF";
  for(const[k,w]of[[C.blk,7],[col,5]]){c.strokeStyle=k;c.lineWidth=w;c.beginPath();traceRing(c,as.ar.r,cx,cy,scale,rot,S.mfd.panX,S.mfd.panY,true);c.stroke();} }
+// The report of the airport under it, where its flag is shown [guide p. 308]
+function ptrMetar(){ const{on}=ptrSpot(); return on&&on.kind==="APT"&&(S.mfd.page==="WX"?wxProducts("WX").includes("METAR"):!!mfdSoftInit().layers.METAR)?wxMetar(on.id):null; }
+function drawPtrMetar(c,x,y,[l,t,r,b]){ const m=ptrMetar(); if(!m||!m.raw)return; const L=wrapLines(m.raw.replace(/^(METAR|SPECI) /,""),30),w=Math.max(...L.map(s=>txtW(c,s,14)))+14,h=18*L.length+8,X=clamp(x+24,l+4,r-w-4),Y=y+34+h>b?y-h-40:y+30; rect(c,X,Y,w,h,"#1D2020",C.w); L.forEach((s,i)=>txt(c,s,X+7,Y+13+18*i,14,C.w)); }
 function drawPointer(c,cx,cy,scale,rot){ const m=S.mfd,x=cx+m.ptr[0],y=cy+m.ptr[1],{on}=ptrSpot();
  if(on){const[u,v]=proj(on,cx,cy,scale,rot),w=txtW(c,on.id,17)+8;inkLine(c,C.w,2,()=>c.arc(u,v,14,0,7));rect(c,u+17,v-31,w,21,"#1D2020",C.w);txt(c,on.id,u+21,v-20,17,C.w);}
  if(m.measure){const[u,v]=proj(m.measure,cx,cy,scale,rot);c.setLineDash([5,4]);LN(c,u,v,x,y,C.w,1.5);c.setLineDash([]);
@@ -155,12 +160,12 @@ function drawProfWind(c,x,y,kt){ const n=Math.round(Math.abs(kt)/5)*5; if(!n)ret
 function drawProfile(c){ const x0=151,y0=742-PROF_H,X=242,R=1024,B=717,T=577,cfg=mapCfg(),L=S.mfd.layers,len=profLen(),alt=S.alt,base=Math.max(0,Math.floor((alt-3500)/100)*100),Y=ft=>B-(ft-base)/50,PX=nm=>X+(R-X)*nm/len;
  c.save();c.beginPath();c.rect(x0,y0,R-x0,PROF_H);c.clip();rect(c,x0,y0,R-x0,PROF_H,"#343939");LN(c,x0,y0+.5,R,y0+.5,C.w,1);
  if(len<1){txt(c,"PROFILE NOT AVAILABLE",(x0+R)/2,y0+PROF_H/2,17,C.w,"c");c.restore();return;} // too short a length [guide p. 381]
- const g=profGround(),n=g.ft.length-1,at=i=>PX(len*i/n),ter=L.TERRAIN&&RANGE_STEPS[S.mfd.rangeIdx]<=cfg.terrainRng,topo=!ter&&L.TOPO&&RANGE_STEPS[S.mfd.rangeIdx]<=cfg.topoRng;
+ const g=profGround(),n=g.ft.length-1,at=i=>PX(len*i/n),ter=L.TERRAIN&&RANGE_STEPS[S.mfd.rangeIdx]<=cfg.terrainRng,ramp=C.blk; // without its colors, an outline in black [guide p. 377]
  rect(c,X,T-4,R-X,B-T+4,"#1D2020");
  c.save();c.beginPath();c.rect(X,T-4,R-X,B-T+4);c.clip();
  for(let i=0;i<n;i++){const ft=g.ft[i];if(ft==null)continue;const x=at(i),w=at(i+1)-x+.6,top=Y(ft);
   if(ter){const hi=S.altTrue-100,lo=S.altTrue-1000;rect(c,x,top,w,B-top+1,C.blk);if(ft>lo)rect(c,x,top,w,Math.max(Y(Math.max(lo,base))-top,0),"#FFE428");if(ft>hi)rect(c,x,top,w,Math.max(Y(hi)-top,0),"#EF461B");}
-  else rect(c,x,top,w,B-top+1,topo?`rgb(${topoColor(ft)})`:C.blk);}
+  else rect(c,x,top,w,B-top+1,ramp);}
  c.strokeStyle="#8A9090";c.lineWidth=1;c.beginPath();let up=false;g.ft.forEach((ft,i)=>{if(ft==null){up=false;return;}up?c.lineTo(at(i),Y(ft)):c.moveTo(at(i),Y(ft));up=true;});c.stroke();
  if((L.TERRAIN||cfg.obstacle.on)&&S.declutterLevel<2)for(const{o,x}of profObstacles()){const col=obstacleColor(o.top);if(col==="#A0A0A0"&&!cfg.obstacle.on)continue;const px=PX(x),y=Y(o.top),b=Math.min(B,Y(o.top-(o.agl||200)));for(const[k,w]of[[C.blk,4],[col,2]]){LN(c,px-5,b,px,y,k,w);LN(c,px+5,b,px,y,k,w);}}
  c.restore();
@@ -236,7 +241,7 @@ function drawNavMap(c){
  {let x=mapRangeBox(c,R-side,B,rangeNm)-33;if(ter){drawTerrainIcon(c,x,B-25);x-=33;}if(m.layers.TRAFFIC)drawTrafficIcon(c,x,B-28);}
  if(oriented){mapBox(c,R-98,up+1,97,27);txt(c,ORIENT_TEXT[m.orient]||m.orient,R-50,up+15,14,C.w,"c");if(windShown())drawWindVector(c,R-100,up+1);}
  drawWxAges(c,wx,R-1,up+(oriented?28:0));if(wx.length&&wxSourceShort())txt(c,wxSourceShort(),mx+8,B-10,12,"#A0A4A6");if(page!=="TERRAIN")drawTfrBox(c,mx,up);
- if(ptr)drawPtrBox(c,mx,my,mw); drawNoGps(c,mx+mw/2,my+mh/2,20);
+ if(ptr){drawPtrMetar(c,cx+S.mfd.ptr[0],cy+S.mfd.ptr[1],[mx,up,R,B]);drawPtrBox(c,mx,my,mw);} drawNoGps(c,mx+mw/2,my+mh/2,20);
  c.restore();
  if(profOn())drawProfile(c);
 }
