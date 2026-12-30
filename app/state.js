@@ -276,7 +276,7 @@ function setAlerts(msgs,read){
 // feeds density/GS geometry. Direct S.baro/S.alt assignment is re-synced in
 // stepSim so harness/scenario pokes behave like knob turns.
 let _baroSeen=29.92,_altIndSeen=2500,_hdgBugSeen=360,_altBugSeen=3000;
-const baroOffset=()=>(S.baro-29.92)*1000;
+const baroOffset=()=>(S.baro-29.92)*1000,airGiven=()=>{_baroSeen=S.baro;_altIndSeen=NaN;}; // the altitude and the setting it is shown with were given, even if one is as it was
 function setBaro(v){ v=clamp(+v.toFixed(2),28.1,31); S.alt+=(v-S.baro)*1000; S.baro=v;
  _baroSeen=v; _altIndSeen=S.alt; S.baroStd=S.baroAlert=false; return S.baro; }
 function stdBaro(){setBaro(29.92);S.baroStd=true;} // the box reads STD BARO until it is set again [guide Fig 2-9]
@@ -1448,8 +1448,8 @@ let _acc=0,_wob=0;
 function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
  while(_acc>=h&&n<10){ _acc-=h; n++;
   // re-sync external pokes even while paused (baro knob moves the tape)
-  if(S.baro!==_baroSeen){S.alt+=(S.baro-_baroSeen)*1000;_baroSeen=S.baro;_altIndSeen=S.alt;}
-  if(S.alt!==_altIndSeen)S.altTrue=S.alt-baroOffset();
+  if(S.baro!==_baroSeen){if(S.alt===_altIndSeen)_altIndSeen=S.alt+=(S.baro-_baroSeen)*1000;_baroSeen=S.baro;} // an altitude given with it is the one to show
+  if(S.alt!==_altIndSeen){S.altTrue=S.alt-baroOffset();_altIndSeen=S.alt;}
   if(S.hdgBug!==_hdgBugSeen){S.demoHdg=S.hdgBug;_hdgBugSeen=S.hdgBug;} // HDG bug -> demo heading [E]
   if(S.altBug!==_altBugSeen){S.demoAlt=S.altBug;_altBugSeen=S.altBug;} // ALT bug -> demo altitude, like HDG bug: knob climbs/descends no-input demo (tapes live)
   if(S.paused)continue; S.time+=h; markerCheck();

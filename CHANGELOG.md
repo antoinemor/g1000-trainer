@@ -100,6 +100,9 @@ joined after it (SPHNX in KEKS's ENNIS TWO). The corner was cut as at any other.
 in a procedure lists them; the importer writes it. The bundled region has none, the US
 tiles get theirs with their next build.
 
+The altitude and the altimeter setting given together, by a host's `setState` or a saved
+flight: that altitude is shown. With 5,000 ft and 30.42 it showed 5,500.
+
 A departure, arrival or approach that doesn't fit into a full flight plan (99 waypoints)
 leaves the one loaded before in place. It was removed first, and the new one refused then.
 One that fits in its place is no longer refused, and an approach can't go past 99.

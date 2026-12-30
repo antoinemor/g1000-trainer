@@ -46,6 +46,8 @@ a.setFlightPlan(
 a.setState({ lat: 40.83, lon: -74.36, alt: 828, hdg: 43, trk: 43, pitch: 0, roll: 2, ias: 89, tas: 89, gs: 89, vs: -450 });
 A(a.state.fpl.join() === "KWITE,HOSBE,KMMU" && a.state.fplActive === 1, "coordinate flight plan registered");
 A(a.state.altTrue === 828, "altTrue defaults from alt");
+{ const g = createG1000(), sees = o => { g.setState({ paused: true, ...o }); g.step(1 / 40); return Math.round(g.state.alt); };
+  A(sees({ alt: 5000, baro: 30.42 }) === 5000, "an altitude and an altimeter setting together: that altitude"); A(sees({ alt: 5000, baro: 29.42 }) === 5000, "also when only the setting is another"); A(sees({ baro: 29.92 }) === 5500, "the setting alone moves it"); }
 A(a.state.crs === 205, "flight plan sets the course pointer to the DTK (" + a.state.crs + ")");
 a.setState({ magvar: 5 }); a.setFlightPlan(["KCDW", "KMMU"]); const east = a.state.crs; a.setState({ magvar: -13 }); a.setFlightPlan(["KCDW", "KMMU"]);
 A(a.state.crs - east === 18, "variation set by the host");

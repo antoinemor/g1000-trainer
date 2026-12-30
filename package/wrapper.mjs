@@ -78,11 +78,12 @@ export function createG1000(options = {}) {
     // travel to the new selection in step().
     if (p.flaps != null) p.flaps = flapSnap(p.flaps);
     if (p.flapPos != null) p.flapPos = clamp(p.flapPos, 0, flapFullDeg());
+    const air = p.alt != null && p.baro != null; // the altitude shown at that setting
     if (p.fail) { const f = p.fail; delete p.fail;
-      Object.assign(S, p);
+      Object.assign(S, p); if (air) airGiven();
       for (const [n, on] of Object.entries(f)) setFail(n, on);
       return S; }
-    Object.assign(S, p);
+    Object.assign(S, p); if (air) airGiven();
     return S;
   }
 
