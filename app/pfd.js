@@ -1092,7 +1092,9 @@ function drawPFD(c){
  drawAttitude(c);
  drawTapes(c);
  drawHSI(c);
- drawTerAnn(c);
+ drawTerAnn(c,604,S.lowAltAt!=null?64:39); // under LOW ALT, which has its place [I]
+ if(S.lowAltAt!=null&&(S.time-S.lowAltAt>5||Math.floor(S.time*2)%2===0)){ // flashes for some seconds [guide p. 76, Fig 2-37]
+  rect(c,604,39,92,21,C.yel,C.w);txt(c,"LOW ALT",650,49.5,17,C.blk,"c");}
  if(S.trafficTa&&(S.time-S.trafficTaAt>5||Math.floor(S.time*2)%2===0)){ // flashes for 5 s [guide p. 413, Fig 6-159]
   rect(c,248,34,76,22,C.yel);txt(c,"TRAFFIC",286,45,17,C.blk,"c");}
  {const b=S.pfd.inset&&insetBox();if(b)atLastPos(()=>drawInsetMap(c,...b));}

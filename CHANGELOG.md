@@ -19,6 +19,9 @@ headings to a course, and MANSEQ, which goes on until SUSP is pressed. They
 are dashed, HDG LEG is on the HSI, and departures that are vectors only are
 there. `addLegs` reads them from the FAA's file.
 
+LOW ALT beside the altimeter, 164 feet under the altitude at the FAF on an
+approach with vertical guidance, when terrain alerts are inhibited or out.
+
 ## 0.14.0 — 2026-12-30
 
 FAA data of cycle 2026-12-24. New cycles are fetched, checked and proposed

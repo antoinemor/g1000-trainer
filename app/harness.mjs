@@ -4387,6 +4387,19 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  const list=(ap,kind,cifp)=>{api.clearPlan();S.fpl=[ap];api.setMfdPage("PROC");S.proc.view="load";S.proc.kind=kind;S.procAirport=ap;Object.assign(S.proc,{idx:api.procList(ap,kind).findIndex(p=>p.cifp===cifp),trans:0,rwy:0,stage:4,into:null});const l=see();return l.slice(l.indexOf("SEQUENCE")+1);};
  const d=list("KEWR","DEP","PORTT4"),a=list("KSWF","ARR","TRESA2");A(d[0]==="KEWR","a departure's sequence starts at its airport [guide Fig 5-68]: "+d.slice(0,3));A(a.includes("KSWF")||a.length>=6,"an arrival's ends at it [Fig 5-71]: "+a.slice(0,8));S.proc.view="window";api.setMfdPage("NAVMAP");api.clearPlan();}
  console.log("ALL PASS (legs without a fix)");}
+// --- LOW ALT: under the altitude at the FAF, where no terrain alerts would say so [guide p. 76, 387] ---
+{const keep=JSON.parse(JSON.stringify({afcs:S.afcs,lat:S.lat,lon:S.lon,hdg:S.hdg,trk:S.trk,alt:S.alt,altTrue:S.altTrue,vs:S.vs,gs:S.gs,tas:S.tas,ias:S.ias,cdiSource:S.cdiSource,terInh:!!S.terInh,altBug:S.altBug,throttle:S.throttle})),svt=api.svt,was=svt.state;
+ const f=api.PROCDB.KCDW.APR.find(q=>q.cifp==="R22"),load=(p,leg=0,act=true)=>{api.clearPlan();S.fpl=["KTEB","KCDW"];S.fplActive=0;api.procApply("APR","KCDW",p,"VECTORS",false);if(act)api.activateLeg(S.fpl.indexOf(p.faf)-1+leg);},
+  put=(d,o={})=>{const F=api.wpt(f.faf),c=api.finalCourse();Object.assign(S,api.destPt(F,c+180,o.nm??4),{hdg:c,trk:c,vs:0,gs:o.gs??90,tas:90,ias:90,cdiSource:"GPS",paused:true});S.alt=S.altTrue=api.pubAlt(S.fpl.indexOf(f.faf)).v+d;api.stepLowAlt();return !!api.lowAlt();};
+ svt.state="none";load(f);const at=api.pubAlt(S.fpl.indexOf(f.faf)).v;
+ A(put(-164)&&!put(-163)&&!put(500),"KCDW RNAV 22, "+f.faf+" at "+at+": 164 ft under it, not 163");A(!put(-400,{gs:0}),"not on the ground");
+ const T=S.time;S.lowAltAt=null;put(0);put(-300);A(S.lowAltAt===T,"it flashes from when it begins");S.time=T+3;put(-300);A(S.lowAltAt===T,"and goes on");put(0);A(S.lowAltAt==null,"gone once resolved");S.time=T;
+ load(f,1);A(!put(-600),"past the FAF, no");load(f,0,false);A(!put(-600),"the approach not active, no");
+ load(f);S.mfd.sbas=[true,true,false];const no=put(-600);S.mfd.sbas=[true,true,true];A(!no&&put(-600),"without SBAS, no");
+ const loc=api.PROCDB.KCDW.APR.find(q=>/^LOC/.test(q.name));load(loc);A(!api.lowAlt()&&!(S.alt=500,api.lowAlt()),"a localizer has none");
+ load(f);svt.state="ready";const db=svt.db;svt.db={north:42,rows:1000,step:.0025,west:-76,cols:1000};S.terInh=false;A(!put(-600),"terrain alerts working: theirs to say");S.terInh=true;A(put(-600),"inhibited: LOW ALT");S.terInh=false;svt.state="failed";A(put(-600),"failed: LOW ALT");svt.db=db;svt.state=was;
+ api.clearPlan();Object.assign(S,keep);S.lowAltAt=null;console.log("ALL PASS (LOW ALT)");}
+
 // --- VNV flown: what is captured, when it has to be acknowledged, and what the PFD shows [guide p. 72, 273-274, 451-454, 475, Table 2-2] ---
 {const keep=structuredClone({lat:S.lat,lon:S.lon,alt:S.alt,altTrue:S.altTrue,hdg:S.hdg,trk:S.trk,ias:S.ias,tas:S.tas,gs:S.gs,vs:S.vs,pitch:S.pitch,roll:S.roll,throttle:S.throttle,windSpd:S.windSpd,altBug:S.altBug,demoAlt:S.demoAlt,demoHdg:S.demoHdg,fpl:S.fpl,fplActive:S.fplActive,afcs:S.afcs,vnv:S.vnv,cdiSource:S.cdiSource,phase:S.phase}),legAlt=S.mfd.legAlt,a=S.afcs;
  const mine=[["VNVA",12],["VNVB",0],["VNVC",-25]].map(([id,nm])=>({id,name:id,kind:"FIX",lat:40.9+nm/60,lon:-74.3}));for(const w of mine)api.WPTS.push(w);
