@@ -1353,7 +1353,7 @@ function chartOpen(apt){const m=mfdSoftInit(),id=apt?chartNormApt(apt):chartDefa
  chartShow(true);return id;}
 function chartShow(on){const m=mfdSoftInit(),w=wptSt();m.chart=on;S.mfdSoft=on?20:0;m.cursorOn=false;m.menu=null;w.pick=w.setup=null;w.at=0;if(on){if(/INFO/.test(w.v))w.v=w.info="INFO-1";chartFresh();}}
 // Its setup: large knob the field, small one its value [guide p. 540-541]
-function chartFitKey(on){const m=mfdSoftInit(),k=m.chartK,close=m.chartZoom>1,im=(chartSel()&&_chartImgs[chartSel().pdf])||{};m.chartFit=on;if(!on||!close||!k)return chartFresh();
+function chartFitKey(on){const m=mfdSoftInit(),k=m.chartK,close=m.chartZoom>1,im=(chartSel()&&chartImage(chartSel()))||{};m.chartFit=on;if(!on||!close||!k)return chartFresh();
  const a=chartArea(),q=im.naturalWidth?a.w/im.naturalWidth/k:1/m.chartZoom;m.chartZoom=1;m.chartPanX*=q;m.chartPanY*=q;} // what was looked at close up stays there [guide Fig 8-63]
 function chartSetupTurn(d,outer){const m=mfdSoftInit(),w=wptSt().setup,s=Math.sign(d),l=["Day","Auto","Night"];
  if(outer)w.f=clamp(w.f+s,0,m.chartScheme==="Auto"?2:1);
@@ -1376,14 +1376,16 @@ function chartBar(c,x,y,len,down,off,seen,all){const w=14,n=len-16,t=Math.max(n*
 function drawNotShown(c,x,y){rect(c,x,y,31,29,"#7B7F82");rect(c,x+1.5,y+1.5,28,26,C.w);rect(c,x+1.5,y+1.5,26.5,24.5,"#2E3233");
  const cx=x+14.5,cy=y+13;for(const[a,b,w,h]of[[-9,-1.5,18,3],[-1.5,-4,3,13],[-3,6,6,2]])rect(c,cx+a,cy+b,w,h,"#A070B0");
  LN(c,cx-9.5,cy-9.5,cx+9.5,cy+9.5,C.w,2.5);LN(c,cx-9.5,cy+9.5,cx+9.5,cy-9.5,C.w,2.5);}
-function chartImage(ch){let im=_chartImgs[ch.pdf];
+// From a host's own, asked for each time it is drawn (package/wrapper.mjs): null while it is on its way, false if it can't be had
+function chartImage(ch){if(typeof CHART_IMAGE==="function"){const v=CHART_IMAGE(ch.pdf);return v?{el:v,complete:true,naturalWidth:v.naturalWidth||v.width,naturalHeight:v.naturalHeight||v.height}:v===false?{bad:true}:null;}
+ let im=_chartImgs[ch.pdf];
  if(!im&&typeof Image!=="undefined"&&typeof CHART_IMGS!=="undefined"){im=new Image();im.onerror=()=>{im.bad=true;};im.src=CHART_IMGS[ch.pdf];_chartImgs[ch.pdf]=im;}
  return im;}
 const CHART_BOXES={INFO:"INFO",DP:"DEPARTURE",STAR:"ARRIVAL",APR:"APPROACH"};
 function drawChart(c,s){const w=wptSt(),a=chartArea(),sel=chartSel(),strip=chartStrip(),on=wptAt("ch"),im=sel&&chartImage(sel);
  rect(c,0,a.y,a.w+14,686-a.y,C.blk);let b=null;
  if(im&&im.complete&&im.naturalWidth){b=chartBox(im);c.save();c.beginPath();c.rect(a.x,a.y,a.w,a.h);c.clip();
-  c.drawImage(im,a.x+b.dx,a.y+b.dy,b.dw,b.dh);
+  c.drawImage(im.el||im,a.x+b.dx,a.y+b.dy,b.dw,b.dh);
   if(chartNight()){c.globalCompositeOperation="difference";rect(c,a.x+b.dx,a.y+b.dy,b.dw,b.dh,"#FFFFFF");} // black for white [guide Fig 8-68]
   c.restore();}
  else if(!sel||im&&im.bad){const t=sel?"UNABLE TO DISPLAY CHART":"CHART NOT AVAILABLE",tw=txtW(c,t,17)+8; // [guide Fig 8-52, 8-53]; where on the page is [I]
