@@ -178,6 +178,16 @@ with tempfile.TemporaryDirectory() as td:
     for n in ("-102_38", "-102_40"):
         assert got[n + ".json.gz"] == [], n
 
+# An approach's localizer by its identifier: a back course has the one of the other runway end, a circling one may have another airport's
+import fetch_faa_data as ff
+ident = lambda k, name, freq: ("SUSAP " + k + "K2I" + name).ljust(22) + freq
+locs = ff.localizer_freqs([ident("KSNA", "ISNA1", "11175"), ident("KBUR", "IBUR1", "10950"), ident("KSNA", "", "     ")])
+assert ff.approach_freq("B02L", "ISNA", None, {}, locs) == "111.75" and ff.approach_freq("LDA-C", "IBUR", None, {}, locs) == "109.50"
+assert ff.approach_freq("B02L", "ISNA", "108.10", {}, locs) == "111.75", "not that of an ILS to this end"
+assert ff.approach_freq("X20R", "IOJW", "111.75", {}, {**locs, "IOJW": "108.30"}) == "108.30", "KSNA: the LDA has its own, not that of the ILS to the same runway"
+assert ff.approach_freq("I26", "IBUR", None, {}, locs) == "109.50", "one that NASR has under another airport code, as in Alaska and Hawaii"
+assert ff.approach_freq("I20R", "ISNA", "111.75", {}, {}) == "111.75" and ff.approach_freq("R20R", None, None, {}, locs) is None
+
 # Procedures from CIFP records [ARINC 424]: the arcs of AF and RF legs
 import fetch_faa_data as ff
 def leg(seq, fix, path, turn=" ", nav="", theta="", rho="", crs="", radius="", center="", desc=" "):

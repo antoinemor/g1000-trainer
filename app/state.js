@@ -417,7 +417,7 @@ function locOf(lab){ const f=S.nav[navIdx(lab)].a,L=aprLoaded(),own={lat:S.lat,l
  const all=_locs[key(f)]||[],crs=x=>wrap360(x.t-S.magvar),mine=L&&L.freq&&Math.abs(+L.freq-f)<0.005&&all.find(x=>x.apt===L.apt&&x.rwy===L.p.rwy&&(!x.p.cifp||x.p.cifp===L.p.cifp));
  if(mine)return{...mine,crs:crs(mine),ils:mine.ils&&!/^L/.test(L.p.cifp)}; // no glideslope for an approach that is to the localizer alone
  const near=all.map(x=>({...x,crs:crs(x),nm:distNm(own,x.thr||x.at),off:Math.abs(angDiff(brgTo(own,x.at),crs(x)))})).filter(x=>x.nm<=18).sort((a,b)=>(a.off>90)-(b.off>90)||a.nm-b.nm||b.ils-a.ils);
- return near[0]||null; }
+ return near[0]?{...near[0],ils:near[0].ils&&near[0].off<=90&&!isBc(L),back:near[0].off>90}:null; } // behind the antenna: the back course, without a glideslope
 function cdiCycle(){ const o=["GPS","VOR1","VOR2"],a=S.afcs; // LOC1 is not a cycle stop: it annunciates on VOR1 when ILS freq tuned
  if(/^(GPS|VOR|LOC|BC)/.test(a.rollCoupled)){a.rollCoupled="ROL";a.rollLevel=true;if(["GS","GP"].includes(a.pitchCoupled))a.pitchCoupled="PIT";} // changed by hand: roll hold, wings level [guide p. 460, 462, 465]
  a.rollArmed=a.pitchArmed2="";
@@ -785,7 +785,7 @@ function afcsCapture(){ const a=S.afcs;
  // GPS coupled with LOC armed (APR pressed before the auto-switch, or NAV
  // at the switch): GPS keeps steering until LOC capture, GS stays armed
  // [guide pp. 372, 375, 462]. Any other source change reverts as below.
- const gpsToLoc=a.rollCoupled==="GPS"&&a.rollArmed===lab&&lab.startsWith("LOC");
+ const gpsToLoc=a.rollCoupled==="GPS"&&(a.rollArmed===lab||a.rollArmed==="BC")&&lab.startsWith("LOC"); // in the backcourse direction on such an approach [I]
  // Another VOR tuned while tracking one: wings level, VOR armed for the new one [guide p. 462]
  {const f=/^VOR/.test(a.rollCoupled)?S.nav[navIdx(a.rollCoupled)].a:null;
   if(f!=null&&a.vorOn!=null&&f!==a.vorOn&&a.rollCoupled===lab&&navSignal(lab)){a.rollArmed=a.rollCoupled;a.rollCoupled="ROL";a.rollLevel=true;a.vorOn=null;}
@@ -1559,7 +1559,7 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
       distNm(own,faf)<15&&Math.abs(angDiff(brgTo(own,faf),S.trk))<90&&
       Math.abs(xtkNm())<1.2*cdiFullScale());
    if(onLoc&&!S.proc.onLoc&&S.cdiSource==="GPS"){cdiToLoc();
-    if(S.afcs.rollCoupled==="GPS")S.afcs.rollArmed=cdiLabel(); } // GPS steers until the localizer is captured [guide p. 462]
+    if(S.afcs.rollCoupled==="GPS")S.afcs.rollArmed=isBc(L)?"BC":cdiLabel(); } // GPS steers until the localizer is captured [guide p. 462]
    if(L&&S.afcs.rollCoupled==="GPS"&&S.cdiSource!=="GPS"&&onApproach()&&legTo()>fafIdx()){S.afcs.rollCoupled="ROL";S.afcs.rollLost="GPS";S.afcs.rollLostAt=S.time;}
    S.proc.onLoc=onLoc;
    gpsCrs();}
@@ -1962,9 +1962,11 @@ const minsAlt=apt=>S.refs.minsMode==="TEMP COMP"&&S.refs.minsTemp!=null?Math.rou
 function minsMode(d){ S.refs.minsMode=MINS[clamp(minsLast()+d,0,2)]; }
 function minsTurn(k,d){ const R=S.refs; // the small knob selects: 0 to 16,000 ft, -59 to 59 degrees [guide p. 77, 242]; by 10 ft [CFII]
  if(k===1)R.mins=clamp(R.mins+10*d,0,16000); else R.minsTemp=clamp((R.minsTemp??15)+d,-59,59); }
+// The Selected Course of an approach to a localizer: on a back course the front course, the other way [guide p. 466]
+const isBc=L=>/^(B\d|LBC)/.test((L&&L.p||{}).cifp||""),aprCrs=L=>Math.round(wrap360((L.p.crs??finalCourse())+(isBc(L)?180:0)));
 function procTune(){ const L=aprLoaded(),f=L&&+L.freq; if(!f)return;
  // and sets the Selected Course; with GPS on the CDI it shows with the next NAV source
- S[S.cdiSource==="GPS"?"crsKept":"crs"]=Math.round(L.p.crs??finalCourse());
+ S[S.cdiSource==="GPS"?"crsKept":"crs"]=aprCrs(L);
  const gps=S.cdiSource==="GPS",n=S.nav[gps?0:navIdx(S.cdiSource)];
  if(Math.abs(n.a-f)<0.005)return;
  if(gps)[n.s,n.a]=[n.a,f]; else n.s=f; }
@@ -1990,7 +1992,7 @@ function procVectorToFinal(){ const L=aprLoaded(); if(!L||!L.faf)return false;
   cdiToLoc(i); }
  else setCdi("GPS");
  return true; }
-function cdiToLoc(i=0){ setCdi("VOR"+(i+1)); S.crs=Math.round(aprLoaded().p.crs??finalCourse()); }
+function cdiToLoc(i=0){ setCdi("VOR"+(i+1)); S.crs=aprCrs(aprLoaded()); }
 function procMissed(){ const L=aprLoaded(); if(!L||!L.missed.length)return false;
  if(cdiLabel().startsWith("LOC"))setCdi("GPS"); // missed activation sequences CDI LOC->GPS, GA/SUSP/PROC alike [guide p481]
  // Sequence to missed approach holding point; legs already in FPL region

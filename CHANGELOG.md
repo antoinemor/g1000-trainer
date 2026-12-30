@@ -31,6 +31,14 @@ US data tiles: an airspace is whole in every tile it touches. It was cut at
 the tile's edge, and the cut was drawn as a boundary. `setNavData({ map })`
 keeps one of an airspace that several joined tiles have.
 
+Back course approaches (LOC BC) are tuned and flown as such [guide p. 63, 466]: the
+Selected Course is the localizer's front course, the autopilot arms and captures BC, there
+is no glideslope, and the pathway of synthetic vision is on the approach's side.
+The importer finds a localizer's frequency by its identifier. Back course and circling
+approaches had none, nor had the ILS approaches in Alaska, Hawaii and Puerto Rico; the LDA
+RWY 20R at KSNA had the ILS's. The bundled region is the same; the US tiles have this from
+their next build on.
+
 DME arcs and RF legs are curves [guide p. 139, 465, 478]. They were straight lines
 between their ends, miles inside the arc on a long one. The course, crosstrack, distance
 to go, turns, autopilot, maps and the pathway of synthetic vision follow the arc, and the
