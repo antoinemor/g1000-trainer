@@ -100,6 +100,10 @@ joined after it (SPHNX in KEKS's ENNIS TWO). The corner was cut as at any other.
 in a procedure lists them; the importer writes it. The bundled region has none, the US
 tiles get theirs with their next build.
 
+A departure, arrival or approach that doesn't fit into a full flight plan (99 waypoints)
+leaves the one loaded before in place. It was removed first, and the new one refused then.
+One that fits in its place is no longer refused, and an approach can't go past 99.
+
 Activating an enroute leg while waiting at the missed approach point, or in the missed
 approach, goes on with the plan. It stayed suspended, with the approach still active.
 

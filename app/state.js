@@ -1903,10 +1903,14 @@ function syncDest(){ const L=aprLoaded(),A=S.proc.loaded.ARR; if(!L)return; cons
  else if(!A&&!there)fplSplice(L.start,0,L.apt); }
 function procRemove(kind){ if(kind==="APR")return procRemoveApproach();
  const R=S.proc.loaded[kind]; if(!R)return false; fplSplice(R.start,R.len); dropOwn(R); S.proc.loaded[kind]=null; if(kind==="ARR")syncDest(); return true; }
+// Room for it in the 99 waypoints of a plan, in place of the one of its kind there is [guide p. 200]
+function procFits(kind,apt,p,trans,rwy){ const was=S.proc.loaded[kind],L=aprLoaded(),old=!was?0:kind==="APR"?S.fpl.length-was.start:was.len,n=kind!=="APR"?routeWay(kind,p,trans,rwy,apt).length
+  :procLegs(p,trans,kind).length+(p.climb?1:0)+(Array.isArray(p.more)?p.more.filter(t=>!/^~H/.test(t)):p.missed||[]).length;
+ return S.fpl.length-old+n+(kind==="DEP"?S.fpl[0]!==apt:!L&&S.fpl[S.fpl.length-1]!==apt)<=99; }
 function procApply(kind,apt,p,trans,activate,rwy){
  if(!p)return false;
+ if(!procFits(kind,apt,p,trans,rwy||rwysOf(p)[0]))return fmsNote("Flight plan is full. Remove unnecessary waypoints."); // before the old one goes
  if(kind!=="APR"){ procRemove(kind); rwy=rwy||rwysOf(p)[0]; const way=routeWay(kind,p,trans,rwy,apt),own=way.filter(w=>w.own),all=way.map(w=>w.id),legs=way.filter(w=>!w.own).map(w=>w.id),L=aprLoaded(); let start,fixes=all;
-  if(S.fpl.length+all.length+1>99)return fmsNote("Flight plan is full. Remove unnecessary waypoints.");
   WPTS.push(...own);
   if(kind==="DEP"){ if(S.fpl[0]!==apt)fplSplice(0,0,apt); start=1;
    if(S.fpl[1]===all[all.length-1]&&!(S.airways.length&&S.airways[0].start===1))fplSplice(1,1); }
