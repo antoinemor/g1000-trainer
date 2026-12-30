@@ -597,6 +597,34 @@ A(true, "softkey/key/afcs/step do not throw");
   A(g.state.aircraft === "172R", "a refused airplane changes nothing");
 }
 
+// Wing flaps through setState: selector snaps to the type's detents,
+// surfaces travel in step(), flapPos starts configured, and a bad
+// flaps config is refused like any other bad airplane data.
+{
+  const g = createG1000({ aircraft: "DA40" }), s = g.state;
+  A(g.aircraft("DA40").flaps.positions.map(q => q.label).join() === "UP,T/O,LDG",
+    "DA40 flap config in the copy aircraft() hands out");
+  g.setState({ flaps: 38 });
+  A(s.flaps === 42 && s.flapPos === 0, "setState flaps snaps to LDG, surfaces still up");
+  for (let i = 0; i < 40; i++) g.step(1 / 40);
+  A(s.flapPos > 0 && s.flapPos < 42, "flaps travelling after 1 s: " + s.flapPos.toFixed(0) + " deg");
+  for (let i = 0; i < 40 * 10; i++) g.step(1 / 40);
+  A(Math.abs(s.flapPos - 42) < 0.01, "flaps arrive at LDG");
+  const h = createG1000({ aircraft: "172S", state: { flaps: 30, flapPos: 30 } });
+  A(h.state.flaps === 30 && h.state.flapPos === 30, "options.state starts configured full flap");
+  h.setState({ flapPos: 99 });
+  A(h.state.flapPos === 30, "flapPos clamped to full travel");
+  const bad = { ...g.aircraft("172S"), id: "BADFLAP" };
+  bad.flaps = { kind: "cessna", transit: 6, drag: 0.05, liftFpm: 85,
+    positions: [{ deg: 10, label: "10", vfe: 110, stall: 44 }] };
+  let msg = ""; try { g.setAircraft(bad); } catch (e) { msg = e.message; }
+  A(/flaps\.positions/.test(msg), "refused with flap positions not from 0: " + msg);
+  const noFlaps = { ...g.aircraft("172S"), id: "NOFLAP" }; delete noFlaps.flaps;
+  A(g.setAircraft(noFlaps) === true, "an airplane without flaps config is accepted (clean model)");
+  g.setState({ flaps: 30 }); for (let i = 0; i < 80; i++) g.step(1 / 40);
+  A(g.state.flapPos === 0, "no flap control: surfaces stay up");
+}
+
 // Engine gauges: a new airplane is only data, down to the reading it shows.
 {
   const g = createG1000(), turbo = { ...g.aircraft("182T"), id: "T182T" };
