@@ -728,7 +728,7 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
  const half=(i,second)=>{const t=arcAt(i),m=t&&(t.length-1)/2;return t?second?t.slice(m):t.slice(0,m+1):[planPt(i)];};
  if(!route){ if(vtf&&!oc&&mapItemVisible(cfg.aviation.activeFpl,effNm))active.push([legFrom(),activeDest()]);
  if(ptkOn())for(let i=S.fplActive;i<ptkEnd();i++)way([wpt(S.fpl[i]),wpt(S.fpl[i+1])],C.w,1.5); // the original track [guide Fig 5-81]
- for(let i=0;i<S.fpl.length-1;i++){if(!planPt(i)||!planPt(i+1)||vtf&&i>=vtf.start-1&&i<vtf.mapIdx-1)continue;
+ for(let i=0;i<S.fpl.length-1;i++){if(!planPt(i)||!planPt(i+1)||vtf&&i>=vtf.start-1&&i<fafIdx())continue; // the final approach course is in place of the legs to the FAF
   const l=[...i>0?half(i,true):[planPt(i)],...S.directTo&&S.dtoIndex===i+1?[planPt(i+1)]:half(i+1,false)];
   if(i===S.fplActive&&!S.directTo&&!(S.hold&&S.hold.active)){if(!oc&&mapItemVisible(cfg.aviation.activeFpl,effNm))active.push(Object.assign(l,{dash:hdgTo(i+1)}));}else if(mapItemVisible(cfg.aviation.activeFpl,effNm))way(l,C.w,fplSeg(i+1)===seg?3:1.5,hdgTo(i+1));} // thin outside the part being flown [guide Table 5-7]
  for(const l of active)way(l,C.mag,3,l.dash);

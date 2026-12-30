@@ -51,6 +51,8 @@ only on what is shown. Roses, shields and names to the ranges of the guide.
 VORs are received to 130 NM. NAV ANGLE TRUE is for the heading, the bug, the
 course and the compass card too, with a T.
 
+With vectors to final the map has every leg from the FAF on, step-down fixes too.
+
 ## 0.14.0 — 2026-12-30
 
 FAA data of cycle 2026-12-24. New cycles are fetched, checked and proposed
