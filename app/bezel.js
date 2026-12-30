@@ -762,14 +762,20 @@ function dtoOwnAlt(){ const w=S.dtoWin; Object.assign(w,{alt:null,ofs:0}); if(!w
 function dtoClr(){ if(S.dtoWin.stage==="activate")S.dtoWin.stage="edit"; else dtoClose(); }
 function chkAdvance(){const m=S.mfd,items=checklistCats()[m.chkCat][2];
  if(m.chkItem<items.length)m.chkItem++; // onto GO TO NEXT CHECKLIST? row
- else if(m.chkCat<checklistCats().length-1){m.chkCat++;m.chkItem=0;m.chkEmerg=false;}}
+ else if(m.chkCat<checklistCats().length-1){m.chkCat++;m.chkItem=0;m.chkEmerg=chkEmergency(checklistCats()[m.chkCat]);}}
 // The weather text or the legends on the Weather Data Link page: a push, CLR, and for the legends ENT, remove them [guide p. 297, 308]
 const wxWin=()=>S.mfd.page==="WX"&&S.mfd.wxInfo||wxLegendOn();
 function wxShut(){ if(S.mfd.wxInfo)S.mfd.wxInfo=null; else S.mfd.wxLegend=false; }
-// Either knob scrolls the items, up to the CHECKLIST field (-1): there the small knob picks a checklist, ENT opens it [guide p. 576]
-function chkTurn(d,small){ const m=S.mfd,n=checklistCats()[m.chkCat][2].length;
- if(small&&m.chkItem<0){const L=checklistCats(),at=m.editing?m.editing.idx:m.chkCat,idx=clamp(at+d,0,L.length-1);m.editing={key:"checklist",value:L[idx][1],idx};return;}
- m.chkItem+=d; if(m.chkItem>n&&m.chkCat<checklistCats().length-1){m.chkCat++;m.chkItem=0;} m.chkItem=clamp(m.chkItem,-1,checklistCats()[m.chkCat][2].length); } // n is the GO TO NEXT CHECKLIST? row
+// The large knob goes through the fields and the items, GROUP (-2), CHECKLIST (-1), and to GO TO NEXT CHECKLIST?; the
+// small one the items too, and on a field the list of its choices, which ENT takes [guide p. 576-577]
+function chkTurn(d,small){ const m=S.mfd,L=checklistCats(),e=m.editing; if(e&&e.list){e.at=clamp(e.at+d,0,e.list.length-1);return;}
+ if(small&&m.chkItem<0){chkPick(m.chkItem===-2?"group":"checklist",d);return;}
+ m.chkItem=clamp(m.chkItem+d,-2,L[m.chkCat][2].length); }
+function chkPick(key,d=0){ const m=S.mfd,L=checklistCats(),now=L[m.chkCat],all=L.map((_,i)=>i),list=key==="group"?all.filter(i=>L.findIndex(c=>c[0]===L[i][0])===i):all.filter(i=>chkEmergency(now)?chkEmergency(L[i]):L[i][0]===now[0]); // all of the emergency ones together [guide p. 577]
+ const at=list.findIndex(i=>key==="group"?L[i][0]===now[0]:i===m.chkCat); m.editing={key,list,at:clamp(at+d,0,list.length-1)}; }
+// Checked, and on to the next one; the last one stays selected, and ENT again goes to GO TO NEXT CHECKLIST? [guide p. 577, steps 6 to 8]
+function chkMark(){ const m=S.mfd,I=checklistCats()[m.chkCat][2],i=m.chkItem; if(chkTitle(I[i])||chkIsDone(m.chkCat,i)){m.chkItem++;return;} chkToggle(m.chkCat,i); if(i<I.length-1)m.chkItem++; }
+function chkTake(){ const m=S.mfd,e=m.editing; m.editing=false; chkOpen(e.list[e.at]); if(e.key==="group")m.chkItem=-1; } // its first checklist, and on to the CHECKLIST field
 function chkOpen(i){ const m=S.mfd,em=chkEmergIdx(); if(i>=em&&!m.chkEmerg)m.chkPrev=[m.chkCat,0]; m.chkEmerg=i>=em; m.chkCat=i; m.chkItem=0; }
 // A menu, like a Direct-To window or a chart, leaves the page's cursor as it was
 function openPageMenu(){ if(S.mfd.menu){S.mfd.menu=null;return;}
@@ -953,10 +959,10 @@ function entPress(){ const p=S.mfd.page; S.fmsUnit="MFD"; if(fmsWinKey("MFD","EN
  else if(wptMine())wptEnt();
  else if(auxEnt(p)){}
  else if(p==="CHKLIST"){ const items=checklistCats()[S.mfd.chkCat][2];
-  if(S.mfd.chkItem<0){const e=S.mfd.editing;S.mfd.editing=false;if(e)chkOpen(e.idx??m.chkCat);else S.mfd.chkItem=0;}
+  if(S.mfd.editing&&S.mfd.editing.list)chkTake();
+  else if(S.mfd.chkItem<0)S.mfd.chkItem++;
   else if(S.mfd.chkItem>=items.length)chkAdvance(); // GO TO NEXT CHECKLIST? [p.577]
-  else if(!chkIsDone(S.mfd.chkCat,S.mfd.chkItem)){
-   chkToggle(S.mfd.chkCat,S.mfd.chkItem);chkAdvance();} }
+  else chkMark(); }
 }
 function wptRows(p){ const kind={WPTAPT:"APT",WPTINT:"FIX",WPTNDB:"NDB",WPTVOR:"VOR",WPTUSR:"USER",
   NRSTAPT:"APT",NRSTINT:"FIX",NRSTNDB:"NDB",NRSTVOR:"VOR",NRSTUSR:"USER"}[p];
@@ -986,7 +992,7 @@ function fmsTurn(d,outer){ const p=S.mfd.page; S.fmsUnit="MFD";
   do{i=clamp(i+d,0,m.items.length-1);}while(dis.includes(m.items[i])&&i>0&&i<m.items.length-1);
   if(!dis.includes(m.items[i]))m.idx=i; return;}
  if(wptMine()){wptTurn(d,outer);return;}
- if(outer){ S.mfd.editing=false; // large knob: move cursor / highlight field; a value not entered is not kept [I]
+ if(outer){ if(!(S.mfd.editing&&S.mfd.editing.list))S.mfd.editing=false; // either knob goes through a checklist's choices; large knob: move cursor / highlight field; a value not entered is not kept [I]
   if(p==="NAVMAP"||p==="WX")ptrMove(d*14,0);
   else if(p==="FPL")fplTurn(d,true);
   else if(p==="FPLCAT")catTurn(d);
@@ -1147,8 +1153,9 @@ function mfdSoftkey(i){ { const labels=mfdSoftLabels(); const lb=labels[i]; if(!
   // --- chart levels ---
   else if(lb==="CHRT OPT"){S.mfdSoft=21;m.chartOptAt=S.time;}
   else if(page==="WPTAPT"&&lb==="CHRT")chartShow(!m.chart); // the chart or the map [guide p. 532]
-  else if(m.chart&&["INFO-1","DP","STAR","APR","WX"].includes(lb)){ wptView(lb);
-   if(lb==="INFO-1"){if(wptSt().ch)wptSt().ch.INFO=null;} chartFresh(); } // back to the airport diagram [guide p. 533]
+  else if(m.chart&&["INFO-1","DP","STAR","APR","WX"].includes(lb)){ const w=wptSt(),d=chartList("INFO")[0];
+   if(lb==="INFO-1"&&w.v==="INFO-1"){if(d&&w.ch&&w.ch.INFO&&w.ch.INFO!==d.name){w.ch.INFO=null;chartFresh();}} // no effect on the airport diagram, back to it from another [guide p. 533]
+   else{wptView(lb);if(lb==="INFO-1"&&w.ch)w.ch.INFO=null;chartFresh();} }
   else if(m.chart&&(lb==="ALL"||lb==="FIT WDTH")){chartFitKey(lb!=="ALL");m.chartOptAt=S.time;}
   else if(m.chart&&lb==="FULL SCN"){m.chartFull=!m.chartFull;chartFresh();m.chartOptAt=S.time;} // [guide p. 539]
   // --- TRAFFIC page ---
@@ -1158,7 +1165,6 @@ function mfdSoftkey(i){ { const labels=mfdSoftLabels(); const lb=labels[i]; if(!
   else if(lb==="FLT ID")m.trafficId=!m.trafficId;
   else if(lb==="ALT MODE")S.mfdSoft=16;
   else if(["BELOW","NORMAL","ABOVE","UNREST"].includes(lb)){m.trafficAlt=lb;S.mfdSoft=0;}
-  else if(lb==="EXIT"&&page==="CHKLIST")setMfdPage("NAVMAP"); // oracle EXIT->MAP
   // --- STRMSCP page ---
   else if(lb==="MODE")S.mfdSoft=11;
   else if(lb==="VIEW"&&page==="STRMSCP")S.mfdSoft=12;
@@ -1187,14 +1193,13 @@ function mfdSoftkey(i){ { const labels=mfdSoftLabels(); const lb=labels[i]; if(!
   else if(lb==="SET"&&S.mfdSoft===8){if(m.xmPresetSel!=null)m.xmPresets[m.xmPresetSel]=m.xm.ch;}
   else if(lb==="ANN TEST")m.annTestAt=S.time; // tone: silent trainer, flash only
   // --- checklist page [guide Fig 8-103] ---
-  else if(lb==="CHECK"){if(!chkIsDone(m.chkCat,m.chkItem))
-    chkToggle(m.chkCat,m.chkItem);chkAdvance();}
+  else if(lb==="CHECK")chkMark();
   else if(lb==="UNCHECK")chkToggle(m.chkCat,m.chkItem);
-  else if(lb==="RETURN"){m.chkEmerg=false;const pv=m.chkPrev||[0,0];
+  else if(lb==="RETURN"){m.chkEmerg=false;m.editing=false;const pv=m.chkPrev||[0,0];
    m.chkCat=pv[0];m.chkItem=pv[1];} // back to prior checklist [p.578]
-  else if(lb==="EXIT"){m.chkEmerg=false;
+  else if(lb==="EXIT"){m.chkEmerg=false;m.editing=false;
    setMfdPage(m.prevPage&&m.prevPage!=="CHKLIST"?m.prevPage:"NAVMAP"); }
   else if(lb==="EMERGCY"){if(!m.chkEmerg)m.chkPrev=[m.chkCat,m.chkItem];
-   m.chkEmerg=true;m.chkCat=chkEmergIdx();m.chkItem=0;m.cursorOn=true;}
+   m.chkEmerg=true;m.chkCat=chkEmergIdx();m.chkItem=-1;m.cursorOn=true;chkPick("checklist");} // which one is the pilot's to choose [guide p. 577]
  }
 }

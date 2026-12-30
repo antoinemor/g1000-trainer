@@ -2488,12 +2488,15 @@ function checklistTail(){ const d=typeof AIRCRAFT_CHECKLISTS!=="undefined"&&AIRC
  return d?d.tail:null; }
 const chkEmergIdx=()=>checklistCats().findIndex(c=>c[0].startsWith("EMERGENCY"));
 const checklistText=it=>it.replace("{vglide}",acft().speeds.vglide);
-// Wrap an item to the checklist box (text x140..782 in drawChecklist):
-// every drawn line fits, however long the source item/note is.
-function checklistLines(it){ const max=630,words=checklistText(it).split(" "),lines=[];let cur="";
- for(const w of words){ const t=cur?cur+" "+w:w;
-  if(cur&&txtW(null,t,17)>max){lines.push(cur);cur=w;}else cur=t; }
- if(cur)lines.push(cur); return lines.length?lines:[""]; }
+// Its lines on the page [guide Fig 8-104, 8-105]: a title without a box, or a number, what, dots, and what to do at the
+// right, broken into lines where it is too long. Numbers begin again after a title.
+const CHK_W=706,chkEmergency=c=>c[0].startsWith("EMERGENCY"),chkNote=it=>/^(WARNING|CAUTION|NOTE)\b/.test(it),chkTitle=it=>!!it&&!it.includes(" - ")&&!chkNote(it)&&it.length<=48;
+function chkWrap(t,max){ const out=[];let cur="";for(const w of t.split(" ")){const n=cur?cur+" "+w:w;if(cur&&txtW(null,n,17)>max){out.push(cur);cur=w;}else cur=n;}if(cur)out.push(cur);return out.length?out:[""]; }
+function checklistLines(it,room=CHK_W){ const t=checklistText(it),k=chkNote(it)?-1:t.indexOf(" - "); if(k<0)return chkWrap(t,room).map(l=>[l,""]);
+ const what=chkWrap(t.slice(0,k),room*.62),act=t.slice(k+3),last=what.pop(),w=txtW(null,last,17),left=room-w-24; // at least a few dots
+ const a=txtW(null,act,17)<=left?[act]:chkWrap(act,Math.max(left,room*.38)); return[...what.map(l=>[l,""]),...a.map((l,i)=>[i?"":last,l])]; }
+function checklistRows(cat){ let n=0; const out=[];checklistCats()[cat][2].forEach((it,ii)=>{const title=chkTitle(it);if(title)n=0;else if(!chkNote(it))n++;checklistLines(it).forEach(([what,act],li)=>out.push({ii,li,what,act,title,note:chkNote(it),num:li||title||chkNote(it)?"":n+"."}));});return out; }
+const chkFinished=cat=>checklistCats()[cat][2].every((it,ii)=>chkTitle(it)||chkIsDone(cat,ii));
 // GROUP/CHECKLIST field values shrink to fit their field (560px).
 const checklistFieldSize=s=>[17,14,11,9].find(z=>txtW(null,s,z)<=560)||9;
 const chkKey=(cat,item)=>S.aircraft+":"+cat+":"+item;

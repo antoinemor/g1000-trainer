@@ -950,12 +950,12 @@ console.log("ALL PASS");
   press(6);A(S.vnv.edit===false&&S.vnv.active===false,"CNCL VNV cancels");
   // Checklist
   reset("CHKLIST");S.mfd.chkCat=0;S.mfd.chkItem=1;S.mfd.chkDone={};S.mfd.prevPage="NAVMAP";
-  A(SK()==="SYSTEM|||||CHECK|||||EXIT|EMERGCY","CHKLIST SYSTEM/CHECK6/EXIT11/EMERGCY12 [guide Fig 8-103]");
+  A(SK()==="SYSTEM|||||CHECK|RETURN||||EXIT|EMERGCY"&&api.mfdSoftState("RETURN")==="dim","CHKLIST SYSTEM/CHECK6/RETURN7, dim/EXIT11/EMERGCY12 [guide Fig 8-103, 8-104]");
   press(5);A(api.chkIsDone(0,1)===true&&S.mfd.chkItem===2,"CHECK checks+advances");
   S.mfd.chkItem=1;A(api.mfdSoftLabels()[5]==="UNCHECK","UNCHECK label when checked");
   press(5);A(!api.chkIsDone(0,1),"UNCHECK unchecks");
   press(11);A(S.mfd.chkEmerg===true&&S.mfd.page==="CHKLIST","EMERGCY jumps emergency");
-  A(api.mfdSoftLabels()[9]==="RETURN","RETURN on emergency checklist [p.578]");
+  A(api.mfdSoftLabels()[6]==="RETURN"&&api.mfdSoftState("RETURN")==="","RETURN on emergency checklist [p.578]");
   press(10);A(S.mfd.page==="NAVMAP","EXIT returns prev page");
   // XM main + submenus
   reset("XM");S.mfd.xmMute=false;S.mfd.xm.ch=10;S.mfd.xm.vol=40;S.mfd.xm.cat="All Categories";S.gs=S.ias=110;
@@ -3488,10 +3488,20 @@ const fmsPick=(label,pfd)=>{api.rightKey("MENU",pfd);const m=pfd?S.pfdMenu:S.mfd
  S.timer=T0;m.util=u0;m.utilCursor=0;fmsClean();console.log("ALL PASS (Utility page)");}
 { // Checklist: either knob scrolls, the CHECKLIST field picks another one [guide p. 576]
  const m=S.mfd,L=api.checklistCats(),n=L[0][2].length,ent=()=>api.rightKey("ENT",false);Object.assign(m,{chkCat:0,chkItem:0,chkDone:{},chkEmerg:false});fmsClean("CHKLIST");
- fmsPush("MFD");fmsSmall("MFD");A(m.chkItem===1,"the small knob scrolls the items");fmsBig("MFD");A(m.chkItem===2,"so does the large one");fmsSmall("MFD",n-1);A(m.chkCat===1&&m.chkItem===0,"on into the next checklist");
- fmsBig("MFD",-1);A(m.chkItem===-1&&api.mfdSoftState("CHECK")==="dim","above the first item: the CHECKLIST field");fmsSmall("MFD",2);A(m.chkCat===1&&m.editing.value===L[3][1],"the small knob picks a checklist");
- {const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000);}ent();A(m.chkCat===3&&m.chkItem===0&&!m.editing,"ENT opens it");fmsBig("MFD",-1);fmsSmall("MFD");fmsPush("MFD");A(m.chkCat===3&&!m.editing&&m.cursorOn,"a push leaves it closed");
- fmsSmall("MFD",api.chkEmergIdx()-3);ent();A(m.chkCat===api.chkEmergIdx()&&m.chkEmerg&&api.mfdSoftLabels()[9]==="RETURN","EMERGENCY group opens with RETURN [p.578]");
+ fmsPush("MFD");fmsSmall("MFD");A(m.chkItem===1,"the small knob scrolls the items");fmsBig("MFD");A(m.chkItem===2,"so does the large one");fmsSmall("MFD",n+3);A(m.chkCat===0&&m.chkItem===n,"to GO TO NEXT CHECKLIST? and no further");ent();A(m.chkCat===1&&m.chkItem===0,"ENT there: the next checklist");
+ const see=()=>{const cb=rafCb;rafCb=null;globalThis.__glyphLog=[];if(cb)cb(fmsAt+=2000);const l=globalThis.__glyphLog;globalThis.__glyphLog=null;return l;},big=(d=1)=>fmsBig("MFD",d),small=(d=1)=>fmsSmall("MFD",d),group=i=>L[i][0];
+ big(-1);A(m.chkItem===-1&&api.mfdSoftState("CHECK")==="dim","above the first item: the CHECKLIST field");small();A(m.editing.key==="checklist"&&m.editing.list.every(i=>group(i)===group(1))&&m.editing.at===2,"the small knob: the checklists of the group");see();ent();A(m.chkCat===2&&m.chkItem===0&&!m.editing,"ENT opens it");
+ big(-2);A(m.chkItem===-2,"and GROUP above it");small();{const g=[...new Set(L.map(c=>c[0]))];A(m.editing.key==="group"&&m.editing.list.length===g.length,"its choices, each once: "+g.length);see();ent();A(group(m.chkCat)===g[1]&&m.chkItem===-1,"ENT: that group, and on to its checklists");}
+ small();fmsPush("MFD");A(!m.editing&&m.cursorOn,"a push leaves it closed");
+ // EMERGCY: the pilot chooses which [guide p. 577]
+ const home=[m.chkCat,1];m.chkItem=1;api.onSoftkey("MFD",11);A(m.chkItem===-1&&m.editing&&m.editing.list.length===L.filter(c=>c[0].startsWith("EMERGENCY")).length&&m.editing.at===0,"EMERGCY: the list of the emergency checklists");big(2);small();const want=m.editing.list[3];ent();A(m.chkCat===want&&m.chkItem===0&&m.chkEmerg&&api.mfdSoftLabels()[6]==="RETURN","either knob, ENT: the one chosen, at its first item");
+ api.onSoftkey("MFD",6);A(m.chkCat===home[0]&&m.chkItem===home[1]&&!m.chkEmerg,"RETURN: where it was");
+ // One checklist on the page, numbered, with dots; the last item stays selected until ENT
+ Object.assign(m,{chkCat:1,chkItem:0,chkDone:{}});let l=see();A(!l.includes("CHECKLIST - "+S.aircraft)&&l.includes("GO TO NEXT CHECKLIST?")&&l.filter(x=>x==="GO TO NEXT CHECKLIST?").length===1&&l.some(x=>/^(\. )+\.$/.test(x))&&l.includes("1."),"numbers, dots, one GO TO NEXT CHECKLIST?");
+ {const items=L[1][2],last=items.length-1;for(let i=0;i<items.length;i++)ent();A(m.chkItem===last&&api.chkIsDone(1,last)&&see().includes("*Checklist Finished*"),"all checked: finished, still on the last one");ent();A(m.chkItem===items.length,"ENT again: GO TO NEXT CHECKLIST?");}
+ {const k=L.findIndex(c=>c[2].some(it=>/^[A-Z ]+$/.test(it)));if(k>=0){const i=L[k][2].findIndex(it=>/^[A-Z ]+$/.test(it));Object.assign(m,{chkCat:k,chkItem:i,chkDone:{}});see();A(api.mfdSoftState("CHECK")==="dim","a title has nothing to check: "+L[k][2][i]);ent();A(m.chkItem===i+1&&!api.chkIsDone(k,i),"ENT goes past it");}}
+ // EXIT: the page last viewed
+ api.setMfdPage("FPL");api.setMfdPage("CHKLIST");api.onSoftkey("MFD",10);A(m.page==="FPL","EXIT goes back to the flight plan [p. 577]");
  Object.assign(m,{chkCat:0,chkItem:0,chkEmerg:false});fmsClean();console.log("ALL PASS (checklist knob)");}
 { // Club checklists per aircraft [gdickinson/ac_checklists]: counts, groups,
   // text fit of every wrapped line/header/field, EMERGCY jump, switch reset
@@ -3507,7 +3517,7 @@ const fmsPick=(label,pfd)=>{api.rightKey("MENU",pfd);const m=pfd?S.pfdMenu:S.mfd
    A(api.txtW(null,group,api.checklistFieldSize(group))<=560&&api.txtW(null,name,api.checklistFieldSize(name))<=560,ac+" checklist fields fit: "+group+" / "+name);
    A(api.txtW(null,name,17)<=682,ac+" checklist header fits: "+name);
    for(const it of items)for(const ln of api.checklistLines(it))
-    A(api.txtW(null,ln,17)<=630,ac+" checklist line fits: "+ln);
+    A(api.txtW(null,ln[0],17)+(ln[1]?api.txtW(null,ln[1],17)+(ln[0]?20:0):0)<=706,ac+" checklist line fits: "+ln);
   }
   A(S.mfd.chkCat===0&&S.mfd.chkItem===0,ac+" switch resets checklist cursor");
  }
@@ -3610,7 +3620,7 @@ const fmsPick=(label,pfd)=>{api.rightKey("MENU",pfd);const m=pfd?S.pfdMenu:S.mfd
  fmsSmall("MFD");fmsSmall("MFD",2);key("ENT");A(now()===globalThis.chartList()[2].name&&!W().pick&&W().f==="ch","ENT shows the chart "+now());
  fmsPush("MFD");A(!m.cursorOn&&api.mfdSoftLabels()[2]==="CHRT OPT","a push: the softkeys are back");
  soft("CHRT");A(!m.chart&&m.page==="WPTAPT"&&W().v==="APR"&&apt()==="KHPN","CHRT: the map of the same page [guide p. 532]");soft("CHRT");A(m.chart&&W().v==="APR","and the chart again");
- soft("INFO-1");A(now()==="AIRPORT DIAGRAM"&&/INFO/.test(W().v),"INFO-1: the airport diagram [guide p. 533]");
+ soft("INFO-1");A(now()==="AIRPORT DIAGRAM"&&/INFO/.test(W().v),"INFO-1: the airport diagram [guide p. 533]");soft("INFO-1");A(now()==="AIRPORT DIAGRAM"&&W().v==="INFO-1","and there it does nothing");
  soft("WX");l=see();A(has(l,"METAR","TAF","SCALE","AIRPORT DIAGRAM"),"WX: the weather beside the diagram [guide Fig 8-61]");soft("INFO-1");
  // chart options
  const box=()=>globalThis.chartBox({naturalWidth:1000,naturalHeight:1600});let b=box();
@@ -4573,6 +4583,14 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  // Its mode does not change with the air data gone
  S.pfdSoft=0;for(const m of["ALT","ON","STBY"]){X.mode=m;api.setFail("adc",true);A(see().includes(m),"air data failed: still "+m);api.setFail("adc",false);}
  Object.assign(S.audio,keep.audio);Object.assign(X,keep.xpdr);for(const k of["lat","lon","alt","altTrue","trk","hdg","time"])S[k]=keep[k];S.pfdSoft=keep.soft;S.pfdPanel=keep.panel;S.pfd.dmeWin=keep.dw||undefined;S.marker=null;console.log("ALL PASS (radios)");}
+
+// --- SHW CHRT: the destination's chart, or that there is none [guide p. 530-531] ---
+{const m=S.mfd,keep={page:m.page,lat:S.lat,lon:S.lon,chart:m.chart,soft:m.cursorOn};let clock=1.34e10;const see=()=>{api.setSimRate(1);const p=S.paused;S.paused=true;globalThis.__glyphLog=[];const cb=rafCb;rafCb=null;if(cb)cb(clock+=2000);const l=globalThis.__glyphLog;globalThis.__glyphLog=null;S.paused=p;return l;};
+ const show=(fpl,dto)=>{api.clearPlan();S.mfdSoft=0;m.info=null;m.eis=null;S.fpl=fpl;S.fplActive=0;api.setMfdPage("NAVMAP");m.cursorOn=false;if(dto)api.dtoActivate(dto);api.onSoftkey("MFD",10);const l=see();return[(api.wptSt(),l.find(x=>/^K[A-Z]{3}$/.test(x)&&fpl.concat(dto||[],"KCDW","KTEB","KHPN").includes(x)&&l.includes(x))),l.includes("CHART NOT AVAILABLE"),globalThis.chartList("INFO").length];};
+ const w=api.wpt("KCDW");S.lat=w.lat;S.lon=w.lon;
+ {const r=show(["KCDW","SAX","KMMU"]);A(r[1]&&!r[2],"to KMMU, which has no charts here: CHART NOT AVAILABLE, not KCDW's");}{const r=show(["KCDW","SAX"],"KMMU");A(r[1],"direct to KMMU: the same");}
+ {const r=show(["KCDW","KTEB"]);A(!r[1]&&r[2]>0,"to KTEB: its chart");}{const r=show([]);A(!r[1]&&r[2]>0,"no plan: the nearest one's");}
+ api.clearPlan();m.chart=false;S.mfdSoft=0;api.setMfdPage("NAVMAP");m.page=keep.page;m.cursorOn=keep.soft;S.lat=keep.lat;S.lon=keep.lon;console.log("ALL PASS (which chart)");}
 
 // --- Flying the approach: SBAS, the minimums on the ALT knob, status box and messages ---
 {const a=S.afcs,keep=JSON.parse(JSON.stringify({afcs:S.afcs,lat:S.lat,lon:S.lon,hdg:S.hdg,trk:S.trk,alt:S.alt,altTrue:S.altTrue,vs:S.vs,pitch:S.pitch,roll:S.roll,tas:S.tas,ias:S.ias,gs:S.gs,throttle:S.throttle,windSpd:S.windSpd,cdiSource:S.cdiSource,crs:S.crs,altBug:S.altBug,demoAlt:S.demoAlt,refs:S.refs,timer:S.timer,setup:S.setup}));
