@@ -366,7 +366,7 @@ def main():
         aid = r["ICAO_ID"].strip() or r["ARPT_ID"].strip()
         airports[aid] = {"id": aid, "lid": r["ARPT_ID"].strip(), "name": r["ARPT_NAME"].title(),
                          "lat": round(lat, 6), "lon": round(lon, 6), "kind": "APT",
-                         "freq": None, "towered": r["TWR_TYPE_CODE"].strip() == "ATCT",
+                         "freq": None, "towered": r["TWR_TYPE_CODE"].strip().startswith("ATCT"),  # ATCT-TRACON, ATCT-RAPCON... are towers too
                          "elev": round(float(r["ELEV"] or 0)), "rwy": None, "_site": r["SITE_NO"], "_pu": r["FACILITY_USE_CODE"].strip()=="PU",
                          "city": city(r),
                          **({"svc": 1, "fuel": r["FUEL_TYPES"].strip()} if r["FUEL_TYPES"].strip() else {}),

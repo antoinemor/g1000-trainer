@@ -4519,6 +4519,10 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  api.setMfdPage("PROC");S.proc.view="load";S.proc.kind="APR";S.procAirport="KCDW";Object.assign(S.proc,{idx:0,trans:0,stage:1,into:null});ok(see(),"approach loading");S.proc.view="window";api.setMfdPage("WPTAPT");ok(see(),"airport page");api.setMfdPage("NRSTVOR");ok(see(),"nearest page");
  S.holdEdit={unit:"MFD",fix:"SAX",idx:1,field:0,course:300,dir:"INBOUND",mode:"TIME",len:1,turn:"RIGHT",efc:""};api.setMfdPage("FPL");S.holdEdit={unit:"MFD",fix:"SAX",idx:1,field:0,course:300,dir:"INBOUND",mode:"TIME",len:1,turn:"RIGHT",efc:""};ok(see(),"HOLD AT window");S.holdEdit=null;
  api.clearPlan();api.setMfdPage("NAVMAP");m.page=keep.page;m.rangeIdx=keep.k;m.fplView=keep.view;m.orient=keep.orient;m.catalog=keep.cat;m.catCursor=keep.at;S.lat=keep.lat;S.lon=keep.lon;console.log("ALL PASS (map ranges)");}
+// --- Airport symbols, from the FAA's data [guide p. 153, 633] ---
+{const A0=api.WPTS.filter(w=>w.kind==="APT"&&w.freqs),odd=A0.filter(a=>a.freqs.some(f=>f[0]==="Tower")!==!!a.towered).map(a=>a.id);A(A0.length>100&&!odd.length,A0.length+" airports: blue with a tower frequency, magenta without; not so: "+odd);
+ A(["KPHL","KACY","KABE","KAVP","KWRI"].every(i=>api.wpt(i).towered),"a tower that has approach control too is a tower");const fuel=A0.filter(a=>!!a.fuel!==!!a.svc).map(a=>a.id);A(!fuel.length,"marks for fuel: "+fuel);
+ const m=globalThis.aptMark;A(m({rwy:"04/22 4552FT"})===""&&m({rwy:"04/22 4552FT",rstr:1})==="R"&&m({heli:1})==="H"&&m({})==="?"&&m({rwyLen:3000})==="","a runway, R, H, or ? "+[m({rstr:1}),m({heli:1}),m({})]);}
 
 // --- Flying the approach: SBAS, the minimums on the ALT knob, status box and messages ---
 {const a=S.afcs,keep=JSON.parse(JSON.stringify({afcs:S.afcs,lat:S.lat,lon:S.lon,hdg:S.hdg,trk:S.trk,alt:S.alt,altTrue:S.altTrue,vs:S.vs,pitch:S.pitch,roll:S.roll,tas:S.tas,ias:S.ias,gs:S.gs,throttle:S.throttle,windSpd:S.windSpd,cdiSource:S.cdiSource,crs:S.crs,altBug:S.altBug,demoAlt:S.demoAlt,refs:S.refs,timer:S.timer,setup:S.setup}));
