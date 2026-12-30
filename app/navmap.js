@@ -256,7 +256,7 @@ const _aptShape=new WeakMap(),TAXI={twy:"#94999E",apron:"#E0E2E4",bldg:"#404848"
 // Outlines in metres [east, north, ...] from the airport's origin, each with a place for its name
 function aptShape(a){ let g=_aptShape.get(a); if(g)return g; g={}; const abs=r=>{const p=[];let x=0,y=0;for(let i=0;i<r.length;i+=2)p.push(x+=r[i],y+=r[i+1]);return p;};
  for(const k of["twy","apron","hot","bldg"])g[k]=(a[k]||[]).map(([name,...rings])=>{ const out=rings.map(abs); return{name,rings:out,mid:name?ringMid(out[0]):null}; });
- g.way=(a.way||[]).map(([name,wide,...lines])=>({name,wide,rings:lines.map(abs)})); g.hold=(a.hold||[]).map(abs);
+ g.way=(a.way||[]).map(([name,wide,...lines])=>({name,wide,rings:lines.map(abs)})); g.hold=(a.hold||[]).map(abs); g.lab=a.lab||[];
  _aptShape.set(a,g); return g; }
 // The middle of the widest part at half its height: inside it, as the centre of a bent one isn't
 function ringMid(r){ let lo=1e9,hi=-1e9,best=[r[0],r[1],0]; for(let i=1;i<r.length;i+=2){lo=Math.min(lo,r[i]);hi=Math.max(hi,r[i]);}
@@ -281,7 +281,8 @@ function drawAirportMaps(c,cx,cy,scale,rot,[mx,my,mw,mh]){ const lvl=mapDecl(),m
   const last={},put=(n,x,y,sign)=>{ const z=sign?14:12,w=txtW(c,n,z)+(sign?2:4); if((last[n]||[]).some(q=>Math.hypot(q[0]-x,q[1]-y)<(sign?150:400))||!free(x,y,w,sign?14:13))return; (last[n]??=[]).push([x,y]);
    if(sign){rect(c,x-w/2,y-7,w,14,C.blk);txt(c,n,x,y+.5,z,C.w,"c");}else{for(const[dx,dy]of[[-1,0],[1,0],[0,-1],[0,1]])txt(c,n,x+dx,y+dy,12,"#202424","c");txt(c,n,x,y,12,"#D0D4D6","c");} };
   for(const f of g.twy.filter(f=>f.mid).sort((x,y)=>y.mid[2]-x.mid[2]))if(f.mid[2]*m2>=5)put(f.name,...at(...f.mid),true);
-  for(const f of g.way)if(f.name)for(const r of f.rings)for(const q of wayMarks(r,170/m2))put(f.name,...at(...q),true);
+  for(const[n,...q]of g.lab)put(n,...at(...q),true); // where the diagram has them
+ for(const f of g.way)if(f.name)for(const r of f.rings)for(const q of wayMarks(r,170/m2))put(f.name,...at(...q),true);
   for(const k of["bldg","apron"])for(const f of g[k])if(f.mid&&f.mid[2]*m2>=txtW(c,f.name,12)*.6)put(f.name,...at(...f.mid),false); }
  return taken; }
 // Places along a line for its letter: the middle, or one every so many metres
