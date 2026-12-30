@@ -1,5 +1,11 @@
 # Changelog
 
+## Next
+
+US data tiles: an airspace is whole in every tile it touches. It was cut at
+the tile's edge, and the cut was drawn as a boundary. `setNavData({ map })`
+keeps one of an airspace that several joined tiles have.
+
 ## 0.15.0 — 2026-12-30
 
 ### Flying

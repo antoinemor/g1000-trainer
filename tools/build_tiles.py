@@ -27,11 +27,13 @@ is normalized to [-180,180); the Aleutians straddle the seam, so the
 3x3 block across it. Guam/Marianas (east longitude, not
 wrapped) are out of scope and reported, not silently dropped.
 
-Map/airspace geometry is clipped to each tile (plus a small pad
-against seams), never duplicated whole: the first live build put the
+Map geometry is clipped to each tile (plus a small pad against
+seams), never duplicated whole: the first live build put the
 whole North America land ring in every tile its bbox touched and
 came to 660 MB before terrain. Airways go to the tiles their
-segments actually cross, not every tile in their bbox.
+segments actually cross, not every tile in their bbox. An airspace is
+the exception: whole in every tile it touches, as its outline is drawn
+and the edge of a cut would show as a boundary.
 
 Deterministic: sorted keys, gzip mtime 0, so a rebuild of the same
 cycle is byte-identical and the manifest hashes mean something.
@@ -247,9 +249,9 @@ def build(nav, map_data, obstacles, terrain_dir, charts_dir, out, cycle,
         for t in sorted(tiles):
             if t in by_tile:
                 by_tile[t]["airways"].append(awy)
-    # Map geo/airspace: clipped to each emitted tile (+PAD), never
-    # duplicated whole. Polygon layers (land/lakes/urban) and
-    # airspace rings clip as rings; line layers (rivers/states/roads)
+    # Map geo: clipped to each emitted tile (+PAD), never
+    # duplicated whole. Polygon layers (land/lakes/urban)
+    # clip as rings; line layers (rivers/states/roads)
     # clip per segment and stitch contiguous pieces per tile.
     emitted = set(by_tile)
     map_tiles = defaultdict(lambda: {"geo": defaultdict(list), "airspace": []})
@@ -300,15 +302,13 @@ def build(nav, map_data, obstacles, terrain_dir, charts_dir, out, cycle,
                                     {**item, "p": piece}
                                     if isinstance(item, dict) else piece)
         for area in map_data.get("airspace", []):
-            per_tile = defaultdict(list)
-            for a in area.get("areas", []):
-                for t in candidates(ring_bbox(a["r"])):
-                    cut = clip_ring(a["r"], box_of(t))
-                    if cut:
-                        per_tile[t].append({**a, "r": cut})
-            for t in sorted(per_tile):
-                map_tiles[t]["airspace"].append(
-                    {**area, "areas": per_tile[t]})
+            # Whole, in every tile it touches: the outline is drawn, so
+            # the edge of a cut would be a boundary that isn't there.
+            touched = {t for a in area.get("areas", [])
+                       for t in candidates(ring_bbox(a["r"]))
+                       if clip_ring(a["r"], box_of(t))}
+            for t in sorted(touched):
+                map_tiles[t]["airspace"].append(area)
     mora = nav.get("mora")
     for (west, south), tile in sorted(by_tile.items()):
         obs = sorted(tile["obstacles"], key=lambda o: o[3])  # lowest top first
