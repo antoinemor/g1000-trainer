@@ -5213,6 +5213,22 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
   api.WPTS.splice(n0);if(was)api.PROCDB.KBUR=was;else delete api.PROCDB.KBUR;api.setNavData({});api.clearPlan();Object.assign(S,o);S.nav=nav;Object.assign(S.afcs,af);}
  S.magvar=keep.mv;Object.assign(S,{lat:keep.lat,lon:keep.lon,hdg:keep.hdg,trk:keep.trk,cdiSource:keep.cdi,crs:keep.crs,fpl:keep.fpl,fplActive:keep.act});S.nav[0].a=keep.f;console.log("ALL PASS (variation)");}
 
+// --- Back course approach: LOC BC RWY 02L at KSNA, on the localizer of 20R [guide p. 63, 466] ---
+{const keep=Object.fromEntries(["lat","lon","hdg","trk","alt","altTrue","gs","tas","ias","cdiSource","crs","crsKept","windSpd","windDir","throttle","directTo","magvar","hdgBug"].map(k=>[k,S[k]])),afcs=JSON.parse(JSON.stringify(S.afcs)),nav=JSON.parse(JSON.stringify(S.nav)),n0=api.WPTS.length,was=api.PROCDB.KSNA,near=(a,b,d)=>Math.abs(api.angDiff(a,b))<d,locs=api.NAVD.localizers;
+ for(const[id,lat,lon]of[["MINOE",33.504269,-117.977250],["NEWPO",33.598803,-117.917503],["ZUSED",33.656800,-117.880750]])api.WPTS.push({id,name:id,kind:"FIX",freq:null,lat,lon}); api.WPTS.push({id:"KSNA",name:"John Wayne",kind:"APT",lat:33.6757,lon:-117.8682,elev:56,freq:"126.8",rwy:"02L/20R 5700FT"});
+ const p={name:"LOC BC RWY 02L",legs:["MINOE","NEWPO","ZUSED"],missed:[],alt:{},faf:"NEWPO",map:"ZUSED",crs:15.9,trans:["VECTORS"],transLegs:{},reversal:[],rwy:"02L",freq:"111.75",cifp:"B02L"};api.PROCDB.KSNA={APR:[p],ARR:[],DEP:[]};S.magvar=12;
+ api.setNavData({localizers:[{apt:"KSNA",rwy:"20R",freq:111.75,lat:33.665136,lon:-117.875525,t:207.9,w:5.9,thr:[33.68165,-117.865064,41],gs:[3,55]}]});
+ const N=api.wpt("NEWPO"),c=api.brgTo(N,api.wpt("ZUSED")),set=(d,off,ang,vec)=>{api.clearPlan();Object.assign(S,{...api.destPt(api.destPt(N,c+180,d),c+90,off),hdg:(c+ang+360)%360,trk:(c+ang+360)%360,alt:2500,altTrue:2500,vs:0,pitch:0,roll:0,gs:110,tas:110,ias:105,throttle:.55,windSpd:15,windDir:290,cdiSource:"GPS",obs:false,paused:false,directTo:null});S.hdgBug=Math.round(S.hdg);S.nav[0].a=115.7;
+  api.procApply("APR","KSNA",p,"VECTORS",vec);Object.assign(S.afcs,{fd:true,ap:true,cws:false,apr:false,rollCoupled:"HDG",rollArmed:"",pitchCoupled:"ALT",altRef:2500,pitchArmed:"",pitchArmed2:""});},fly=s=>{for(let i=0;i<s*20;i++)api.stepSim(1/20);};
+ set(8,2,-30,true);A(S.nav[0].a===111.75&&S.cdiSource==="VOR1"&&S.crs===196,"tuned, on the CDI, and the Selected Course is the front course, not 016: "+S.crs);
+ A(!api.vertDev(),"no glideslope of the front course");
+ api.afcsPress("BC");A(S.afcs.rollArmed==="BC","BC armed");fly(200);
+ A(S.afcs.rollCoupled==="BC"&&near(S.trk,c,3)&&Math.abs(api.cdiDev())<.1&&!api.vertDev(),"captured and tracked inbound: track "+S.trk.toFixed(0)+", needle "+api.cdiDev().toFixed(2));
+ {const r=api.svtRoute()[0];A(r&&near(api.brgTo(r.a,r.b),c,1.5)&&api.distNm(r.a,N)<20&&Math.abs(api.angDiff(api.brgTo(S,r.b),c))<5,"the pathway is the one ahead, not the one beyond the runway");}
+ set(8,0,0,false);S.fplActive=S.fpl.indexOf("NEWPO")-1;S.proc.active=true;S.proc.onLoc=false;Object.assign(S.afcs,{rollCoupled:"GPS"});fly(3);A(S.cdiSource==="VOR1"&&S.crs===196&&(S.afcs.rollCoupled==="BC"||S.afcs.rollArmed==="BC"),"by the plan: to the localizer by itself, in the backcourse direction, "+S.afcs.rollCoupled+"/"+S.afcs.rollArmed+" CRS "+S.crs);
+ fly(120);A(S.afcs.rollCoupled==="BC"&&near(S.trk,c,3)&&Math.abs(api.cdiDev())<.1,"and on along it");
+ api.WPTS.splice(n0);if(was)api.PROCDB.KSNA=was;else delete api.PROCDB.KSNA;api.NAVD.localizers=locs;api.setNavData({});api.clearPlan();Object.assign(S,keep);S.nav=nav;Object.assign(S.afcs,afcs);console.log("ALL PASS (back course)");}
+
 { // A host's nav data, last here: it takes the place of the bundled data. Made up, around Denver.
  const M="\u2060",P=(id,kind,lat,lon,more={})=>({id,name:id.replace(M,"")+" "+kind,kind,lat,lon,...more}),see=()=>{globalThis.__glyphLog=[];const cb=rafCb;rafCb=null;if(cb)cb(clock+=2000);const l=globalThis.__glyphLog;globalThis.__glyphLog=null;return l.map(String);}; let clock=4e10; // after the terrain block's clock, or no frame is due
  const first=f=>api.WPTS.find(w=>w.kind==="VOR"&&w.freq===f); Object.assign(S,{lat:43.4,lon:-79.4}); // Buffalo's side of the bundled data

@@ -58,8 +58,16 @@ def final_navaid(rows):
     at = next((i for i, x in enumerate(rows) if x[42] == "M"), len(rows) - 1)
     return next((x[50:54].strip() for x in reversed(rows[:at + 1]) if x[50:54].strip()), None)
 
-def approach_freq(pid, nav, ils, navaids):
-    """Its primary frequency: the localizer's, or its VOR's; an NDB's is for the ADF."""
+def localizer_freqs(cifp):
+    """{localizer identifier: frequency} from their records (PI) [ARINC 424 4.1.11]."""
+    return {l[13:17].strip(): f"{int(l[22:27]) / 100:.2f}" for l in cifp
+            if l[0:1] == "S" and l[4:5] == "P" and l[12:13] == "I" and l[13:17].strip() and l[22:27].isdigit()}
+
+def approach_freq(pid, nav, ils, navaids, locs={}):
+    """Its primary frequency: the localizer's, or its VOR's; an NDB's is for the ADF. By the localizer's
+    identifier: a back course has that of the runway's other end, a circling approach any, and
+    a runway may have two (the ILS and the LDA RWY 20R at KSNA)."""
+    if pid[0] in "BILXU": return locs.get(nav, ils)
     if pid[0] not in "VDSTNQ": return ils
     n = navaids.get(nav)
     return f"{n['freq']:.2f}" if n and n["kind"] == "VOR" and pid[0] in "VDST" else None
@@ -556,6 +564,7 @@ def main():
         if fid.startswith("RW"): return None  # runway threshold -> airport
         return fid or None
 
+    loc_freqs = localizer_freqs(cifp)
     procdb, referenced = {}, set()
     legs_out = {}  # legs without a fix, by airport, kind and procedure
     proc_by_apt = defaultdict(dict)
@@ -599,7 +608,7 @@ def main():
             entry["APR"].append({"name": apr_name(apt, pid), **apr,
                 "trans": trans + ["VECTORS"], "transLegs": p["trans"], "reversal": p["reversal"], "rwy": rwy,
                 **({"iaf": p["iaf"]} if p["iaf"] else {}), **({"ch": sbas[(apt, pid)]} if (apt, pid) in sbas else {}),
-                "freq": approach_freq(pid, p.get("nav"), ils_freq.get((apt, rwy)), nav_all), "cifp": pid,
+                "freq": approach_freq(pid, p.get("nav"), ils_freq.get((apt, rwy)), nav_all, loc_freqs), "cifp": pid,
                 **({"hold": p["hm"]} if p["hm"] else {}),
                 **({"holds": [*p["hf"], *([p["hm"]] if p["hm"] else [])]} if p["hf"] else {}),
                 **({"transAlt": p["transAlt"]} if p.get("transAlt") else {})})

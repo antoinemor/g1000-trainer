@@ -40,6 +40,14 @@ A VOR's needle, TO/FROM, bearing pointer and CRS push go by the station's own
 alignment, as its radials do [AIM 1-1-3; ARINC 424-18 5.66]: Sparta's are at 11°W.
 A charted radial now centers on the charted course, whatever the variation is today.
 
+Back course approaches (LOC BC) are tuned and flown as such [guide p. 63, 466]: the
+Selected Course is the localizer's front course, the autopilot arms and captures BC, there
+is no glideslope, and the pathway of synthetic vision is on the approach's side.
+The importer finds a localizer's frequency by its identifier. Back course and circling
+approaches had none, nor had the ILS approaches in Alaska, Hawaii and Puerto Rico; the LDA
+RWY 20R at KSNA had the ILS's. The bundled region is the same; the US tiles have this from
+their next build on.
+
 ## 0.15.0 — 2026-12-30
 
 ### Flying
