@@ -66,7 +66,7 @@ function tripGot(id){ tripSt().w[+auxField().slice(1)]=id; recall(id); return au
 function tripHere(){ if(mfdSoftInit().tripSel!=="WPTS")tripSelect("WPTS"); const f=auxField(); tripSt().w[f==="w1"?1:0]="P.POS"; if(f==="w0")auxNext(); }
 function drawTrip(c){ const m=mfdSoftInit(),st=tripSt(),t=tripCalc(),i=t.inp,wm=m.tripSel==="WPTS",dim=wm?"#606060":C.cyn;
  gbox(c,26,23,820,314,"INPUT DATA");
- const up=S.mfd.orient; S.mfd.orient="N-UP"; try{procMapPreview(c,34,40,255,282,t.way.way.length>1?t.way.way:[S],t.way.way.length>1?null:S,{full:true});}finally{S.mfd.orient=up;}
+ const up=S.mfd.orient; S.mfd.orient="N-UP"; try{procMapPreview(c,34,40,255,282,t.way.way.length>1?t.way.way:[S],t.way.way.length>1?null:S);}finally{S.mfd.orient=up;}
  {const mode=m.tripMode==="AUTO"?"AUTOMATIC":"MANUAL",w0=txtW(c,"PAGE MODE - ",14),x=577-(w0+txtW(c,mode,17))/2;auxLab(c,"PAGE MODE - ",x,47);txt(c,mode,x+w0,46,17,C.cyn);}
  LN(c,315,58,839,58,"#A0A0A0",1);LN(c,315,136,556,136,"#A0A0A0",1);LN(c,578,71,578,325,"#A0A0A0",1);
  auxLab(c,"FPL",315,77);auxVal(c,wm?"__":two(st.fpl),351,77,{on:auxOn("fpl"),col:dim}); // neither is there with waypoints [guide Fig 5-106]

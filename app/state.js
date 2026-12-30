@@ -1899,7 +1899,7 @@ const atkOpen=(unit,i)=>(atkRoom(i,true)||atkRoom(i,false))?numOpen(unit,"atk","
 // The segment of the plan a leg to waypoint i belongs to [guide Table 5-7]
 function fplSeg(i){ const L=aprLoaded(),{DEP,ARR}=S.proc.loaded; return L&&i>=L.missedStart?4:L&&i>=L.start?3:ARR&&i>=ARR.start&&i<=ARR.start+ARR.len?2:DEP&&i<DEP.start+DEP.len?0:1; }
 // The map pointer: moves over the map, which follows once it is near the edge [guide p. 144, 191; I]
-function mapFrame(){ const fpl=S.mfd.page==="FPL",up=S.mfd.orient==="N-UP"; if(ownMap())return S.mfd.ownMap; if(fpl)return S.mfd.fplView==="WIDE"?{cx:220,cy:505,h:686,box:[20,335,420,666]}:{cx:180,cy:470,h:686,box:[20,20,427,666]};
+function mapFrame(){ const fpl=S.mfd.page==="FPL",up=S.mfd.orient==="N-UP"; if(ownMap())return S.mfd.ownMap; if(fpl)return S.mfd.fplView==="WIDE"?{cx:220,cy:505,h:371,box:[20,335,420,666]}:{cx:180,cy:470,h:686,box:[20,20,427,666]};
  const[x,y,w,h]=navMapBox(); return{cx:x+w/2,cy:y+h*(up?1/2:2/3),h,box:[x+30,y+PTR_BOX_H+12,x+w-30,y+h-30]}; }
 // The nearest and waypoint pages have a map of their own: procMapPreview says where it has the airplane, and its scale
 const ownMap=()=>/^(NRST|WPT)/.test(S.mfd.page)&&S.mfd.ownMap&&S.mfd.ownMap.page===S.mfd.page;
