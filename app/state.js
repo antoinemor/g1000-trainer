@@ -319,7 +319,7 @@ function ptkStep(){ if(!S.ptk)return; const L=aprLoaded(),past=L&&legTo()>=L.sta
 function legTo(){ if(S.hold&&S.hold.active)return S.hold.idx??-1;
  return S.directTo?S.dtoIndex??-1:S.proc.vtf?fafIdx():S.fpl.length>1?S.fplActive+1:-1; }
 const onApproach=()=>{const L=aprLoaded(),i=legTo();return !!L&&S.proc.active&&!S.proc.missedActive&&i>=fafIdx()&&i<=L.mapIdx;}; // from the leg to the FAF until the MAP
-function xtkNm(){ if(hdgLeg())return 0; const from=S.directTo?(S.dtoFrom||{lat:S.lat,lon:S.lon}):(legFrom()||{lat:S.lat,lon:S.lon}); const to=activeDest(); return to?xtkFrom(from,to):0; }
+function xtkNm(){ if(hdgLeg())return 0; const from=legFrom()||{lat:S.lat,lon:S.lon}; const to=activeDest(); return to?xtkFrom(from,to):0; }
 function xtkFrom(from,to){ // DTO leg origin is position at activation, else XTK is identically 0
  const d13=distNm(from,{lat:S.lat,lon:S.lon})/3440, th13=brgTo(from,{lat:S.lat,lon:S.lon})*Math.PI/180, th12=brgTo(from,to)*Math.PI/180;
  return Math.asin(Math.sin(d13)*Math.sin(th13-th12))*3440; }
@@ -374,16 +374,20 @@ function centerCrs(){ // CRS push: bearing to the station, or the waypoint with 
  if(t)S.crs=Math.round(brgTo({lat:S.lat,lon:S.lon},t)); }
 function legFrom(){ const h=S.hold,d=activeDest();
  if(h&&h.active&&d)return destPt(d,holdInbound(h)+180,30);
- if(S.obsLeg&&d&&S.obsLeg.id===d.id)return destPt(d,S.obsLeg.crs+180,30); // the course set in OBS mode [guide p. 67]
+ const o=obsCourse(); if(o)return destPt(d,o.crs+180,30);
  if(S.directTo)return S.dtoFrom||null;
  if(S.proc.vtf&&aprLoaded()){ const f=wpt(aprLoaded().faf); // extended final course, 30 NM back [guide VTF]
   return f?destPt(f,finalCourse()+180,30):null; }
  return planPt(S.fplActive)||null; }
-function obsPress(){ const d=activeDest(); if(cdiLabel()!=="GPS"||!d)return false; // GPS and an active leg only [guide p. 67]
+// The course through the active waypoint in OBS mode, and what is left of it after [guide p. 67]
+function obsCourse(){ const d=activeDest(),l=S.obsLeg; return !d||S.hold&&S.hold.active?null:S.obs?{at:d,crs:S.crs,on:true}:l&&l.id===d.id?{at:d,crs:l.crs,on:false}:null; }
+// GPS and an active leg only [guide p. 67], not the final approach course [p. 629]: of an approach GPS flies, for Fig 2-26 has OBS to the MAP in TERM [I]
+const obsOk=()=>{const L=aprLoaded();return cdiLabel()==="GPS"&&!!activeDest()&&!hdgLeg()&&!(L&&L.service&&onApproach()&&legTo()>fafIdx());};
+function obsPress(){ const d=activeDest(); if(!S.obs&&!obsOk())return false;
  S.obs=!S.obs; if(!S.obs){S.obsLeg={id:d.id,crs:S.crs};_seq={key:legKey(),ahead:true};} // beyond the waypoint already: on to the next leg
  return true; }
 function obsLabel(){ return S.proc.susp||S.hold&&S.hold.active&&!S.hold.leaving||manLeg()?"SUSP":S.obs?"OBS":""; }
-function dtkLeg(){ if(S.directTo&&S.dtoCourse!=null)return S.dtoCourse; // manual DTO course [guide 5.5]
+function dtkLeg(){ const o=obsCourse(); if(o)return o.crs; if(S.directTo&&S.dtoCourse!=null)return S.dtoCourse; // manual DTO course [guide 5.5]
  if(hdgLeg())return activeDest().crs;
  const a=legFrom(),b=activeDest(); if(!b)return S.crs;
  return a?brgTo(a,b):brgTo({lat:S.lat,lon:S.lon},b); } // DTK is leg course, not bearing-to
@@ -396,10 +400,7 @@ function toFrom(){ const m=measured("toFrom"); if(m!==undefined)return m; const 
  const t=navStation(navIdx(lab)); if(!t)return "TO";
  return Math.abs(angDiff(brgTo({lat:S.lat,lon:S.lon},t),S.crs))<90?"TO":"FROM"; }
 function cdiDev(){ const m=measured("cdi"); if(m!==undefined)return m??0; const lab=cdiLabel();
- if(lab==="GPS"){ if(S.obs){ const d=activeDest(); if(!d)return 0;
-   // OBS: suspend sequencing, CRS knob selects course through active wpt
-   const dist=distNm({lat:S.lat,lon:S.lon},d),b=brgTo({lat:S.lat,lon:S.lon},d);
-   return clamp(-dist*Math.sin(angDiff(b,S.crs+180)*Math.PI/180)/cdiFullScale(),-1.25,1.25); }
+ if(lab==="GPS"){
   // xtkNm + = right of course; needle deflects toward the course (left),
   // so GPS dev sign is -xtk (VOR dev below is already needle-side).
   return clamp(-xtkNm()/cdiFullScale(),-1.25,1.25); }
