@@ -165,6 +165,12 @@ a.setState({ cdiSource: "GPS" });
   const gone = cdi(37.5, -104.65); v.setNavData({ points: [near[0]] }); A(cdi(37.5, -104.65) === gone, "none from farther than 130 NM"); v.destroy(); globalThis.Date = Now;
   const w = createG1000(), said = f => { try { f(); return ""; } catch (e) { return e instanceof TypeError ? e.message : "?"; } };
   A(/lat, lon/.test(said(() => w.setNavData({ points: [{ id: "X" }] }))) && /five/.test(said(() => w.setNavData({ obstacles: [1, 2] }))) && /bbox/.test(said(() => w.setNavData({ map: { meta: {} } }))) && /point/.test(said(() => w.setNavSource({}))), "nav data of the wrong shape is refused");
+  { // Tiles joined: an airspace that several of them have is there once.
+    const q = createG1000(), ring = [-105, 39.3, -104.6, 39.3, -104.6, 39.7, -105, 39.7], b = { id: "KAAA", name: "A", cls: "B", areas: [{ f: 0, c: 10000, r: ring }] }, d = { ...b, id: "KBBB", areas: [{ f: 0, c: 9000, r: ring }] };
+    q.setFlightPlan([]); q.setState({ lat: 39.5, lon: -104.8, alt: 6000, altTrue: 6000 });
+    const lines = (...airspace) => { let n = 0; q.setNavData({ points: near, map: { ...map, airspace } }); q.drawMFD(new Proxy(ctx2d(), { get: (o, k) => k === "stroke" ? () => { n++; } : o[k], set: (o, k, v) => { o[k] = v; return true; } })); return n; };
+    const one = lines(b), two = lines(b, d); A(two > one && lines(b, structuredClone(b)) === one && lines(b, d, structuredClone(b), structuredClone(d)) === two, "an airspace from several tiles is drawn once"); q.destroy();
+  }
   A(/localizer/.test(said(() => w.setNavData({ localizers: [{ apt: "KAAA", rwy: "18", freq: 110.3 }] }))), "and a localizer without its antenna, course and width");
   // A host's own airport maps: drawn at close range where its airport is, the wrong shape refused
   { const q = createG1000(), map = { at: [39.5, -104.8], twy: [["A", [0, 0, 400, 0, 0, 30, -400, 0]]], apron: [["", [0, 60, 300, 0, 0, 200, -300, 0]]], hot: [["1", [0, 0, 50, 0, 0, 50]]] };

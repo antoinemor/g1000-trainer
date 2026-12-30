@@ -6,6 +6,10 @@ Charts from a host one at a time: registerCharts({ CHARTS, image }) asks for
 a chart when it is looked at, blank while it is on its way.
 `examples/chart-server` has the FAA's for every airport. Off by default.
 
+US data tiles: an airspace is whole in every tile it touches. It was cut at
+the tile's edge, and the cut was drawn as a boundary. `setNavData({ map })`
+keeps one of an airspace that several joined tiles have.
+
 ## 0.15.0 — 2026-12-30
 
 ### Flying
