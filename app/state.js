@@ -1651,7 +1651,8 @@ function fplTurn(d,alt){ const rows=fplRows(); let i=fplAt();
  const r=rows[i]; S.fplHead=r.idx==null?r.key:null; if(r.idx!=null)S.fplCursor=r.idx; }
 // DTK and DIS as listed: dashes behind the airplane, what is left on the active
 // leg, the whole of a collapsed airway [guide p. 225, Fig 5-85]
-function legShown(r){ const i=r.idx,to=vnvFrom(); if(!(i>0)||i>=S.fpl.length)return null;
+const holdingAt=i=>!!(S.hold&&S.hold.active&&S.hold.idx===i); // its fix has dashes, the hold has the numbers [guide Fig 5-149]
+function legShown(r){ const i=r.idx,to=vnvFrom(); if(!(i>0)||i>=S.fpl.length||holdingAt(i))return null;
  if(to>=0&&i<to||to>=0&&i<=S.fplActive&&!S.directTo&&!S.proc.vtf)return null;
  const leg=k=>{const w=wpt(S.fpl[k]),q=k===to?{dis:distNm({lat:S.lat,lon:S.lon},w),dtk:Math.round(dtkLeg())}:legStats(k-1)||{dis:0,dtk:0};return w&&(w.hdg||w.kind==="MAN")?{...q,dtk:Math.round(w.crs),dis:w.kind==="MAN"?0:q.dis}:q;};
  let dis=0,cum=0; for(let k=r.from??i;k<=i;k++)dis+=leg(k).dis; for(let k=to>=0?to:1;k<=i;k++)cum+=leg(k).dis;
@@ -1670,9 +1671,9 @@ function invertPlan(){ if(aprLoaded())procRemoveApproach(); if(S.fpl.length<2)re
  const legs=[...S.fpl].reverse(); clearPlan(); S.fpl=legs; fplCursors(c=>{c.fplCursor=1;}); gpsCrs(); return true; }
 // Stored flight plans keep their airways and procedures, not their altitudes [guide p. 230]
 function planSave(){ const L=aprLoaded(),{DEP,ARR}=S.proc.loaded,copy=o=>o&&{...o};
- return{...S.fplName?{name:S.fplName}:{},alt:{...S.mfd.legAlt},atk:S.fpl.map(atkAt).filter(Boolean).map(copy),holds:[...S.hold&&S.hold.idx!=null&&!S.hold.once?[S.hold]:[],...S.holds].map(h=>({...h,active:false})),legs:L?[...S.fpl.slice(0,L.start),...ARR?[L.apt]:[]]:[...S.fpl],airways:S.airways.map(copy),DEP:copy(DEP),ARR:copy(ARR),APR:L&&{apt:L.apt,cifp:L.p.cifp,trans:L.trans}}; }
+ return{...S.fplName?{name:S.fplName}:{},atk:S.fpl.map(atkAt).filter(Boolean).map(copy),holds:[...S.hold&&S.hold.idx!=null&&!S.hold.once?[S.hold]:[],...S.holds].map(h=>({...h,active:false})),legs:L?[...S.fpl.slice(0,L.start),...ARR?[L.apt]:[]]:[...S.fpl],airways:S.airways.map(copy),DEP:copy(DEP),ARR:copy(ARR),APR:L&&{apt:L.apt,cifp:L.p.cifp,trans:L.trans}}; }
 function planLoad(p){ clearPlan(); S.fplName=p.name||""; for(const w of[...p.atk||[],...(p.DEP||{}).own||[],...(p.ARR||{}).own||[]])if(!wpt(w.id))WPTS.push({...w}); S.fpl=[...p.legs]; S.airways=(p.airways||[]).map(a=>({...a})); for(const k of ["DEP","ARR"])S.proc.loaded[k]=p[k]?{...p[k]}:null; fplCursors(c=>{c.fplCursor=Math.min(1,S.fpl.length);});
- if(p.APR)procApply("APR",p.APR.apt,procList(p.APR.apt,"APR").find(x=>x.cifp===p.APR.cifp),p.APR.trans); S.mfd.legAlt={...p.alt}; S.holds=(p.holds||[]).filter(h=>h.idx<S.fpl.length).map(h=>({...h})); gpsCrs(); return true; }
+ if(p.APR)procApply("APR",p.APR.apt,procList(p.APR.apt,"APR").find(x=>x.cifp===p.APR.cifp),p.APR.trans); S.mfd.legAlt={}; S.holds=(p.holds||[]).filter(h=>h.idx<S.fpl.length).map(h=>({...h})); gpsCrs(); return true; }
 const planName=p=>p&&p.name||[p&&p.legs[0],p&&p.legs.length>1&&p.legs[p.legs.length-1]].map(id=>id||"_____").join(" / ");
 // The Flight Plan Catalog: 99 places, a deleted plan leaves its own empty [guide p. 194, 212]
 const catUsed=()=>S.mfd.catalog.filter(Boolean).length;
@@ -1687,14 +1688,14 @@ function fplXml(p){ const V=planView(p).pts.filter(w=>!noFix(w)&&w.kind!=="ATK"&
  return `<?xml version="1.0" encoding="utf-8"?>\n<flight-plan xmlns="http://www8.garmin.com/xmlschemas/FlightPlan/v1">\n  <created>${new Date().toISOString().slice(0,19)}Z</created>\n  <waypoint-table>\n${V.filter(w=>!seen.has(w.id)&&seen.add(w.id)).map(w=>`    <waypoint><identifier>${esc(w.id)}</identifier><type>${type(w)}</type><country-code></country-code><lat>${w.lat.toFixed(6)}</lat><lon>${w.lon.toFixed(6)}</lon><comment></comment></waypoint>`).join("\n")}\n  </waypoint-table>\n  <route>\n    <route-name>${esc(planName(p).replace(/ \/ /g," ").replace(/_/g,"").slice(0,25))}</route-name>\n    <flight-plan-index>1</flight-plan-index>\n${V.map(w=>`    <route-point><waypoint-identifier>${esc(w.id)}</waypoint-identifier><waypoint-type>${type(w)}</waypoint-type><waypoint-country-code></waypoint-country-code></route-point>`).join("\n")}\n  </route>\n</flight-plan>\n`; }
 // A waypoint this data doesn't have comes in with its own place; one of the same name
 // somewhere else is renamed [guide p. 199]
-function fplParse(xml){ const un=s=>s.replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&amp;/g,"&").trim(),tag=(s,t)=>{const m=new RegExp("<"+t+"[^>]*>([^<]*)</"+t+">").exec(s);return m?un(m[1]):"";},map={};
+function fplParse(xml,said={}){ const un=s=>s.replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&amp;/g,"&").trim(),tag=(s,t)=>{const m=new RegExp("<"+t+"[^>]*>([^<]*)</"+t+">").exec(s);return m?un(m[1]):"";},map={};
  if(!/<flight-plan[\s>]/.test(xml))return null;
  for(const s of xml.match(/<waypoint>[\s\S]*?<\/waypoint>/g)||[]){ const id=tag(s,"identifier").toUpperCase(),lat=parseFloat(tag(s,"lat")),lon=parseFloat(tag(s,"lon")),at={lat,lon},own=hostNav()&&wptsFrom(id).find(w=>identOf(w.id)===id&&distNm(w,at)<=1)||wpt(id);
   if(!/^[A-Z0-9]{1,12}$/.test(id)||!(Math.abs(lat)<=90&&Math.abs(lon)<=180))continue; let to=own&&distNm(own,at)<=1?own.id:id;
-  if(own&&distNm(own,at)>1){let n=1;while(wpt(to=id.slice(0,5)+n)&&distNm(wpt(to),at)>1)n++;}
+  if(own&&distNm(own,at)>1){let n=1;while(wpt(to=id.slice(0,5)+n)&&distNm(wpt(to),at)>1)n++;said.renamed=true;}
   if(!wpt(to))WPTS.push({id:to,name:tag(s,"comment").slice(0,25),lat,lon,kind:"USER",freq:null}); map[id]=to; }
- const legs=(xml.match(/<route-point>[\s\S]*?<\/route-point>/g)||[]).map(s=>map[tag(s,"waypoint-identifier").toUpperCase()]).filter(Boolean).slice(0,99);
- return legs.length?{legs}:null; }
+ const pts=xml.match(/<route-point>[\s\S]*?<\/route-point>/g)||[],all=pts.map(s=>map[tag(s,"waypoint-identifier").toUpperCase()]).filter(Boolean),legs=all.slice(0,99);
+ if(said)Object.assign(said,{lost:all.length<pts.length,cut:all.length>99,only:!pts.length&&!!Object.keys(map).length}); return legs.length?{legs}:null; }
 // Work on a plan that is not the one being flown: it takes that one's place for the time
 // of `fn`, so everything that edits or reads the active plan does for a stored one too
 function inPlan(p,fn){ const keep={},mfd={},was={proc:{...S.proc},vnv:{...S.vnv},refs:{...S.refs},com:JSON.stringify(S.nav||null)},w=[...WPTS];
@@ -2143,8 +2144,9 @@ function timerEnt(){const T=S.timer,p=timerPrompt();T.expired=false;T.running=p=
 function dispAngle(a){return Math.round(wrap360(a+(S.setup.navAngle==="TRUE"?S.magvar:0)))||360;}
 // Headings, courses and bearings always have three digits [DA42NG guide 190-00962-04 p. 239: "hdg 008°"]
 function ang3(a){return String(Math.round(wrap360(a))||360).padStart(3,"0")+"°";}
+const tenths=v=>v>=99.95?String(Math.round(v)):v.toFixed(1);
 const U={
- dis:nm=>S.setup.disSpd==="KM/KPH"?(nm*1.852).toFixed(1)+"KM":nm.toFixed(1)+"NM",
+ dis:nm=>(S.setup.disSpd==="KM/KPH"?tenths(nm*1.852):tenths(nm))+(S.setup.disSpd==="KM/KPH"?"KM":"NM"), // tenths to 99.9, then whole [guide p. 250]
  spd:kt=>S.setup.disSpd==="KM/KPH"?Math.round(kt*1.852)+"KPH":Math.round(kt)+"KT",
  alt:ft=>S.setup.altVs==="M/M MIN"?Math.round(ft*0.3048)+"M":Math.round(ft)+"FT",
  vs:fpm=>S.setup.altVs==="M/M MIN"?Math.round(fpm*0.3048)+"M/MIN":Math.round(fpm)+"FPM",

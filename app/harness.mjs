@@ -2851,7 +2851,7 @@ console.log("ALL PASS (NRST/TMR)");
  S.mfd.catalog=[{legs:["KCDW","DOWDY","KTEB"]},{legs:["KCDW","GREKI","KHPN"]}];go("SAX","CMK","IGN");S.mfd.legAlt={1:5000};
  // 99 places: a deleted plan leaves its own empty, the next one stored goes there
  S.mfd.page="FPLCAT";S.mfd.catCursor=0;S.mfd.catEdit=false;A2(api.planName(S.mfd.catalog[0])==="KCDW / KTEB","named after its ends");soft("DELETE");key("ENT");A2(!S.mfd.catalog[0]&&S.mfd.catalog[1].legs[1]==="GREKI"&&api.catUsed()===1,"the others stay where they are");
- S.mfd.page="FPL";api.fplDo("Store Flight Plan","MFD");key("ENT");A2(S.mfd.catalog[0].legs[2]==="IGN"&&S.mfd.catalog[0].alt[1]===5000,"in the first empty place, with its altitudes");
+ S.mfd.page="FPL";api.fplDo("Store Flight Plan","MFD");key("ENT");A2(S.mfd.catalog[0].legs[2]==="IGN"&&!Object.keys(S.mfd.catalog[0].alt||{}).length,"in the first empty place, without its altitudes [guide p. 230]");
  S.mfd.page="FPLCAT";S.mfd.cursorOn=true;S.mfd.catCursor=0;small(1,4);A2(S.mfd.catCursor===4,"empty places can be chosen too");key("ENT");A2(!S.fmsAsk,"there is nothing to activate there");
  // Procedures in a stored plan leave the one being flown alone
  {S.mfd.catCursor=1;const was=live(),n=api.wpt("KHPN")&&1;soft("EDIT");soft("LD APR");A2(S.mfd.page==="PROC"&&S.procAirport==="KHPN"&&S.proc.into===1,"the loading page for its destination: "+S.procAirport);
@@ -4382,6 +4382,39 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
   turn(1,false);A(H().mode==="DIST","by distance");ent();digits("055");A(Math.abs(H().len-5.5)<.01&&H().field===4,"5.5 NM legs "+H().len);turn(1,false);A(H().turn==="LEFT","left turns");ent();digits("2130");A(H().efc==="2130"&&H().field===6,"EFC 21:30, then ACTIVATE? "+H().efc);ent();
   const h=S.hold;A(!H()&&S.directTo==="HUO"&&h&&h.fix==="HUO"&&h.course===270&&h.dir==="INBOUND"&&h.mode==="DIST"&&Math.abs(h.len-5.5)<.01&&h.turn==="LEFT"&&h.efc==="2130","direct to HUO with that hold, outside the plan: "+JSON.stringify(h&&[h.course,h.dir,h.mode,h.len,h.turn,h.efc]));}
  S.holdEdit=S.pfdMenu=S.dtoWin=S.hold=null;api.clearPlan();S.mfd.page=keep.page;delete keep.page;Object.assign(S,keep);console.log("ALL PASS (Direct-to window)");}
+// --- Stored plans, imports, the airway page, the pages' small things [guide p. 198-214, 230, 605, 628] ---
+{const keep=JSON.parse(JSON.stringify({lat:S.lat,lon:S.lon,gs:S.gs,alt:S.alt,altTrue:S.altTrue,cat:S.mfd.catalog,at:S.mfd.catCursor,page:S.mfd.page,cdiSource:S.cdiSource})),m=S.mfd,key=(k,p)=>api.rightKey(k,p),SK=()=>api.mfdSoftLabels().join("|"),small=(d,n=1)=>{for(;n--;)api.fmsTurn(d,false);},big=(d,n=1)=>{for(;n--;)api.fmsTurn(d,true);};
+ let clock=1.9e10;const see=()=>{api.setSimRate(1);globalThis.__glyphColorLog=[];const cb=rafCb;rafCb=null;if(cb)cb(clock+=2000);const l=globalThis.__glyphColorLog;globalThis.__glyphColorLog=null;return l;},shows=(...t)=>{const l=see().map(x=>x[0]);return t.every(s=>l.includes(s));};
+ const go=(...ids)=>{api.clearPlan();S.fmsAsk=S.awy=S.num=S.wpe=S.dtoWin=null;m.menu=null;S.fpl=ids;S.fplActive=0;S.gs=0;S.cdiSource="GPS";S.fmsUnit="MFD";S.fplAlt=S.vnv.edit=false;S.fplHead=null;m.fplView="NARROW";m.eis=null;m.chart=false;m.catEdit=false;S.mfdSoft=0;};
+ // Altitudes are not kept
+ go("KCDW","SAX","HUO");m.legAlt={1:4000};m.catalog=[];api.fplDo("Store Flight Plan","MFD");key("ENT");api.planLoad(m.catalog[0]);A(S.fpl.join()==="KCDW,SAX,HUO"&&!Object.keys(m.legAlt).length,"stored and activated: no altitudes [guide p. 230]");api.planLoad({legs:["KCDW","SAX"],alt:{1:5000}});A(!Object.keys(m.legAlt).length,"nor from one stored before");
+ // The airway page over a stored plan, its keys blank
+ m.catalog=[{legs:["KCDW","SAX","HUO"]}];m.catCursor=0;api.setMfdPage("FPLCAT");m.catEdit=true;m.catRow=api.planView(m.catalog[0]).rows.findIndex(r=>r.id==="HUO");m.cursorOn=true;A(api.awyOpen("MFD",0)&&S.awy.into===0,"Load Airway into it");A(shows("ENTRY","AIRWAY","EXIT","SEQUENCE","FPL - SELECT AIRWAY"),"the Select Airway page [guide Fig 5-64]");A(SK()==="|||||||||||","its keys are blank "+SK());
+ {const l=see().filter(x=>x[0]==="SAX");A(l.length>=2&&l.some(x=>x[4]>250&&x[3]<700),"the entry is first in the sequence "+l.length);}S.awy=null;m.catEdit=false;
+ go("KCDW","SAX","HUO");api.setMfdPage("FPL");S.fplCursor=2;m.cursorOn=true;api.awyOpen("MFD");A(SK()==="|||||||||||","nor over the active plan");S.awy=null;
+ // The offset while it is dialed: every place can be read
+ go("KCDW","SAX","HUO");S.gs=100;Object.assign(S,api.destPt(api.wpt("SAX"),135,10));api.setMfdPage("FPL");m.cursorOn=true;S.fplHead=null;S.fplCursor=2;api.atkOpen("MFD",2);small(1);{const h=see().filter(x=>x[0]==="HUO"&&x[4]<700),was=h.map(x=>x[1]).join();S.num=null;const lit=see().filter(x=>x[0]==="HUO").map(x=>x[1]).join();A(was!==lit,"the row is not lit under the number: "+was+" / "+lit);}
+ // Imports say what they are [guide p. 605]
+ {const x=api.fplXml({legs:["KCDW","SAX","KTEB"]}),take=t=>{S.fmsAsk=null;m.catalog=[];const ok=api.catTake(0,t),s=S.fmsAsk&&S.fmsAsk.text;S.fmsAsk=null;return[ok,s,m.catalog[0]];};
+  A(take(x)[1]==="Flight plan successfully imported.","all of it");
+  const lost=take(x.replace(/<waypoint><identifier>SAX[\s\S]*?<\/waypoint>/,""));A(lost[1]==="Flight plan partially imported."&&lost[2].legs.join()==="KCDW,KTEB",lost[1]);
+  const ren=take(x.replace(/(<identifier>SAX<\/identifier>[\s\S]*?<lat>)[\d.]+/,"$110.5"));A(ren[1]==="Flight plan successfully imported. One or more user waypoints renamed.",ren[1]);
+  const only=take(x.replace(/<route>[\s\S]*<\/route>/,""));A(only[1]==="File contained user waypoints only. User waypoints imported successfully. No stored flight plan data was modified."&&!only[2],only[1]);
+  const pt=/<route-point>[\s\S]*?<\/route-point>/.exec(x)[0],long=take(x.replace(pt,pt.repeat(120)));A(long[1]==="Too many points. Flight plan truncated."&&long[2].legs.length===99,long[1]);
+  A(take("no")[1]==="Flight plan import failed.","not a plan");A(!("lost" in (take(x)[2])),"only the plan is stored");for(const id of["SAX1","SAX2"]){const k=api.WPTS.findIndex(w=>w.id===id);if(k>=0)api.WPTS.splice(k,1);}}
+ // Its name can be changed for the file [guide p. 199]
+ m.catalog=[{legs:["KCDW","KTEB"]}];m.catCursor=0;api.setMfdPage("FPLCAT");m.catEdit=false;m.cursorOn=true;api.catExport();A(S.fmsAsk&&S.fmsAsk.name==="KCDW-KTEB","the file's name");big(-1);small(1);A(S.num,"large knob left, small knob: the name");for(const c of"ME")api.numType(c);S.num.ch.fill(" ",2);key("ENT");A(S.fmsAsk&&S.fmsAsk.name==="ME"&&!S.fmsAsk.onName,"changed, back to EXPORT: "+(S.fmsAsk&&S.fmsAsk.name));A(shows("ME.fpl"),"and shown");S.fmsAsk=null;
+ // Delete All from an empty place; not in flight, nor with nothing stored
+ m.catalog=[null,{legs:["KCDW","KTEB"]}];m.catCursor=0;S.gs=0;key("MENU");A(!m.menu.disabled.includes("Delete All")&&m.menu.disabled.includes("Delete Flight Plan"),"Delete All from an empty place [guide p. 214]");m.menu.idx=m.menu.items.indexOf("Delete All");key("ENT");A(S.fmsAsk&&/all/.test(S.fmsAsk.text),"it asks");key("ENT");A(!m.catalog.length,"all gone");key("MENU");A(m.menu.disabled.includes("Delete All"),"nothing to delete");m.menu=null;m.catalog=[null,{legs:["KCDW","KTEB"]}];S.gs=90;key("MENU");A(m.menu.disabled.includes("Delete All"),"nor in flight");m.menu=null;
+ // The catalog's safe altitude
+ S.gs=0;m.catalog=[{legs:["KCDW","SAX","HUO"]}];m.catCursor=0;{const l=see().map(x=>x[0]),i=l.indexOf("ENROUTE SAFE ALT");A(i>=0&&!l.includes("_____FT")&&l.some(s=>/^\d{4,5}FT$/.test(s)),"ENROUTE SAFE ALT "+l.filter(s=>/FT$/.test(s)));}
+ // Whole miles from 100 [guide p. 250]
+ A(api.U.dis(99.94)==="99.9NM"&&api.U.dis(100.2)==="100NM"&&api.U.dis(99.97)==="100NM"&&api.U.dis(540.4)==="540NM","tenths to 99.9, then whole miles "+[99.94,99.97,100.2,540.4].map(api.U.dis));
+ // No approach there
+ api.setMfdPage("PROC");S.proc.view="window";S.proc.option=3;api.entPress();{const none=api.WPTS.find(w=>w.kind==="APT"&&!api.procList(w.id,"APR").length).id;S.procAirport=none;S.proc.idx=0;A(shows("NONE"),none+": NONE [guide p. 628]");S.procAirport="KCDW";A(!shows("NONE"),"not where there are some");}
+ // An active hold: its fix has dashes, and only the pattern is flown [guide Fig 5-149, 5-150]
+ go("KCDW","SAX","HUO");Object.assign(S,api.destPt(api.wpt("SAX"),0,.5));m.legAlt={1:3000};api.loadHold("SAX",{course:300},1);A(api.legShown({idx:1}),"before: a course and a distance");api.enterHold(S.hold);A(api.legShown({idx:1})===null&&api.legShown({idx:2}),"in it: dashes, and the next leg as it is");api.clearPlan();
+ S.fmsAsk=S.awy=S.num=null;m.menu=null;m.catalog=keep.cat;m.catCursor=keep.at;api.setMfdPage("NAVMAP");m.page=keep.page;m.cursorOn=false;S.proc.view="window";for(const k of["lat","lon","gs","alt","altTrue","cdiSource"])S[k]=keep[k];console.log("ALL PASS (flight plan pages)");}
 
 // --- Flying the approach: SBAS, the minimums on the ALT knob, status box and messages ---
 {const a=S.afcs,keep=JSON.parse(JSON.stringify({afcs:S.afcs,lat:S.lat,lon:S.lon,hdg:S.hdg,trk:S.trk,alt:S.alt,altTrue:S.altTrue,vs:S.vs,pitch:S.pitch,roll:S.roll,tas:S.tas,ias:S.ias,gs:S.gs,throttle:S.throttle,windSpd:S.windSpd,cdiSource:S.cdiSource,crs:S.crs,altBug:S.altBug,demoAlt:S.demoAlt,refs:S.refs,timer:S.timer,setup:S.setup}));

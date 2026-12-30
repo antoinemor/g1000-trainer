@@ -978,7 +978,7 @@ function drawPlanWindow(c){const y=pfdWin(c,"FLIGHT PLAN"),L=aprLoaded(),rows=fp
   if(r.type==="hold"){winVal(c,"HOLD",37,yy,{on});winVal(c,ang3(dispAngle(r.course)),205,yy,{align:"r"});return winVal(c,S.hold&&S.hold.active&&S.hold.idx===r.of?U.dis(distNm(S,wpt(S.hold.fix)||S)):r.mode==="DIST"?U.dis(r.len):holdTime(r.len),284,yy,{align:"r"});}
   if(r.type==="header"){let x0=17;titleParts(r.label).forEach((s,k)=>{const pix=k===1?12:17,w=txtW(c,s,pix);if(on)rect(c,WIN.x+x0-2,yy-9,w+4,19,C.cyn);txt(c,s,WIN.x+x0,yy+(k===1?2:0),pix,on?C.blk:C.w);x0+=w+(k?3:0);});return;} // section titles white
   if(r.type==="blank")return winVal(c,"_____",x,yy,{on,w:120});
-  const st=legShown(r),[id0,ofs]=idParts(r.id);winVal(c,id0+(ptkAt(r.idx)?"-p":""),x,yy,{on,w:120});if(ofs)txt(c,ofs,WIN.x+x+5+txtW(c,id0,17),yy+1.5,14,on?C.blk:C.cyn);
+  const st=legShown(r),[id0,ofs]=idParts(r.id);winVal(c,id0+(ptkAt(r.idx)?"-p":""),x,yy,{on:on&&!(S.num&&S.num.key==="atk"),w:120});if(ofs)txt(c,ofs,WIN.x+x+5+txtW(c,id0,17),yy+1.5,14,on?C.blk:C.cyn);
   if(on&&numDraw(c,"atk",WIN.x+x+12+txtW(c,r.id,17),yy))return;
   if(legRole(r.idx))txt(c,legRole(r.idx),WIN.x+x+7+txtW(c,r.id,17),yy+1.5,14,on?C.blk:C.w);
   if(!r.idx)return;
@@ -1028,7 +1028,7 @@ function drawProcedures(c){const P=S.proc;
   return;}
  const kind={APR:"APPROACH",ARR:"ARRIVAL",DEP:"DEPARTURE"}[P.kind],y=pfdWin(c,kind+" LOADING"),p=procSel(),act=P.kind==="APR"&&S.procCursor===1;
  const on3=P.stage===3;
- [["AIRPORT",S.procAirport],[kind,p?p.name:"____"],
+ [["AIRPORT",S.procAirport],[kind,p?p.name:procList(S.procAirport,P.kind).length?"____":"NONE"],
   ...P.kind==="DEP"?[["RUNWAY",p?procRwy():"____"]]:[],["TRANSITION",procTrans()||"____"],...P.kind==="ARR"?[["RUNWAY",p?procRwy():"____"]]:[],
   ...P.kind==="APR"?[["MINIMUMS",null]]:[]]
   .forEach(([l,v],i)=>{winLab(c,l,7,y+36+32*i);if(v===null)return minsRow(c,112,y+36+32*i,292,on3?P.mf:-1,7,y+59+32*i,S.procAirport);const iaf=l==="TRANSITION"&&P.kind==="APR"&&p&&iafOf(p,procTrans())===procTrans(),on=P.stage===i;
