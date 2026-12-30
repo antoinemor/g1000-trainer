@@ -105,11 +105,15 @@ database; this repo is MIT), DEM-derived shores per terrain tile
 (the detection above). Generalisation, measured 2026-12-30:
 waterbodies of 0.1 km2 and up (the count and size roughly double at
 0.05), simplified to ~44 m (about a pixel at 5 NM range); a lake-rich
-tile is ~85-106 KB gzipped, a desert tile ~10 KB, against ~900 KB
-for its terrain tile. The whole tree gains roughly 20-30 MB
-(estimate from sampled tiles) and a 3x3 block a few hundred KB on
-first load, cached after. Narrow rivers remain Natural Earth
-centerlines; only wide rivers are polygons.
+tile is ~85-106 KB gzipped, a desert tile ~4-12 KB, against ~900 KB
+for its terrain tile. Measured over the whole 2026-12-24 nav set
+(715 tiles fetched 2026-12-30, none skipped, 233,931 rings): the
+tree gains 17.96 MB gzipped (+4.6% on 390 MB), median tile 6.3 KB
+(289 ocean/non-US tiles are empty and fall back to the wet mask),
+largest 309 KB (Yukon-Kuskokwim delta), and a 3x3 block a median
+~290 KB on first load (up to ~1.2 MB in Minnesota lake country),
+cached after. Narrow rivers remain Natural Earth centerlines; only
+wide rivers are polygons.
 
 Airport maps are per airport for the same reason procedures are: the
 whole FAA set is 277 airports, 2.1 MB (0.7 MB compressed), and the
@@ -162,8 +166,8 @@ update (or manually with the `tiles` dispatch input):
    publish; `build_tiles.py` repeats that coverage gate against the
    nav tiles actually emitted, refuses a missing `--water-dir`, and
    does not publish stale cached tiles outside the nav set). First
-   run queries every nav tile (~5 s a tile sampled, so of the order
-   of ten minutes 6-wide); after that the cache holds them and a
+   run queries every nav tile (measured 2026-12-30: all 715 in
+   5m46s 6-wide, none skipped); after that the cache holds them and a
    cycle fetches only new tiles. The download cache key is
    `us-tiles-v2-<cycle>`: the pre-water cache exact-hit by cycle and
    would never have saved water tiles fetched into it. A manual

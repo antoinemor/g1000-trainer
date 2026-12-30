@@ -42,7 +42,9 @@ under these outlines, so bays and sounds stay blue either way.
 
 Measured 2026-12-30: tile -76_40 (NJ/PA) 1,055 features, 1,307
 rings, 45k points, ~106 KB gzipped; -94_46 (Minnesota lakes)
-similar; a desert tile ~10 KB. Training only, NOT for navigation.
+similar; a desert tile ~4-12 KB. Whole 2026-12-24 nav set: 715
+tiles in 5m46s, none skipped, 233,931 rings, 17.96 MB gzipped as
+published. Training only, NOT for navigation.
 
 Usage: python3 tools/fetch_water.py --tiles LIST --out-dir DIR
 LIST is 'west south' lines, as for fetch_terrain.py --tiles.
