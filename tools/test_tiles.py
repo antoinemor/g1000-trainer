@@ -135,3 +135,31 @@ with tempfile.TemporaryDirectory() as td:
     river = tile["map"]["geo"]["rivers"][0]["p"]
     assert min(river[0::2]) >= -106.06 and max(river[0::2]) <= -103.94
 print("ALL PASS (tiles)")
+
+# publish_tiles.sh: same-cycle republish allowed only when additive
+# (every published file byte-identical), refused on any mutation.
+import subprocess
+with tempfile.TemporaryDirectory() as td:
+    bare = os.path.join(td, "remote.git")
+    subprocess.run(["git", "init", "-q", "--bare", bare], check=True)
+    def tree(name, files):
+        d = os.path.join(td, name); os.makedirs(d)
+        man = {"cycle": "2026-12-24", "files": {}}
+        for rel, data in files.items():
+            fp = os.path.join(d, rel); os.makedirs(os.path.dirname(fp), exist_ok=True)
+            open(fp, "wb").write(data)
+            man["files"][rel] = {"sha256": hashlib.sha256(data).hexdigest(),
+                                 "bytes": len(data)}
+        json.dump(man, open(os.path.join(d, "manifest.json"), "w"))
+        return d
+    script = os.path.join(os.path.dirname(__file__), "publish_tiles.sh")
+    pub = lambda d: subprocess.run(["bash", script, d, "2026-12-24", bare],
+                                   capture_output=True, text=True)
+    assert pub(tree("a", {"nav/x.json.gz": b"one"})).returncode == 0
+    assert pub(tree("b", {"nav/x.json.gz": b"one",
+                          "apt/KAAA.json.gz": b"map"})).returncode == 0, \
+        "additive republish allowed"
+    r = pub(tree("c", {"nav/x.json.gz": b"CHANGED",
+                       "apt/KAAA.json.gz": b"map"}))
+    assert r.returncode != 0 and "immutable" in r.stderr, r.stderr
+print("ALL PASS (tiles publish)")

@@ -29,8 +29,24 @@ if git clone -q --depth 1 --branch "$branch" "$remote" "$work/prev" 2>/dev/null;
       echo "data/$cycle already published identically; nothing to do"
       exit 0
     fi
-    echo "data/$cycle already published with a different manifest; refusing to overwrite an immutable cycle" >&2
-    exit 1
+    # Additive republish of the same cycle is safe (e.g. a new tile
+    # kind lands mid-cycle): every previously published file must be
+    # present byte-identical in the new manifest; clients cache by
+    # cycle+path, so nothing they hold changes meaning. Any mutated
+    # or dropped file still refuses.
+    if python3 - "$work/prev/data/$cycle/manifest.json" "$tiles/manifest.json" <<'PYEOF'
+import json, sys
+old = json.load(open(sys.argv[1]))["files"]
+new = json.load(open(sys.argv[2]))["files"]
+sys.exit(0 if all(new.get(k, {}).get("sha256") == v["sha256"]
+                  for k, v in old.items()) else 1)
+PYEOF
+    then
+      echo "data/$cycle republish is additive only; allowing"
+    else
+      echo "data/$cycle already published with a different manifest; refusing to overwrite an immutable cycle" >&2
+      exit 1
+    fi
   fi
   prev_cycle=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["cycle"])' \
     "$work/prev/data/manifest-latest.json" 2>/dev/null || true)
