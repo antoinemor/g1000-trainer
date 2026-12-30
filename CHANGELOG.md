@@ -56,6 +56,11 @@ With vectors to final the map has every leg from the FAF on, step-down fixes too
 The GPS CDI scale ramps between enroute, terminal and approach, over the miles the
 guide gives, where it jumped.
 
+The wind window is as in the guide's figure, with OFF beside OPTN 3; on the DA40
+OPTN 3 has head or tailwind and crosswind. On the Cessnas ISA is beside OAT. The
+baro alert flashes in light blue, COMP MIN is magenta, and the DME key is
+lit with its window.
+
 ## 0.14.0 — 2026-12-30
 
 FAA data of cycle 2026-12-24. New cycles are fetched, checked and proposed

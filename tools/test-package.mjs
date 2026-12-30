@@ -252,7 +252,7 @@ A(drawCalls > before, "render draws both displays (" + (drawCalls - before) + " 
   const w = createG1000();
   const arrows = (mode, patch) => { w.state.pfd.windMode = mode; w.setState({ hdg: 0, ...patch }); drawn.length = 0; w.drawPFD(ctx);
     return drawn.flatMap(([k, x, y], i) => (k === "translate" && x > 244 && x < 322 && y > 404 && y < 460 ? [[x, y, Math.round(drawn[i + 1][1] * 180 / Math.PI)]] : [])); };
-  A(JSON.stringify(arrows(1, { windDir: 260, windSpd: 20 })) === "[[262,423,0],[262,423,90]]", "OPTN 1: the two arrows cross, tailwind up, from the left to the right");
+  A(JSON.stringify(arrows(1, { windDir: 260, windSpd: 20 })) === "[[263,423,0],[263,423,90]]", "OPTN 1: the two arrows cross, tailwind up, from the left to the right");
   A(JSON.stringify(arrows(1, { windDir: 45, windSpd: 20 }).map(a => a[2])) === "[180,-90]", "OPTN 1: headwind down, from the right to the left");
   A(arrows(1, { windDir: 0, windSpd: 20 }).length === 1, "OPTN 1: no arrow for a component of zero");
   A(arrows(2, { windDir: 80, windSpd: 20 })[0][2] === 260 && arrows(3, { windDir: 80, windSpd: 20 }).length === 1, "OPTN 2 and 3: one arrow, the way the wind blows");
@@ -369,7 +369,7 @@ A(typeof globalThis.S === "undefined" && typeof globalThis.drawPFD === "undefine
   A(leg("#FF00FF") === "185,597,70,570", "turned as the Navigation Map is, 090 magnetic up [guide p. 141]: " + leg("#FF00FF"));
   S.mfd.panX = 50; S.pfd.insetPanY = 10;
   A(leg("#FF00FF") === "185,607,70,580", "moved by its own joystick, not by the MFD's");
-  A(!drawn.some(([k, , , x, y, w]) => k === "strokeRect" && x === 86.5 && y === 662.5 && w === 86), "the declutter level is in the softkey only [guide p. 156]");
+  A(drawn.some(([k, , , x, y, w]) => k === "strokeRect" && x === 86.5 && y === 662.5 && w === 86), "the ISA box, beside the OAT; the declutter level is in the softkey only [guide Fig 2-30, p. 156]");
 }
 
 // A replayed flight: what the host measured is shown, the rest is still worked out.

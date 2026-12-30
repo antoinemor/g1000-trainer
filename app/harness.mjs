@@ -543,7 +543,7 @@ api.onSoftkey("PFD",3);A(S.pfd.insetLayers.TRAFFIC===false,"INSET TRAFFIC off");
  A(P[3].join("|")==="||STBY|ON|ALT|GND|VFR|CODE|IDENT||BACK|ALERTS","XPDR page oracle");
  A(P[4].join("|")==="0|1|2|3|4|5|6|7|IDENT|BKSP|BACK|ALERTS","CODE page oracle");
  A(P[5][1]==="SNGL CUE"&&P[5][2]==="X POINTR"&&P[5][10]==="BACK","FD FRMT [E p19]");
- A(P[6][2]==="OPTN 1"&&P[6][3]==="OPTN 2"&&P[6][4]==="OPTN 3"&&P[6][6]==="OFF","WIND page [E p16]");
+ A(P[6][2]==="OPTN 1"&&P[6][3]==="OPTN 2"&&P[6][4]==="OPTN 3"&&P[6][5]==="OFF"&&!P[6][6],"WIND page: OFF beside OPTN 3 [guide Fig 1-17, 2-30]");
  A(P[7][5]==="METERS"&&P[7][7]==="IN"&&P[7][8]==="HPA","ALT UNIT [E p17]");
  A(P[8][5]==="360 HSI"&&P[8][6]==="ARC HSI","HSI FRMT [E p18]");}
 {const wc=globalThis.windComponents;
@@ -569,7 +569,7 @@ for(const exp of ["GPS","ADF","OFF","NAV1"]){api.onSoftkey("PFD",4);A(S.brgSrc[0
 for(const exp of ["GPS","ADF","OFF","NAV2"]){api.onSoftkey("PFD",6);A(S.brgSrc[1]===exp,"BRG2 cycle -> "+exp);}
 S.pfdSoft=2;api.onSoftkey("PFD",2);A(S.pfdSoft===6,"PFD config WIND -> WIND page");
 api.onSoftkey("PFD",4);A(S.pfd.windMode===3&&S.pfdSoft===6,"OPTN 3 stays on WIND page");
-api.onSoftkey("PFD",6);A(S.pfd.windMode===0&&S.pfdSoft===6,"WIND OFF stays on WIND page [E 255]");
+api.onSoftkey("PFD",5);A(S.pfd.windMode===0&&S.pfdSoft===6,"WIND OFF stays on WIND page [E 255]");
 api.onSoftkey("PFD",10);A(S.pfdSoft===2,"WIND BACK -> PFD config [E p12]");
 api.onSoftkey("PFD",0);A(S.pfdSoft===2,"config pos1 blank oracle (no FD FRMT)");
 api.onSoftkey("PFD",8);A(S.pfdSoft===7,"ALT UNIT page");
@@ -4478,6 +4478,18 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  {let done=0;for(const[ap,e]of Object.entries(api.PROCDB))for(const p of e.ARR||[]){if(done||!(p.trans||[]).length)continue;plan("KSYR",ap);const t=p.trans[0];if(!api.procApply("ARR",ap,p,t,false))continue;const R=S.proc.loaded.ARR,w=api.wpt(S.fpl[R.start]),n=api.wpt(S.fpl[R.start+1]),z=api.wpt(ap);if(!w||!n||api.distNm(w,z)<40||api.distNm(w,n)<3||api.distNm(api.destPt(w,api.brgTo(w,n),2),api.wpt(S.fpl[0])||z)<33)continue;done=1;
    api.activateLeg(R.start);const b=api.brgTo(w,n),v=[.02,.5,1.5].map(x=>at(api.destPt(w,b,x),b));A(v[0]>1.9&&Math.abs(v[1]-1.5)<.03&&v[2]===1,ap+" "+p.cifp+", past "+w.id+": "+v);}A(done===1,"an arrival that begins far out");}
  api.clearPlan();S.setup.cdiSel=sel;Object.assign(S,keep);console.log("ALL PASS (CDI scale)");}
+// --- Small things of the PFD: DME key, baro alert, COMP MIN, ISA [guide p. 23, 54-55, 71, 77, Fig 2-30] ---
+{const keep=JSON.parse(JSON.stringify({soft:S.pfdSoft,dme:S.pfd.dme,refs:S.refs,oat:S.oat,alt:S.alt,time:S.time,ba:!!S.baroAlert}));let clock=1.7e10;
+ const see=()=>{api.setSimRate(1);const p=S.paused;S.paused=true;globalThis.__glyphColorLog=[];const cb=rafCb;rafCb=null;if(cb)cb(clock+=2000);const l=globalThis.__glyphColorLog;globalThis.__glyphColorLog=null;S.paused=p;return l;},col=(l,re)=>(l.find(x=>re.test(x[0]))||[])[1];
+ S.pfdSoft=2;S.pfd.dme=true;A(globalThis.softState("PFD","DME")==="sel","DME is lit with its information window");S.pfd.dme=false;A(globalThis.softState("PFD","DME")==="","and not without");S.pfdSoft=0;
+ S.alt=1500;S.oat=15-1.98*1.5+7;A(see().some(x=>x[0]==="ISA")&&see().some(x=>x[0]==="+7°C"),"ISA +7: "+see().filter(x=>/°C/.test(x[0])).map(x=>x[0]));S.oat=15-1.98*1.5;A(see().some(x=>/^[+-]0°C$/.test(x[0])),"a zero has its sign");
+ S.baroAlert=true;S.time=100;const on=col(see(),/^29\.92$|^30\.|^29\./);S.time=100.5;const off=col(see(),/^29\.92$|^30\.|^29\./);A(on&&off&&on!==off,"the baro setting turns over, it does not go: "+[on,off]);S.baroAlert=keep.ba;
+ Object.assign(S.refs,{minsMode:"TEMP COMP",mins:1500,minsTemp:15,alert:"SHOWN"});const m=see().filter(x=>x[0]==="COMP MIN").length&&col(see(),new RegExp("^"+api.minsAlt()+"FT$"));A(m==="#FF00FF","COMP MIN is magenta "+m);S.refs.minsMode="BARO";A(col(see(),/^1500FT$/)==="#00FFFF","BARO MIN light blue");
+ // The DA40 has no ISA box, and its OPTN 3 is the arrow with head or tailwind and crosswind [DA40 guide p. 44, 65, 67]
+ {const was=S.acft?.id||S.aircraft||api.acft().id,wm=S.pfd.windMode;api.setAircraft("DA40");A(!see().some(x=>x[0]==="ISA"),"DA40: no ISA box");const wt=(d,sp,h)=>globalThis.windText(3,d,sp,h).join();
+  A(wt(0,20,0)==="H20,X0"&&wt(180,20,0)==="T20,X0"&&wt(90,20,0)==="H0,X20","DA40 OPTN 3: "+[wt(0,20,0),wt(180,20,0),wt(90,20,0)]);S.pfd.windMode=3;A(see().some(x=>/^[HT]\d+$/.test(x[0]))&&see().some(x=>/^X\d+$/.test(x[0])),"and drawn");
+  for(const id of["172S","182T"]){api.setAircraft(id);A(see().some(x=>x[0]==="ISA")&&!/[HX]/.test(wt(0,20,0)),id+": ISA box, OPTN 3 direction and speed");}S.pfd.windMode=wm;api.setAircraft(was);}
+ S.refs=keep.refs;S.pfdSoft=keep.soft;S.pfd.dme=keep.dme;for(const k of["oat","alt","time"])S[k]=keep[k];console.log("ALL PASS (small things of the PFD)");}
 
 // --- Flying the approach: SBAS, the minimums on the ALT knob, status box and messages ---
 {const a=S.afcs,keep=JSON.parse(JSON.stringify({afcs:S.afcs,lat:S.lat,lon:S.lon,hdg:S.hdg,trk:S.trk,alt:S.alt,altTrue:S.altTrue,vs:S.vs,pitch:S.pitch,roll:S.roll,tas:S.tas,ias:S.ias,gs:S.gs,throttle:S.throttle,windSpd:S.windSpd,cdiSource:S.cdiSource,crs:S.crs,altBug:S.altBug,demoAlt:S.demoAlt,refs:S.refs,timer:S.timer,setup:S.setup}));
