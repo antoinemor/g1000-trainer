@@ -1222,7 +1222,10 @@ function drawMapSymbol(c,p,x,y,scale,mapUp){
   c.strokeStyle=C.blk;c.lineWidth=1.5;c.stroke();
   if(svc)tabs(r+3.5,5,col);
   const mark=aptMark(p); if(mark){ // no runway in it [guide App F]
-   txt(c,mark,0,r*0.53,r*1.47,C.w,"c");}
+   // txt y is the centre of the cap ink: the mark sits on the disc
+   // centre, sized to sit inside it (was offset below centre and
+   // spilling out of the bottom of the disc).
+   txt(c,mark,0,0,r*1.1,C.w,"c");}
   else if(p.soft){ // soft-surface public [guide]: hollow circle centre
    c.beginPath();c.arc(0,0,r*0.42,0,7);c.strokeStyle=C.w;c.lineWidth=2;c.stroke();}
   else{c.save();c.beginPath();c.arc(0,0,r,0,7);c.clip();

@@ -2,6 +2,11 @@
 
 ## Next
 
+The R in a restricted (private) airport's map symbol is centred in
+the disc and sized to fit inside it, on the legacy and Perspective+
+maps. It was drawn below centre at a size that spilled out of the
+bottom of the disc; the H and ? marks share the fix.
+
 Water is back on the topography where the terrain comes from a host
 (the US tiles on the web trainer): the sea, lakes and wide rivers were
 painted the colour of sea-level ground, so the coast vanished inside

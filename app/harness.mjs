@@ -358,7 +358,17 @@ S.setup.clsD="ON";S.setup.clsB="ON";S.lat=40.895;S.lon=-74.30;S.alt=2500;
      return (...a)=>{if(k==="moveTo")moves.push(a);};},
     set(t,k,v){t[k]=v;return true;}});
   api.drawMapSymbol(rec,{kind:"APT",towered:true,svc:1,rwy:"04/22 4552FT"},0,0,1,0);
-  A(moves.length>=4,"serviced ticks drawn "+moves.length);}}
+  A(moves.length>=4,"serviced ticks drawn "+moves.length);
+  // The R/H/? mark is centred on the disc and fits inside it: txt y
+  // is the centre of the cap ink, so the call is at (0,0), not below.
+  globalThis.__glyphColorLog=[];
+  for(const ft of [3000,6000,11000])
+   api.drawMapSymbol(rec,{kind:"APT",towered:false,rstr:1,rwy:"x "+ft+"FT"},0,0,1,0);
+  const marks=globalThis.__glyphColorLog.filter(x=>x[0]==="R");
+  globalThis.__glyphColorLog=null;
+  A(marks.length===3&&marks.every(([, ,sz,x,y],i)=>
+   x===0&&y===0&&Math.abs(sz-[7.5,9.5,11.5][i]*1.1)<1e-9),
+   "restricted R centred in the disc, sized to fit "+JSON.stringify(marks));}}
 // Airport size classes [guide Table 5-2]: Large >=8100 ft (250),
 // Medium >=5000 ft or towered (150), Small <5000 non-towered (50).
 {const cls=api.aptSizeClass,rg=api.aptRangeNm;

@@ -4471,7 +4471,8 @@ function drawPerspMapSymbol(c, w, x, y, mapUpDeg) {
     c.strokeStyle = "#000"; c.lineWidth = 1.5; c.stroke();
     if (w.svc) tabs(r + 3.5, 5, col);
     if (w.rstr) { // Restricted (private) [App F]: R centred, no runway
-      mtxt(c, "R", 0, r * 0.53, r * 1.47, "#fff", "center");
+      // mtxt y is the centre of the cap ink, as legacy txt.
+      mtxt(c, "R", 0, 0, r * 1.1, "#fff", "center");
     } else if (w.soft) { // soft-surface public: hollow circle centre
       c.beginPath(); c.arc(0, 0, r * 0.42, 0, 7);
       c.strokeStyle = "#fff"; c.lineWidth = 2; c.stroke();
