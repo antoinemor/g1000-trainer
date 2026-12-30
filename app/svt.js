@@ -170,7 +170,7 @@ function svtRoute(){ const lab=cdiLabel(),sel=S.altBug;
  const own={lat:S.lat,lon:S.lon},slope=L&&vertGuided(L)&&["LPV","L/VNAV","LNAV+V"].includes(aprService(L))&&wpt(S.fpl[L.mapIdx])?svtGlide(L.p||{},wpt(S.fpl[L.mapIdx])):null;
  let gone=distNm(own,b0),a=legFrom()||(S.directTo?S.dtoFrom:null)||own;
  const last=to<0||obsLabel()||S.hold&&S.hold.active?to:L&&!S.proc.missedActive?L.mapIdx:S.fpl.length-1;
- for(let i=to,b=b0;b;){ if(b.kind==="ALT"&&!(L&&i>L.mapIdx))break; // a heading to an altitude isn't shown
+ for(let i=to,b=b0;b;){ if(b.hdg||b.kind==="ALT"&&!(L&&i>L.mapIdx))break; // a heading to an altitude isn't shown
   const end=gone,left=slope&&i>=fafIdx()&&i<=L.mapIdx?S.fpl.slice(i,L.mapIdx).reduce((n,id,k)=>n+distNm(planPt(i+k),planPt(i+k+1)),0):null,
    set=i>=0?L&&i>L.mapIdx?legAltAt(S.fpl.length-1)??legAltAt(i):vnvAlt(i)??(slope&&i===fafIdx()?legAltAt(i):null):null;
   out.push({a,b,col:out.length?C.w:C.mag,final:!!L&&i>=fafIdx()&&i<=L.mapIdx,left,

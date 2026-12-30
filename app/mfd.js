@@ -712,18 +712,19 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
  // inactive legs white, active leg magenta [guide]
  // Vectors to final: one line, the final approach course extended to the FAF
  const route=mapRoute,mine=p=>mapFocus&&p.id===mapFocus.id||(route?route.pts.some(q=>q.id===p.id):S.fpl.includes(p.id)||p.id===S.directTo);
- if(route){let was=null;for(const q of route.pts){const at=proj(q,cx,cy,scale,rot);if(was)LN(c,...was,...at,C.w,3);was=at;}} // white: it is not being flown [guide Fig 5-58, 5-65]
+ if(route){let was=null;for(const q of route.pts){const at=proj(q,cx,cy,scale,rot);if(was){if(q.hdg)c.setLineDash?.([10,7]);LN(c,...was,...at,C.w,3);if(q.hdg)c.setLineDash?.([]);}was=at;}} // white: it is not being flown [guide Fig 5-58, 5-65]
  const vtf=S.proc.vtf&&aprLoaded(),active=[],seg=fplSeg(Math.max(legTo(),1)),LA=aprLoaded(); // the active leg goes on top of any leg it lies along
- const way=(l,col,w)=>{const at=l.map(q=>proj(q,cx,cy,scale,rot));for(const[k,v]of[[col===C.mag?C.blk:"#8E9496",w+1.5],[col,w]])for(let i=1;i<at.length;i++)LN(c,...at[i-1],...at[i],k,v);};
+ const way=(l,col,w,dash)=>{const at=l.map(q=>proj(q,cx,cy,scale,rot));for(const[k,v]of[[col===C.mag?C.blk:"#8E9496",w+1.5],[col,w]]){if(dash)c.setLineDash?.([10,7]);for(let i=1;i<at.length;i++)LN(c,...at[i-1],...at[i],k,v);if(dash)c.setLineDash?.([]);}}; // a heading is dashed [guide Table 5-7]
+ const hdgTo=i=>!!(wpt(S.fpl[i])||{}).hdg;
  // The turn at a waypoint, its first half with the leg into it: none where it is flown over
- const arcAt=i=>{const w=planPt(i),b=planPt(i+1),a=S.directTo&&S.dtoIndex===i?legFrom():i>0&&planPt(i-1);if(!w||!a||!b||w.kind==="ALT"||b.kind==="ALT"||a.kind==="ALT"||LA&&i===LA.mapIdx||holdFor(i))return null;const t=turnArc(a,w,b);return t&&t.lead*scale>2?t.pts:null;};
+ const arcAt=i=>{const w=planPt(i),b=planPt(i+1),a=S.directTo&&S.dtoIndex===i?legFrom():i>0&&planPt(i-1);if(!w||!a||!b||noFix(w)||noFix(b)||noFix(a)||LA&&i===LA.mapIdx||holdFor(i))return null;const t=turnArc(a,w,b);return t&&t.lead*scale>2?t.pts:null;};
  const half=(i,second)=>{const t=arcAt(i),m=t&&(t.length-1)/2;return t?second?t.slice(m):t.slice(0,m+1):[planPt(i)];};
  if(!route){ if(vtf&&mapItemVisible(cfg.aviation.activeFpl,effNm))active.push([legFrom(),activeDest()]);
  if(ptkOn())for(let i=S.fplActive;i<ptkEnd();i++)way([wpt(S.fpl[i]),wpt(S.fpl[i+1])],C.w,1.5); // the original track [guide Fig 5-81]
  for(let i=0;i<S.fpl.length-1;i++){if(!planPt(i)||!planPt(i+1)||vtf&&i>=vtf.start-1&&i<vtf.mapIdx-1)continue;
   const l=[...i>0?half(i,true):[planPt(i)],...S.directTo&&S.dtoIndex===i+1?[planPt(i+1)]:half(i+1,false)];
-  if(i===S.fplActive&&!S.directTo){if(mapItemVisible(cfg.aviation.activeFpl,effNm))active.push(l);}else if(mapItemVisible(cfg.aviation.activeFpl,effNm))way(l,C.w,fplSeg(i+1)===seg?3:1.5);} // thin outside the part being flown [guide Table 5-7]
- for(const l of active)way(l,C.mag,3);
+  if(i===S.fplActive&&!S.directTo){if(mapItemVisible(cfg.aviation.activeFpl,effNm))active.push(Object.assign(l,{dash:hdgTo(i+1)}));}else if(mapItemVisible(cfg.aviation.activeFpl,effNm))way(l,C.w,fplSeg(i+1)===seg?3:1.5,hdgTo(i+1));} // thin outside the part being flown [guide Table 5-7]
+ for(const l of active)way(l,C.mag,3,l.dash);
  if(ptkOn())for(let i=S.fplActive+1;i<=ptkEnd();i++){const[x,y]=proj(planPt(i),cx,cy,scale,rot);c.beginPath();c.arc(x,y,3,0,7);c.lineWidth=2;c.strokeStyle="#FF9000";c.stroke();} }
  const dest=route?null:activeDest();
  if(S.directTo&&dest&&mapItemVisible(cfg.aviation.activeFpl,effNm))
@@ -959,8 +960,9 @@ function drawFPL(c){ if(S.awy&&S.awy.unit==="MFD")return drawAirwayPage(c);
    const i=r.idx,st=legShown(r),[id0,ofs]=idParts(r.id);let tw=cell(id0+(ptkAt(i)?"-p":""),x,y,{on:on&&!S.fplAlt,w:100});if(ofs)tw+=5+cell(ofs,x+tw+5,y+1.5,{pix:14,on:on&&!S.fplAlt});
    if(on&&numDraw(c,"atk",x+tw+12,y));
    if(legRole(i))txt(c,legRole(i),x+7+tw,y+1.5,14,on&&!S.fplAlt?C.blk:C.w);
-   if(i>0){cell(st&&st.dtk!=null?ang3(dispAngle(st.dtk)):"___°",cxD,y,{align:"c"});
-    cell(st?U.dis(S.mfd.fplCols==="CUM"?st.cum:st.dis):"____NM",cxDis,y,{align:"c"});}
+   if(i>0){const w=wpt(r.id)||{};if(w.hdg)txt(c,"hdg",cxD-32,y+1.5,14,C.w,"r"); // a heading [DA62 guide p. 210]
+    cell(st&&st.dtk!=null?ang3(dispAngle(st.dtk)):"___°",cxD,y,{align:"c"});
+    cell(st&&w.kind!=="MAN"?U.dis(S.mfd.fplCols==="CUM"?st.cum:st.dis):"____NM",cxDis,y,{align:"c"});}
    if(wide&&i>0){const ete=st?st.eteAll:0,ff=S.engine.ff,gal=st?Math.max(0,(S.engine.galRem??60)-ete*ff):0,go=st&&S.gs>5,mm=h=>{const s=Math.round(h*3600),p=n=>String(n).padStart(2,"0");return s>=3600?Math.floor(s/3600)+":"+p(Math.floor(s%3600/60)):p(Math.floor(s/60))+":"+p(s%60);}; // fuel and arrival are at the waypoint, the time is the leg's
     cell((go?U.fuel(gal)+"/"+(ff>.5?Math.floor(gal/ff)+":"+String(Math.floor(gal/ff%1*60)).padStart(2,"0"):"__:__"):"____GAL/__:__").replace("GAL","GL"),cxFuel,y,{align:"r"}); // gallons and hours left [guide Fig 5-87]
     cell(go?mm(cum?ete:st.ete):"__:__",cxEte,y,{align:"r"});
@@ -1185,8 +1187,8 @@ function drawPROC(c,look){
  } else {
   const kindName={APR:"APPROACH",ARR:"ARRIVAL",DEP:"DEPARTURE"}[P.kind];
   const p=procSel(),trans=procTrans(),rwy=procRwy();
-  const legs=p?P.kind==="APR"?procLegs(p,trans,P.kind):routeLegs(P.kind,p,trans,rwy):[];
-  const all=p&&P.kind==="APR"&&aprPreview(S.procAirport,p,trans),at=all?all.at:wpt,pts=all?all.pts:legs.map(at),h=all&&all.hold,hf=h&&wpt(h.fix),hl=h&&(h.mode==="DIST"?h.len:2*h.len); // a minute is some 2 NM
+  const route=p&&P.kind!=="APR"?routeWay(P.kind,p,trans,rwy,S.procAirport):[],legs=p?P.kind==="APR"?procLegs(p,trans,P.kind):route.map(w=>w.id):[];
+  const all=p&&P.kind==="APR"&&aprPreview(S.procAirport,p,trans),at=all?all.at:id=>route.find(w=>w.id===id)||wpt(id),pts=all?all.pts:route.length?P.kind==="DEP"?[wpt(S.procAirport),...route]:[...route,wpt(S.procAirport)]:legs.map(at),h=all&&all.hold,hf=h&&wpt(h.fix),hl=h&&(h.mode==="DIST"?h.len:2*h.len); // a departure from its airport, an arrival to it [guide Fig 5-68, 5-71]; a minute is some 2 NM
   const more=h?{also:[destPt(hf,holdInbound(h)+180,hl+1),destPt(hf,holdInbound(h),1)],over:(cx,cy,sc)=>drawHoldTrack(c,h,...proj(hf,cx,cy,sc,rotForOrient()),sc,rotForOrient())}:{};
   if(look)wptMap(c,null,pts.length>1?{legs:pts,...more}:{legs:[look.s]});else procMapPreview(c,0,0,588,686,pts,null,more);
   // The boxes of guide Fig 5-95 and 5-131, top to bottom; the field the cursor is on is a cyan bar
@@ -1208,11 +1210,12 @@ function drawPROC(c,look){
   else{field(1,kindName,147,name);const rw=p?rwy:"____",tr=trans||"____";list=147;
    field(2,P.kind==="DEP"?"RUNWAY":"TRANSITION",210,P.kind==="DEP"?rw:tr);field(3,P.kind==="DEP"?"TRANSITION":"RUNWAY",273,P.kind==="DEP"?tr:rw);}
   const seqH=look?647-seqY:apr?592-seqY:196;gbox(c,597,seqY,270,seqH,"SEQUENCE");
-  const seq=apr&&p?[...legs,...(p.climb?[p.climb[0]+"FT"]:[]),...p.missed||[]]:legs,sh=30,vis=apr||look?Math.floor((seqH-10)/sh):6,off=look?clamp(wptSt().at,0,Math.max(seq.length-vis,0)):0;
+  const seq=apr&&p||route.length?pts.map(w=>w.id):legs,sh=30,vis=apr||look?Math.floor((seqH-10)/sh):6,off=look?clamp(wptSt().at,0,Math.max(seq.length-vis,0)):0;
   if(look){wptSt().at=off;wptSt().seq=seq.length;if(on(4)&&seq[off])rect(c,X-2,seqY+13,txtW(c,seq[off],17)+4,20,C.cyn);}
   seq.forEach((id,i)=>{if(i<off||i>=off+vis)return;const y=seqY+23+sh*(i-off),a=i&&at(seq[i-1]),q=at(id); // course and distance [guide Fig 5-102]
    txt(c,id,X,y,17,look&&on(4)&&i===off?C.blk:C.cyn);const role=!apr?"":p.faf===id?"faf":p.map===id?"map":i<legs.indexOf(p.faf)&&id===iafOf(p,trans)?"iaf":"";if(role)txt(c,role,X+6+txtW(c,id,17),y+1.5,14,C.w);
-   if(a&&q&&a.lat!=null&&q.lat!=null){txt(c,ang3(dispAngle(brgTo(a,q))),775,y,17,C.cyn,"r");const d=U.dis(distNm(a,q)),n=d.replace(/[A-Z]+$/,""),u=d.slice(n.length);txt(c,u,853,y+1.5,14,C.cyn,"r");txt(c,n,853-txtW(c,u,14),y,17,C.cyn,"r");}});
+   if(q&&q.own){if(q.hdg)txt(c,"hdg",738,y+1.5,14,C.w,"r");txt(c,ang3(dispAngle(q.crs)),775,y,17,C.cyn,"r");}
+   else if(a&&q&&a.lat!=null&&q.lat!=null){txt(c,ang3(dispAngle(brgTo(a,q))),775,y,17,C.cyn,"r");const d=U.dis(distNm(a,q)),n=d.replace(/[A-Z]+$/,""),u=d.slice(n.length);txt(c,u,853,y+1.5,14,C.cyn,"r");txt(c,n,853-txtW(c,u,14),y,17,C.cyn,"r");}});
   winScroll(c,seqY+20,seqY+seqH-18,off,vis,seq.length,858);
   const choice=(t,i,x)=>{const sel=P.stage===4&&S.procCursor===i;if(sel)rect(c,x-3,603,txtW(c,t,17)+6,20,C.cyn);txt(c,t,x,613,17,sel?C.blk:C.cyn);};
   if(look){}

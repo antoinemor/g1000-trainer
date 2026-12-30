@@ -4163,9 +4163,9 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  S.fpl=["KTEB","SBJ","KBLM"]; S.fplActive=0; S.mfd.legAlt={};
  api.procApply("DEP","KTEB",api.procList("KTEB","DEP")[0],null,false,"RW24");
  api.procApply("ARR","KBLM",api.procList("KBLM","ARR").find(p=>p.cifp==="WAALK2"),null,false);
- A(S.fpl.join()==="KTEB,DAVIM,WENTZ,RUUDY,SBJ,WAALK,CSINO,HOGGS,PANZE,FALON,KBLM",
+ A(S.fpl.join().replace(/\u2060/g,"")==="KTEB,520FT,DAVIM,WENTZ,RUUDY,MANSEQ,SBJ,WAALK,CSINO,HOGGS,PANZE,FALON,MANSEQ,KBLM",
   "XC plan DP+STAR: "+S.fpl.join());
- A(api.pubAlt(2).v===1500&&api.vnvAlt(2)===null,"WENTZ DP altitude 1500 FT reference-only");
+ A(api.pubAlt(S.fpl.indexOf("WENTZ")).v===1500&&api.vnvAlt(S.fpl.indexOf("WENTZ"))===null,"WENTZ DP altitude 1500 FT reference-only");
  const star=["WAALK","CSINO","PANZE","FALON"],alts=[8000,7000,5000,5000];
  A(star.every((id,k)=>api.pubAlt(S.fpl.indexOf(id)).v===alts[k]&&api.vnvAlt(S.fpl.indexOf(id))===null
    &&api.vnvShown(S.fpl.indexOf(id)).small&&!api.vnvShown(S.fpl.indexOf(id)).used),
@@ -4194,6 +4194,7 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
   const vc=api.vnvCalc();
   if(vc&&S.afcs.pitchArmed==="VPTH"&&vc.timeToTod<=5/60){ // the next altitude set, and the descent acknowledged if it asks
    if(!S.vnv.ack)api.afcsPress("VNV"); if(S.altBug>vc.alt)api.setAltBug(vc.alt); }
+  if(api.obsLabel()==="SUSP"&&S.afcs.pitchCoupled==="ALT")api.suspPress(); // the STAR ends in vectors: the pilot goes on
   if(api.legTo()===S.fpl.indexOf("KBLM")&&api.distNm(S,api.wpt("KBLM"))<8)break; }
  const e=S.engine;
  A(Math.abs((S.time-t0)-frames*8/60)<1,"8x XC: "+frames+" frames = "+Math.round(S.time-t0)+" sim s");
@@ -4306,7 +4307,7 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
 
 // --- The approach preview: past the runway to the altitude, the missed approach and its hold [guide Fig 5-74, 5-98] ---
 {const bad=[],were=api.WPTS.length;let n=0,holds=0;for(const[ap,e]of Object.entries(api.PROCDB))for(const p of e.APR||[]){n++;const r=globalThis.aprPreview?.(ap,p,(p.trans||[])[0]||"VECTORS");if(!r){bad.push(ap+" "+p.name);continue;}
-  const ids=r.pts.map(q=>q&&q.id),want=[...p.climb?[p.climb[0]+"FT"]:[],...(p.missed||[]).filter(id=>api.wpt(id))],i=ids.indexOf(p.map);
+  const ids=r.pts.map(q=>q&&q.id),want=[...p.climb?[p.climb[0]+"FT"]:[],...(p.missed||[]).filter(id=>api.wpt(id))],i=ids.indexOf(p.map);for(let k=ids.length;k--;)if(r.pts[k]&&r.pts[k].hdg)ids.splice(k,1); // its headings aside
   if(i<0||want.join()!==ids.slice(i+1).join()||r.pts.some(q=>!q||q.lat==null))bad.push(ap+" "+p.name+" "+ids);
   if(p.hold&&api.wpt(p.hold.fix)){if(r.hold&&r.hold.fix===p.hold.fix)holds++;else bad.push(ap+" "+p.name+" hold");}}
  A(!bad.length&&n>250&&holds>250,n+" approaches previewed to the end, "+holds+" with their hold "+bad.slice(0,3).join(" | "));
@@ -4362,6 +4363,30 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
   api.activateLeg(i-1);at(api.destPt(w,api.brgTo(w,api.wpt("KEWR")),Math.max(1,far-33)),300,5000);fly(.2);const out=api.distNm(S,api.wpt("KEWR"));A(out>30&&S.phase==="TERM","leg to "+S.fpl[i]+", its last, "+Math.round(out)+" NM out: "+S.phase);
   if(S.fpl[i+1]){api.activateLeg(i);at(api.destPt(api.wpt("KEWR"),300,60),300,5000);S.fpl[i+1]="KALB";fly(.2);A(S.phase==="ENR","the leg after it: "+S.phase);}}
  api.clearPlan();const{afcs,refs,timer,setup,...rest}=keep;Object.assign(S,rest);Object.assign(S.afcs,afcs);Object.assign(S.refs,refs);Object.assign(S.timer,timer);Object.assign(S.setup,setup);api.setAltBug(keep.altBug);S.demoAlt=keep.demoAlt;console.log("ALL PASS (flying the approach)");}
+// --- Legs without a fix: headings, climbs, and those the pilot ends [guide p. 64, 194, 230, 248] ---
+{const a=S.afcs,keep=JSON.parse(JSON.stringify({afcs:S.afcs,lat:S.lat,lon:S.lon,hdg:S.hdg,trk:S.trk,alt:S.alt,altTrue:S.altTrue,vs:S.vs,pitch:S.pitch,roll:S.roll,tas:S.tas,ias:S.ias,gs:S.gs,throttle:S.throttle,windSpd:S.windSpd,cdiSource:S.cdiSource,altBug:S.altBug,demoAlt:S.demoAlt,crs:S.crs})),were=(api.clearPlan(),api.WPTS.length),ints=()=>api.WPTS.filter(w=>w.kind==="INT").length,ints0=ints(),clean=id=>String(id).replace(/\u2060/g,""),plan=()=>S.fpl.map(clean).join(" "),to=()=>clean(S.fpl[api.legTo()]),fly=(s,f)=>{for(let i=0;i<s*40&&!(f&&f());i++)api.stepSim(1/40);};
+ const dep=(ap,cifp,rwy,o={})=>{api.clearPlan();S.time=Math.ceil(S.time);S.fpl=[ap];S.fplActive=0;const p=api.PROCDB[ap].DEP.find(q=>q.cifp===cifp),w=api.wpt(ap);api.procApply("DEP",ap,p,(p.trans||[])[0]||null,false,rwy);api.activateLeg(0);const h=o.hdg||160;Object.assign(S,{lat:w.lat,lon:w.lon,hdg:h,trk:h,alt:(w.elev||0)+60,vs:0,pitch:5,roll:0,tas:85,ias:85,gs:85,throttle:1,windSpd:0,baro:29.92,cdiSource:"GPS",obs:false,seqSuspended:false,paused:false});S.altTrue=S.alt;api.setAltBug(4000);Object.assign(a,{fd:true,ap:true,cws:false,rollCoupled:"GPS",rollArmed:"",pitchCoupled:"VS",vsRef:700,pitchArmed:"ALTS",pitchArmedV:"",pitchArmed2:"",rollLost:"",pitchLost:""});return p;};
+ // Westchester runway 16: heading 163 to 800 feet, right to 320 for vectors
+ dep("KHPN","HPN8","RW16");A(plan()==="KHPN 800FT MANSEQ","KHPN HPN8 RW16: "+plan());const rows=api.fplRows().filter(r=>r.type==="wpt");A(rows.length===3,"three rows");
+ fly(3);A(to()==="800FT"&&Math.round(api.dtkLeg())===163&&globalThis.hdgLeg?.()===true&&api.xtkNm()===0,"first leg: heading "+Math.round(api.dtkLeg()));
+ fly(120,()=>to()==="MANSEQ");A(to()==="MANSEQ"&&S.alt>=800&&S.alt<860&&Math.abs(api.angDiff(163,S.hdg))<4,"at "+Math.round(S.alt)+" ft: "+to());let left=false;for(let i=0;i<40*90;i++){api.stepSim(1/40);if(S.roll<-3)left=true;}A(!left&&Math.abs(api.angDiff(320,S.hdg))<2,"a right turn to "+Math.round(S.hdg));
+ A(api.obsLabel()==="SUSP"&&to()==="MANSEQ"&&a.rollCoupled==="GPS","held until the pilot ends it: "+api.obsLabel());S.windSpd=25;S.windDir=230;fly(40);A(Math.abs(api.angDiff(320,S.hdg))<2&&Math.abs(api.angDiff(S.trk,S.hdg))>5,"a heading, not a track: "+Math.round(S.hdg)+", track "+Math.round(S.trk));S.windSpd=0;
+ A(api.suspPress()===false&&to()==="MANSEQ","nothing after it to go on to");S.fpl.push("KDXR");A(api.suspPress()===true&&to()==="KDXR"&&api.obsLabel()==="","SUSP: on to "+to());A(Math.abs(api.angDiff(api.dtkLeg(),api.brgTo(S,api.wpt("KDXR"))))<1,"direct from here");
+ // Newark: heading to 518 feet, then direct to a fix
+ dep("KEWR","PORTT4","RW22B",{hdg:218});A(/^KEWR 518FT BAGGA PORTT/.test(plan()),"KEWR PORTT4: "+plan());fly(90,()=>to()==="BAGGA");A(to()==="BAGGA"&&S.alt>=518&&globalThis.hdgLeg?.()===false,"then "+to());
+ // La Guardia: a heading until the course to the fix
+ dep("KLGA","GLDMN8","RW13",{hdg:134});A(/^KLGA INTRCPT KIWIE VOBOZ GLDMN MANSEQ$/.test(plan()),"KLGA GLDMN8: "+plan());fly(5);A(Math.round(api.dtkLeg())===134&&globalThis.hdgLeg?.()===true,"heading 134 first");fly(150,()=>to()==="KIWIE");A(to()==="KIWIE"&&Math.abs(api.angDiff(api.dtkLeg(),179))<2&&Math.abs(api.xtkNm())<.8,"onto the course "+Math.round(api.dtkLeg())+" to KIWIE, "+api.xtkNm().toFixed(2)+" off");fly(60);A(to()!=="KIWIE"||Math.abs(api.xtkNm())<.12,"and established");
+ // Every one of them loads, chains and cleans up
+ {const bad=[];let n=0;for(const[ap,e]of Object.entries(api.PROCDB))for(const k of["DEP","ARR"])for(const p of e[k]||[])for(const rw of Object.keys(p.rwys||{}).length?Object.keys(p.rwys):["ALL"]){n++;api.clearPlan();S.fpl=[ap];S.fplActive=0;api.procApply(k,ap,p,(p.trans||[])[0]||null,false,rw);if(S.fpl.some(id=>{const w=api.wpt(id);return!w||!isFinite(w.lat);})||new Set(S.fpl).size<S.fpl.length-1)bad.push(ap+" "+p.cifp+" "+rw+" "+plan());for(let i=1;i<S.fpl.length;i++)if(api.distNm(api.wpt(S.fpl[i-1]),api.wpt(S.fpl[i]))>400)bad.push(ap+" "+p.cifp+" far");}
+  api.clearPlan();A(n>120&&!bad.length,n+" departures and arrivals, by runway "+bad.slice(0,4).join(" | "));A(["RW11","RW16","RW29","RW34"].every(r=>api.PROCDB.KHPN.DEP.find(p=>p.cifp==="HPN8").rwys[r]),"a departure of headings only has its runways");A(api.WPTS.length===were,"none left among the waypoints: "+(api.WPTS.length-were));}
+ // The missed approach of Newark's ILS 22R: straight up, then a heading to the course to KILMA
+ {const p=api.PROCDB.KEWR.APR.find(q=>q.cifp==="I22R");api.clearPlan();S.fpl=["KEWR"];S.fplActive=0;api.procApply("APR","KEWR",p,"VECTORS",true);A(/RW22R INTRCPT KILMA$/.test(plan()),"KEWR ILS 22R: "+plan());api.procRemoveApproach();A(ints()===ints0,"removed with it");}
+ // A stored plan brings them back
+ {dep("KHPN","HPN8","RW16");const s=JSON.parse(JSON.stringify(api.planSave()));api.clearPlan();api.planLoad(s);A(plan()==="KHPN 800FT MANSEQ"&&api.wpt(S.fpl[1])&&api.wpt(S.fpl[2]),"stored and activated: "+plan());}
+ api.clearPlan();const{afcs,...rest}=keep;Object.assign(S,rest);Object.assign(S.afcs,afcs);api.setAltBug(keep.altBug);S.demoAlt=keep.demoAlt;{let clock=1.95e10;const see=()=>{api.setSimRate(1);globalThis.__glyphColorLog=[];const cb=rafCb;rafCb=null;if(cb)cb(clock+=2000);const l=globalThis.__glyphColorLog;globalThis.__glyphColorLog=null;return l.filter(x=>x[3]>590&&x[3]<700&&x[4]>200).map(x=>clean(x[0]));};
+ const list=(ap,kind,cifp)=>{api.clearPlan();S.fpl=[ap];api.setMfdPage("PROC");S.proc.view="load";S.proc.kind=kind;S.procAirport=ap;Object.assign(S.proc,{idx:api.procList(ap,kind).findIndex(p=>p.cifp===cifp),trans:0,rwy:0,stage:4,into:null});const l=see();return l.slice(l.indexOf("SEQUENCE")+1);};
+ const d=list("KEWR","DEP","PORTT4"),a=list("KSWF","ARR","TRESA2");A(d[0]==="KEWR","a departure's sequence starts at its airport [guide Fig 5-68]: "+d.slice(0,3));A(a.includes("KSWF")||a.length>=6,"an arrival's ends at it [Fig 5-71]: "+a.slice(0,8));S.proc.view="window";api.setMfdPage("NAVMAP");api.clearPlan();}
+ console.log("ALL PASS (legs without a fix)");}
 // --- VNV flown: what is captured, when it has to be acknowledged, and what the PFD shows [guide p. 72, 273-274, 451-454, 475, Table 2-2] ---
 {const keep=structuredClone({lat:S.lat,lon:S.lon,alt:S.alt,altTrue:S.altTrue,hdg:S.hdg,trk:S.trk,ias:S.ias,tas:S.tas,gs:S.gs,vs:S.vs,pitch:S.pitch,roll:S.roll,throttle:S.throttle,windSpd:S.windSpd,altBug:S.altBug,demoAlt:S.demoAlt,demoHdg:S.demoHdg,fpl:S.fpl,fplActive:S.fplActive,afcs:S.afcs,vnv:S.vnv,cdiSource:S.cdiSource,phase:S.phase}),legAlt=S.mfd.legAlt,a=S.afcs;
  const mine=[["VNVA",12],["VNVB",0],["VNVC",-25]].map(([id,nm])=>({id,name:id,kind:"FIX",lat:40.9+nm/60,lon:-74.3}));for(const w of mine)api.WPTS.push(w);

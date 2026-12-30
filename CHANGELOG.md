@@ -14,6 +14,11 @@ What is not set for the approach is in the Alerts Window from 15 NM of the FAF:
 not active, the frequency, the NAV on the CDI, the course. Loaded with only its
 airport in the plan, an approach is active: its first leg is.
 
+Procedures have their legs without a fix: headings and climbs to an altitude,
+headings to a course, and MANSEQ, which goes on until SUSP is pressed. They
+are dashed, HDG LEG is on the HSI, and departures that are vectors only are
+there. `addLegs` reads them from the FAA's file.
+
 ## 0.14.0 — 2026-12-30
 
 FAA data of cycle 2026-12-24. New cycles are fetched, checked and proposed
