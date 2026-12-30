@@ -31,6 +31,15 @@ US data tiles: an airspace is whole in every tile it touches. It was cut at
 the tile's edge, and the cut was drawn as a boundary. `setNavData({ map })`
 keeps one of an airspace that several joined tiles have.
 
+Magnetic variation follows the airplane: the World Magnetic Model 2025 where it is
+[guide p. 59], in place of 13°W everywhere. At Caldwell it is 12.3°W, in Los
+Angeles 11°E, so headings, courses and the legs that intercept a course are right
+there too. `setState({ magvar })` still sets one of your own; `null` hands it back.
+
+A VOR's needle, TO/FROM, bearing pointer and CRS push go by the station's own
+alignment, as its radials do [AIM 1-1-3; ARINC 424-18 5.66]: Sparta's are at 11°W.
+A charted radial now centers on the charted course, whatever the variation is today.
+
 ## 0.15.0 — 2026-12-30
 
 ### Flying

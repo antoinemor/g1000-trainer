@@ -26,6 +26,7 @@ const G=global.window.__G1000||global.__G1000; // main.js sets window.__G1000 on
 const api=global.__G1000||G; if(!api) throw new Error("no __G1000");
 const A=(cond,msg)=>{ if(!cond) throw new Error("ASSERT "+msg); console.log("ok -",msg); };
 // Click-to-start: load draws ONE static frame, no sim/rAF/claim until start
+api.S.magvar=-13; // one variation wherever the tests put the airplane, so their courses stay as written; the airplane's own is tested under "Magnetic variation"
 A(api.simStarted===false&&rafCb===null,"no autoplay on load: sim not started, no rAF queued");
 A(api.instancePaused()===true,"instance paused before start");
 api.instanceHeard({type:"claim",id:"other",ts:Date.now()+100000});
@@ -489,7 +490,7 @@ S.nav[0].a=115.7;A(api.cdiLabel()==="VOR1","VOR1 annunciation on VOR freq");
  A(near(S.crs,api.dtkLeg()),"GPS pointer = DTK "+S.crs);
  api.cdiCycle();S.crs=90;api.activateLeg(1);api.stepSim(1/40);
  A(S.crs===90,"FPL leg change leaves the VOR course "+S.crs);
- const push=()=>fire(findKnob("pfdUnit","CRS/BARO"),"click",{offsetX:39,offsetY:39});push();const sax=api.wpt("SAX");A(near(S.crs,api.brgTo(S,sax)),
+ const push=()=>fire(findKnob("pfdUnit","CRS/BARO"),"click",{offsetX:39,offsetY:39});push();const sax=api.wpt("SAX");A(near(S.crs,api.vorBrg(sax)),
   "CRS push: bearing to the tuned VOR "+S.crs);
  S.crs=90;api.cdiCycle();A(S.crs===90,"VOR2 same course");api.cdiCycle();
  A(near(S.crs,api.dtkLeg())&&!near(S.crs,90),"back on GPS: DTK "+S.crs);
@@ -5115,7 +5116,8 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  api.clearPlan();const{afcs,...o}=keep;Object.assign(S,o);Object.assign(a,afcs);console.log("ALL PASS (mock flights)");}
 
 // --- AFCS modes, flown [guide p. 445, 449, 459-464] ---
-{const a=S.afcs,keep=JSON.parse(JSON.stringify({afcs:S.afcs,lat:S.lat,lon:S.lon,hdg:S.hdg,trk:S.trk,alt:S.alt,altTrue:S.altTrue,vs:S.vs,pitch:S.pitch,roll:S.roll,tas:S.tas,ias:S.ias,gs:S.gs,throttle:S.throttle,windSpd:S.windSpd,windDir:S.windDir,cdiSource:S.cdiSource,crs:S.crs,hdgBug:S.hdgBug,iasBug:S.iasBug,nav:S.nav,altBug:S.altBug,demoAlt:S.demoAlt,demoHdg:S.demoHdg,mixture:S.mixture,aircraft:S.aircraft}));
+{S.magvar=-11; // as SAX is aligned
+ const a=S.afcs,keep=JSON.parse(JSON.stringify({afcs:S.afcs,lat:S.lat,lon:S.lon,hdg:S.hdg,trk:S.trk,alt:S.alt,altTrue:S.altTrue,vs:S.vs,pitch:S.pitch,roll:S.roll,tas:S.tas,ias:S.ias,gs:S.gs,throttle:S.throttle,windSpd:S.windSpd,windDir:S.windDir,cdiSource:S.cdiSource,crs:S.crs,hdgBug:S.hdgBug,iasBug:S.iasBug,nav:S.nav,altBug:S.altBug,demoAlt:S.demoAlt,demoHdg:S.demoHdg,mixture:S.mixture,aircraft:S.aircraft}));
  const fly=s=>{for(let i=0;i<s*40;i++)api.stepSim(1/40);},turn=(d,n)=>{for(let i=0;i<n;i++)api.hdgBugBy?api.hdgBugBy(d):S.hdgBug=(S.hdgBug+d+359)%360+1;},r1=x=>Math.round(x*10)/10;
  const at=(o={},m={})=>{api.clearPlan();S.time=Math.ceil(S.time);Object.assign(S,{lat:41.2,lon:-74.6,hdg:360,trk:360,alt:5000,altTrue:5000,vs:0,pitch:0,roll:0,tas:120,ias:108,gs:120,throttle:.55,mixture:1,windSpd:0,baro:29.92,cdiSource:"GPS",paused:false,ail:0,ele:0},o);S.altTrue=S.alt;S.demoAlt=S.alt;S.hdgBug=S.demoHdg=Math.round(S.hdg)||360;Object.assign(a,{fd:true,ap:true,cws:false,apr:false,rollCoupled:"HDG",rollArmed:"",pitchCoupled:"ALT",altRef:S.alt,pitchArmed:"",pitchArmedV:"",pitchArmed2:"",rollLost:"",pitchLost:""},m);fly(1);};
  for(const t of ["172S","182T"]){api.setAircraft?.(t);
@@ -5180,7 +5182,24 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  // APR on a VOR says VAPP, NAV says VOR
  {at({hdg:240,trk:240});Object.assign(S,api.destPt(api.wpt("SAX"),60,10));S.nav[0].a=115.7;S.cdiSource="VOR1";S.crs=240;const lab=()=>globalThis.rollModeText?.(a.rollCoupled)+"/"+(a.rollArmed?globalThis.rollModeText?.(a.rollArmed):"");
   api.afcsPress("APR");const w=lab();fly(.2);A(lab()==="VAPP/","APR on a VOR: "+w+" then "+lab());api.afcsPress("HDG");api.afcsPress("NAV");fly(.2);A(lab()==="VOR/","NAV: "+lab());}
- api.setAircraft?.(keep.aircraft);const{afcs,...rest}=keep;Object.assign(S,rest);Object.assign(S.afcs,afcs);api.setAltBug(keep.altBug);S.demoAlt=keep.demoAlt;api.clearPlan();console.log("ALL PASS (AFCS modes)");}
+ api.setAircraft?.(keep.aircraft);const{afcs,...rest}=keep;Object.assign(S,rest);Object.assign(S.afcs,afcs);api.setAltBug(keep.altBug);S.demoAlt=keep.demoAlt;api.clearPlan();S.magvar=-13;console.log("ALL PASS (AFCS modes)");}
+
+// --- Magnetic variation: the magnetic field model where the airplane is, and each VOR by its own alignment [guide p. 59; NOAA/BGS WMM2025; AIM 1-1-3] ---
+{const keep={lat:S.lat,lon:S.lon,hdg:S.hdg,trk:S.trk,cdi:S.cdiSource,crs:S.crs,f:S.nav[0].a,fpl:S.fpl.slice(),act:S.fplActive,mv:S.magvar},near=(a,b,d=.006)=>Math.abs(a-b)<d; api.clearPlan?.();S.directTo=null;
+ // NOAA's own test values for mid-2027: km up, latitude, longitude, declination
+ const noaa=[[8,62,53,19.39],[77,-68,-7,-16.19],[98,-5,159,7.79],[34,-29,-107,15.64],[60,27,65,1.85],[73,-72,95,-102.64],[96,-46,-85,17.93],[0,-13,-59,-17.49],[16,66,-178,.37],[72,-87,38,-65.44]];
+ const got=noaa.map(([km,la,lo])=>+api.magVariation(la,lo,km).toFixed(2));A(noaa.every((r,i)=>near(got[i],r[3])),"the model gives NOAA's test values "+got);
+ S.magvar=null; const at=(lat,lon)=>{Object.assign(S,{lat,lon});return S.magvar;},ny=at(40.875,-74.28),la=at(33.68,-117.87),den=at(39.86,-104.67);
+ A(ny<-12&&ny>-12.7&&la>10.8&&la<11.6&&den>7&&den<7.7,"it follows the airplane: "+[ny,la,den].map(x=>x.toFixed(1))+" at Caldwell, Orange County and Denver");
+ at(33.68,-117.87);A(near(api.brgTo({lat:33,lon:-118},{lat:34,lon:-118}),360-la,.02)&&near(api.destPt({lat:33,lon:-118},360-la,60).lon,-118,.002),"true north is "+(360-la).toFixed(1)+" magnetic there");
+ S.magvar=5;A(at(40.875,-74.28)===5,"one that is set stays, wherever the airplane goes");S.magvar=null;A(near(S.magvar,ny,.001),"until it is handed back");
+ // A VOR's radials are where the station has them, however old its alignment
+ const v=api.wpt("SAX"),mis=11+ny; Object.assign(S,api.destPt(v,60-mis,12));S.nav[0].a=v.freq;S.cdiSource="VOR1";S.crs=240; // 60 by the station's 11W
+ A(v.var==="11W"&&Math.abs(api.cdiDev())<.03&&api.toFrom()==="TO","on SAX's 060 radial, aligned 11W where the variation is "+(-ny).toFixed(1)+"W: needle "+api.cdiDev().toFixed(3));
+ S.crs=100;api.centerCrs();A(S.crs===240,"CRS pushed: 240 to the station, "+S.crs);
+ A(near(api.vorBrg(v),240,.2)&&near(api.brgTo(S,v),240-mis,.3),"its bearing pointer too, but not the GPS's to the same place");
+ A(near(api.vorBrg({...v,var:undefined}),api.brgTo(S,v),.3),"a station without one: by the variation");
+ S.magvar=keep.mv;Object.assign(S,{lat:keep.lat,lon:keep.lon,hdg:keep.hdg,trk:keep.trk,cdiSource:keep.cdi,crs:keep.crs,fpl:keep.fpl,fplActive:keep.act});S.nav[0].a=keep.f;console.log("ALL PASS (variation)");}
 
 { // A host's nav data, last here: it takes the place of the bundled data. Made up, around Denver.
  const M="\u2060",P=(id,kind,lat,lon,more={})=>({id,name:id.replace(M,"")+" "+kind,kind,lat,lon,...more}),see=()=>{globalThis.__glyphLog=[];const cb=rafCb;rafCb=null;if(cb)cb(clock+=2000);const l=globalThis.__glyphLog;globalThis.__glyphLog=null;return l.map(String);}; let clock=4e10; // after the terrain block's clock, or no frame is due
