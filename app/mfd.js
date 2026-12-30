@@ -1088,17 +1088,17 @@ function drawHoldAt(c){ // HOLD AT window [guide Fig 5-89, 5-90]
  if(fix){const gs=Math.max(S.gs||110,60),r=gs/3600/(3*Math.PI/180),len=h.mode==="DIST"?h.len:h.len*gs/60,inb=holdInbound(h),mid=destPt(destPt(fix,inb+180,len/2),inb+(h.turn==="RIGHT"?90:-90),r);let k=RANGE_STEPS.findIndex(R=>R>=686*(len+2*r)/170); // the whole hold, in the middle of its map
   procMapPreview(c,24,283,246,228,[fix],mid,{k:clamp(k,14,RANGE_STEPS.length-1),over:(cx,cy,sc)=>drawHoldTrack(c,h,...proj(fix,cx,cy,sc,rotForOrient()),sc,rotForOrient())});}
  gbox(c,19,541,256,40,"EXPECT FURTHER CLEARANCE");txt(c,"EFC TIME",26,564,14,C.w);if(!numDraw(c,"hefc",264,564,"r"))field(5,(h.efc?h.efc.slice(0,2)+":"+h.efc.slice(2):"__:__")+"UTC",264,564,"r");
- fmsBtn(c,h.here?"ACTIVATE?":"LOAD?",260,620,h.field===6,"r");
+ fmsBtn(c,h.here||h.dto?"ACTIVATE?":"LOAD?",260,620,h.field===6,"r");
  c.restore();}
 // The identifier as entered so far: the place being changed highlighted, the rest filled in by the unit
 function wpeText(c,e,q,x,y,pix){ const s=identOf((q&&q.id)||e.text).padEnd(6,"_").slice(0,6);let px=x;
  [...s].forEach((ch,i)=>{const cw=txtW(c,"0",pix),on=e.tab==null&&e.fac==null&&(i===e.pos||!e.text&&!q);if(on)rect(c,px-1,y-10,cw+1,20,C.cyn);txt(c,ch,px,y,pix,on?C.blk:C.cyn);px+=cw;});}
 const NO_DIS=()=>"____"+U.dis(0).replace(/[\d.]/g,"");
 // The city likewise
-function cityText(c,e,q,x,y,n){ const typed=e&&e.city; facText(c,typed?{...e,city:false}:null,{id:"-",name:q&&q.city||""},x,y,n); }
+function cityText(c,e,q,x,y,n,on){ const typed=e&&e.city; facText(c,typed?{...e,city:false}:null,{id:"-",name:q&&q.city||""},x,y,n,on&&!e); }
 // The facility's name, or what is entered of it so far; blank, a line of dashes [guide Fig 5-31]
-function facText(c,e,q,x,y,n){ const typed=e&&e.fac!=null&&!e.city,s=((q&&q.name||"").toUpperCase()||(typed?e.fac:"")||(q&&q.id?"":"_".repeat(21))).slice(0,n); if(typed)rect(c,x+txtW(c,s.slice(0,e.fpos),17)-1,y-10,txtW(c,"0",17)+1,20,C.cyn);
- txt(c,s,x,y,17,C.cyn); if(typed)txt(c,s[e.fpos]||"_",x+txtW(c,s.slice(0,e.fpos),17),y,17,C.blk); }
+function facText(c,e,q,x,y,n,on){ const typed=e&&e.fac!=null&&!e.city,s=((q&&q.name||"").toUpperCase()||(typed?e.fac:"")||(q&&q.id?"":"_".repeat(21))).slice(0,n); if(typed)rect(c,x+txtW(c,s.slice(0,e.fpos),17)-1,y-10,txtW(c,"0",17)+1,20,C.cyn);
+ if(on&&!e)rect(c,x-2,y-10,txtW(c,s,17)+4,20,C.cyn); txt(c,s,x,y,17,on&&!e?C.blk:C.cyn); if(typed)txt(c,s[e.fpos]||"_",x+txtW(c,s.slice(0,e.fpos),17),y,17,C.blk); }
 function wpeList(c,e,x,y){ const tabs=wpeTabs(),[name,l]=tabs[e.tab],vis=4,off=clamp(e.row-vis+1,0,Math.max(l.length-vis,0)),wd=133,h=167,m=x+wd/2;
  raised(c,x,y,wd,h);rect(c,x+8,y+8,wd-16,h-16,C.blk);rect(c,x+11,y+11,wd-22,h-22,null,C.w);
  for(const d of [-1,1])poly(c,[[m+d*46,y+31],[m+d*38,y+23],[m+d*38,y+39]],tabs[e.tab+d]?C.grn:"#505050");
@@ -1125,12 +1125,12 @@ function drawDtoWindow(c,q){ const w=q||wpt(S.dtoWin.id)||{id:"_____",name:"",no
  const own={lat:S.lat,lon:S.lon},dis=w.none?0:distNm(own,w),brg=w.none?0:brgTo(own,w);
  const field=(s,x,y,on,align)=>{const tw=txtW(c,s,17),x0=align==="r"?x-tw:x;if(on)rect(c,x0-3,y-18,tw+6,20,C.cyn);txt(c,s,x0,y-8,17,on?C.blk:C.cyn);};
  // The fields of guide Fig 5-51, top to bottom
- gbox(c,19,47,256,100,"IDENT, FACILITY, CITY");if(S.wpe&&S.wpe.use==="DTO"&&S.wpe.unit==="MFD")wpeText(c,S.wpe,q&&!q.none?q:null,26,69,17);else field(w.id,26,77,D.stage==="edit");if(!w.none)drawMapSymbol(c,w,112,69,.85);facText(c,S.wpe&&S.wpe.use==="DTO"&&S.wpe.unit==="MFD"?S.wpe:null,w,26,100,22);cityText(c,S.wpe&&S.wpe.use==="DTO"&&S.wpe.unit==="MFD"?S.wpe:null,w.none?null:w,26,131,22);if(!w.none)txt(c,wptRegion(w).replace(/_/g,""),132,69,17,C.cyn); // the region beside the symbol
+ gbox(c,19,47,256,100,"IDENT, FACILITY, CITY");if(S.wpe&&S.wpe.use==="DTO"&&S.wpe.unit==="MFD")wpeText(c,S.wpe,q&&!q.none?q:null,26,69,17);else field(w.id,26,77,D.stage==="edit");if(!w.none)drawMapSymbol(c,w,112,69,.85);facText(c,S.wpe&&S.wpe.use==="DTO"&&S.wpe.unit==="MFD"?S.wpe:null,w,26,100,22,D.stage==="fac");cityText(c,S.wpe&&S.wpe.use==="DTO"&&S.wpe.unit==="MFD"?S.wpe:null,w.none?null:w,26,131,22,D.stage==="city");if(!w.none)txt(c,wptRegion(w).replace(/_/g,""),132,69,17,C.cyn); // the region beside the symbol
  gbox(c,19,172,256,44,"VNV");if(!numDraw(c,"dalt",26,196))field(D.alt!=null?U.alt(D.alt):"_____FT",26,204,D.stage==="alt");if(!numDraw(c,"dofs",268,196,"r"))field((D.ofs||"+0")+"NM",268,204,D.stage==="ofs","r");
  gbox(c,19,241,256,232,"MAP");if(!w.none)procMapPreview(c,24,253,246,214,[w,w],w);
  gbox(c,19,498,256,44,"LOCATION");if(!w.none){lab(c,"BRG",26,530);val(c,ang3(dispAngle(brg)),62,530);lab(c,"DIS",132,530);val(c,U.dis(dis),169,530);}
  gbox(c,19,567,128,44,"COURSE");if(!numDraw(c,"dcrs",62,589))field(w.none?"___°":ang3(dispAngle(D.crs??brg)),62,597,D.stage==="crs");
- fmsBtn(c,"ACTIVATE?",164,589,D.stage==="activate","l");
+ fmsBtn(c,"ACTIVATE?",164,589,D.stage==="activate","l");fmsBtn(c,"HOLD?",268,640,D.stage==="hold","r"); // [guide Fig 5-51]
  c.restore();}
 // PROC — trainer layout, not invented:
 // Window: stream 0xfd088 panel 296 wide placed RIGHT (field x577,
