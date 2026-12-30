@@ -2817,6 +2817,7 @@ function setNavData(d){ const page=WPT_KIND[S.mfd.page]&&wptSel();
   Object.assign(NAVD,{points:true,region:d.region||null,cycle:d.cycle||null}); }
  if(d.procedures){for(const k of Object.keys(PROCDB))delete PROCDB[k];Object.assign(PROCDB,d.procedures);}
  for(const k of ["airways","mora","map","obstacles","markers","airportMaps"])if(d[k])NAVD[k]=d[k];
+ if(d.map){const has=new Set();NAVD.map={...d.map,airspace:d.map.airspace.filter(x=>{const k=JSON.stringify(x);return !has.has(k)&&has.add(k);})};} // tiles joined have the same airspace several times
  if(d.localizers)NAVD.localizers=d.localizers; // [] too: none of the host's, and none of the bundled region's either
  _locs=_airwayFixes=_arspc=_apts=svt.aptKey=null; for(const w of used)if(!wpt(w.id))WPTS.push(w);
  if(page)S.wptCursor=Math.max(wptRows(S.mfd.page).findIndex(w=>w.id===page.id),0); }

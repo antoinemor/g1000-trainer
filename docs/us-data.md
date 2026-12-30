@@ -54,6 +54,11 @@ lat [40,42). Longitude wraps: the Aleutians straddle ±180, so the
 3×3 block across the seam. Guam/Marianas (east longitude) are out of
 scope and reported by the builder, not silently dropped.
 
+Map geometry is clipped to its tile, but an airspace is whole in every
+tile it touches: its outline is drawn, and the edge of a cut would be a
+boundary that isn't there. Tiles joined for `setNavData({ map })` then
+have the same airspace several times; the package keeps one.
+
 Duplicate identifiers keep the U+2060 scheme from `docs/embedding.md`:
 the first point of a name is plain, the rest marked, and procedure /
 airway references are rewritten to the nearest point of that name.
@@ -160,7 +165,7 @@ lists it.
   Actions could not open a PR (both fixed; docs/data-updates.md);
   the tile tree came to 660 MB before terrain because whole map
   rings/airways were duplicated into every tile in their bbox
-  (3988 nav tiles) — geometry is now clipped per tile and airways
+  (3988 nav tiles) — map geometry is now clipped per tile and airways
   go to segment-crossed tiles only; USGS 502/504s on antimeridian/
   ocean terrain boxes, so terrain fetch wraps longitude, retries,
   runs 6-wide, and skips (with a warning and a >10% refusal) tiles
