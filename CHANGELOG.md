@@ -2,6 +2,25 @@
 
 ## Next
 
+Wing flaps, all three airplanes: the quadrant gains the type's own
+selector (Cessna slotted lever UP/10/20/FULL with the scale pointer
+following the surfaces; DA40 UP/T/O/LDG switch with its position
+lights, two lit while travelling), F / Shift+F steps a detent, and
+the surfaces take seconds to travel. Detents, Vfe and stall speeds
+are the handbook's (172S 110/85 KIAS, Vs 48/40; 182T 140/120/100,
+51/41; DA40 T/O 108 / LDG 91, 52/51/49); transit time and the
+drag/lift/pitch coefficients are synthetic [U]. Extending full flap
+at cruise power balloons a few hundred fpm and costs about 15 KIAS
+at the same throttle in altitude hold; holding 65 KIAS down 500 fpm
+in a 172S takes throttle 0.12 clean, 0.23 full flap. The stall
+break now keys on IAS (Vs is KIAS), so it arrives at a higher TAS
+at altitude. Overspeed past Vfe is flagged on the selector — the
+G1000 itself has no flap annunciation, so none is invented. GA
+retracts one notch, like the balked-landing checklist. Package:
+setState({flaps}) snaps to a detent and travels, {flapPos} starts
+configured; aircraft configs may carry a flaps block (or none, for
+the clean model).
+
 Instructor slew: reposition to a named fix/airport (altitude, heading, IAS), lat/lon, a runway threshold lineup, or FAF/downwind/hold/cruise/missed presets, from the instructor panel.
 
 The altitudes of class B, C and D are no longer printed on the maps: the unit
