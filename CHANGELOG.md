@@ -1,5 +1,11 @@
 # Changelog
 
+## Next
+
+Charts from a host one at a time: registerCharts({ CHARTS, image }) asks for
+a chart when it is looked at, blank while it is on its way.
+`examples/chart-server` has the FAA's for every airport. Off by default.
+
 ## 0.15.0 — 2026-12-30
 
 ### Flying

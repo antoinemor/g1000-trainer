@@ -13,4 +13,5 @@ Only through a host's own weather server (examples/weather-server), and
 none of it in this repository: temporary flight restrictions, FAA
 (tfr.faa.gov); air reports, NOAA/NWS Aviation Weather Center; icing and
 turbulence, NOAA/NCEP Domestic Aviation Forecast System (US Government
-works).
+works). Likewise the charts of every airport, FAA d-TPP, through a host's
+own chart server (examples/chart-server).
