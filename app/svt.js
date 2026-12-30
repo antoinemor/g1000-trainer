@@ -170,7 +170,7 @@ function svtRoute(){ const lab=cdiLabel(),sel=S.altBug;
  const own={lat:S.lat,lon:S.lon},slope=L&&vertGuided(L)&&["LPV","L/VNAV","LNAV+V"].includes(aprService(L))&&wpt(S.fpl[L.mapIdx])?svtGlide(L.p||{},wpt(S.fpl[L.mapIdx])):null;
  let gone=distNm(own,b0),a=legFrom()||(S.directTo?S.dtoFrom:null)||own;
  const last=to<0||obsLabel()||S.hold&&S.hold.active?to:L&&!S.proc.missedActive?L.mapIdx:S.fpl.length-1;
- for(let i=to,b=b0;b;){ if(b.kind==="ALT"&&!(L&&i>L.mapIdx))break; // a heading to an altitude isn't shown
+ for(let i=to,b=b0;b;){ if(b.hdg||b.kind==="ALT"&&!(L&&i>L.mapIdx))break; // a heading to an altitude isn't shown
   const end=gone,left=slope&&i>=fafIdx()&&i<=L.mapIdx?S.fpl.slice(i,L.mapIdx).reduce((n,id,k)=>n+distNm(planPt(i+k),planPt(i+k+1)),0):null,
    set=i>=0?L&&i>L.mapIdx?legAltAt(S.fpl.length-1)??legAltAt(i):vnvAlt(i)??(slope&&i===fafIdx()?legAltAt(i):null):null;
   out.push({a,b,col:out.length?C.w:C.mag,final:!!L&&i>=fafIdx()&&i<=L.mapIdx,left,
@@ -244,10 +244,14 @@ function svtTraffic(c,cam){ for(const t of trafficTargets()){ if(t.alt==null||t.
   if(t.kind==="TA"){c.beginPath();c.arc(0,0,11,0,7);c.fillStyle=C.yel;c.fill();}
   else poly(c,[[0,-12],[10,0],[0,12],[-10,0]],t.kind==="PA"?C.w:null,C.w,1.5); c.restore(); } }
 
-// --- Terrain-SVS forward looking alerts [guide p. 385-388] ---
-// Clearance needed by distance from the nearest runway: level, or descending [Fig 6-135]
+// --- Terrain-SVS, or TAWS-B where it is installed, which takes its place [guide p. 380-401]; without terrain data only
+// the colors of Terrain Proximity [p. 372] ---
+const terSys=()=>svt.state==="none"?{name:"Terrain Proximity",page:"TERRAIN PROXIMITY",key:null}:S.tawsB?{name:"TAWS",page:"TAWS-B",ann:"TAWS",long:"TAWS"}:{name:"Terrain-SVS",page:"TERRAIN-SVS",ann:"TER",long:"TERRAIN"};
+// Clearance needed by distance from the nearest runway: level, or descending [Fig 6-135, 6-148]
 const FLTA=[[[.5,0],[2,175],[23,700]],[[.5,0],[2,120],[17.3,500]]];
-function fltaNeed(nm,down){ const t=FLTA[down?1:0]; let a=t[0]; if(nm<=a[0])return 0; for(const b of t.slice(1)){if(nm<=b[0])return a[1]+(b[1]-a[1])*(nm-a[0])/(b[0]-a[0]);a=b;} return a[1]; }
+function fltaNeed(nm,down){ return nm<=.5?0:lineAt(FLTA[down?1:0],nm); }
+// A limit drawn as straight lines, y at x; past its ends that of the end
+function lineAt(t,x){ let a=t[0]; if(x<=a[0])return a[1]; for(const b of t.slice(1)){if(x<=b[0])return a[1]+(b[1]-a[1])*(x-a[0])/(b[0]-a[0]);a=b;} return a[1]; }
 const svtRwys=()=>svtApts().flatMap(w=>((svt.db.runways||{})[w.id]||[]).map(r=>({w,r})));
 function fltaInhibited(rwys=svtRwys()){ if(S.terInh)return true; const L=aprLoaded(),own={lat:S.lat,lon:S.lon};
  return rwys.some(({w,r})=>{const p={lat:r[1],lon:r[2]},q={lat:r[5],lon:r[6]},len=distNm(p,q),x=Math.cos(angDiff(brgTo(p,own),brgTo(p,q))*RAD)*distNm(p,own);
@@ -261,24 +265,83 @@ function fltaCheck(){ if(S.gs<30||!svtIn(S)||svt.state!=="ready"||gpsLost())retu
   if(near<=.5&&z-svtGround(p)<100)return null; // onto a runway: no clearance is needed there [Fig 6-135]
   let kind=null,at=p,over=0; for(const s of[0,-1,1]){const q=s?destPt(p,S.trk+90*s,wide):p,g=svtGround(q);if(z-g<need&&(need>0||z<g)&&g>over){kind="TERRAIN";at=q;over=g;}}
   const o=towers.find(o=>distNm(p,o)<wide+S.gs/3600&&z-o.top<need); if(o){kind="OBSTACLE";at=o;over=o.top;}
-  if(kind)return{level:t<=30?"WARNING":"CAUTION",kind,at,nm:distNm(own,at),need:Math.max(need,50),impact:z<over}; }
+  if(kind)return{level:t<=30?"WARNING":"CAUTION",kind,at,nm:distNm(own,at),need:Math.max(need,50),impact:z<over,below:S.altTrue<over}; }
  return null; }
+// The words of an alert: on the PFD and the maps, and in the pop-up [Table 6-18; for TAWS-B Table 6-22, the default ones
+// of an installation]. "Below": the airplane is under what is ahead, an imminent impact [p. 386, 396]
+const TAWS_SAYS={EDR:{WARNING:"PULL-UP",CAUTION:"SINK RATE"},PDA:{CAUTION:"TOO LOW - TERRAIN"},NCR:{CAUTION:"DON'T SINK"}};
+function terSays(a){ if(!S.tawsB)return a.level+" - "+a.kind; if(TAWS_SAYS[a.kind])return TAWS_SAYS[a.kind][a.level]; const T=a.kind;
+ if(a.level==="WARNING")return T+(a.below?" AHEAD":"")+" - PULL-UP"; return !!a.below===(T==="TERRAIN")?T+" AHEAD":"CAUTION - "+T; }
+const terWord=a=>S.tawsB&&a.level==="WARNING"?"PULL UP":"TERRAIN";
+// TAWS-B's own alerts. Limits read off its figures, which are TSO-C151b's: height above the ground by descent rate, height
+// above the destination by distance, height by altitude lost or sink rate after takeoff [Fig 6-147, 6-149, 6-151, 6-152]
+const EDR={WARNING:[[1360,50],[2380,1180],[4900,2440],[12000,4400]],CAUTION:[[1330,50],[2380,1480],[4900,3060],[12000,5500]]},
+ PDA=[[.5,0],[1,115],[2,205],[3,262],[4,308],[5,350],[7,375],[9,405],[11,443],[13,497],[14,540],[14.8,610],[15,700]],NCR_LOSS=[[50,10],[700,70]],NCR_SINK=[[50,75],[700,500]];
+function edrCheck(h,sink){ if(h<=50)return null; for(const level of["WARNING","CAUTION"])if(sink>=EDR[level][0][0]&&h<lineAt(EDR[level],sink))return level; return null; }
+const terDest=()=>{const L=aprLoaded(),id=S.directTo||L&&L.apt||S.fpl[S.fpl.length-1],w=id&&wpt(id);return w&&w.kind==="APT"?w:null;};
+const svtEnds=w=>((svt.db&&svt.db.runways||{})[w.id]||[]).flatMap(r=>[{lat:r[1],lon:r[2],ft:r[3]},{lat:r[5],lon:r[6],ft:r[7]}]);
+function tawsCheck(){ if(S.gs<30||!svtIn(S)||svt.state!=="ready"||gpsLost())return null; const own={lat:S.lat,lon:S.lon},h=S.altTrue-svtGround(own),sink=-S.vs,at=own,edr=edrCheck(h,sink),
+  flta=fltaCheck(),D=svt.dep; if(edr==="WARNING")return{level:edr,kind:"EDR",at,nm:0}; if(flta&&flta.level==="WARNING")return flta;
+ // After takeoff: within 2 NM, under 700 feet, not turned 110 degrees [p. 398]
+ const near=D&&distNm(own,D.at)<=2&&Math.abs(angDiff(S.hdg,D.hdg))<110; if(D&&!near)svt.dep=null; if(near)D.top=Math.max(D.top,S.altTrue);
+ if(flta)return flta;
+ const w=!near&&!S.terInh&&terDest(),E=w?svtEnds(w):[]; if(E.length&&h<700){const e=E.reduce((a,b)=>distNm(own,a)<distNm(own,b)?a:b),d=distNm(own,e);if(d>.5&&d<=15&&S.altTrue-e.ft<lineAt(PDA,d))return{level:"CAUTION",kind:"PDA",at,nm:0};}
+ if(edr)return{level:edr,kind:"EDR",at,nm:0};
+ return near&&h>50&&h<700&&sink>0&&(D.top-S.altTrue>=lineAt(NCR_LOSS,h)||sink>=lineAt(NCR_SINK,h))?{level:"CAUTION",kind:"NCR",at,nm:0}:null; } // which one goes first is [I]
+// Off a runway: low over one and climbing. The trainer has no ground to take off from [I]
+function tawsDep(){ if(svt.state!=="ready"||svt.dep||S.vs<100||S.gs<40)return; const own={lat:S.lat,lon:S.lon}; if(!svtIn(own)||S.altTrue-svtGround(own)>150)return;
+ for(const{w,r}of svtRwys()){const p={lat:r[1],lon:r[2]},q={lat:r[5],lon:r[6]},len=distNm(p,q),d=distNm(p,own);if(d<=len+.3&&Math.abs(Math.sin(angDiff(brgTo(p,own),brgTo(p,q))*RAD)*d)<.1){svt.dep={at:own,hdg:S.hdg,top:S.altTrue,apt:w.id};return;}} }
+// Its test, from the page menu and not above 30 knots [p. 400]; how long it takes is [I]
+const terTesting=()=>S.terTest!=null&&S.time-S.terTest>=0&&S.time-S.terTest<5;
 function svtStep(){ if(svt.state!=="ready"||svt.stepAt!=null&&Math.abs(S.time-svt.stepAt)<.5)return; svt.stepAt=S.time;
- const a=fltaCheck(),was=S.terAlert,k=x=>x?x.level+x.kind:""; S.terAlert=a;
+ if(S.tawsB)tawsDep(); const a=S.tawsB?tawsCheck():fltaCheck(),was=S.terAlert,k=x=>x?terSays(x):""; S.terAlert=a;
  if(k(a)!==k(was))S.mfd.terPop=!!a&&S.mfd.page!=="TERRAIN"; }
-// The pop-up on the MFD: CLR back to the page, ENT to the Terrain-SVS Page [guide p. 385, Fig 6-133]
+// The pop-up on the MFD: CLR back to the page, ENT to the terrain page [guide p. 385, 394, Fig 6-133, 6-145]
 function terPopKey(lab){ if(!S.mfd.terPop||lab!=="CLR"&&lab!=="ENT")return false; S.mfd.terPop=false; if(lab==="ENT")setMfdPage("TERRAIN"); return true; }
 const terCol=a=>a.level==="WARNING"?["#FF2000",C.w]:[C.yel,C.blk];
-function drawTerPop(c){ const a=S.terAlert; if(!S.mfd.terPop||!a)return; const x=608,y=560,w=410,h=176,m=x+w/2,[bg,fg]=terCol(a);
+function drawTerPop(c){ const a=S.terAlert; if(!S.mfd.terPop||!a)return; const x=608,y=560,w=410,h=176,m=x+w/2,[bg,fg]=terCol(a),p=terSys().page;
  raised(c,x,y,w,h);rect(c,x+6,y+6,w-12,h-12,"#202020");txt(c,"TERRAIN ALERT",m,y+22,17,C.w,"c");
- rect(c,m-120,y+36,240,24,bg);txt(c,a.level+" - "+a.kind,m,y+48,17,fg,"c");
- ['Press "ENT" for TERRAIN-SVS page','Press "CLR" for previous page',"The TERRAIN-SVS page provides a means","to inhibit TERRAIN-SVS functionality."].forEach((s,i)=>txt(c,s,m,y+76+22*i+(i>1?6:0),14,C.w,"c")); }
-// The annunciation, upper left of the altimeter [Fig 6-133, 8-10; Table 6-18, 6-19]
-function drawTerAnn(c,x=604,y=39){ if(svt.state==="none"||svt.state==="loading")return; const a=S.terAlert,
- [s,fg,bg]=svt.state==="failed"?["TER FAIL",C.yel,C.blk]:gpsLost()||!svtIn(S)?["TER N/A",C.w,C.blk]:a?["TERRAIN",...terCol(a).reverse()]:S.gs>=30&&fltaInhibited()?["TER INH",C.w,C.blk]:[];
- if(s){rect(c,x,y,92,21,bg,C.w);txt(c,s,x+46,y+10.5,17,fg,"c");} }
+ rect(c,m-130,y+36,260,24,bg);txt(c,terSays(a),m,y+48,17,fg,"c");
+ [`Press "ENT" for ${p} page`,'Press "CLR" for previous page',`The ${p} page provides a means`,`to inhibit ${p} functionality.`].forEach((s,i)=>txt(c,s,m,y+76+22*i+(i>1?6:0),14,C.w,"c")); }
+// What it has to say of itself: the annunciation, its colors, and the words in the middle of its page [Table 6-19, 6-23]
+function terStatus(){ const n=terSys(); if(!n.ann||svt.state==="loading")return null; const yel=[C.blk,C.yel],a=S.terAlert;
+ if(terTesting())return[n.ann+" TEST",C.blk,C.w,n.long+" TEST"]; if(svt.state==="failed")return[n.ann+" FAIL",...yel,n.long+" FAIL"];
+ if(gpsLost())return[n.ann+" N/A",...yel,"NO GPS POSITION"]; if(!svtIn(S))return[n.ann+" N/A",...yel];
+ if(a)return[terWord(a),...terCol(a).reverse()]; return S.terInh||S.gs>=30&&fltaInhibited()?[n.ann+" INH",C.blk,C.w]:null; }
+// Upper left of the altimeter, and under the legend on the MFD [Fig 6-133, 6-134, 8-10]
+const TER_ANN_H=25;
+function drawTerAnn(c,x=604,y=39,w=92,h=21){ const t=terStatus(); if(!t)return false; rect(c,x,y,w,h,t[2],C.blk);rect(c,x+1,y+1,w-2,h-2,null,C.w);txt(c,t[0],x+w/2,y+h/2,17,t[1],"c"); return true; }
+
+// ---- The terrain page: heading up, without the basemap [guide p. 383-384, 392-393, Fig 6-131, 6-132, measured] ----
+const TER_RINGS=RANGE_STEPS.map((r,i)=>r>=1&&r<=200?i:-1).filter(i=>i>=0); // 1 to 200 NM
+const terRange=()=>S.mfd.terRange??=RANGE_STEPS.indexOf(10);
+// The range shown: that set, or closer in to a potential impact point [p. 383]
+function terShown(){ const k=terRange(),a=S.terAlert; if(!a||!a.nm)return k; return Math.min(k,TER_RINGS.find(i=>RANGE_STEPS[i]>=a.nm*1.1)??k); }
+function terZoom(d){ S.mfd.terRange=clamp(terRange()+d,TER_RINGS[0],TER_RINGS[TER_RINGS.length-1]); }
+function drawTerrainPage(c){ const m=S.mfd,arc=m.terView==="ARC",box=[151,56,873,686],cx=587.5,cy=arc?647:399,r=arc?484:335,far=RANGE_STEPS[terShown()],scale=r/far,noHdg=hdgFail(),up=noHdg?S.trk:S.hdg,rot=up+S.magvar,valid=!noPos()&&!gpsLost();
+ const orient=m.orient,pan=[mapPan,m.panX,m.panY]; m.orient=noHdg?"TRK-UP":"HDG-UP"; mapPan={panX:0,panY:0};
+ c.save();c.beginPath();c.rect(...box);c.clip();rect(c,...box,C.blk);
+ try{ const v=[cx,cy,scale,rot,0,0];
+  if(valid){ if(topoReady()){const how={alt:Math.round(S.altTrue/20)*20};if(svt.wide&&!topoCovers(box,v))drawTopo(c,box,v,how,svt.wide);drawTopo(c,box,v,how);}
+   else if(svt.state==="none")rect(c,...box,`rgb(${terrainColor(0,S.altTrue)})`); // land taken to be at sea level [U]
+   if(m.terAv)drawMapSymbols(c,cx,cy,scale,box,[[box[0]+763,56,1024,160],[box[0]+763,640,1024,742]]); // airports and navaids for reference
+   drawObstacles(c,cx,cy,scale,rot,box,far); }
+  // Its rings, or the arc of 120 degrees
+  const say=(nm,x,y)=>{const t=String(nm),w=txtW(c,t,17)+txtW(c,"NM",14)+8;mapBox(c,x-w/2,y-11,w,22);txt(c,t,x-w/2+4,y,17,C.w);txt(c,"NM",x+w/2-3,y+1.5,14,C.w,"r");};
+  if(arc){c.beginPath();const a=60*RAD;c.moveTo(cx,cy);c.arc(cx,cy,r,-Math.PI/2-a,-Math.PI/2+a);c.closePath();for(const[k,w]of[["#303434",4],["#B8BCBE",1.5]]){c.strokeStyle=k;c.lineWidth=w;c.stroke();}say(far,cx,cy-r);}
+  else for(const f of[.5,1]){const q=r*f;c.beginPath();c.arc(cx,cy,q,0,7);for(const[k,w,d]of[["#303434",4,[]],["#B8BCBE",1.5,[5,3]]]){c.strokeStyle=k;c.lineWidth=w;c.setLineDash(d);c.stroke();}c.setLineDash([]);
+   for(let i=0;i<12;i++){const a=i*Math.PI/6,z=i%3?5:8;rect(c,cx+Math.sin(a)*q-z/2,cy-Math.cos(a)*q-z/2,z,z,C.w);}say(+(far*f).toPrecision(3),cx+q*.707,cy-q*.707);}
+  if(valid)drawImpact(c,cx,cy,scale,rot); drawOwnshipMap(c,cx,cy,0,true);
+ } finally{ m.orient=orient;mapPan=pan[0]; }
+ // North, which way is up, and the altitude of the GPS
+ c.save();c.translate(203,110);c.rotate(-up*RAD);poly(c,[[0,-19],[14,16],[0,8],[-14,16]],"#A0A0A0",C.w,1);c.restore();txt(c,"N",203,111,14,C.blk,"c");
+ mapBox(c,929,57,94,27);txt(c,noHdg?"TRK UP":"HDG UP",976,71,14,C.w,"c");
+ mapBox(c,929,86,94,62);txt(c,"GPS ALT",976,99,14,C.w,"c");txt(c,"GSL",976,115,14,C.w,"c");{const t=valid?U.alt(Math.round(S.altTrue/10)*10):"_____FT";txt(c,t,976,135,17,C.cyn,"c");}
+ const t=terStatus(),A=t?TER_ANN_H:0;drawTerrainLegend(c,1023-TER_LEGEND[0],741-TER_LEGEND[1]-A);if(t)drawTerAnn(c,1023-TER_LEGEND[0],741-A,TER_LEGEND[0],A);
+ if(t&&t[3]){const w=txtW(c,t[3],20)+16;rect(c,cx-w/2,cy+46,w,28,C.blk);txt(c,t[3],cx,cy+60,20,C.yel,"c");} else if(!valid)drawNoGps(c,cx,cy+60,20);
+ c.restore(); }
 // The potential impact point on a map [Table 6-17]
-function drawImpact(c,cx,cy,scale,rot){ const a=S.terAlert; if(!a)return; const[x,y]=proj(a.at,cx,cy,scale,rot);
+function drawImpact(c,cx,cy,scale,rot){ const a=S.terAlert; if(!a||!a.nm)return; const[x,y]=proj(a.at,cx,cy,scale,rot);
  for(const[col,w]of[[C.blk,7],[a.level==="WARNING"?"#FF2000":C.yel,3.5]]){LN(c,x-9,y-9,x+9,y+9,col,w);LN(c,x-9,y+9,x+9,y-9,col,w);} }
 
 // What the PFD shows, as two dashed lines on the Navigation Map [guide p. 499-500]

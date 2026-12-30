@@ -38,8 +38,7 @@ nominatively.
   altitude arc, fuel range rings and Profile View; topography and
   terrain in the guide's colours, airspace drawn along the FAA's own
   arcs with alerts, airport size classes and range gates (Guide
-  Table 5-2), runway-aligned symbols, DOF obstacles, plain ceiling
-  labels, VOR subtypes and compass roses, MUTCD interstate shields
+  Table 5-2), runway-aligned symbols, DOF obstacles, VOR subtypes and compass roses, MUTCD interstate shields
   (US/state routes get their own glyphs), XM METAR flags, priority
   label declutter. Airport maps open fitted to all runways.
 - **Pages** — WPT (Airport/DP/STAR/APR/WX, Intersection/NDB/VOR/User)

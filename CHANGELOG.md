@@ -21,6 +21,97 @@ setState({flaps}) snaps to a detent and travels, {flapPos} starts
 configured; aircraft configs may carry a flaps block (or none, for
 the clean model).
 
+Instructor slew: reposition to a named fix/airport (altitude, heading, IAS), lat/lon, a runway threshold lineup, or FAF/downwind/hold/cruise/missed presets, from the instructor panel.
+
+The altitudes of class B, C and D are no longer printed on the maps: the unit
+does not. They are under the map pointer and on the nearest airspaces page.
+
+RANGE turned clockwise zooms out on a chart too.
+
+
+Failures as the guides show them. The Annunciation Window has the airplane's
+own alerts only (172S, 182T and DA40, `cas` in a config), from the readings:
+a failed unit is a red X and the guide's message in the Alerts Window, whose
+texts in `state.alerts` are now whole. The softkey says WARNING, CAUTION or
+ADVISORY. Loss of GPS: LOI, INTEG OK, NO GPS POSITION and dashes, or dead
+reckoning enroute; a GIA takes its GPS receiver with it. HSI Track Mode,
+ATTITUDE FAIL and the air data tapes redrawn.
+
+What is not set for the approach is in the Alerts Window from 15 NM of the FAF:
+not active, the frequency, the NAV on the CDI, the course. Loaded with only its
+airport in the plan, an approach is active: its first leg is.
+
+Procedures have their legs without a fix: headings and climbs to an altitude,
+headings to a course, and MANSEQ, which goes on until SUSP is pressed. They
+are dashed, HDG LEG is on the HSI, and departures that are vectors only are
+there. `addLegs` reads them from the FAA's file.
+
+LOW ALT beside the altimeter, 164 feet under the altitude at the FAF on an
+approach with vertical guidance, when terrain alerts are inhibited or out.
+
+The minimums start at 0 and go 10 feet at a time, on the approach loading page
+too, not digit by digit.
+
+OBS mode is on the maps: the course through the waypoint, which stays after it.
+The box reads "obs", and XTK, DTK and TO/FROM are of that course. It cannot be
+set on the final approach course of a GPS approach.
+
+Activating the approach being flown again, before the MAP, asks first.
+
+VNV says why it has no guidance: UNABLE V WPT, or an unsupported leg.
+
+Direct-to with an altitude some miles before flies to the waypoint; the point
+before it has the altitude. HOLD? and the two hold items are in its window, and
+after NRST on the PFD it opens on the nearest airport.
+
+Stored flight plans: Load Airway shows its page, altitudes are not kept, the
+catalog has the safe altitude, an import says what was left out, and an export's
+name can be changed. Distances are in whole miles from 100.
+
+Engine readouts, pointers and labels turn yellow or red with what is wrong;
+the red ones flash.
+
+Maps: the nearest and waypoint pages turn as the Navigation Map does, an
+airport's stays north up; the track vector, wind, rings and airways are on the
+other maps; the pointer works on the nearest and waypoint pages, on cities, and
+only on what is shown. Roses, shields and names to the ranges of the guide.
+VORs are received to 130 NM. NAV ANGLE TRUE is for the heading, the bug, the
+course and the compass card too, with a T.
+
+With vectors to final the map has every leg from the FAF on, step-down fixes too.
+
+The GPS CDI scale ramps between enroute, terminal and approach, over the miles the
+guide gives, where it jumped.
+
+The wind window is as in the guide's figure, with OFF beside OPTN 3; on the DA40
+OPTN 3 has head or tailwind and crosswind. On the Cessnas ISA is beside OAT. The
+baro alert flashes in light blue, COMP MIN is magenta, and the DME key is
+lit with its window.
+
+An alert that is over turns gray until the ALERTS key is pressed. The flight plan
+has METAR flags, hollow for a station nearby, and the map pointer shows the
+report. System Status has the databases' cycles and dates, yellow when expired.
+
+The range on every map is what it shows from top to bottom: the flight plan,
+catalog, loading and Direct-to maps said a quarter of it.
+
+Airports whose tower has approach control too, as Philadelphia and Allentown, are
+towered: `fetch_faa_data.py` knew only plain towers. A heliport has an H.
+
+Class B, C and D airspace, restricted areas and MOAs are on every map the guide
+lists, not only the Navigation Map: flight plan, catalog, loading, Direct-to,
+waypoint and Trip Planning.
+
+Airport maps at close range (SafeTaxi): taxiways, ramps and hot spots where the
+FAA has mapped them, and runways to scale at every airport, their
+displaced thresholds too. SAFETAXI in Map
+Setup, 3 NM by default. `setNavData({ airportMaps })` takes a host's own.
+
+## 0.14.0 — 2026-12-30
+
+FAA data of cycle 2026-12-24. New cycles are fetched, checked and proposed
+by a daily workflow from now on (`docs/data-updates.md`).
+
 - US-wide data tiles for hosted shells: `fetch_faa_data.py --us`
   (whole-US dataset, duplicate identifiers kept and U+2060-marked,
   procedure/airway references resolved to the nearest point of a
@@ -71,6 +162,33 @@ a trainer page that reads it.
 
 VAPP tracks a VOR closer than VOR does.
 
+The 182T LEAN page has its fuel scale, the vacuum gauge its own, and the 172S
+green arc steps at different altitudes up and down. The airspeed tape begins at
+20 knots, and a turn past 4 degrees a second has an arrowhead. Full tanks read
+24 or 35 gallons, short of F, with red under one. LEAN selects the hottest
+cylinder, and CYL SLCT is subdued while one is too hot or with ASSIST. LEAN and
+SYSTEM give way to ENGINE when a limit is passed.
+
+Marker beacons, where the FAA has them: O, M and I beside the altimeter, MKR/MUTE
+and HI SENS. A COM MIC key has its own receiver alone, the DME key only opens and
+closes its window, and a transponder code is active 5 seconds after its last
+digit. Without air data the transponder keeps its mode.
+
+The checklist page is as in the guide: one checklist at a time, numbered, dots to
+the action at the right, GO TO NEXT CHECKLIST? in its own box. GROUP and
+CHECKLIST have their lists, EMERGCY lets the pilot choose, and EXIT goes back to
+the page before. SHW CHRT shows the destination's chart or that it has none, and
+INFO-1 does nothing on the airport diagram.
+
+The Terrain page is its own, as in the guide: heading up without the basemap,
+rings or a 120 degree ARC from 1 to 200 NM, the GPS altitude, VIEW and INHIBIT,
+and aviation data from its menu. TAWS-B can take the place of Terrain-SVS, from
+the Instructor panel: PULL UP and cautions for terrain and obstacles ahead, a
+high descent rate, a descent short of the destination and sinking after takeoff,
+and its test. The annunciations have the guide's colors, on the Navigation Map
+too. Without a GPS position terrain colors and obstacles go, and the icons are
+crossed out.
+
 An approach is previewed to its end: the altitude after the runway, the
 missed approach and its hold.
 
@@ -112,6 +230,10 @@ Localizers are where the FAA has them, with their own course, width and
 glide slope. They were worked out from the approach, which failed where the
 missed approach point isn't at the runway: KLGA LOC 31, KAVP ILS and LOC 04,
 KDXR LOC 08, KPHL ILS and LOC 26.
+
+Small fixes: an EFC after midnight UTC is ahead, not expired; the airspeed
+digits turn yellow with the trend that is drawn; the joystick's arrows are
+printed on the bezel, not white buttons.
 
 FPL pressed again closes the flight plan to the page before, also after
 PROC. VOR roses, fuel rings and the altitude arc stay inside their map on

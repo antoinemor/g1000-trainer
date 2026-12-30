@@ -151,6 +151,16 @@ a.setState({ cdiSource: "GPS" });
   const w = createG1000(), said = f => { try { f(); return ""; } catch (e) { return e instanceof TypeError ? e.message : "?"; } };
   A(/lat, lon/.test(said(() => w.setNavData({ points: [{ id: "X" }] }))) && /five/.test(said(() => w.setNavData({ obstacles: [1, 2] }))) && /bbox/.test(said(() => w.setNavData({ map: { meta: {} } }))) && /point/.test(said(() => w.setNavSource({}))), "nav data of the wrong shape is refused");
   A(/localizer/.test(said(() => w.setNavData({ localizers: [{ apt: "KAAA", rwy: "18", freq: 110.3 }] }))), "and a localizer without its antenna, course and width");
+  // A host's own airport maps: drawn at close range where its airport is, the wrong shape refused
+  { const q = createG1000(), map = { at: [39.5, -104.8], twy: [["A", [0, 0, 400, 0, 0, 30, -400, 0]]], apron: [["", [0, 60, 300, 0, 0, 200, -300, 0]]], hot: [["1", [0, 0, 50, 0, 0, 50]]] };
+    A(["{}", '{"at":[1]}', '{"at":[1,2],"twy":[["A",[1,2,3]]]}'].every(m => /airport map/.test(said(() => q.setNavData({ airportMaps: { KAAA: JSON.parse(m) } })))), "an airport map without its place or its outlines is refused");
+    const m = q.state.mfd, fills = () => { let n = 0; const c = new Proxy(ctx2d(), { get: (t, k) => k === "fill" ? () => { n++; } : t[k] }); q.drawMFD(c); return n; };
+    q.setNavData({ points: [{ id: "KAAA", kind: "APT", lat: 39.5, lon: -104.8 }], airportMaps: {} }); q.setState({ lat: 39.5, lon: -104.8 }); m.page = "NAVMAP"; m.rangeIdx = 8; const none = fills();
+    q.setNavData({ airportMaps: { KAAA: map } }); A(fills() === none + 2, "a host's airport map: its taxiways and aprons, " + none + " and " + fills()); q.setNavData({ airportMaps: {} }); A(fills() === none, "{} is none");
+    const full = { at: [39.5, -104.8], way: [["B", 15, [0, 0, 300, 0]]], bldg: [["TERMINAL", [0, 90, 200, 0, 0, 80, -200, 0]]], hold: [[100, -8, 0, 16]] };
+    q.setNavData({ airportMaps: { KAAA: full } }); A(fills() === none + 1, "buildings, holding lines, taxiways by their centre line");
+    A(["way", "hold", "bldg"].every(k => /airport map/.test(said(() => q.setNavData({ airportMaps: { KAAA: { at: [39.5, -104.8], [k]: [["B", 0]] } } })))), "and refused in the wrong shape");
+    q.destroy(); }
   w.setNavData({ localizers: [{ apt: "KAAA", rwy: "18", freq: 110.3, lat: 39.49, lon: -104.8, t: 180, w: 5, thr: [39.51, -104.8, 5000], gs: [3, 50] }] });
   A(true, "a host's localizer is taken");
   A(w.waypoint("KCDW").elev === 172 && w.waypoint("KCDW").city === "CALDWELL NJ" && !w.waypoint("KAAA"), "a page that gives none keeps the bundled data"); w.destroy();
@@ -252,7 +262,7 @@ A(drawCalls > before, "render draws both displays (" + (drawCalls - before) + " 
   const w = createG1000();
   const arrows = (mode, patch) => { w.state.pfd.windMode = mode; w.setState({ hdg: 0, ...patch }); drawn.length = 0; w.drawPFD(ctx);
     return drawn.flatMap(([k, x, y], i) => (k === "translate" && x > 244 && x < 322 && y > 404 && y < 460 ? [[x, y, Math.round(drawn[i + 1][1] * 180 / Math.PI)]] : [])); };
-  A(JSON.stringify(arrows(1, { windDir: 260, windSpd: 20 })) === "[[262,423,0],[262,423,90]]", "OPTN 1: the two arrows cross, tailwind up, from the left to the right");
+  A(JSON.stringify(arrows(1, { windDir: 260, windSpd: 20 })) === "[[263,423,0],[263,423,90]]", "OPTN 1: the two arrows cross, tailwind up, from the left to the right");
   A(JSON.stringify(arrows(1, { windDir: 45, windSpd: 20 }).map(a => a[2])) === "[180,-90]", "OPTN 1: headwind down, from the right to the left");
   A(arrows(1, { windDir: 0, windSpd: 20 }).length === 1, "OPTN 1: no arrow for a component of zero");
   A(arrows(2, { windDir: 80, windSpd: 20 })[0][2] === 260 && arrows(3, { windDir: 80, windSpd: 20 }).length === 1, "OPTN 2 and 3: one arrow, the way the wind blows");
@@ -369,7 +379,7 @@ A(typeof globalThis.S === "undefined" && typeof globalThis.drawPFD === "undefine
   A(leg("#FF00FF") === "185,597,70,570", "turned as the Navigation Map is, 090 magnetic up [guide p. 141]: " + leg("#FF00FF"));
   S.mfd.panX = 50; S.pfd.insetPanY = 10;
   A(leg("#FF00FF") === "185,607,70,580", "moved by its own joystick, not by the MFD's");
-  A(!drawn.some(([k, , , x, y, w]) => k === "strokeRect" && x === 86.5 && y === 662.5 && w === 86), "the declutter level is in the softkey only [guide p. 156]");
+  A(drawn.some(([k, , , x, y, w]) => k === "strokeRect" && x === 86.5 && y === 662.5 && w === 86), "the ISA box, beside the OAT; the declutter level is in the softkey only [guide Fig 2-30, p. 156]");
 }
 
 // A replayed flight: what the host measured is shown, the rest is still worked out.
@@ -410,7 +420,7 @@ A(typeof globalThis.S === "undefined" && typeof globalThis.drawPFD === "undefine
   const drawn = [];
   const ctx = new Proxy(ctx2d(), { get: (t, k) => (k in t ? t[k] : (...args) => { drawn.push([k, ...args]); }) });
   const x = createG1000();
-  x.setFlightPlan([{ id: "SOUTH", lat: 40, lon: -74 }, { id: "NORTH", lat: 41, lon: -74 }]);
+  x.setFlightPlan([{ id: "SOUTH", lat: 39.5, lon: -74 }, { id: "NORTH", lat: 41.5, lon: -74 }]); // enroute: more than 31 NM from both ends
   const box = nm => { // nm right of the leg
     x.setState({ lat: 40.5, lon: -74 + nm / 60 / Math.cos(40.5 * Math.PI / 180), hdg: 0, trk: 0, crs: 0, phase: "ENR", cdiSource: "GPS" });
     x.state.setup.cdiSel = "AUTO";
@@ -637,7 +647,7 @@ A(true, "softkey/key/afcs/step do not throw");
   A(tip().filter(x => !without.includes(x)).join() === "105", "with a reading for each cylinder, it points at the hottest");
   turbo.eis = { ENGINE: [["fuel", 300]] }; g.setAircraft(turbo); g.state.engine.fuelL = g.state.engine.fuelR = 43;
   calls.length = 0; g.drawMFD(ctx);
-  A(calls.filter(([k, x, y]) => k === "moveTo" && y === 300.5 && x === 137).length === 2, "a full tank reads 35 on a 182T");
+  A(calls.filter(([k, x, y]) => k === "moveTo" && y === 300.5 && x === Math.round(10 + 127 * 35 / 40)).length === 2, "a full tank reads 35 on a 182T, short of F at 40 [guide p. 85, Fig 3-5]");
 }
 
 // Core entry: no bundled data, host waypoints still work.

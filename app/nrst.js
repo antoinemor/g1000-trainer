@@ -61,17 +61,17 @@ function nrstMenuDo(it){ const w=/^Select (\w+) Window$/.exec(it); if(!w||!nrstM
 
 // The map: north up, on the airplane, in the first range from 8 NM that shows the one selected
 // [as in guide Fig 5-37 to 5-46, I], with a dashed line to it [guide p. 171]. The range knob changes it.
-function nrstFit(w){ if(!w||w.dist==null)return 15; const a=w.brg*Math.PI/180,i=RANGE_STEPS.findIndex((r,k)=>k>=13&&Math.abs(Math.sin(a))*w.dist*686/r<=274&&Math.abs(Math.cos(a))*w.dist*686/r<=315);return i<0?RANGE_STEPS.length-1:i; }
+function nrstFit(w){ if(!w||w.dist==null)return 15; const a=(w.brg+S.magvar-rotForOrient())*Math.PI/180,i=RANGE_STEPS.findIndex((r,k)=>k>=13&&Math.abs(Math.sin(a))*w.dist*686/r<=274&&Math.abs(Math.cos(a))*w.dist*686/r<=315);return i<0?RANGE_STEPS.length-1:i; }
 function nrstZoom(d){ const f=nrstFit(S.mfd.page==="NRSTAIRSPACE"?null:nrstSel()); S.mfd.nrstK=clamp(f+(S.mfd.nrstK||0)+d,0,RANGE_STEPS.length-1)-f; }
-function nrstMap(c,w){ const up=S.mfd.orient,own={lat:S.lat,lon:S.lon},k=clamp(nrstFit(w)+(S.mfd.nrstK||0),0,RANGE_STEPS.length-1); S.mfd.orient="N-UP"; mapFocus=w||{};
+function nrstMap(c,w){ const own={lat:S.lat,lon:S.lon},k=clamp(nrstFit(w)+(S.mfd.nrstK||0),0,RANGE_STEPS.length-1); mapFocus=w||{}; // turned as the Navigation Map is [guide p. 141]
  const under=(cx,cy,sc)=>{ const rot=rotForOrient(); drawAirspace(c,cx,cy,sc,rot,[0,0,588,686],RANGE_STEPS[k],0,0); if(w){c.setLineDash([12,4,3,4]);LN(c,...proj(own,cx,cy,sc,rot),...proj(w,cx,cy,sc,rot),C.w,2);c.setLineDash([]);} };
- try{procMapPreview(c,0,0,588,686,[own],own,{k,full:true,under,over:()=>drawAirspaceLabels(c)});}finally{S.mfd.orient=up;mapFocus=null;} }
+ try{procMapPreview(c,0,0,588,686,[own],own,{k,under,over:()=>drawAirspaceLabels(c)});}finally{mapFocus=null;} }
 
 const NRX=597,NRT=604,NRR=850; // the boxes' left edge, their text's, and the values' right
 function nrstList(c,title,vis,rows,h,none="NONE WITHIN 200NM"){ gbox(c,NRX,25,270,h,title); const at=clamp(S.wptCursor,0,Math.max(rows.length-1,0)),on=nrstAt(NRST_BOXES[S.mfd.page][0]),L=listWindow(rows,at,vis);
  if(!rows.length)txt(c,none,NRT,49,17,C.cyn);
  L.forEach(([w,i],j)=>{const y=49+30*j; if(i===at)auxArrow(c,600,y); auxVal(c,w.id,625,y,{on:on&&i===at}); drawMapSymbol(c,w,692,y,.85);
-  auxVal(c,ang3(dispAngle(w.brg)),755,y,{r:1}); auxVal(c,auxDis(w.dist),NRR,y,{r:1});});
+  auxVal(c,navAng((w.brg)),755,y,{r:1}); auxVal(c,auxDis(w.dist),NRR,y,{r:1});});
  winScroll(c,46,25+h-18,L.length?L[0][1]:0,vis,rows.length,857); }
 function nrstPos(c,w,y){ const[a,b]=w?posText(w):["_ __°__.__'","____°__.__'"]; txt(c,a,NRT,y,17,C.cyn); txt(c,b,NRT,y+19,17,C.cyn); }
 const nrstRx=(c,k,f,y)=>{if(/^A(TIS|SOS|WOS)$/.test(k))txt(c,"RX",NRR-8-txtW(c,wptFreq(f),17),y+1.5,14,C.cyn,"r");}; // to listen to only
@@ -96,7 +96,7 @@ function drawNrstNav(c,p,w){ // [guide Fig 5-40, 5-42, 5-44, 5-46]
  nrstList(c,{NRSTINT:"NEAREST INT",NRSTNDB:"NEAREST NDB",NRSTVOR:"NEAREST VOR",NRSTUSR:"NEAREST USR"}[p],11,wptRows(p),347);
  if(p==="NRSTINT"){ gbox(c,NRX,396,270,65,"INFORMATION");nrstPos(c,w,420);
   gbox(c,NRX,484,270,75,"REFERENCE VOR"); const v=w&&nearestOfKind(w,"VOR");txt(c,v?v.id:auxBlank(4),NRT,508,17,C.cyn);if(v)drawMapSymbol(c,v,675,508,.85);txt(c,v?(+v.freq).toFixed(2):"___.__",722,508,17,C.cyn);
-  auxVal(c,v?ang3(dispAngle(brgTo(v,w))):"___°",668,539,{r:1});auxVal(c,v?auxDis(v.dist):"___._|NM",743,539,{r:1});return; }
+  auxVal(c,v?navAng((brgTo(v,w))):"___°",668,539,{r:1});auxVal(c,v?auxDis(v.dist):"___._|NM",743,539,{r:1});return; }
  if(p==="NRSTUSR"){ gbox(c,NRX,396,270,93,"INFORMATION");txt(c,w?(w.name||"").toUpperCase():auxBlank(25),NRT,420,17,C.cyn);nrstPos(c,w,451);
   gbox(c,NRX,515,270,133,"REFERENCE WAYPOINTS"); const R=w?usrDef(w).refs||[]:[]; // what it is defined by [guide p. 180]
   [0,1].forEach(i=>{const r=R[i],y=538+66*i;txt(c,r?r.id:auxBlank(6),NRT,y,17,C.cyn);auxVal(c,r?(+r.rad).toFixed(1).padStart(5,"0")+"°":"___._°",668,y+30,{r:1});if(r)auxVal(c,auxDis(r.dis),750,y+30,{r:1});});return; }

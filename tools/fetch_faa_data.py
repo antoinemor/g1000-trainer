@@ -161,6 +161,18 @@ def localizers(cifp, airports, thresholds):
                     "gs": [int(angle) / 100, int(over) if over.isdigit() else 50] if thr and angle.isdigit() and int(angle) else None})
     return sorted(out, key=lambda x: (x["apt"], x["rwy"]))
 
+def markers(ils_mkr, airports):
+    """The marker beacons in use: [O, M or I, lat, lon, ft MSL of the ground there, runway end's airport]."""
+    by_lid = {v["lid"]: v for v in airports.values() if v.get("lid")}
+    out = []
+    for r in ils_mkr:
+        kind, apt = r["ILS_COMP_TYPE_CODE"].strip(), by_lid.get(r["ARPT_ID"].strip())
+        if kind not in ("OM", "MM", "IM") or not apt or not r["COMPONENT_STATUS"].startswith("OPERATIONAL"): continue
+        if not r["LAT_DECIMAL"].strip(): continue
+        out.append([kind[0], round(float(r["LAT_DECIMAL"]), 6), round(float(r["LONG_DECIMAL"]), 6),
+                    round(float(r["SITE_ELEVATION"] or apt["elev"])), apt["id"] + " " + r["RWY_END_ID"].strip()])
+    return sorted(out, key=lambda x: (x[4], x[0]))
+
 def locs_line(locs):
     return "const FAA_LOCS=" + json.dumps(locs, separators=(",", ":")) + ";\n"
 
@@ -206,6 +218,51 @@ def route_parts(kind, groups):
     if not any(rwys.values()): rwys = {}  # vectors only
     alt = leg_alts([x for _, rows in sorted(groups.items()) for x in rows])
     return {"legs": common, "rwys": rwys, "trans": sorted(trans), "transLegs": trans, **({"alt": alt} if alt else {})}
+
+def leg_tokens(rows):
+    """The legs of a route in order, those without a fix included: a fix is its identifier,
+    any other "~" and its path terminator [ARINC 424 5.21], the course or heading, and what
+    ends it: the altitude for CA and VA, the course to intercept for CI and VI; "L" or "R"
+    after the terminator is the way to turn. FM and VM go on until the pilot says so."""
+    out = []
+    for i, x in enumerate(rows):
+        fix, path, crs, turn = x[29:34].strip(), x[47:49], x[70:74].strip(), x[43].strip()
+        if fix and not fix.startswith("RW") and out[-1:] != [fix]: out.append(fix)
+        if path not in ("CA", "VA", "CI", "VI", "FM", "VM") or not crs.isdigit(): continue
+        end = ""
+        if path in ("CA", "VA"):
+            a = leg_alt(x)
+            if not a: continue
+            end = f" {a[1]}"
+        elif path in ("CI", "VI"):
+            nx = rows[i + 1] if i + 1 < len(rows) else None
+            if not nx or nx[47:49] != "CF" or not nx[70:74].strip().isdigit(): continue
+            end = f" {int(nx[70:74]) / 10:g}"
+        out.append(f"~{path}{turn if turn in ('L', 'R') else ''} {int(crs) / 10:g}{end}")
+    return out
+
+def missed_tokens(rows):
+    """The missed approach after its first climb, which approach_legs() has, or None when every
+    leg has a fix."""
+    at = next((i for i, x in enumerate(rows) if x[42] == "M"), None)
+    if at is None: return None
+    t = leg_tokens(rows[at + 1:])
+    first = next((i for i, q in enumerate(t) if q[:3] in ("~CA", "~VA")), None)
+    if first == 0: t = t[1:]
+    return t if any(q.startswith("~") for q in t) else None
+
+def route_tokens(kind, groups):
+    """route_parts() with the legs that have no fix, or None when all have one."""
+    runway, enroute = ("14T", "36") if kind == "D" else ("36", "14")
+    rwys, common, trans = {}, [], {}
+    for (rt, name), rows in sorted(groups.items()):
+        t = leg_tokens(rows)
+        if rt in runway: rwys[name] = t
+        elif rt in enroute: trans[name] = t
+        elif len(t) > len(common): common = t
+    every = [common, *rwys.values(), *trans.values()]
+    if not any(q.startswith("~") for t in every for q in t): return None
+    return {"legs": common, "rwys": rwys, "transLegs": trans}
 
 def runway_lights(code, sked, remark, rwy, ctaf):
     """A runway's edge lights as guide p. 168 names them. `code` is their intensity, blank
@@ -321,7 +378,7 @@ def main():
         aid = r["ICAO_ID"].strip() or r["ARPT_ID"].strip()
         airports[aid] = {"id": aid, "lid": r["ARPT_ID"].strip(), "name": r["ARPT_NAME"].title(),
                          "lat": round(lat, 6), "lon": round(lon, 6), "kind": "APT",
-                         "freq": None, "towered": r["TWR_TYPE_CODE"].strip() == "ATCT",
+                         "freq": None, "towered": r["TWR_TYPE_CODE"].strip().startswith("ATCT"),  # ATCT-TRACON, ATCT-RAPCON... are towers too
                          "elev": round(float(r["ELEV"] or 0)), "rwy": None, "_site": r["SITE_NO"], "_pu": r["FACILITY_USE_CODE"].strip()=="PU",
                          "city": city(r),
                          **({"svc": 1, "fuel": r["FUEL_TYPES"].strip()} if r["FUEL_TYPES"].strip() else {}),
@@ -351,7 +408,11 @@ def main():
         aid = aid_by_site.get(r["SITE_NO"])
         rw = airports[aid].get("_rwys", {}).get(r["RWY_ID"].strip()) if aid else None
         if rw and r["LAT_DECIMAL"].strip():  # its ends, in the order of its name
-            rw[5 + (r["RWY_END_ID"].strip() != rw[0].split("/")[0])] = [round(float(r["LAT_DECIMAL"]), 6), round(float(r["LONG_DECIMAL"]), 6)]
+            k = int(r["RWY_END_ID"].strip() != rw[0].split("/")[0])
+            rw[5 + k] = [round(float(r["LAT_DECIMAL"]), 6), round(float(r["LONG_DECIMAL"]), 6)]
+            if float(r["DISPLACED_THR_LEN"] or 0):  # feet from each end, only where there is one
+                if len(rw) == 7: rw.append([0, 0])
+                rw[7][k] = int(float(r["DISPLACED_THR_LEN"]))
         if not aid or not r["TRUE_ALIGNMENT"].strip(): continue
         if aid in best_rwy and r["RWY_ID"].strip() == best_rwy[aid][1] and aid not in rwy_true:
             rwy_true[aid] = int(float(r["TRUE_ALIGNMENT"]))
@@ -385,6 +446,7 @@ def main():
         ctaf = next((f for l, f in v.get("freqs", []) if l == "CTAF"), None); sked = v.pop("_sked")
         v["rwys"] = [[*x[:4], runway_lights(x[4], sked, v.get("lgts", ""), x[0], ctaf), *x[5:]]
                      for x in sorted(v.pop("_rwys", {}).values(), key=lambda x: -x[1])]  # longest first
+    marks = markers(rows(nasr["ILS"], "ILS_MKR.csv"), airports)
     ils_freq = {}
     for r in rows(nasr["ILS"], "ILS_BASE.csv"):
         aid = "K" + r["ARPT_ID"].strip() if len(r["ARPT_ID"].strip()) == 3 else r["ARPT_ID"].strip()
@@ -488,6 +550,7 @@ def main():
         return fid or None
 
     procdb, referenced = {}, set()
+    legs_out = {}  # legs without a fix, by airport, kind and procedure
     proc_by_apt = defaultdict(dict)
     for key, legs in proc_legs.items(): proc_by_apt[key[0]][key] = legs
     for apt in sorted(proc_airports):
@@ -510,6 +573,7 @@ def main():
                         by_pid[pid]["hf"].append(hold_record(x))
             else:
                 by_pid[pid]["apr"] = approach_legs(legs)
+                if missed_tokens(legs): legs_out.setdefault(apt, {}).setdefault("APR", {})[pid] = missed_tokens(legs)
                 if level: by_pid[pid]["apr"]["level"] = level
                 by_pid[pid]["nav"] = final_navaid(legs)
                 hm = next((x for x in legs if x[47:49] == "HM"), None)
@@ -539,9 +603,10 @@ def main():
                 if a2 != apt or s2 != sub: continue
                 by_pid[pid][(rt, trans)] = sorted([x for x in legs if x[38] in '01 '], key=lambda x: x[26:29])
             for pid, groups in sorted(by_pid.items()):
-                p = route_parts(sub, groups)
+                p, more = route_parts(sub, groups), route_tokens(sub, groups)
+                if more: legs_out.setdefault(apt, {}).setdefault(kind, {})[pid] = more
                 parts = [p["legs"], *p["rwys"].values(), *p["transLegs"].values()]
-                if not any(parts): continue  # vectors only, no fix
+                if not any(parts) and not (more and more["rwys"]): continue  # no fix, and no heading either
                 name = pid
                 for d in tpp_names.get(apt, []):
                     if d.get("faanfd18", "").endswith("." + pid) or d.get("faanfd18", "").startswith(pid + "."):
@@ -688,13 +753,16 @@ def main():
         f.write("const FAA_PROCDB=" + json.dumps(procdb, separators=(",", ":")) + ";\n")
         f.write("const FAA_AIRWAYS=" + json.dumps(airways, separators=(",", ":")) + ";\n")
         f.write("const FAA_MORA=" + json.dumps(mora, separators=(",", ":")) + ";\n")
+        f.write("const FAA_MARKERS=" + json.dumps(marks, separators=(",", ":")) + ";\n")
         f.write(locs_line(localizers(cifp, airports, thresholds)))
+        f.write("const FAA_LEGS=" + json.dumps(legs_out, separators=(",", ":")) + ";\n")
         f.write("""// Replace synthetic DB in place (same const bindings; synthetic = fallback).
 if(FAA_WPTS.length>50&&Object.keys(FAA_PROCDB).length>5){
   const _usr=WPTS.filter(w=>w.kind==="USER");
   WPTS.splice(0,WPTS.length,...FAA_WPTS,..._usr);
   for(const k of Object.keys(PROCDB))delete PROCDB[k];
   Object.assign(PROCDB,FAA_PROCDB);
+  addLegs(FAA_LEGS);
 }
 """)
     print(json.dumps(meta, indent=1)); print("wrote", out, os.path.getsize(out))

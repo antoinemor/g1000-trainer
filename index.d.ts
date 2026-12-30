@@ -299,8 +299,9 @@ export interface NavPoint extends Waypoint {
   elev?: number;
   /** APT: longest runway, "04/22 4552FT". */
   rwy?: string;
-  /** APT: every runway: [id, length ft, width ft, surface, lights, [lat, lon] of one end, [lat, lon] of the other]. */
-  rwys?: [string, number, number, string, string, [number, number], [number, number]][];
+  /** APT: every runway: [id, length ft, width ft, surface, lights, [lat, lon] of one end, [lat, lon] of the other,
+   * and where a threshold is displaced, by how many ft from each end]. */
+  rwys?: [string, number, number, string, string, [number, number], [number, number], [number, number]?][];
   /** APT: [service, frequency] pairs, e.g. ["Tower", "119.8"]. */
   freqs?: [string, string][];
   towered?: boolean;
@@ -468,10 +469,32 @@ export interface NavData {
    * then a localizer is only what its approach says. Left out, the
    * bundled ones stay, and are received only within 18 NM. */
   localizers?: NavLocalizer[];
+  /** Marker beacons: outer, middle or inner, where, ft MSL of the ground
+   * there, and the runway as "KSWF 09". */
+  markers?: [kind: "O" | "M" | "I", lat: number, lon: number, elev: number, runway: string][];
   map?: NavMap;
+  /** Taxiways, aprons and hot spots by airport id, in place of the
+   * bundled region's; {} is none. Drawn at close range (SAFETAXI in Map
+   * Setup). The runways are the airport's own rwys. */
+  airportMaps?: Record<string, NavAirportMap>;
   /** What AUX - System Status calls these points, and their cycle. */
   region?: string;
   cycle?: string;
+}
+/** Each outline is [name, ring, ...]; a ring is metres [east, north,
+ * ...], the first pair from `at`, the others each from the one before.
+ * tools/fetch_airport_maps.py writes them from the FAA's open data. */
+export interface NavAirportMap {
+  at: [lat: number, lon: number];
+  twy?: [name: string, ...rings: number[][]][];
+  apron?: [name: string, ...rings: number[][]][];
+  hot?: [name: string, ...rings: number[][]][];
+  /** Buildings: not in the FAA's data, a host may have them. */
+  bldg?: [name: string, ...rings: number[][]][];
+  /** Taxiways by their centre line: name, width in metres, lines. */
+  way?: [name: string, metres: number, ...lines: number[][]][];
+  /** Holding lines, each from one side of the taxiway to the other. */
+  hold?: number[][];
 }
 /** Asked while drawing, for places that aren't in the data: look things
  * up, don't fetch. The points it answers with are kept. */

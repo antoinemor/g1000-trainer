@@ -56,6 +56,18 @@ const eisTxt=(c,s,x,y,size,col,al)=>{const w=txtW(c,s,size);txt(c,s,Math.round(a
 const eisTint=(g,v)=>{if(!eisHas(v))return"white";const at=clamp(v,...g.scale),on=g.bands.filter(([lo,hi])=>at>=lo&&at<=hi).map(b=>b[2]);
  return["green","white","yellow","red"].find(t=>on.includes(t))||"white";};
 const eisInk=(g,...vals)=>{const on=vals.map(v=>eisTint(g,v));return on.includes("red")?C.red:on.includes("yellow")?C.yel:C.w;};
+// On the Nav III strips: yellow in the caution range, red and flashing in the warning one [guide p. 81], from the
+// scale's bands and what the airplane annunciates. A reading that wanders on its red line is not over it: 2.5 steps [I]
+const eisLevel=(g,key,v)=>{ if(!eisHas(v))return 0; const own=g.bands&&g.bands.length?g:Object.values(acft().gauges).find(x=>x.value===key&&x.bands&&x.bands.length),rank=x=>({yellow:1,red:2})[eisTint(own,x)]||0,slack=g.step?2.5*g.step:0;
+ const cas=(acft().cas||[]).filter(c=>[].concat(c.value).includes(key)&&!c.for&&(c.below!=null&&v<c.below||c.above!=null&&v>c.above)).map(c=>c.level==="WARNING"?2:1);
+ return Math.max(0,own?Math.min(rank(v),rank(v-slack),rank(v+slack)):0,...cas); };
+const eisLit=(...levels)=>{const l=Math.max(...levels);return l===2?Math.floor(S.time*2)%2?C.w:C.red:l?C.yel:C.w;};
+// From LEAN or SYSTEM back to ENGINE when a limit is passed [guide p. 84]. Which ones it does not say: here what the
+// ENGINE page shows, going into its red range [I]. Once for each: the pilot can go back to look at the other page [I]
+function eisOver(){ const a=acft(),r=eisReadings(); return a.eis.ENGINE.flatMap(([n])=>{const g=a.gauges[n];return g?(g.values||[g.value]).filter(k=>k&&[].concat(r[k]).some(v=>eisLevel(g,k,v)===2)):[];}); }
+function eisGuard(){ const m=S.mfd,e=S.engine; if(m.eis!=="LEAN"&&m.eis!=="SYSTEM"||acft().eisFull){e.overWas=null;return;} const now=eisOver(),was=e.overWas; e.overWas=now;
+ if(was&&now.some(k=>!was.includes(k))){m.eis="ENGINE";S.mfdSoft=2;e.overWas=null;if(e.assist)leanReset(false);} }
+if(typeof globalThis!=="undefined")globalThis.eisColors={white:C.w,yellow:C.yel,red:C.red};
 // What a standing scale is drawn with: y of a value, h over the line it stands on.
 const eisUp=(g,y,h)=>v=>Math.round(y-h*clamp(eisAt(g,v),0,1));
 const eisStand=(c,g,x,w,at)=>{for(const[lo,hi,col]of g.bands)rect(c,x,at(hi),w,at(lo)-at(hi),EIS_COLOR[col]);};
@@ -70,6 +82,9 @@ const EIS_DUAL={off:.345,unitY:.18,digY:.68,digSize:19};
 const EIS_ARC={cx:75,rad:64.5,start:202.5,name:[10,7],num:31,ends:[32,32],sweep:225};
 const eisArc=g=>({...EIS_ARC,...g.dial});
 if(typeof globalThis!=="undefined")globalThis.eisArc=eisArc;
+// The top of the green arc by altitude: one step up at the first figure, down again at the second [guide p. 84]
+function eisGreenTop(g){ const L=g.greenTopAlt,e=S.engine,alt=S.alt||0; let k=clamp(e.greenStep||0,0,L.length); while(k<L.length&&alt>=L[k][0])k++; while(k&&alt<L[k-1][1])k--; e.greenStep=k; return k?L[k-1][2]:2500; }
+if(typeof globalThis!=="undefined")Object.assign(globalThis,{eisGreenTop,eisGuard});
 const EIS_KINDS={
  // A round one, its number under the name.
  arc(c,g,r,y){
@@ -81,18 +96,19 @@ const EIS_KINDS={
    c.stroke();};
   ring(0,1,R,C.w,1);
   let bands=g.bands;
-  if(g.greenTopAlt){let top=2500;for(const[alt,t]of g.greenTopAlt)if((S.alt||0)>=alt)top=t;
+  if(g.greenTopAlt){const top=eisGreenTop(g);
    bands=bands.map(([lo,hi,col])=>col==="green"?[lo,top,col]:lo>=2500&&lo<2700?[top,2700,col]:[lo,hi,col]);}
   for(const[lo,hi,col]of bands)ring(eisAt(g,lo),eisAt(g,hi),R-4.5,EIS_COLOR[col],5);
   for(const f of[0,1])LN(c,...at(f,R+.5),...at(f,R-11.5),C.w,1.5);
+  const lit=beside?C.w:eisLit(eisLevel(g,g.value,v));
   if(eisHas(v)){const f=clamp(eisAt(g,v),0,1),[mx,my]=at(f,R-17.5),[tx,ty]=at(f,R-7.5);
    const ux=(tx-mx)/10,uy=(ty-my)/10; // along the needle
    if(beside)poly(c,[[tx,ty],[tx-ux*20-uy*6,ty-uy*20+ux*6],[tx-ux*20+uy*6,ty-uy*20-ux*6]],eisInk(g,v));
-   else{LN(c,...at(f,8),...at(f,R-20.5),C.w,2);
-    poly(c,[[tx,ty],[mx-uy*5,my+ux*5],at(f,R-23.5),[mx+uy*5,my-ux*5]],C.w);}}
+   else{LN(c,...at(f,8),...at(f,R-20.5),lit,2);
+    poly(c,[[tx,ty],[mx-uy*5,my+ux*5],at(f,R-23.5),[mx+uy*5,my-ux*5]],lit);}}
   if(beside){const ink=eisInk(g,v);eisTxt(c,g.label,beside[0],y+name[1],name[0],ink,"r");return eisTxt(c,eisNum(g,v),beside[1],y+num,25,ink,"r");}
-  eisTxt(c,g.label,cx,y+name[1],name[0],C.w,"c");
-  eisTxt(c,eisNum(g,v),cx,y+num,25,C.w,"c");
+  eisTxt(c,g.label,cx,y+name[1],name[0],lit,"c");
+  eisTxt(c,eisNum(g,v),cx,y+num,25,lit,"c");
   eisTxt(c,String(g.scale[0]),9,y+ends[0],10,C.w);eisTxt(c,String(g.scale[1]),149,y+ends[1],10,C.w,"r");},
  // One lying down. ends: the scale's two ends under it. A reading for each
  // cylinder: the hottest one, its number in the pointer. aside: the name on the
@@ -110,26 +126,24 @@ const EIS_KINDS={
   if(g.aside){const ink=eisInk(g,v);eisTxt(c,g.label,EIS_X,y-26,14,ink);eisTxt(c,eisNum(g,v),141,y-28,17,ink,"r");
    if(eisHas(v)){const x=eisX(g,v,bx,bw);poly(c,[[x,y-1],[x-7,y-17],[x+7,y-17]],ink,C.blk,1);}
    return;}
-  eisTxt(c,g.label,cx,y-28,14,C.w,"c");
+  const lit=eisLit(eisLevel(g,g.value,v));eisTxt(c,g.label,cx,y-28,14,lit,"c");
   if(eisHas(v)){const x=eisX(g,v,bx,bw);
-   poly(c,[[x,y-1],[x-7,y-8],[x-7,y-18],[x+7,y-18],[x+7,y-8]],C.w,C.blk,1);
+   poly(c,[[x,y-1],[x-7,y-8],[x-7,y-18],[x+7,y-18],[x+7,y-8]],lit,C.blk,1);
    if(cyl!=null)eisTxt(c,String(cyl+1),x+.5,y-11,10,C.blk,"c");}},
  // Fuel: one line for both tanks, L above and R below. values: [left, right].
- // every: gallons between two marks; the scale ends at F. plain: the 182T
- // LEAN page's, labelled FUEL QTY alone with no scale numbers [guide
- // Fig 3-7]; ENGINE/SYSTEM and the 172S LEAN page have GAL and the scale.
- tank(c,g,r,y,plain){
+ // every: gallons between two marks; the scale ends at F.
+ tank(c,g,r,y){
   const max=g.scale[1],dz=g.deadZone,step=g.every||10;
   // Full, a tank reads where the color ends: 35 of a 182T's 43 gal [guide].
   const shown=v=>dz&&v>dz[0]&&v<dz[1]?dz[0]:Math.min(v,g.bands.length?g.bands[g.bands.length-1][1]:max);
   LN(c,EIS_X,y+.5,EIS_X+EIS_W,y+.5,C.w,1);
   eisBands(c,g,y-3,7);
-  eisTxt(c,plain?g.label:g.label+" "+r.fuelUnit,73,y-27,14,C.w,"c");
+  const lit=(...ks)=>eisLit(...ks.map(k=>eisLevel(g,k,r[k])));eisTxt(c,g.label+" "+r.fuelUnit,73,y-27,14,lit(...g.values),"c");
   const mark=(v,text)=>{const x=eisX(g,v)+.5;LN(c,x,y-7,x,y+8,C.w,1);eisTxt(c,text,Math.max(12,x),y+27,10,C.w,"c");};
-  if(!plain){for(let v=0;v<max;v+=step)mark(v,String(v));
-   mark(max,g.endLabel||"F");}
+  for(let v=0;v<max;v+=step)mark(v,String(v));
+  mark(max,g.endLabel||"F");
   g.values.forEach((name,i)=>{ if(!eisHas(r[name]))return; const x=eisX(g,shown(r[name])),up=i?1:-1;
-   poly(c,[[x,y+.5],[x-12,y+17*up],[x+12,y+17*up]],C.w,C.blk,1);
+   poly(c,[[x,y+.5],[x-12,y+17*up],[x+12,y+17*up]],lit(name),C.blk,1);
    eisTxt(c,"LR"[i],x+.5,y+11*up,10,C.blk,"c");});},
  // One column for each cylinder, between two lines: white, red from g.warn
  // [guide], with the selected one's number on light blue. peak: the reading
@@ -152,13 +166,14 @@ const EIS_KINDS={
  // optional: not there without a reading.
  row(c,g,r,y){ const v=r[g.value],n=Array.isArray(v)?v[r.cyl]:v;
   if(g.optional&&!eisHas(n))return;
-  eisTxt(c,g.label,EIS_X,y,14,C.w);eisTxt(c,eisNum(g,n)+(g.unit||""),141,y,17,C.w,"r");},
+  const lit=eisLit(eisLevel(g,g.value,n));eisTxt(c,g.label,EIS_X,y,14,lit);eisTxt(c,eisNum(g,n)+(g.unit||""),141,y,17,lit,"r");},
  // Two readings around their unit, under a heading. The line turns yellow
  // when the first is under g.caution.
- numbers(c,g,r,y){ const[a,b]=g.values.map(k=>r[k]),low=eisHas(a)&&a<g.caution,col=low?C.blk:C.w;
+ numbers(c,g,r,y){ const[a,b]=g.values.map(k=>r[k]),low=eisHas(a)&&a<g.caution;
   g.heading.forEach((t,i)=>eisTxt(c,t,[22,73,125][i],y-23,14,C.w,"c"));
   if(low)rect(c,0,y-13,151,26,C.yel);
-  eisTxt(c,eisNum(g,a),24,y,17,col,"c");eisTxt(c,g.label,74,y,14,col,"c");eisTxt(c,eisNum(g,b),124,y,17,col,"c");},
+  const at=[a,b].map((v,i)=>eisLevel(g,g.values[i],v)),lit=(...l)=>low?C.blk:eisLit(...l);
+  eisTxt(c,eisNum(g,a),24,y,17,lit(at[0]),"c");eisTxt(c,g.label,74,y,14,lit(...at),"c");eisTxt(c,eisNum(g,b),124,y,17,lit(at[1]),"c");},
  // A name between two lines.
  title(c,g,r,y){ const half=Math.ceil(txtW(c,g.label,14)/2)+3;
   eisTxt(c,g.label,73,y,14,C.w,"c");
