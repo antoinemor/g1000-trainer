@@ -471,6 +471,7 @@ function drawTapes(c){
    rollDigits(c,d.hundreds,25,771,cyT,30,754,209,17,39);
    rollDigits(c,d.feet,20,802,cyT,28,771,199,33,58);}
   }
+  if(S.marker){const[bg,x,y]=[{O:"#87CEEB",M:C.yel,I:C.w}[S.marker],677,63];rect(c,x,y,25,25,bg,C.blk);rect(c,x+1,y+1,23,23,null,C.w);txt(c,S.marker,x+12.5,y+13,17,C.blk,"c");} // left of the altimeter [guide Fig 2-33]
   // METERS: the same altitudes in meters, in boxes of their own; the tape stays in feet [guide p. 53, Fig 2-8]
   {const m=altMeters();if(m){const mt=(v,x,y)=>{txt(c,"MT",x,y+1,14,C.cyn,"r");txt(c,v,x-txtW(c,"MT",14)-1,y,17,C.cyn,"r");};
    if(air){rect(c,716,169,90,27,C.blk,C.w);mt(m.ind,800,182);}
@@ -1079,7 +1080,7 @@ function drawPageMenu(c,x,y,all,at,off=[],foot){const n=Math.min(all.length,14),
  if(all.length>n){const t=(h-12)*n/all.length;rect(c,x+270,y+49+(h-12-t)*first/(all.length-n),4,t,"#C0C0C0");}}
 // Transponder Data Box [guide Fig 4-32 to 4-38]: code, mode (IDNT for 18 s), R at each
 // reply. A code being entered: black digits on green, in a frame.
-function drawXpdrBox(c){if(!S.xpdr)return;const X=S.xpdr,mode=failOn("adc")?"A":X.mode,col=X.mode==="STBY"?C.w:C.grn,y=674;
+function drawXpdrBox(c){if(!S.xpdr)return;const X=S.xpdr,mode=X.mode,col=X.mode==="STBY"?C.w:C.grn,y=674;
  rect(c,720,661,171,25,C.blk,C.w);
  if(failOn("xpdr")){txt(c,"XPDR FAIL",805.5,y,17,C.yel,"c");redX(c,720,661,171,25);return;} // [guide p. 592]
  txt(c,"XPDR",724,y,14,C.w);
@@ -1097,7 +1098,7 @@ function drawPFD(c){
   redX(c,312,184,400,400);return;}
  if((S.pfdSoft===3||S.pfdSoft===4)&&S.xpdrSoftAt!=null&&S.time-S.xpdrSoftAt>45){
   S.pfdSoft=0;S.xpdr.entry=null;S.xpdrSoftAt=null;} // 45s XPDR softkey inactivity -> top [guide]
- if(codeOn()&&S.xpdr.entry.length===4&&S.time-S.xpdr.at>10)codeEnt(); // a code entered by knob, 10 s later [guide p. 127]
+ codeClock();
  c.clearRect(0,0,1024,768);rect(c,0,0,1024,768,C.blk);
  c.save();c.translate(0,56);
  drawAttitude(c);

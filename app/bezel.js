@@ -493,7 +493,11 @@ function dtoClose(){ const u=S.dtoWin&&S.dtoWin.unit; S.dtoWin=null;
 // CLR, a push or another window: the code stays as it was [guide p. 127]
 const codeOn=()=>S.pfdSoft===4&&S.xpdr.entry!=null;
 function codeDrop(){ if(codeOn()){S.xpdr.entry=null;S.pfdSoft=3;} }
-function codeTurn(d,outer){ const X=S.xpdr,now=String(X.code).padStart(4,"0"),e=X.entry,k=e.length>2?2:0,two=e.slice(k,k+2).padEnd(2,"0"); S.xpdrSoftAt=X.at=S.time;
+// By softkey: active 5 seconds after the fourth digit, given up 10 seconds after the last one before it. By knob: active
+// 10 seconds after the last turn, or with ENT [guide p. 127]
+function codeClock(){ const X=S.xpdr; if(!codeOn()||X.at==null)return; const dt=S.time-X.at,all=X.entry.length===4; if(X.keys===false){if(all&&dt>10)codeEnt();}else if(all&&dt>=5){codeEnt();S.pfdSoft=0;}else if(!all&&dt>10)codeDrop(); }
+if(typeof globalThis!=="undefined")globalThis.codeClock=codeClock;
+function codeTurn(d,outer){ const X=S.xpdr; X.keys=false; const now=String(X.code).padStart(4,"0"),e=X.entry,k=e.length>2?2:0,two=e.slice(k,k+2).padEnd(2,"0"); S.xpdrSoftAt=X.at=S.time;
  if(outer)X.entry=d<0?e.slice(0,2):e.length>2?e:(e.length===2?e:now.slice(0,2))+now.slice(2);
  else X.entry=e.slice(0,k)+((parseInt(e.length?two:now.slice(0,2),8)+d+64)%64).toString(8).padStart(2,"0"); }
 function codeEnt(){ const X=S.xpdr; if(X.entry.length===4){X.code=parseInt(X.entry,10);X.entry=null;S.pfdSoft=3;} }
@@ -1029,10 +1033,7 @@ function onSoftkey(unit,i){ if(onPfd(unit)){unit="PFD";
    S.alertsNew=false;return;} // pos12 every page, stays
   else if(lb==="DME"&&S.pfdSoft===2)S.pfd.dme=!S.pfd.dme; // information window [guide p. 61]
   else if(lb==="DME"){S.pfd.dmeWin=S.pfd.dmeWin||{open:false,src:"NAV1",held:null};
-   if(S.pfd.dmeWin.open){const dw=S.pfd.dmeWin;
-    if(dw.src==="HOLD"){dw.open=false;dw.src="NAV1";}
-    else dmeTune(DME_MODES[(DME_MODES.indexOf(dw.src)+1)%3]);}
-   else pfdShow("DME");}
+   if(S.pfd.dmeWin.open)Object.assign(S.pfd.dmeWin,{open:false,pick:null});else pfdShow("DME");} // on and off; what it is paired with stays [guide p. 122]
   else if(lb==="INSET"){S.pfd.inset=true;S.pfdSoft=1;}
   else if(lb==="PFD")S.pfdSoft=2;
   else if(lb==="SYN VIS")S.pfdSoft=9;
@@ -1056,10 +1057,9 @@ function onSoftkey(unit,i){ if(onPfd(unit)){unit="PFD";
     else if(["STBY","ON","ALT","GND"].includes(lb))S.xpdr.mode=lb;
   else if(lb==="VFR"){if(S.xpdr.code!==1200){S.xpdr.prev=S.xpdr.code;S.xpdr.code=1200;}else S.xpdr.code=S.xpdr.prev??1200; // again: the previous code [guide p. 128]
    S.xpdr.entry=null;S.pfdSoft=0;} // VFR -> top [E next_page 0]
-  else if(lb==="CODE"){S.xpdr.entry="";S.pfdSoft=4;}
-  else if(/^[0-7]$/.test(lb)&&S.pfdSoft===4){ S.xpdr.entry=(S.xpdr.entry||"").replace(/^(..)..$/,"$1")+lb;
-   if(S.xpdr.entry.length===4){S.xpdr.code=parseInt(S.xpdr.entry,10);S.xpdr.entry=null;S.pfdSoft=0;} } // oracle auto-return top
-  else if(lb==="BKSP")S.xpdr.entry=(S.xpdr.entry||"").slice(0,-1);
+  else if(lb==="CODE"){Object.assign(S.xpdr,{entry:"",at:S.time,keys:true});S.pfdSoft=4;}
+  else if(/^[0-7]$/.test(lb)&&S.pfdSoft===4){ const X=S.xpdr,e=X.keys===false?(X.entry||"").replace(/^(..)..$/,"$1"):X.entry||""; if(e.length<4)Object.assign(X,{entry:e+lb,at:S.time,keys:true}); }
+  else if(lb==="BKSP")Object.assign(S.xpdr,{entry:(S.xpdr.entry||"").slice(0,-1),at:S.time,keys:true});
   else if(lb==="NRST")pfdToggle("NRST"); // PFD window, no MFD jump
   else if(lb==="TMR/REF")pfdToggle("TMR"); // stay on page [E 255]; FMS+ENT operate window [guide]
   else if(lb==="FD FRMT")S.pfdSoft=5;

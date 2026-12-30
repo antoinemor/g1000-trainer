@@ -446,6 +446,9 @@ export interface NavData {
    * then a localizer is only what its approach says. Left out, the
    * bundled ones stay, and are received only within 18 NM. */
   localizers?: NavLocalizer[];
+  /** Marker beacons: outer, middle or inner, where, ft MSL of the ground
+   * there, and the runway as "KSWF 09". */
+  markers?: [kind: "O" | "M" | "I", lat: number, lon: number, elev: number, runway: string][];
   map?: NavMap;
   /** What AUX - System Status calls these points, and their cycle. */
   region?: string;

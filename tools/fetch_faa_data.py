@@ -161,6 +161,18 @@ def localizers(cifp, airports, thresholds):
                     "gs": [int(angle) / 100, int(over) if over.isdigit() else 50] if thr and angle.isdigit() and int(angle) else None})
     return sorted(out, key=lambda x: (x["apt"], x["rwy"]))
 
+def markers(ils_mkr, airports):
+    """The marker beacons in use: [O, M or I, lat, lon, ft MSL of the ground there, runway end's airport]."""
+    by_lid = {v["lid"]: v for v in airports.values() if v.get("lid")}
+    out = []
+    for r in ils_mkr:
+        kind, apt = r["ILS_COMP_TYPE_CODE"].strip(), by_lid.get(r["ARPT_ID"].strip())
+        if kind not in ("OM", "MM", "IM") or not apt or not r["COMPONENT_STATUS"].startswith("OPERATIONAL"): continue
+        if not r["LAT_DECIMAL"].strip(): continue
+        out.append([kind[0], round(float(r["LAT_DECIMAL"]), 6), round(float(r["LONG_DECIMAL"]), 6),
+                    round(float(r["SITE_ELEVATION"] or apt["elev"])), apt["id"] + " " + r["RWY_END_ID"].strip()])
+    return sorted(out, key=lambda x: (x[4], x[0]))
+
 def locs_line(locs):
     return "const FAA_LOCS=" + json.dumps(locs, separators=(",", ":")) + ";\n"
 
@@ -430,6 +442,7 @@ def main():
         ctaf = next((f for l, f in v.get("freqs", []) if l == "CTAF"), None); sked = v.pop("_sked")
         v["rwys"] = [[*x[:4], runway_lights(x[4], sked, v.get("lgts", ""), x[0], ctaf), *x[5:]]
                      for x in sorted(v.pop("_rwys", {}).values(), key=lambda x: -x[1])]  # longest first
+    marks = markers(rows(nasr["ILS"], "ILS_MKR.csv"), airports)
     ils_freq = {}
     for r in rows(nasr["ILS"], "ILS_BASE.csv"):
         aid = "K" + r["ARPT_ID"].strip() if len(r["ARPT_ID"].strip()) == 3 else r["ARPT_ID"].strip()
@@ -736,6 +749,7 @@ def main():
         f.write("const FAA_PROCDB=" + json.dumps(procdb, separators=(",", ":")) + ";\n")
         f.write("const FAA_AIRWAYS=" + json.dumps(airways, separators=(",", ":")) + ";\n")
         f.write("const FAA_MORA=" + json.dumps(mora, separators=(",", ":")) + ";\n")
+        f.write("const FAA_MARKERS=" + json.dumps(marks, separators=(",", ":")) + ";\n")
         f.write(locs_line(localizers(cifp, airports, thresholds)))
         f.write("const FAA_LEGS=" + json.dumps(legs_out, separators=(",", ":")) + ";\n")
         f.write("""// Replace synthetic DB in place (same const bindings; synthetic = fallback).

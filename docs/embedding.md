@@ -308,6 +308,7 @@ g.setNavData({
   mora,        // { lat, lon, rows }: Grid MORA in hundreds of feet
   obstacles,   // [lat * 10000, lon * 10000, ft AGL, ft MSL, lit, ...], lowest top first
   localizers,  // [{ apt, rwy, freq, lat, lon, t, w, thr, gs }]
+  markers,     // [["O", lat, lon, ft MSL, "KSWF 09"]]: marker beacons, O, M or I
   map,         // { meta: { bbox }, geo, airspace, wide }
   region: "MOUNTAIN USA", cycle: "2026-12-24",  // of these points, on AUX - System Status
 });

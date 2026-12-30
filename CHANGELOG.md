@@ -140,6 +140,11 @@ green arc steps at different altitudes up and down. The airspeed tape begins at
 cylinder, and CYL SLCT is subdued while one is too hot or with ASSIST. LEAN and
 SYSTEM give way to ENGINE when a limit is passed.
 
+Marker beacons, where the FAA has them: O, M and I beside the altimeter, MKR/MUTE
+and HI SENS. A COM MIC key has its own receiver alone, the DME key only opens and
+closes its window, and a transponder code is active 5 seconds after its last
+digit. Without air data the transponder keeps its mode.
+
 An approach is previewed to its end: the altitude after the runway, the
 missed approach and its hold.
 
