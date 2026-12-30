@@ -83,6 +83,34 @@ function distNm(a,b){const R=3440,dLa=(b.lat-a.lat)*Math.PI/180,dLo=(b.lon-a.lon
 function brgTo(a,b){const dLo=(b.lon-a.lon)*Math.PI/180,l1=a.lat*Math.PI/180,l2=b.lat*Math.PI/180;return wrap360(Math.atan2(Math.sin(dLo)*Math.cos(l2),Math.cos(l1)*Math.sin(l2)-Math.sin(l1)*Math.cos(l2)*Math.cos(dLo))*180/Math.PI-S.magvar);}
 function destPt(a,brg,nm){const d=nm/3440,br=(brg+S.magvar)*Math.PI/180,l1=a.lat*Math.PI/180,o1=a.lon*Math.PI/180;const l2=Math.asin(Math.sin(l1)*Math.cos(d)+Math.cos(l1)*Math.sin(d)*Math.cos(br));const lon=(o1+Math.atan2(Math.sin(br)*Math.sin(d)*Math.cos(l1),Math.cos(d)-Math.sin(l1)*Math.sin(l2)))*180/Math.PI;
  return{lat:l2*180/Math.PI,lon:((lon+540)%360)-180};} // longitude wraps at the antimeridian, like the position readouts
+// Magnetic variation in degrees, east positive, at a place and a height in km: the World Magnetic Model 2025 of NOAA and
+// the British Geological Survey (public domain, good until 2030). Always for the middle of its five years, so a flight is
+// the same whatever the day: 0.4 degrees out at most in the lower 48, 1.2 in Alaska. n,m,g,h and their changes a year, in nanotesla.
+let _wmm=null;
+const WMM="1,0,-29351.8,0,12,0 1,1,-1410.8,4545.4,9.7,-21.5 2,0,-2556.6,0,-11.6,0 2,1,2951.1,-3133.6,-5.2,-27.7 2,2,1649.3,-815.1,-8,-12.1 3,0,1361,0,-1.3,0 3,1,-2404.1,-56.6,-4.2,4 3,2,1243.8,237.5,0.4,-0.3 3,3,453.6,-549.5,-15.6,-4.1 "+
+ "4,0,895,0,-1.6,0 4,1,799.5,278.6,-2.4,-1.1 4,2,55.7,-133.9,-6,4.1 4,3,-281.1,212,5.6,1.6 4,4,12.1,-375.6,-7,-4.4 5,0,-233.2,0,0.6,0 5,1,368.9,45.4,1.4,-0.5 5,2,187.2,220.2,0,2.2 5,3,-138.7,-122.9,0.6,0.4 "+
+ "5,4,-142,43,2.2,1.7 5,5,20.9,106.1,0.9,1.9 6,0,64.4,0,-0.2,0 6,1,63.8,-18.4,-0.4,0.3 6,2,76.9,16.8,0.9,-1.6 6,3,-115.7,48.8,1.2,-0.4 6,4,-40.9,-59.8,-0.9,0.9 6,5,14.9,10.9,0.3,0.7 6,6,-60.7,72.7,0.9,0.9 "+
+ "7,0,79.5,0,-0,0 7,1,-77,-48.9,-0.1,0.6 7,2,-8.8,-14.4,-0.1,0.5 7,3,59.3,-1,0.5,-0.8 7,4,15.8,23.4,-0.1,0 7,5,2.5,-7.4,-0.8,-1 7,6,-11.1,-25.1,-0.8,0.6 7,7,14.2,-2.3,0.8,-0.2 8,0,23.2,0,-0.1,0 "+
+ "8,1,10.8,7.1,0.2,-0.2 8,2,-17.5,-12.6,0,0.5 8,3,2,11.4,0.5,-0.4 8,4,-21.7,-9.7,-0.1,0.4 8,5,16.9,12.7,0.3,-0.5 8,6,15,0.7,0.2,-0.6 8,7,-16.8,-5.2,-0,0.3 8,8,0.9,3.9,0.2,0.2 9,0,4.6,0,-0,0 "+
+ "9,1,7.8,-24.8,-0.1,-0.3 9,2,3,12.2,0.1,0.3 9,3,-0.2,8.3,0.3,-0.3 9,4,-2.5,-3.3,-0.3,0.3 9,5,-13.1,-5.2,0,0.2 9,6,2.4,7.2,0.3,-0.1 9,7,8.6,-0.6,-0.1,-0.2 9,8,-8.7,0.8,0.1,0.4 9,9,-12.9,10,-0.1,0.1 "+
+ "10,0,-1.3,0,0.1,0 10,1,-6.4,3.3,0,0 10,2,0.2,0,0.1,-0 10,3,2,2.4,0.1,-0.2 10,4,-1,5.3,-0,0.1 10,5,-0.6,-9.1,-0.3,-0.1 10,6,-0.9,0.4,0,0.1 10,7,1.5,-4.2,-0.1,0 10,8,0.9,-3.8,-0.1,-0.1 "+
+ "10,9,-2.7,0.9,-0,0.2 10,10,-3.9,-9.1,-0,-0 11,0,2.9,0,0,0 11,1,-1.5,0,-0,-0 11,2,-2.5,2.9,0,0.1 11,3,2.4,-0.6,0,-0 11,4,-0.6,0.2,0,0.1 11,5,-0.1,0.5,-0.1,-0 11,6,-0.6,-0.3,0,-0 "+
+ "11,7,-0.1,-1.2,-0,0.1 11,8,1.1,-1.7,-0.1,-0 11,9,-1,-2.9,-0.1,0 11,10,-0.2,-1.8,-0.1,0 11,11,2.6,-2.3,-0.1,0 12,0,-2,0,0,0 12,1,-0.2,-1.3,0,-0 12,2,0.3,0.7,-0,0 12,3,1.2,1,-0,-0.1 "+
+ "12,4,-1.3,-1.4,-0,0.1 12,5,0.6,-0,-0,-0 12,6,0.6,0.6,0.1,-0 12,7,0.5,-0.1,-0,-0 12,8,-0.1,0.8,0,0 12,9,-0.4,0.1,0,-0 12,10,-0.2,-1,-0.1,-0 12,11,-1.3,0.1,-0,0 12,12,-0.7,0.2,-0.1,-0.1";
+function magVariation(lat,lon,km=0){ const RAD=Math.PI/180,N=12,A=6378.137,B=6356.7523142,RE=6371.2,dt=2.5; _wmm||=WMM.split(" ").map(r=>r.split(",").map(Number));
+ // To the sphere the model is on
+ const f=clamp(lat,-89.999,89.999)*RAD,l=lon*RAD,sf=Math.sin(f),cf=Math.cos(f),R=A*A/Math.hypot(A*cf,B*sf),p=(R+km)*cf,z=(B*B/(A*A)*R+km)*sf,r=Math.hypot(p,z),s=z/r,c=p/r;
+ // Schmidt's associated Legendre functions, and their slopes by latitude
+ const P=[[1]],D=[[0]];
+ for(let n=1;n<=N;n++){P[n]=[];D[n]=[];for(let m=0;m<=n;m++){
+  if(m===n){const k=n===1?1:Math.sqrt(1-1/(2*n));P[n][m]=k*c*P[n-1][m-1];D[n][m]=k*(c*D[n-1][m-1]-s*P[n-1][m-1]);}
+  else{const k=Math.sqrt(n*n-m*m),a=(2*n-1)/k,b=n-1>m?Math.sqrt((n-1)**2-m*m)/k:0;P[n][m]=a*s*P[n-1][m]-(b?b*P[n-2][m]:0);D[n][m]=a*(s*D[n-1][m]+c*P[n-1][m])-(b?b*D[n-2][m]:0);}}}
+ let x=0,y=0,up=0; // north, east and up on the sphere
+ for(const[n,m,g0,h0,gd,hd]of _wmm){const g=g0+dt*gd,h=h0+dt*hd,q=(RE/r)**(n+2),cos=Math.cos(m*l),sin=Math.sin(m*l),v=g*cos+h*sin;x-=q*v*D[n][m];y+=q*m*(g*sin-h*cos)*P[n][m]/c;up+=(n+1)*q*v*P[n][m];}
+ const turn=Math.asin(s)-f; return Math.atan2(y,x*Math.cos(turn)+up*Math.sin(turn))/RAD; } // and back to the ellipsoid
+const _mv={set:null,lat:NaN,lon:NaN,v:0};
+function magvarHere({lat,lon}){ const m=_mv; if(m.set!=null)return m.set;
+ if(!(Math.abs(lat-m.lat)<.008&&Math.abs(lon-m.lon)<.01)&&Number.isFinite(lat+lon)){m.v=magVariation(lat,lon);m.lat=lat;m.lon=lon;} return m.v; }
 const RANGE_STEPS=[0.082,0.082,0.132,0.165,0.247,0.329,0.494,0.823,1,1.5,2,3,5,8,10,15,20,30,50,80,100,150,200,300,500,800,1000,1500,2000]; // 29-step [E] navmap §2
 const RANGE_LABELS=["Off","125ft","200ft","250ft","375ft","500ft","750ft","1250ft",".25nm",".375nm",".5nm",".75nm","1.25nm","2nm","2.5nm","3.75nm","5nm","7.5nm","12.5nm","20nm","25nm","37.5nm","50nm","75nm","125nm","200nm","250nm","375nm","500nm"];
 const DATABAR_OPTS=["BRG","DIS","DTK","END","ESA","ETA","ETE","FOB","FOD","GS","MSA","TAS","TKE","TRK","VSR","XTK"]; // [guide p. 139]
@@ -97,7 +125,10 @@ const ONOFF=["ON","OFF"],SETUP_FIELDS=[...[
 const SETUP_DEFAULTS={timeFmt:"UTC",timeOff:"-05:00",navAngle:"MAGNETIC",disSpd:"NM/KT",altVs:"FT/FPM",temp:"°C",fuelU:"GAL",weight:"LB",posFmt:"DM",altBuf:"200FT",clsB:"OFF",clsC:"OFF",clsD:"OFF",moa:"OFF",restr:"OFF",other:"OFF",arvAlert:"ON",arvDist:"1.0NM",voice:"FEMALE",db1:"GS",db2:"DTK",db3:"TRK",db4:"ETE",cdiSel:"AUTO",comSpace:"25.0 kHz",rwySurf:"HARD/SOFT",minLen:"0FT",pageNav:"OFF",pageNavTimeout:"5",baroTrans:"OFF",baroAlt:"18000FT"};
 const S={ // flaps = selector detent (deg), flapPos = where the surfaces are (deg, travelling)
  lat:40.895,lon:-74.30,hdg:360,trk:360,alt:2500,altTrue:2500,ias:105,tas:108,gs:108,vs:0,pitch:2,roll:0,slip:0, // S.alt = INDICATED alt (baro-driven, drawn by PFD/MFD); altTrue = pressure/geometric alt integrated by the flight model
- magvar:-13, // variation, east positive: New York's
+ // Variation, east positive: the model's where the airplane is [guide p. 59: "the computed magnetic variation"], worked out
+ // again every half a mile. A number that is set stays; null hands it back.
+ // On the prototype: a getter of its own would make every use of the state slow
+ __proto__:{get magvar(){ return magvarHere(this); },set magvar(x){ _mv.set=Number.isFinite(x)?x:null; }},
  hdgBug:360,altBug:3000,crs:360,crsKept:360,baro:29.92,vsBug:0,iasBug:100,windDir:270,windSpd:8,oat:12,
  throttle:0.62,prop:1,mixture:1,mixEff:1,egtMix:1,cowlFlaps:0,flaps:0,flapPos:0,ail:0,ele:0,rud:0,brake:0,
  onGround:false,groundElev:null, // ground/taxi model: set by a ground slew or a touchdown, cleared at liftoff; groundElev = surface altitude on the altTrue datum, so the baro knob still moves the tape
@@ -362,6 +393,9 @@ function cdiFullScale(){ const auto=cdiAuto(); if(auto)return cdiSelected()??aut
 // tuned NAV1/NAV2 frequency being in the LOC band (108.10-111.95 odd tenths);
 // VOR1/VOR2 use the station matching NAV1/NAV2 active freq (synthetic DB).
 function navStation(i){ return vorOn(S.nav[i].a); }
+// The bearing to a VOR, off the radial received. Radials are from the station's own north, set when it was last aligned: a
+// degree or two from today's variation, or more [AIM 1-1-3; ARINC 424-18 5.66 Station Declination]
+function vorBrg(w){ const v=/^(\d+)([EW])$/.exec(w.var||""); return v?wrap360(brgTo(w,S)+S.magvar-(v[2]==="E"?1:-1)*v[1]+180):brgTo({lat:S.lat,lon:S.lon},w); }
 // The VOR on a frequency. None is received past 130 NM [guide p. 57, 61; AIM 1-1-8]; in a host's data it is the nearest
 function vorOn(f,far=130){ let best=null; for(const w of WPTS)if(w.kind==="VOR"&&Math.abs(w.freq-f)<0.005){const d=distNm(S,w);if(d>=far)continue;best=w;far=d;if(!hostNav())break;} return best; }
 function isLocFreq(f){ return f>=108.1&&f<=111.95&&Math.floor(f*10+0.001)%2===1; } // odd tenths (109.35 = 109.3 channel)
@@ -398,7 +432,7 @@ function gpsCrs(){ if(S.cdiSource==="GPS"&&!S.obs)
 function turnCrs(d){ if(S.cdiSource!=="GPS"||S.obs)S.crs=wrap360(S.crs+d); }
 function centerCrs(){ // CRS push: bearing to the station, or the waypoint with OBS [guide p58]
  const t=S.cdiSource!=="GPS"?navStation(S.cdiSource==="VOR2"?1:0):S.obs?activeDest():null;
- if(t)S.crs=Math.round(brgTo({lat:S.lat,lon:S.lon},t)); }
+ if(t)S.crs=Math.round(S.cdiSource!=="GPS"?vorBrg(t):brgTo({lat:S.lat,lon:S.lon},t)); }
 function legFrom(){ const h=S.hold,d=activeDest();
  if(h&&h.active&&d)return destPt(d,holdInbound(h)+180,30);
  const o=obsCourse(); if(o)return destPt(d,o.crs+180,30);
@@ -426,7 +460,7 @@ function toFrom(){ const m=measured("toFrom"); if(m!==undefined)return m; const 
  if(lab==="GPS"){ const d=activeDest(); if(!d)return "TO";
   return Math.abs(angDiff(brgTo({lat:S.lat,lon:S.lon},d),dtkLeg()))<90?"TO":"FROM"; }
  const t=navStation(navIdx(lab)); if(!t)return "TO";
- return Math.abs(angDiff(brgTo({lat:S.lat,lon:S.lon},t),S.crs))<90?"TO":"FROM"; }
+ return Math.abs(angDiff(vorBrg(t),S.crs))<90?"TO":"FROM"; }
 function cdiDev(){ const m=measured("cdi"); if(m!==undefined)return m??0; const lab=cdiLabel();
  if(lab==="GPS"){
   // xtkNm + = right of course; needle deflects toward the course (left),
@@ -437,7 +471,7 @@ function cdiDev(){ const m=measured("cdi"); if(m!==undefined)return m??0; const 
   const d=Math.max(distNm({lat:S.lat,lon:S.lon},m),0.2);
   return clamp(-xtk/(d*Math.tan((loc.half||2.5)*Math.PI/180)),-1.25,1.25); } // half its own course width, else 2.5 degrees [E/I]
  const t=navStation(navIdx(lab)); if(!t)return 0;
- const b=brgTo({lat:S.lat,lon:S.lon},t);
+ const b=vorBrg(t);
  const fs=lab.startsWith("LOC")?2.5:10,to=angDiff(b,S.crs); // degrees full-scale [guide approx]
  return clamp((Math.abs(to)<=90?to:-angDiff(b+180,S.crs))/fs,-1.25,1.25); } // beyond the station: off the radial flown out
 // Valid deviation data for a source [guide p62, p462]: a tuned VOR or localizer,

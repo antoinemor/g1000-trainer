@@ -38,6 +38,15 @@ status box has its left or right arc symbol. No switch to the localizer until th
 done. `arcs` in a procedure: `[from, to, lat, lon, NM, "R"]`. The importer writes them;
 the bundled region has none, the US tiles get theirs with their next build.
 
+Magnetic variation follows the airplane: the World Magnetic Model 2025 where it is
+[guide p. 59], in place of 13°W everywhere. At Caldwell it is 12.3°W, in Los
+Angeles 11°E, so headings, courses and the legs that intercept a course are right
+there too. `setState({ magvar })` still sets one of your own; `null` hands it back.
+
+A VOR's needle, TO/FROM, bearing pointer and CRS push go by the station's own
+alignment, as its radials do [AIM 1-1-3; ARINC 424-18 5.66]: Sparta's are at 11°W.
+A charted radial now centers on the charted course, whatever the variation is today.
+
 ## 0.15.0 — 2026-12-30
 
 ### Flying

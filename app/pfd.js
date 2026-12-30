@@ -666,7 +666,7 @@ function drawHSI(c){
   hsiQuad(c,im,-0.15*r,-0.85*r,0.30*r,0.30*r,0,0,64,92.16);
   hsiQuad(c,im,-0.15*r,0.55*r,0.30*r,0.30*r,0,419.84,64,92.16);c.restore();};
  const brgTarget=src=>src==="GPS"?noPos()?null:dest:src==="NAV1"?navLost(1)?null:navStation(0):src==="NAV2"?navLost(2)?null:navStation(1):src==="ADF"?wpt("GW"):null;
- if(!hf)[0,1].forEach(i=>{const t=brgTarget(S.brgSrc[i]); if(t)brgPtr(brgTo({lat:S.lat,lon:S.lon},t),i+1,S.brgSrc[i]==="GPS"?gpsCol(C.cyn):C.cyn);}); // bearing ptrs removed, heading invalid [guide]
+ if(!hf)[0,1].forEach(i=>{const t=brgTarget(S.brgSrc[i]); if(t)brgPtr(/^NAV/.test(S.brgSrc[i])?vorBrg(t):brgTo({lat:S.lat,lon:S.lon},t),i+1,S.brgSrc[i]==="GPS"?gpsCol(C.cyn):C.cyn);}); // bearing ptrs removed, heading invalid [guide]
  // Turn-rate arc vector (source vector) + ticks + rate bar
  c.fillStyle="rgba(64,64,64,0.43)";c.beginPath();
  c.arc(cx,cy,1.15*r,(-90-24)*Math.PI/180,(-90+24)*Math.PI/180);
