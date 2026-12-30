@@ -57,7 +57,7 @@ const PROCDB={
        ARR:[{name:"VALRE ARRIVAL",legs:["SBJ","VALRE","KEWR"],trans:["SBJ","VALRE"],rwy:"04L"}],
        DEP:[{name:"EWR DEPARTURE",legs:["KEWR","VALRE","SBJ"],trans:["SBJ","COL"],rwy:"22R"}]}};
 // Nav data from a host, in place of the bundled region (setNavData), and where to ask for what isn't in it (setNavSource)
-const NAVD={points:false,airways:null,mora:null,map:null,obstacles:null,localizers:null,region:null,cycle:null,source:null};
+const NAVD={points:false,airways:null,mora:null,map:null,obstacles:null,localizers:null,markers:null,region:null,cycle:null,source:null};
 const hostNav=()=>NAVD.points||!!NAVD.source;
 const navAirways=()=>NAVD.airways||(typeof FAA_AIRWAYS==="undefined"?[]:FAA_AIRWAYS),navMora=()=>NAVD.mora||(typeof FAA_MORA==="undefined"?null:FAA_MORA),
  navMap=()=>NAVD.map||(typeof MAP_DATA==="undefined"?null:MAP_DATA),navObstacles=()=>NAVD.obstacles||(typeof OBSTACLES==="undefined"?[]:OBSTACLES);
@@ -101,7 +101,7 @@ const S={
  hdgBug:360,altBug:3000,crs:360,crsKept:360,baro:29.92,vsBug:0,iasBug:100,windDir:270,windSpd:8,oat:12,
  throttle:0.62,prop:1,mixture:1,mixEff:1,egtMix:1,cowlFlaps:0,ail:0,ele:0,rud:0,paused:false,time:0,aircraft:"182T",
  com:[{a:118.1,s:124.85},{a:121.9,s:118.0}],nav:[{a:115.7,s:110.3},{a:112.9,s:108.4}],
- tune:"COM1",xpdr:{mode:"ALT",code:1200,ident:0,entry:null,reply:0},
+ tune:"COM1",xpdr:{mode:"ALT",code:1200,ident:0,entry:null,reply:0},marker:null,
  cdiSource:"GPS",obs:false,phase:"TERM",brgSrc:["NAV1","GPS"],xpdrSel:1,
  fpl:["KCDW","DOWDY","KTEB"],fplActive:0,fplCur:{PFD:{fplCursor:1,fplHead:null,fplAlt:false},MFD:{fplCursor:1,fplHead:null,fplAlt:false}},directTo:null,dtoInput:"",dtoSearch:"",procAirport:"KCDW",procCursor:0,proc:{view:"window",kind:"APR",option:3,stage:0,idx:0,trans:0,mf:0,loaded:{APR:null,ARR:null,DEP:null},active:false,susp:false,vtf:false,missedActive:false},wptCursor:0,wptKind:"APT",setupCursor:0,
  wpe:null,awy:null,recent:[],fmsUnit:"MFD",dtoWin:null,fmsAsk:null,airways:[],hold:null,holds:[],obsLeg:null,fmsChapter:0, // FMS outer=chapter inner=cursor
@@ -653,6 +653,17 @@ function cwsPress(held){ const a=S.afcs;
  else if(a.pitchCoupled==="VS")a.vsRef=clamp(Math.round(S.vs/100)*100,-2000,1500);
  else if(a.pitchCoupled==="FLC")S.iasBug=clamp(Math.round(S.ias),80,200);
  fdRefs(); armAlts(); return true; }
+// --- Marker beacons [guide p. 74, 121]. How far each is received along the glide path: 600, 300 and 150 m in all
+// for outer, middle and inner [ICAO Annex 10 vol. I, 3.1.7.3.2], wider with height as its beam does, and twice that
+// across. HI SENS doubles it, so it comes earlier [the figure is I].
+const MKR={O:[600,1400],M:[300,200],I:[150,100]}; // meters along the glide path, and how high that is there in feet
+const navMarkers=()=>NAVD.markers||(typeof FAA_MARKERS==="undefined"?[]:FAA_MARKERS);
+const markerCrs=id=>{const l=(NAVD.localizers||(typeof FAA_LOCS==="undefined"?[]:FAA_LOCS)).find(l=>l.apt+" "+l.rwy===id.replace(/ 0/," "));return l?l.t:wrap360(S.trk+S.magvar);}; // that of its localizer
+function markerAt(at,alt,sens){ for(const[k,lat,lon,elev,id]of navMarkers()){ const d=distNm(at,{lat,lon})*1852; if(d>3000)continue;
+  const[wide,href]=MKR[k],h=alt-elev; if(h<0||h>(sens?10000:5000))continue; const a=(brgTo({lat,lon},at)+S.magvar-markerCrs(id))*Math.PI/180,R=wide/2*clamp(h/href,.4,2)*(sens?2:1);
+  if(Math.hypot(d*Math.cos(a)/R,d*Math.sin(a)/(2*R))<=1)return k; } return null; }
+function markerCheck(){ const was=S.marker; S.marker=markerAt(S,S.altTrue,S.audio.hiSens); if(S.marker&&S.marker!==was)S.audio.mkrMuted=false; } // each new one is heard
+if(typeof globalThis!=="undefined")Object.assign(globalThis,{navMarkers,markerAt,markerCheck});
 // --- GMA 1347 audio panel [guide sec.4]. Keys are the panel labels.
 // COM3 MIC/COM3/COM 1/2/TEL/AUX are fitted but not used in Cessna
 // Nav III aircraft, and PA only on 182T/(T)182T/(J)182T/206H/(T)206H
@@ -663,14 +674,15 @@ function audioIcsMode(){ const a=S.audio; // PILOT/COPLT isolation keys [guide s
 function audioPress(key){ const a=S.audio;
  if(AUDIO_UNUSED.includes(key))return false;
  if(key==="COM1 MIC"||key==="COM2 MIC"){ const i=key==="COM2 MIC"?1:0;
-  a.mic=i+1; a.pa=false; a.comRx[i]=true; return true; } // transmitter + its receiver audio [guide]
+  a.mic=i+1; a.pa=false; a.comRx=[!i,!!i]; return true; } // transmitter + its receiver alone; the other one is added with its own key [guide p. 102]
  if(key==="COM1"||key==="COM2"){ const i=key==="COM2"?1:0;
   a.comRx[i]=!a.comRx[i]; return true; } // monitor a COM receiver without changing the transmitter
  if(key==="PA"){ if(S.aircraft!=="182T")return false;
   a.pa=!a.pa; if(a.pa)a.mic=0; else if(!a.mic)a.mic=1; return true; } // PA deselects the COM transmitter [guide p103]
  if(key==="SPKR"){ a.spkr=!a.spkr; return true; } // cabin speaker: COM/NAV receiver audio
  if(key==="MKR/MUTE"){ if(a.playBlock){ a.playBlock=0; return true; } // stops clearance playback [guide p103]
-  a.mkr=!a.mkr; a.mkrMuted=false; return true; } // marker beacon audio on/off
+  if(a.mkr&&S.marker&&!a.mkrMuted){ a.mkrMuted=true; return true; } // while one is heard: silent till the next one, still lit; pressed again, off [guide p. 121]
+  a.mkr=!a.mkr; a.mkrMuted=false; return true; }
  if(key==="HI SENS"){ a.hiSens=!a.hiSens; return true; } // marker receiver sensitivity
  if(key==="DME"){ a.dme=!a.dme; return true; } // optional DME audio
  if(key==="ADF"){ a.adf=!a.adf; return true; } // optional ADF audio
@@ -1081,7 +1093,7 @@ function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
   if(S.alt!==_altIndSeen)S.altTrue=S.alt-baroOffset();
   if(S.hdgBug!==_hdgBugSeen){S.demoHdg=S.hdgBug;_hdgBugSeen=S.hdgBug;} // HDG bug -> demo heading [E]
   if(S.altBug!==_altBugSeen){S.demoAlt=S.altBug;_altBugSeen=S.altBug;} // ALT bug -> demo altitude, like HDG bug: knob climbs/descends no-input demo (tapes live)
-  if(S.paused)continue; S.time+=h;
+  if(S.paused)continue; S.time+=h; markerCheck();
   hdgWayStep(); fdRefs(); const fd=fdCommands(); const a=S.afcs;
   if(S.ias>=30||S.gs>=30){ if(a.ap&&!a.cws){ S.pitch+=(clamp(fd.pitchCmd,-40,40)-S.pitch)*Math.min(1,3*h); S.roll+=(clamp(fd.rollCmd,-60,60)-S.roll)*Math.min(1,3*h); }
    else if(S.ail||S.ele){ // manual body rates 30deg/s [E]; ail+ = right bank, ele+ = nose up
@@ -2498,7 +2510,7 @@ function setNavData(d){ const page=WPT_KIND[S.mfd.page]&&wptSel();
   WPTS.length=0;for(const l of [d.points.map(navPoint),own])for(const w of l)WPTS.push(w); _wptAt.clear();MAP_ONLY.length=0;
   Object.assign(NAVD,{points:true,region:d.region||null,cycle:d.cycle||null}); }
  if(d.procedures){for(const k of Object.keys(PROCDB))delete PROCDB[k];Object.assign(PROCDB,d.procedures);}
- for(const k of ["airways","mora","map","obstacles"])if(d[k])NAVD[k]=d[k];
+ for(const k of ["airways","mora","map","obstacles","markers"])if(d[k])NAVD[k]=d[k];
  if(d.localizers)NAVD.localizers=d.localizers; // [] too: none of the host's, and none of the bundled region's either
  _locs=_airwayFixes=_arspc=_apts=svt.aptKey=null; for(const w of used)if(!wpt(w.id))WPTS.push(w);
  if(page)S.wptCursor=Math.max(wptRows(S.mfd.page).findIndex(w=>w.id===page.id),0); }

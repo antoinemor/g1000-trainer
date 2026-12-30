@@ -47,7 +47,7 @@ const c0=api.S.com[0].a; api.swapFreq("COM1"); A(api.S.com[0].a!==c0,"COM swap")
 api.S.pfdSoft=0; api.onSoftkey("PFD",7); // XPDR page
 api.onSoftkey("PFD",7); // CODE (index 7 in XPDR page)
 for(const d of [1,2,3,4]) api.onSoftkey("PFD",d);
-A(api.S.xpdr.code===1234,"squawk 1234 code="+api.S.xpdr.code);
+api.S.time+=5.1;globalThis.codeClock();A(api.S.xpdr.code===1234,"squawk 1234 code="+api.S.xpdr.code);
 // --- Phase 2 ---
 const S=api.S;
 S.fpl=["KCDW","DOWDY","KTEB"]; S.fplActive=0; S.fplCursor=1;
@@ -515,7 +515,7 @@ S.afcs.rollArmed="";S.afcs.pitchCoupled="VS";S.afcs.vsRef=1400;api.afcsPress("UP
 S.afcs.pitchCoupled="FLC";S.iasBug=110;api.afcsPress("DN");A(S.iasBug===111,"NOSE DN FLC ref speed increases");api.afcsPress("UP");A(S.iasBug===110,"NOSE UP FLC ref speed decreases");
 S.pfdSoft=0;api.onSoftkey("PFD",11);A(S.pfdPanel==="ALERTS"&&S.pfdSoft===0,"ALERTS pos12 stays on page");api.onSoftkey("PFD",11);
 S.pfdSoft=3;api.onSoftkey("PFD",7);for(const d of [1,2,0,0])api.onSoftkey("PFD",d);
-A(S.xpdr.code===1200&&S.pfdSoft===0,"CODE commit auto-return top oracle");
+S.time+=5.1;globalThis.codeClock();A(S.xpdr.code===1200&&S.pfdSoft===0,"CODE active after 5 seconds, back at the top [guide p. 127]");
 api.onSoftkey("PFD",8);A(S.pfdSoft===0,"IDENT returns top");
 const mfdBefore=S.mfd.page;api.onSoftkey("PFD",10);A(S.pfd.nrstWindow===true&&S.mfd.page===mfdBefore,"PFD NRST window not MFD jump");api.onSoftkey("PFD",10);
 S.declutterLevel=3;S.pfdSoft=1;api.onSoftkey("PFD",1);A(S.declutterLevel===0,"DCLTR 4 levels wrap (guide Table 5-3)");
@@ -2670,10 +2670,8 @@ console.log("ALL PASS (NRST/TMR)");
  api.onSoftkey("MFD",0);A2(S.mfd.eis==="ENGINE","MFD ENGINE softkey");
  api.onSoftkey("MFD",1);A2(S.mfd.eis==="LEAN","MFD LEAN softkey");
  api.onSoftkey("MFD",2);A2(S.mfd.eis==="SYSTEM","MFD SYSTEM softkey");
- api.onSoftkey("PFD",6);A2(S.pfd.dmeWin.open&&S.pfd.dmeWin.src==="NAV1","oracle DME window NAV1");
- api.onSoftkey("PFD",6);A2(S.pfd.dmeWin.src==="NAV2","oracle DME NAV2");
- api.onSoftkey("PFD",6);A2(S.pfd.dmeWin.src==="HOLD","oracle DME HOLD");
- api.onSoftkey("PFD",6);A2(!S.pfd.dmeWin.open,"oracle DME toggle off");
+ api.onSoftkey("PFD",6);A2(S.pfd.dmeWin.open&&S.pfd.dmeWin.src==="NAV1","DME window, NAV1");
+ api.onSoftkey("PFD",6);A2(!S.pfd.dmeWin.open&&S.pfd.dmeWin.src==="NAV1","the DME key only opens and closes it [guide p. 122]");
  // One window at a time on the PFD: the next one replaces it [guide p. 122].
  {const windows=()=>[S.dtoWin&&S.dtoWin.unit==="PFD"&&"DTO",S.pfd.procWindow&&"PROC",S.pfd.fplWindow&&"FPL",
    S.pfd.nrstWindow&&"NRST",S.pfdPanel,S.pfd.dmeWin?.open&&"DME"].filter(Boolean).join();
@@ -2981,7 +2979,7 @@ console.log("ALL PASS (NRST/TMR)");
    "lit annunciators follow MIC/receive selection");
  // COM2 MIC selects transmitter + its receiver; COM1 receive toggles alone
  A(api.audioPress("COM2 MIC")===true&&a.mic===2&&a.comRx[1]===true,"COM2 MIC selects COM2 + receive");
- api.audioPress("COM1"); A(a.comRx[0]===false&&a.mic===2,"COM1 receive toggles without changing MIC");
+ api.audioPress("COM1"); A(a.comRx[0]===true&&a.mic===2,"COM1 receive added without changing MIC [guide p. 102]");
  api.audioPress("COM2"); A(a.comRx[1]===false&&a.mic===2,"MIC radio receive can be deselected");
  api.audioPress("COM1 MIC"); A(a.mic===1&&a.comRx[0]===true,"COM1 MIC reselects + receive");
  // Cessna-unused keys do nothing
@@ -4552,6 +4550,29 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
   S.mfd.eis=page;S.mfdSoft=2;e.overWas=null;go(ok);go(ok);A(S.mfd.eis===page,id+" "+page+": it stays while all is well");go(bad);A(S.mfd.eis==="ENGINE"&&S.mfdSoft===2,key+" "+bad+": ENGINE");S.mfd.eis=page;go(bad);go(bad);A(S.mfd.eis===page,"the pilot goes back to "+page+": left there");go(ok);go(bad);A(S.mfd.eis==="ENGINE","passed again: ENGINE again");e[key]=ok;}
  S.mfd.eis=keep.eis;S.mfdSoft=0;
  api.setAircraft(keep.id);Object.assign(S,{alt:keep.alt,ias:keep.ias,tas:keep.tas,roll:keep.roll,mfdSoft:keep.soft});S.pfd.hsiFormat=keep.hsi;console.log("ALL PASS (engine scales and slow airspeed)");}
+
+// --- Radios: marker beacons, COM MIC, DME key, transponder code, its mode without air data [guide p. 74, 102, 121-122, 127] ---
+{const keep=JSON.parse(JSON.stringify({audio:S.audio,xpdr:S.xpdr,lat:S.lat,lon:S.lon,alt:S.alt,altTrue:S.altTrue,trk:S.trk,hdg:S.hdg,soft:S.pfdSoft,panel:S.pfdPanel,dw:S.pfd.dmeWin??null,time:S.time})),X=S.xpdr,a=S.audio;let clock=1.38e10;
+ const see=()=>{api.setSimRate(1);const p=S.paused;S.paused=true;globalThis.__glyphColorLog=[];const cb=rafCb;rafCb=null;if(cb)cb(clock+=2000);const l=globalThis.__glyphColorLog.map(x=>x[0]);globalThis.__glyphColorLog=null;S.paused=p;return l;},soft=(...l)=>{for(const x of l){const i=api.pfdSoftLabels().indexOf(x);A(i>=0,"softkey "+x);api.onSoftkey("PFD",i);}},wait=s=>{S.time+=s;see();};
+ // Down the glide path of KSWF ILS 09, 90 knots
+ const swf=api.wpt("KSWF"),om=globalThis.navMarkers().find(m=>m[4]==="KSWF 09"),o={lat:om[1],lon:om[2]},crs=api.brgTo(o,swf);
+ const pass=(sens,off=0,agl=1400)=>{let n=0,first=null;for(let d=-1.5;d<=1.5;d+=.005){const p=api.destPt(api.destPt(o,crs,d),crs+90,off);if(globalThis.markerAt(p,om[3]+agl,sens)==="O"){n++;first??=d;}}return[n*.005*1852,first];};
+ {const[m,at]=pass(false),[hi,at2]=pass(true);A(m>400&&m<800,"outer marker: received for "+m.toFixed(0)+" m [ICAO Annex 10: 600, 200 either way]");A(hi>m*1.8&&at2<at,"HI SENS: earlier, "+hi.toFixed(0)+" m");A(pass(false,1)[0]===0,"not a mile to the side");A(pass(false,0,9000)[0]===0&&pass(false,0,-50)[0]===0,"nor high above");}
+ {const i=globalThis.navMarkers().find(m=>m[4]==="KJFK 04R");A(globalThis.markerAt({lat:i[1],lon:i[2]},i[3]+100,false)==="I","KJFK 04R has an inner one");}
+ const over=on=>{Object.assign(S,on?{...o}:{lat:o.lat+.2,lon:o.lon},{alt:om[3]+1400,altTrue:om[3]+1400});globalThis.markerCheck();};
+ S.pfdPanel=null;S.pfdSoft=0;over(true);A(S.marker==="O"&&see().includes("O"),"O on the PFD");over(false);A(!S.marker&&!see().includes("O"),"and gone past it");
+ // MKR/MUTE: on, muted till the next one, off
+ a.mkr=true;a.mkrMuted=false;over(true);api.audioPress("MKR/MUTE");A(a.mkr&&a.mkrMuted,"muted, still lit");over(false);over(true);A(a.mkr&&!a.mkrMuted,"heard again at the next one");api.audioPress("MKR/MUTE");api.audioPress("MKR/MUTE");A(!a.mkr&&S.marker==="O","twice: off, the O stays");over(false);
+ // COM MIC: its own receiver alone
+ a.mic=1;a.comRx=[true,false];api.audioPress("COM2 MIC");A(a.comRx.join()==="false,true","COM2 MIC: COM1 no longer heard");api.audioPress("COM1");A(a.comRx.join()==="true,true","added with its key");api.audioPress("COM1 MIC");A(a.comRx.join()==="true,false"&&a.mic===1,"and COM1 MIC alone again");
+ // DME: the key opens and closes, the pairing stays
+ S.pfd.dmeWin={open:false,src:"NAV2",held:null};S.pfdSoft=0;soft("DME");A(S.pfd.dmeWin.open&&S.pfd.dmeWin.src==="NAV2","DME opens");soft("DME");A(!S.pfd.dmeWin.open&&S.pfd.dmeWin.src==="NAV2","closes, still on NAV2");
+ // The code: 5 seconds after the fourth digit, BKSP before that, given up after 10 between two
+ X.code=1200;X.mode="ALT";S.pfdSoft=0;soft("XPDR","CODE","4","3","2","1");A(X.code===1200&&S.pfdSoft===4,"not at once");wait(4);A(X.code===1200,"nor after 4 seconds");soft("BKSP","5");wait(4);A(X.code===1200&&X.entry==="4325","the last digit corrected");wait(1.1);A(X.code===4325&&X.entry===null&&S.pfdSoft===0,"active after 5, the softkeys at the top");
+ soft("XPDR","CODE","6","5");wait(9);A(X.entry==="65","9 seconds: still being entered");wait(1.5);A(X.code===4325&&X.entry===null,"over 10: the old code");S.pfdSoft=0;soft("XPDR","CODE");wait(10.5);A(X.entry===null,"with no digit at all too");
+ // Its mode does not change with the air data gone
+ S.pfdSoft=0;for(const m of["ALT","ON","STBY"]){X.mode=m;api.setFail("adc",true);A(see().includes(m),"air data failed: still "+m);api.setFail("adc",false);}
+ Object.assign(S.audio,keep.audio);Object.assign(X,keep.xpdr);for(const k of["lat","lon","alt","altTrue","trk","hdg","time"])S[k]=keep[k];S.pfdSoft=keep.soft;S.pfdPanel=keep.panel;S.pfd.dmeWin=keep.dw||undefined;S.marker=null;console.log("ALL PASS (radios)");}
 
 // --- Flying the approach: SBAS, the minimums on the ALT knob, status box and messages ---
 {const a=S.afcs,keep=JSON.parse(JSON.stringify({afcs:S.afcs,lat:S.lat,lon:S.lon,hdg:S.hdg,trk:S.trk,alt:S.alt,altTrue:S.altTrue,vs:S.vs,pitch:S.pitch,roll:S.roll,tas:S.tas,ias:S.ias,gs:S.gs,throttle:S.throttle,windSpd:S.windSpd,cdiSource:S.cdiSource,crs:S.crs,altBug:S.altBug,demoAlt:S.demoAlt,refs:S.refs,timer:S.timer,setup:S.setup}));
