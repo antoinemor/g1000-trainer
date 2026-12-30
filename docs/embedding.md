@@ -134,7 +134,7 @@ its `width`/`height` before mounting, to a whole multiple of
   ft), `altTrue` (defaults to `alt`), `hdg, trk, pitch, roll, slip`
   (deg, magnetic), `magvar` (variation, east positive; -13 until
   set), `ias, tas, gs` (kt), `vs` (ft/min), `hdgBug, altBug, crs`,
-  `baro` (inHg), `windDir, windSpd, oat`, engine levers `throttle, prop, mixture` (0–1, full forward 1; prop selects governed RPM on constant-speed types, mixture 0 is idle cutoff), `cowlFlaps` (0–1, 182T), `paused`,
+  `baro` (inHg), `windDir, windSpd, oat`, engine levers `throttle, prop, mixture` (0–1, full forward 1; prop selects governed RPM on constant-speed types, mixture 0 is idle cutoff), `cowlFlaps` (0–1, 182T), `flaps` (wing-flap selector in degrees, snapped to the type's detents — 172S/182T UP/10/20/FULL, DA40 UP/T/O/LDG — with the surfaces travelling to it in `step()`; `flapPos` sets where the surfaces are now, for starting configured or replaying a flight), `paused`,
   `time` (s), `engine` (any of `rpm, man, ff, oilP, oilT, cht, egt,
   fuelL, fuelR, volts, essVolts, amps, sbyAmps, vac, engHrs, fuelUsed,
   galRem`; those left out keep their value). Unknown keys pass through
@@ -320,7 +320,9 @@ g.setNavData({
   mora,        // { lat, lon, rows }: Grid MORA in hundreds of feet
   obstacles,   // [lat * 10000, lon * 10000, ft AGL, ft MSL, lit, ...], lowest top first
   localizers,  // [{ apt, rwy, freq, lat, lon, t, w, thr, gs }]
+  markers,     // [["O", lat, lon, ft MSL, "KSWF 09"]]: marker beacons, O, M or I
   map,         // { meta: { bbox }, geo, airspace, wide }
+  airportMaps, // { KDEN: { at: [lat, lon], twy, apron, hot } }: taxiways, aprons, hot spots
   region: "MOUNTAIN USA", cycle: "2026-12-24",  // of these points, on AUX - System Status
 });
 g.setNavSource({
@@ -340,7 +342,8 @@ The shapes are those of `app/data-faa.js`, `app/data-map.js` and
   fix's is `null`. `city` (`"CALDWELL NJ"`) is what facility searches
   by city read. Airports may carry `elev` (ft), `rwy` (the longest,
   `"04/22 4552FT"`), `rwys` (each runway: `[id, length ft, width ft,
-  surface, lights, [lat, lon], [lat, lon]]`, the two ends), `freqs`
+  surface, lights, [lat, lon], [lat, lon], [ft, ft]]`: the two ends, and
+  how far from each its threshold is displaced, if it is), `freqs`
   (`[["Tower", "119.8"], ...]`) and `towered`; VORs `sub`
   (`"VOR/DME"`), NDBs `cls`. Anything else is kept and ignored.
 - An approach is `{ name, legs, missed, alt, faf, map, crs, rw, trans,
@@ -360,6 +363,18 @@ The shapes are those of `app/data-faa.js`, `app/data-map.js` and
   `rows` run north from it, each west to east, in hundreds of feet,
   `null` where there is none.
 - `obstacles` is flat, five numbers each, the lowest top first.
+- `airportMaps` take the place of the bundled region's thirteen. For
+  all the FAA has (277 airports in December 2026, 2.1 MB, 0.7 MB
+  compressed): `python3 tools/fetch_airport_maps.py --us --out-json
+  airports.json`, and pass its `airports`. The US data tiles
+  (`docs/us-data.md`) publish the same maps one airport at a time —
+  `apt/<APT>.json.gz` is `{ apt, cycle, map }`, the index's
+  `airportMaps` lists the mapped ids — for a shell that fetches only
+  the airport it is near; merge each fetched `map` into the set you
+  pass, since a call replaces the whole set. Runways need no map, only
+  the airport's `rwys` with their ends.
+  Your own may have `bldg` (buildings), `hold` (holding lines) and `way`
+  (taxiways by centre line and width) as well, which the FAA's don't.
 - A localizer is where the antenna is (`lat`, `lon`, usually beyond
   the far end), `t` its course inbound in degrees true, `w` the width
   of the course in degrees (full-scale deflection is half of it),
@@ -404,7 +419,8 @@ And in use:
 - Variation is yours too: `setState({ magvar })`, east positive. A
   localizer's `t` is true; the needle shows it magnetic by that variation.
 - Data of the wrong shape throws a `TypeError` naming what is wrong:
-  a point without `id`, `lat` or `lon`, obstacles not in fives, a
+  a point without `id`, `lat` or `lon`, obstacles not in fives, an
+  airport map without `at` or with a ring that isn't pairs, a
   localizer without its antenna, course or width, a map without its
   bbox, geo lists or airspace.
 

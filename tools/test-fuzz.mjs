@@ -70,7 +70,7 @@ global.G1000_VARIANT = "public";
 const stripVariant = s => s.replace(/\/\*@full-only\*\/[\s\S]*?\/\*@\/full-only\*\//g, "");
 const readApp = f => fs.readFileSync(new URL("../app/" + f, import.meta.url), "utf8");
 eval(["font-public.js", "textures-public.js", "aircraft.js", "state.js", "data-faa.js",
-  "data-map.js", "data-obstacles.js", "wx.js", "charts-data.js", "pfd.js", "eis.js",
+  "data-map.js", "data-obstacles.js","data-airports.js", "wx.js", "charts-data.js", "pfd.js", "eis.js",
   "mfd.js", "wpt.js", "aux-pages.js", "nrst.js", "svt.js", "topo.js", "navmap.js",
   "wxmap.js", "bezel.js", "main.js", "mobile.js"].map(f => stripVariant(readApp(f))).join("\n"));
 const api = global.__G1000 || global.window.__G1000;

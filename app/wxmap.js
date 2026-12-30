@@ -7,7 +7,7 @@ const WX_TOPS=["#123339","#1F393D","#263537","#272F30","#2B3436","#44636B","#5E7
 const WX_ICE=["#00D0FF","#0090FF","#0050D0","#003090"],WX_TURB=["#D8F000","#FFD000","#FF7000","#FF1A1A"];
 const WX_AIRMET={ICE:"#00C5CD",TURB:"#FFA54F",IFR:"#CD00CD",MTN:"#EE1289",WIND:"#00FF00"};
 const WX_FRZ={2000:"#6080FF",4000:"#00B0FF",6000:"#98F5FF",8000:"#00D060",10000:"#C8E000",12000:"#FFFF00",14000:"#FFD700",16000:"#FFA030",18000:"#FF60A0",20000:"#B090E0"};
-const WX_COLD="#0060FF",WX_WARM="#FF0000",WX_ORANGE="#FF8000";
+const WX_COLD="#0060FF",WX_WARM="#E0B040",WX_ORANGE="#FF8000";
 // [product, softkey, name in Weather Setup, name in the legends]
 const WX_PRODS=[["NEXRAD","NEXRAD","NEXRAD DATA","NEXRAD"],["ECHO TOP","ECHO TOP","ECHO TOP DATA","ECHO TOPS"],["CLD TOP","CLD TOP","CLOUD TOP DATA","CLOUD TOPS"],["LTNG","XM LTNG","LTNG DATA","LIGHTNING"],["CELL MOV","CELL MOV","CELL MOV DATA","CELL MOVEMENT"],
  ["SIG/AIR","SIG/AIR","SIG/AIR","SIGMET / AIRMET"],["METAR","METAR","METAR DATA","METAR"],["SFC","SFC","SFC DATA","FRONTS"],["FRZ LVL","FRZ LVL","FRZ LVL DATA","FREEZING LEVELS (FT)"],["WIND","WIND","WND ALF DATA","WINDS ALOFT"],
@@ -28,6 +28,7 @@ function wxProducts(page=S.mfd.page){ const m=mfdSoftInit(),L=m.layers,c=mapCfg(
 function wxInsetProducts(){ const L=S.pfd.insetLayers; if(L.TRAFFIC===2||S.declutterLevel>=3)return[]; return[...L.NEXRAD?["NEXRAD"]:[],...L["XM LTNG"]?["LTNG"]:[],...L.METAR?["METAR"]:[]]; }
 const wxLive=prods=>prods.filter(k=>!wxExpired(k)),wxActiveProducts=()=>wxLive(wxProducts());
 const wxLegendOn=()=>mfdSoftInit().wxLegend&&(S.mfd.page==="WX"||S.mfd.page==="NAVMAP");
+const wxLegendOf=()=>{const P=wxProducts();return P.length||!mfdSoftInit().profile||S.mfd.page!=="NAVMAP"?P:["WIND"];}; // with PROFILE alone, its winds [guide p. 23, I]
 function wxLegendKey(){ const m=mfdSoftInit(); m.wxLegend=!m.wxLegend;m.wxLegAt=0;m.wxInfo=null; }
 // The knob goes through the text or the legends
 function wxTurn(d){ const m=S.mfd; if(m.wxInfo)m.wxInfo.at=clamp(m.wxInfo.at+Math.sign(d),0,wxInfoMax()); else m.wxLegAt=clamp(m.wxLegAt+30*Math.sign(d),0,wxLegendMax()); }
@@ -124,12 +125,15 @@ function wxPick(at,prods,nm){ const on=wxLive(prods),R=11*nm/686,near=(l,r=R)=>{
  if(has("SIG/AIR")){const l=WX.sigair.filter(s=>ringContains(s.poly.flatMap(p=>[p[1],p[0]]),at.lat,at.lon));if(l.length){const s=l[0];return{kind:"SIG",item:l,lines:[s.kind==="SIGMET"?"SIGMET":"AIRMET - "+{ICE:"ICING",TURB:"TURBULENCE",IFR:"IFR",MTN:"MTN OBSCR",WIND:"SURFACE WINDS"}[s.hz],'(Press "ENT" for more information)']};}}
  for(const[k,n]of[["ECHO TOP","ECHO TOP"],["CLD TOP","CLOUD TOP"]])if(has(k)){const v=wxCellAt(k,at);if(v&&v!==WX_NC)return{lines:[n+": "+(v>=70?"70000":Math.floor(v/5)*5000)+" FT"]};}
  return null; }
-const wxPicked=()=>S.mfd.page==="WX"&&ptrOn()?wxPick(ptrSpot().at,wxProducts("WX"),RANGE_STEPS[S.mfd.rangeIdx]):null;
+const wxPicked=()=>S.mfd.page==="WX"&&ptrOn()?wxPick(ptrSpot().at,wxProducts("WX"),RANGE_STEPS[S.mfd.rangeIdx])||(ptrMetar()?{lines:['Press "ENT" to view METAR',"and TAF textual information"]}:null):null;
 // ENT on one opens it in the INFORMATION window [guide Fig 6-22, 6-46]
 function wxInfoOpen(){ const p=wxPicked(); if(!p||!p.kind)return false; S.mfd.wxInfo={kind:p.kind,item:p.item,at:0};return true; }
+// A report's turbulence and icing in words [guide Fig 6-89]
+const WX_SAY={NEG:"NONE",SMTH:"SMOOTH",TRC:"TRACE",TRACE:"TRACE",LGT:"LIGHT",LT:"LIGHT",MOD:"MODERATE",SEV:"SEVERE",SVR:"SEVERE",HVY:"HEAVY",EXTRM:"EXTREME",EXTM:"EXTREME",CHOP:"CHOP",CAT:"CLEAR AIR",RIME:"RIME",CLR:"CLEAR",CLEAR:"CLEAR",MXD:"MIXED",MX:"MIXED",INTMT:"INTERMITTENT",OCNL:"OCCASIONAL",CONT:"CONTINUOUS"};
+const wxSay=s=>s.toUpperCase().split(/[\s-]+/).filter(Boolean).map(w=>WX_SAY[w]||w).join(" ");
 function wxInfoLines(){ const{kind,item}=S.mfd.wxInfo; if(kind==="SIG")return item.flatMap((s,i)=>[...i?[""]:[],...s.kind==="SIGMET"?["SIGMET"]:["AIRMET"],...wrapLines((s.text||s.id||"").replace(/\s+/g," ").toUpperCase(),25)]);
  if(kind==="AIREP"){const t=new Date(item.at).toISOString();return["TIME: "+t.slice(11,16)+"UTC","ALTITUDE: "+(item.fl==null?"_____":item.fl)+"FT","AIRCRAFT: "+(item.aircraft||"UNKNOWN"),"","ORIGINAL AIREP TEXT:",...wrapLines(item.report||"",25)];}
- const raw=item.report||"",f=k=>(new RegExp("/"+k+"\\s*([^/]*)").exec(raw)||[])[1]?.trim(),tm=f("TM"),ta=/^(M|-)?(\d+)/.exec(f("TA")||""); return[...tm?["TIME: "+tm.slice(0,2)+":"+tm.slice(2,4)+"UTC"]:[],"ALTITUDE: "+(item.fl==null?"_____":item.fl)+"FT",...ta?["TEMPERATURE: "+(ta[1]?"-":"")+ +ta[2]+"°C"]:[],"AIRCRAFT: "+(item.aircraft||"UNKNOWN"),...f("RM")?wrapLines("REMARKS: "+f("RM"),25):[],"","ORIGINAL PIREP TEXT:",...raw.split(/\s*(?=\/[A-Z]{2}\b)/).flatMap(l=>wrapLines(l.trim(),25))]; }
+ const raw=item.report||"",f=k=>(new RegExp("/"+k+"\\s*([^/]*)").exec(raw)||[])[1]?.trim(),tm=f("TM"),ta=/^(M|-)?(\d+)/.exec(f("TA")||""); return[...tm?["TIME: "+tm.slice(0,2)+":"+tm.slice(2,4)+"UTC"]:[],"ALTITUDE: "+(item.fl==null?"_____":item.fl)+"FT",...ta?["TEMPERATURE: "+(ta[1]?"-":"")+ +ta[2]+"°C"]:[],"AIRCRAFT: "+(item.aircraft||"UNKNOWN"),...f("TB")?wrapLines("TURB: "+wxSay(f("TB")),25):[],...f("IC")?wrapLines("ICING: "+wxSay(f("IC")),25):[],...f("SK")?wrapLines("SKY: "+f("SK"),25):[],...f("RM")?wrapLines("REMARKS: "+f("RM"),25):[],"","ORIGINAL PIREP TEXT:",...raw.split(/\s*(?=\/[A-Z]{2}\b)/).flatMap(l=>wrapLines(l.trim(),25))]; }
 const wxInfoMax=()=>Math.max(0,wxInfoLines().length-(S.mfd.wxInfo.kind==="SIG"?29:21));
 function drawWxInfo(c){ const I=S.mfd.wxInfo,L=wxInfoLines(),sig=I.kind==="SIG"; c.save();c.translate(728,56);raised(c,0,0,296,686);txt(c,"INFORMATION",148,20,14,C.w,"c"); let y=48;
  if(!sig){setupBox(c,18,45,262,62,"LOCATION");posText(I.item).forEach((s,i)=>txt(c,s,25,66+19*i,17,C.cyn));setupBox(c,18,129,262,45,"AGE");const a=Math.floor((Date.now()-I.item.at)/6e4);txt(c,two(Math.floor(a/60))+":"+two(a%60),25,152,17,C.cyn);y=193;}
@@ -182,8 +186,8 @@ const WX_LEGENDS={
  PIREP:[56,(c,y)=>{ txt(c,"URGENT",22,y+13,14,C.w);wxSquare(c,222,y+13,"#FFE000");txt(c,"ROUTINE",22,y+35,14,C.w);wxSquare(c,222,y+35,"#0060FF"); }] };
 function wxTopLegend(c,y,low,ground){ txt(c,"70000 FT",22,y+16,14,C.w);txt(c,low,22,y+(ground?120:102),14,C.w);for(let i=0;i<15;i++)rect(c,197,y+6+8*i,74,8.5,WX_TOPS[14-i]); }
 function wxLevels(c,y,col){ ["LIGHT","MODERATE","SEVERE","EXTREME"].forEach((s,i)=>{txt(c,s,22,y+15+20*i,14,C.w);rect(c,197,y+5+20*i,74,19,col[i],"#808686",1);}); }
-const wxLegendTall=()=>{let h=0;for(const k of wxProducts())h+=26+(WX_LEGENDS[k]?WX_LEGENDS[k][0]:0);return h;},wxLegendMax=()=>Math.max(0,wxLegendTall()-590);
-function drawWxLegend(c){ const m=mfdSoftInit(),P=wxProducts(); m.wxLegAt=clamp(m.wxLegAt,0,wxLegendMax()); c.save();c.translate(728,56);raised(c,0,0,296,686);txt(c,"WEATHER LEGENDS",148,20,14,C.w,"c");rect(c,14,34,268,600,"#15191A",C.w);c.beginPath();c.rect(15,35,266,598);c.clip(); let y=40-m.wxLegAt;
+const wxLegendTall=()=>{let h=0;for(const k of wxLegendOf())h+=26+(WX_LEGENDS[k]?WX_LEGENDS[k][0]:0);return h;},wxLegendMax=()=>Math.max(0,wxLegendTall()-590);
+function drawWxLegend(c){ const m=mfdSoftInit(),P=wxLegendOf(); m.wxLegAt=clamp(m.wxLegAt,0,wxLegendMax()); c.save();c.translate(728,56);raised(c,0,0,296,686);txt(c,"WEATHER LEGENDS",148,20,14,C.w,"c");rect(c,14,34,268,600,"#15191A",C.w);c.beginPath();c.rect(15,35,266,598);c.clip(); let y=40-m.wxLegAt;
  P.forEach((k,i)=>{ if(!WX_LEGENDS[k])return; if(i)LN(c,15,y,281,y,"#808686",1); if(y>-460&&y<640){txt(c,WX_PRODS.find(p=>p[0]===k)[3],148,y+13,14,C.w,"c");WX_LEGENDS[k][1](c,y+24);} y+=26+WX_LEGENDS[k][0]; });
  if(!P.length)txt(c,"NONE",148,60,14,C.w,"c"); c.restore(); c.save();c.translate(728,56);if(wxLegendMax())winScroll(c,48,620,m.wxLegAt,590,wxLegendTall(),277);txt(c,"Press the FMS CRSR knob to",148,650,14,C.w,"c");txt(c,"return to base page",148,670,14,C.w,"c");c.restore(); }
 

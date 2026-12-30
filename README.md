@@ -38,8 +38,7 @@ nominatively.
   altitude arc, fuel range rings and Profile View; topography and
   terrain in the guide's colours, airspace drawn along the FAA's own
   arcs with alerts, airport size classes and range gates (Guide
-  Table 5-2), runway-aligned symbols, DOF obstacles, plain ceiling
-  labels, VOR subtypes and compass roses, MUTCD interstate shields
+  Table 5-2), runway-aligned symbols, DOF obstacles, VOR subtypes and compass roses, MUTCD interstate shields
   (US/state routes get their own glyphs), XM METAR flags, priority
   label declutter. Airport maps open fitted to all runways.
 - **Pages** — WPT (Airport/DP/STAR/APR/WX, Intersection/NDB/VOR/User)
@@ -50,6 +49,12 @@ nominatively.
 - **AFCS / audio** — FD/AP modes with arming and capture annunciation,
   GA go-around, CWS, AP DISC, GMA 1347 audio panel (MIC/receiver
   selection, isolation, playback, DISPLAY BACKUP reversion).
+- **Flaps** — each type's own selector in the quadrant (Cessna
+  UP/10/20/FULL lever with scale pointer, DA40 UP/T/O/LDG switch
+  with position lights), handbook detents/Vfe/stall speeds, transit
+  time, and drag/lift/pitch/balloon the AP, demo pilot and hand
+  flying all feel; overspeed flagged on the selector (the G1000
+  has no flap annunciation).
 - **Failure modes** — AHRS, magnetometer (HSI Track Mode), ADC, OAT,
   GIA/COM/NAV/GS/GPS/XPDR, AFCS pitch/roll, GEA and per-sensor /
   per-cylinder engine red-X, per-wing fuel quantity, display
