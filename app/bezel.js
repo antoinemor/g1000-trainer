@@ -743,7 +743,7 @@ function openDtoWindow(isPFD,presetId,idx){ // DTO window on the unit whose D-> 
  if(!isPFD&&!presetId&&ptrOn())presetId=ptrWpt(); // what the map pointer is on [guide p. 191]
  const d0=activeDest(),sel=presetId?wpt(presetId):S.fpl.length>1||S.directTo?d0&&d0.par?wpt(d0.par):d0:null; fmsDrop(unitName(isPFD)); if(!presetId&&!S.directTo)idx=legTo();
  if(S.wpe&&S.wpe.use==="DTO"&&S.wpe.unit!==unitName(isPFD))S.wpe=null; // the shared window moves units; its old entry does not
- S.dtoWin={stage:"edit",id:sel&&sel.kind!=="ALT"?sel.id:"",idx:idx>=0?idx:null,unit:isPFD?"PFD":"MFD",alt:null,ofs:0,crs:null};
+ S.dtoWin={stage:"edit",id:sel&&!noFix(sel)?sel.id:"",idx:idx>=0?idx:null,unit:isPFD?"PFD":"MFD",alt:null,ofs:0,crs:null};
  const w=S.dtoWin; if(!w.id)return; // the altitude and offset already designated for it
  if(S.vnv.set&&S.vnv.wpt===w.id)Object.assign(w,{alt:S.vnv.alt,ofs:-S.vnv.offset}); else w.alt=vnvAlt(w.idx??S.fpl.indexOf(w.id))??null; }
 function dtoClr(){ if(S.dtoWin.stage==="activate")S.dtoWin.stage="edit"; else dtoClose(); }

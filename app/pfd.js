@@ -158,7 +158,7 @@ function drawNavStatus(c,d,dis,brg){
  // "TOD within 1 minute" annunciates here, in place of DIS/BRG [guide 5.1]
  {const m=vnvPrompt();if(m){rect(c,546,4,211,20,C.w);txt(c,m,651.5,14.5,17,C.blk,"c");return;}} // and "BOD within 1 minute" [guide Fig 5-139]
  const no=noPos(),mag=gpsCol(C.mag);if(no)d=null;
- const v=d?U.dis(dis).replace(/NM|KM/,""):"__._",u=km?"KM":"NM",w=txtW(c,v,20);
+ const v=d&&d.kind!=="MAN"?U.dis(dis).replace(/NM|KM/,""):"__._",u=km?"KM":"NM",w=txtW(c,v,20);
  txt(c,"DIS",549,17,14,C.w);txt(c,v,586,14,20,mag);txt(c,u,586+Math.ceil(w)+1,17,14,mag);
  txt(c,"BRG",669,17,14,C.w);txt(c,d?ang3(dispAngle(brg)):"___°",702,14,20,mag);}
 // Frequency Transfer Arrow: one per side, beside the tuning box [guide p101, Fig 4-1]
@@ -613,7 +613,7 @@ function drawArcHSI(c){
   else{[...hd].forEach((ch,i)=>{c.save();c.translate(436.5+i*21.5,551);arcGlyph(c,ch,25,45,26);c.restore();});
   c.save();c.translate(496,546);arcGlyph(c,"°",14,40,28);c.restore();}}
  // Source, phase; OBS or SUSP under the phase
- txt(c,cdiLabel(),428.5,629,17,col,"c");{const p=phaseLabel(),w=gpsWarning();if(p)txt(c,p[0],507,629,17,p[1],"c");if(w)txt(c,w[0],428.5,650,17,w[1],"c");}
+ txt(c,cdiLabel(),428.5,629,17,col,"c");{const p=phaseLabel(),w=gpsWarning();if(p)txt(c,p[0],507,629,17,p[1],"c");if(S.cdiSource==="GPS"&&hdgLeg())txt(c,"HDG LEG",468,671,17,C.mag,"c");if(w)txt(c,w[0],428.5,650,17,w[1],"c");}
  if(obsLabel())txt(c,obsLabel(),494,650,17,C.mag,"c");
  // Deviation box: an arrowhead for GPS and VOR, a diamond for LOC
  rect(c,353,660,216,25,"#202828",C.w);LN(c,460.5,661,460.5,684,C.w,1);
@@ -684,14 +684,14 @@ function drawHSI(c){
  const im=tinted(navIdx(S.cdiSource)?"arrowOutline":"arrowSolid",col==="#FF00FF"?"#FF00FF":"#00FF00");
  const off=clamp(cdiDev()*0.44,-0.55,0.55)*r;
  hsiQuad(c,im,-0.20*r,-0.90*r,0.40*r,0.50*r,0,0,64,153.6);
- const sig=navSignal(); // no bar, no TO/FROM without valid data [guide p57, p62]
+ const sig=navSignal()&&!(S.cdiSource==="GPS"&&hdgLeg()); // nor on a heading leg [DA62 guide p. 175]; no bar, no TO/FROM without valid data [guide p57, p62]
  if(sig)hsiQuad(c,tinted(navIdx(S.cdiSource)?"arrowOutline":"arrowSolid",bar),off-0.20*r,-0.40*r,0.40*r,0.80*r,0,153.6,64,204.8);
  hsiQuad(c,im,-0.20*r,0.40*r,0.40*r,0.50*r,0,358.4,64,153.6);
  const tf=toFrom(); if(sig&&tf)hsiQuad(c,tinted("triangle",col==="#FF00FF"?"#FF00FF":"#00FF00"),-0.07*r,tf==="TO"?-0.50*r:0.40*r,0.14*r,0.10*r,0,0,32,32,tf!=="TO",tf!=="TO");
  c.restore();
  // In-rose labels
  const labBox=(x,y,tx,col2,size)=>{const w=txtW(c,tx,size||17)+10;rect(c,x-w/2,y-10,w,20,"#404040");txt(c,tx,x,y,size||17,col2,"c");};
- labBox(423,cy-37,cdiLabel(),col);{const p=phaseLabel(),w=gpsWarning();if(p)labBox(497,cy-37,...p);if(w)labBox(423,cy+62,...w);}
+ labBox(423,cy-37,cdiLabel(),col);{const p=phaseLabel(),w=gpsWarning();if(p)labBox(497,cy-37,...p);if(S.cdiSource==="GPS"&&hdgLeg())labBox(460,cy+61,"HDG LEG",C.mag);if(w)labBox(423,cy+(hdgLeg()?84:62),...w);} // [guide p. 64]
  // Lower right of the aircraft, under the phase [guide p57, p67-68].
  const mode=obsLabel();if(mode)labBox(497,cy+37,mode,C.mag);
  // Only once the CDI is past full scale, two dots [guide Fig 2-19].
@@ -981,7 +981,8 @@ function drawPlanWindow(c){const y=pfdWin(c,"FLIGHT PLAN"),L=aprLoaded(),rows=fp
   if(on&&numDraw(c,"atk",WIN.x+x+12+txtW(c,r.id,17),yy))return;
   if(legRole(r.idx))txt(c,legRole(r.idx),WIN.x+x+7+txtW(c,r.id,17),yy+1.5,14,on?C.blk:C.w);
   if(!r.idx)return;
-  winVal(c,st&&st.dtk!=null?ang3(dispAngle(st.dtk)):"___°",205,yy,{align:"r"});winVal(c,st?U.dis(st.dis):"____NM",284,yy,{align:"r"});});
+  const w=wpt(r.id)||{};if(w.hdg)txt(c,"hdg",WIN.x+163,yy+1.5,14,C.w,"r"); // a heading [DA62 guide p. 210]
+  winVal(c,st&&st.dtk!=null?ang3(dispAngle(st.dtk)):"___°",205,yy,{align:"r"});winVal(c,st&&w.kind!=="MAN"?U.dis(st.dis):"____NM",284,yy,{align:"r"});});
  // Active leg: an arrow from the last waypoint to the next; direct-to and vectors to final have no start
  const row=id=>rows.findIndex(r=>S.hold&&S.hold.active&&id===to?r.type==="hold"&&r.of===id:r.idx===id)-first,x=WIN.x+5;
  if(to>=0){const lone=S.directTo||S.proc.vtf||S.hold&&S.hold.active,a=lone?row(to):row(to-1),b=row(to);
