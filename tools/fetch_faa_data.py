@@ -101,6 +101,15 @@ def climb_from_map(rows):
     x = rows[at + 1]
     if x[47:49] != "FA" or x[29:34] != rows[at][29:34]: return rows
     return [*rows[:at + 1], x[:29] + "     " + x[34:47] + "CA" + x[49:], *rows[at + 2:]]
+def fly_overs(groups):
+    """The fly-over waypoints of a procedure's routes [ARINC 424 5.17, column 41 Y] that something comes
+    after. A missed approach point is flown over anyway, and so is the fix of a hold."""
+    out = []
+    for rows in groups:
+        for x, after in zip(rows, rows[1:]):
+            f = x[29:34].strip()
+            if x[40] == "Y" and f and not f.startswith("RW") and x[42] != "M" and after[47:49] not in ("HM", "HA", "HF", "PI") and f not in out: out.append(f)
+    return out
 
 def approach_legs(rows):
     """The final approach and missed approach of one CIFP approach (ARINC 424 PF
@@ -403,7 +412,7 @@ def mark_duplicates(points, procdb, airways):
         at = apt_at.get(apt)
         for kind in entry.values():
             for p in kind:
-                for k in ("legs", "missed"):
+                for k in ("legs", "missed", "over"):
                     if k in p: p[k] = fix_list(p[k], at)
                 for k in ("transLegs", "rwys"):
                     if k in p: p[k] = {t: fix_list(v, at) for t, v in p[k].items()}
@@ -652,7 +661,8 @@ def main():
         for rows in groups:
             got, bad = leg_arcs(rows, place); lost.extend(f"{apt} {pid} {b}" for b in bad)
             out += [a for a in got if a not in out]
-        return {"arcs": out} if out else {}
+        over = fly_overs(groups)
+        return {**({"arcs": out} if out else {}), **({"over": over} if over else {})}
     procdb, referenced = {}, set()
     legs_out = {}  # legs without a fix, by airport, kind and procedure
     proc_by_apt = defaultdict(dict)

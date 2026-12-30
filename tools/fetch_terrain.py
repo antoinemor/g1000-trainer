@@ -347,7 +347,7 @@ def elevations_box(cache, north, west, step, cols, rows):
 def terrain_tile(cache, cifp, west, south, out_dir):
     """One 2-degree tile: <west>_<south>.bin (Int16LE ft + wet bytes)
     and .json meta, the setTerrain shape (docs/us-data.md). No shores:
-    the map tiles draw the coast; SVT/topo use h+wet."""
+    SVT and the topo/terrain maps paint the water from h+wet."""
     global COLS, ROWS
     step, cols, rows = STEP, int(2 / STEP), int(2 / STEP)
     north = south + 2

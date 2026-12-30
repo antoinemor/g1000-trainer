@@ -361,7 +361,8 @@ The shapes are those of `app/data-faa.js`, `app/data-map.js` and
   `cifp` the CIFP identifier (`"I06-Y"`, `"L31"`) whose first letter
   tells an ILS from a localizer-only approach. `arcs` are the legs that
   are a DME arc or a turn of a set radius: `[from, to, lat, lon, NM,
-  "R"]`, the center and the radius, `"L"` to the left. Holds, glidepath
+  "R"]`, the center and the radius, `"L"` to the left. `over` lists its
+  fly-over waypoints. Holds, glidepath
   (`gp: [ft at the threshold, degrees]`), SBAS level and channel are in
   the types. An arrival or departure is `{ name, legs, rwys, trans,
   transLegs, alt, cifp }`, `legs` the part every runway shares and
@@ -475,7 +476,14 @@ g.setTerrain({
 - Runways are drawn, and alerts held back near them, for airports that are
   among the waypoints: `addWaypoints()` with `kind: "APT"`. Without
   runways, a landing gives terrain alerts.
-- The maps draw it over their land, which `core` doesn't have.
+- The maps draw it over their land, which `core` doesn't have. Water on
+  the maps is painted from `wet` (the sea always, lakes and rivers where
+  RIVER/LAKE shows them), at the mask's own resolution over the
+  coarser topography cells. `shores`, when given, draw the lakes and
+  wide rivers instead, with sharper edges than the cells — the unit's
+  basemap is vector land data separate from its terrain raster — and
+  `wet` still paints the sea under them, which no shore ring need
+  cover. `sea` rings stay when RIVER/LAKE is off; `lakes` rings go.
 - The arrays are not copied: don't reuse one you have given.
 
 ### Troubleshooting

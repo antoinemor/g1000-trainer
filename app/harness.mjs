@@ -5025,6 +5025,35 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  A(color()===is(5300),"topography in the colors of 5,300 ft");const e1=topoTest.topoExtent(m,v);
  api.svtSet(flat(40.5,-106,1000));A(color()===is(1000)&&e1.join()==="5300,5300"&&topoTest.topoExtent(m,v).join()==="1000,1000","and of the ground that takes its place, TOPO SCALE too");
  api.svtSet(flat(40.5,-106,1000,{wide:flat(45,-111,2000)}));const k=d=>topoTest.topoGrid(m,v,{alt:null},d).key;A(k(api.svt.db)!==k(api.svt.wide),"the wide grid's pictures are its own, whatever its size");
+ // Water with no shore outlines (the US tiles): the wet mask paints it. Sea at
+ // the airplane, a lake at 1,000 ft east of it, dry ground east of that
+ {const d=flat(40.5,-106,1000),at=(y,x)=>y*80+x;d.h[at(40,40)]=0;d.wet[at(40,40)]=d.wet[at(40,41)]=255;api.svtSet(d);
+  const v5=[587,399,686/5,0,0,0],px=(o,x=40,vv=v5)=>{const t=topoTest.topoGrid(m,vv,o),b=topoTest.topoPaint(t),i=((40>>Math.round(Math.log2(t.st/.025)))-t.y0)*t.w+(x>>Math.round(Math.log2(t.st/.025)))-t.x0;return[...b.slice(i*4,i*4+3)].join();},W="37,63,137";
+  A(px({alt:null,water:true,lakes:true})===W&&px({alt:null,water:true,lakes:true},41)===W&&px({alt:null,water:true,lakes:true},42)===is(1000),"sea and lake blue on the topography, dry ground its own colour");
+  A(px({alt:null,water:true,lakes:false})===W&&px({alt:null,water:true,lakes:false},41)===is(1000),"lakes off (past RIVER/LAKE): the sea stays, the lake goes");
+  A(px({alt:null,water:true,lakes:true,bare:true},42)==="0,0,0"&&px({alt:null,water:true,lakes:true,bare:true})===W,"topography off: black ground, blue water");
+  A(px({alt:3000,water:true,lakes:true})===W&&px({alt:3000,water:true,lakes:true},42)==="0,0,0","terrain colours: the water is still blue");
+  A(px({alt:null})===is(0)&&px({alt:3000})==="0,0,0","without water asked for (the Terrain page) nothing is painted blue");
+  const kk=o=>topoTest.topoGrid(m,v5,o).key;A(new Set([kk({alt:null,water:true,lakes:true}),kk({alt:null,water:true}),kk({alt:null,water:true,lakes:true,bare:true}),kk({alt:null})]).size===4,"each way of painting the water has its own cached picture");
+  // Far out the cells are four times as large: a coarse cell half water is water, a quarter is not
+  const v80=[587,399,686/80,0,0,0],coarse=cols=>{const e=flat(40.5,-106,1000);for(let y=40;y<44;y++)for(let x=40;x<40+cols;x++){e.h[at(y,x)]=0;e.wet[at(y,x)]=255;}api.svtSet(e);return px({alt:null,water:true,lakes:false},40,v80);};
+  A(coarse(2)===W,"a coarse cell half sea is sea at 80 NM");
+  A(coarse(1)!==W,"a coarse cell a quarter sea is not");
+  // But the water drawn over the ground is not in those coarse cells: at
+  // 50 NM the ground is four cells wide to one, the water is the data's own
+  {const e=flat(40.5,-106,1000);e.h[at(40,40)]=0;e.wet[at(40,40)]=255;api.svtSet(e);
+   const v50=[587,399,686/50,0,0,0],ground=topoTest.topoGrid(m,v50,{alt:null,water:true,lakes:true}),
+    water=topoTest.topoGrid(m,v50,{water:true,waterOnly:true,lakes:true}),b=topoTest.topoPaint(water),
+    i=((40>>Math.round(Math.log2(water.st/.025)))-water.y0)*water.w+(40>>Math.round(Math.log2(water.st/.025)))-water.x0;
+   A(water.st===.025&&ground.st===.1,"at 50 NM the water is painted at the data's own cells under ground four times as coarse: "+water.st+" under "+ground.st);
+   A([...b.slice(i*4,i*4+4)].join()===W+",255"&&b[(i+1)*4+3]===0,"the water picture is blue where wet and transparent where dry, to smooth over the ground");}}
+ // Host terrain with shore outlines (the water tiles): the outlines draw
+ // the lakes, the wet mask still paints the sea under them — and only
+ // the sea, so a lake the outlines miss is not a smoothed blob again
+ {const w=topoTest.topoWater;
+  A(w(true,true,true).water&&!w(true,true,true).lakes,"host outlines: the picture paints the sea alone under them, no wet-mask lakes");
+  A(w(false,true,true).water&&w(false,true,true).lakes,"host without outlines: the picture paints all the water");
+  A(!w(true,false,true).water,"bundled outlines do it alone, unchanged");}
  console.log("ALL PASS (terrain of a host)");}
 
 // --- The Terrain page, and TAWS-B [guide p. 372-401] ---
@@ -5300,6 +5329,19 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  if(rno)api.PROCDB.KRNO=rno;else delete api.PROCDB.KRNO;
  for(const a of["KSDL","E38"])delete api.PROCDB[a];
  api.WPTS.splice(n0);["KTRK","KTRM"].forEach((a,i)=>{if(had[i])api.PROCDB[a]=had[i];else delete api.PROCDB[a];});api.setNavData({});api.clearPlan();S.magvar=null;Object.assign(S,keep);Object.assign(S.afcs,afcs);console.log("ALL PASS (climb in a hold)");}
+
+// --- Fly-over waypoints: ENNIS TWO (OBSTACLE) at KEKS, runway 16, by SPHNX [ARINC 424 5.17, fly-over; AIM 1-1-17] ---
+{const keep=Object.fromEntries(["lat","lon","hdg","trk","alt","altTrue","gs","tas","ias","vs","cdiSource","crs","windSpd","windDir","throttle","directTo","hdgBug","altBug"].map(k=>[k,S[k]])),afcs=JSON.parse(JSON.stringify(S.afcs)),n0=api.WPTS.length,had=api.PROCDB.KEKS,rng=S.mfd.rangeIdx;
+ for(const[id,kind,lat,lon,m]of[["SPHNX","FIX",45.333294,-111.6538],["MDISN","FIX",45.622394,-111.678225],["HIA","VOR",45.861789,-112.169608,{freq:113.7,var:"18E"}],["KEKS","APT",45.275725,-111.648917,{elev:5433,freq:"123.0",rwy:"16/34 7601FT"}]])api.WPTS.push({id,name:id,kind,lat,lon,freq:null,...m});
+ const p={name:"ENNIS2",cifp:"ENNIS2",legs:[],trans:[],transLegs:{},rwys:{RW16:["SPHNX","MDISN","HIA"]},alt:{},over:["SPHNX"],more:{legs:[],transLegs:{},rwys:{RW16:["~VA 164.6 5933","SPHNX","MDISN","HIA"]}}};api.PROCDB.KEKS={APR:[],ARR:[],DEP:[p]};S.magvar=null;api.setNavData({});
+ // Arriving from the southwest, some 60 degrees to turn
+ const fly=(over,fix="SPHNX")=>{p.over=over;api.clearPlan();const w=api.wpt("SPHNX"),b=api.brgTo(w,api.wpt("MDISN"));Object.assign(S,{...api.destPt(w,b+180+60,4),hdg:b+60-360*(b+60>360),trk:b+60-360*(b+60>360),alt:9000,altTrue:9000,vs:0,pitch:0,roll:0,gs:120,tas:120,ias:105,throttle:.6,windSpd:0,cdiSource:"GPS",obs:false,paused:false,directTo:null});S.fpl=["KEKS"];S.fplActive=0;api.procApply("DEP","KEKS",p,null,false,"RW16");
+  const o=api.destPt(w,b+240,6);api.WPTS.find(q=>q.id===S.fpl[1]).lat=o.lat;api.WPTS.find(q=>q.id===S.fpl[1]).lon=o.lon;S.fplActive=1;Object.assign(S.afcs,{fd:true,ap:true,cws:false,apr:false,rollCoupled:"GPS",rollArmed:"",pitchCoupled:"ALT",altRef:9000,pitchArmed:"",pitchArmedV:"",pitchArmed2:""});
+  let near=99,at=null,wide=0;for(let i=0;i<20*400;i++){api.stepSim(1/20);const d=api.distNm(S,w);if(S.fplActive===1)near=Math.min(near,d);else{at??=d;wide=Math.max(wide,Math.abs(api.xtkNm()));if(d>5)break;}}return{near,at,wide,xtk:Math.abs(api.xtkNm()),to:api.activeDest().id};};
+ const by=fly([]),ov=fly(["SPHNX"]);
+ A(by.near>.08,"by it: the corner is cut, "+by.near.toFixed(2)+" NM from it");
+ A(ov.near<.05&&by.near>ov.near+.05&&ov.to==="MDISN","over it: "+ov.near.toFixed(3)+" NM from it before the turn");A(ov.wide>by.wide+.05&&ov.xtk<.05,"it goes wide, "+ov.wide.toFixed(2)+" NM, and comes back onto the leg, "+ov.xtk.toFixed(2));
+ api.WPTS.splice(n0);if(had)api.PROCDB.KEKS=had;else delete api.PROCDB.KEKS;api.setNavData({});api.clearPlan();S.magvar=-13;S.mfd.rangeIdx=rng;Object.assign(S,keep);Object.assign(S.afcs,afcs);console.log("ALL PASS (fly-over)");}
 
 { // A host's nav data, last here: it takes the place of the bundled data. Made up, around Denver.
  const M="\u2060",P=(id,kind,lat,lon,more={})=>({id,name:id.replace(M,"")+" "+kind,kind,lat,lon,...more}),see=()=>{globalThis.__glyphLog=[];const cb=rafCb;rafCb=null;if(cb)cb(clock+=2000);const l=globalThis.__glyphLog;globalThis.__glyphLog=null;return l.map(String);}; let clock=4e10; // after the terrain block's clock, or no frame is due

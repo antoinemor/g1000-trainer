@@ -470,21 +470,27 @@ function drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,opts){
  // land (TOPO/TERRAIN shading; black when topo removed [guide p.148])
  // Where there is no terrain data, land is taken to be at sea level [U].
  // Without TOPO everything is on black, water and roads too [guide p. 149, Fig 5-14].
- const m=[mx,my,mw,mh],how={alt:terrain?Math.round(S.altTrue/20)*20:null};
+ const m=[mx,my,mw,mh],shores=!!(svt.shores&&svt.shores.length);
+ // Host terrain with shore outlines (the US water tiles): the outlines
+ // draw lakes and wide rivers sharp, and the wet mask still paints the
+ // sea under them — the open coast is no waterbody polygon. Without
+ // outlines the mask paints all the water; the bundled outlines, whose
+ // sea is complete, still do it alone.
+ const how={alt:terrain?Math.round(S.altTrue/20)*20:null,...topoWater(shores,svt.host,lakes),bare:!topo&&!terrain};
  c.save();c.fillStyle=topo||terrain?`rgb(${terrain?terrainColor(0,S.altTrue):topoColor(0)})`:"#000000";
  if(far)beyondMap(c,m,v,()=>{c.beginPath();for(const r of far.land)if(vis(r))traceRing(c,r,...v,true);c.fill();});
  c.beginPath();
  for(const r of G.land)if(vis(r))traceRing(c,r,cx,cy,scale,rot,panX,panY,true);
  c.fill();if(ground&&svt.wide&&!topoCovers(m,v)){c.clip();drawTopo(c,m,v,how,svt.wide);}c.restore();
- if(topoReady()&&(topo||terrain||lakes)){ const d=svt.db,e=d.west+d.cols*d.step,s=d.north-d.rows*d.step;
-  if(topo||terrain)drawTopo(c,m,v,how);else{c.fillStyle="#000000";c.beginPath();const k=1/60/scale;traceRing(c,[d.west+k,d.north-k,e-k,d.north-k,e-k,s+k,d.west+k,s+k],...v,true);c.fill();}
-  drawShores(c,m,v,lakes); }
+ // The picture paints the water the outlines do not (above), then the
+ // outlines over it, sharp at small ranges as the basemap's are
+ if(topoReady()&&(topo||terrain||lakes)){ drawTopo(c,m,v,how); drawShores(c,m,v,lakes); }
  // lakes + rivers: shown at every declutter level, RIVER/LAKE range [Table 5-1/5-3]
  c.fillStyle=WATER;
  if(far&&cfg.landData)beyondMap(c,m,v,()=>{c.beginPath();for(const r of far.lakes)if(vis(r)&&wideLake(r,rangeNm))traceRing(c,r,...v,true);c.fill();});
  if(cfg.landData&&navMap().wide){c.beginPath();for(const r of navMap().wide.lakes)if(greatLake(r)&&vis(r)&&wideLake(r,rangeNm))traceRing(c,r,...v,true);c.fill();} // the detailed map lacks them
  if(lakes||far&&cfg.landData){c.beginPath();
-  for(const r of G.lakes)if(vis(r)&&wideLake(r,rangeNm)&&!(topoReady()&&svtIn({lon:r[0],lat:r[1]})))traceRing(c,r,cx,cy,scale,rot,panX,panY,true); // the terrain data has its own
+  for(const r of G.lakes)if(vis(r)&&wideLake(r,rangeNm)&&!(svt.shores&&svt.shores.length&&topoReady()&&svtIn({lon:r[0],lat:r[1]})))traceRing(c,r,cx,cy,scale,rot,panX,panY,true); // shore outlines have their own; the wet mask misses narrow lakes
   c.fill();}
  if(lakes){
   c.strokeStyle=WATER;c.lineWidth=rangeNm<=50?2:1;c.beginPath();
@@ -721,7 +727,7 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
  const hdgTo=i=>!!(wpt(S.fpl[i])||{}).hdg;
  // The turn at a waypoint, its first half with the leg into it: none where it is flown over
  const oc=route?null:obsCourse(); // it takes the place of the leg flown [guide p. 67]
- const arcAt=i=>{if(oc&&i===legTo())return null;const w=planPt(i),b=planPt(i+1),a=S.directTo&&S.dtoIndex===i?legFrom():i>0&&planPt(i-1);if(!w||!a||!b||noFix(w)||noFix(b)||noFix(a)||LA&&i===LA.mapIdx||holdFor(i))return null;const A=legArc(i),B=legArc(i+1),t=turnArc(A&&!S.directTo?destPt(w,arcCrs(A,w)+180,distNm(a,w)):a,w,B?destPt(w,arcCrs(B,w),distNm(w,b)):b);return t&&t.lead*scale>2?t.pts:null;};
+ const arcAt=i=>{if(oc&&i===legTo())return null;const w=planPt(i),b=planPt(i+1),a=S.directTo&&S.dtoIndex===i?legFrom():i>0&&planPt(i-1);if(!w||!a||!b||noFix(w)||noFix(b)||noFix(a)||LA&&i===LA.mapIdx||flyOver(i)||holdFor(i))return null;const A=legArc(i),B=legArc(i+1),t=turnArc(A&&!S.directTo?destPt(w,arcCrs(A,w)+180,distNm(a,w)):a,w,B?destPt(w,arcCrs(B,w),distNm(w,b)):b);return t&&t.lead*scale>2?t.pts:null;};
  const half=(i,second)=>{const t=arcAt(i),m=t&&(t.length-1)/2;return t?second?t.slice(m):t.slice(0,m+1):[planPt(i)];};
  // Around an arc, between the turns at its ends
  const bend=i=>{const l=legArc(i+1)?legPts(i).slice(1,-1):[],a=arcAt(i),b=arcAt(i+1),lead=(t,w)=>t?distNm(t[0],w):0,u=lead(a,planPt(i)),v=lead(b,planPt(i+1));return l.filter(q=>distNm(q,planPt(i))>u&&distNm(q,planPt(i+1))>v);};

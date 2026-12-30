@@ -2,6 +2,23 @@
 
 ## Next
 
+Water is back on the topography where the terrain comes from a host
+(the US tiles on the web trainer): the sea, lakes and wide rivers were
+painted the colour of sea-level ground, so the coast vanished inside
+the terrain tile. The maps now paint water from the terrain's wet
+mask when there are no shore outlines — the sea at every range, lakes
+and rivers where RIVER/LAKE shows them — painted at the mask's own
+resolution over the coarser topography cells, so the coast is not
+in blocks. And sharp water vectors at small ranges, as the unit's
+expanded basemap has: the US tile tree gains `water/` tiles of USGS
+3D Hydrography Program waterbody outlines (lakes, reservoirs and wide
+rivers of 0.1 km2 and up, simplified to ~44 m), which the shell hands
+to `setTerrain({ shores })`; the wet mask still paints the sea under
+them. Natural Earth 10m has no Kensico Reservoir at all and the wet
+mask's flat-water detection misses much of one, so neither could do
+this. The bundled Northeast terrain keeps its shore outlines,
+unchanged.
+
 Instructor slew Place and Airport fields have typeahead: type two or
 more characters of an identifier (airport, intersection, VOR) or a
 facility name and pick from the list — arrows and Enter, or click.
@@ -66,6 +83,11 @@ the fix once the altitude is reached, and no hold if it is already. A track from
 an altitude is flown too (KDVT's departure, the missed approach of KTRM's VOR RWY 30). The
 importer writes both; the bundled region has none, the US tiles get theirs with their
 next build.
+
+Fly-over waypoints: a procedure's are flown over before the turn, and the next leg is
+joined after it (SPHNX in KEKS's ENNIS TWO). The corner was cut as at any other. `over`
+in a procedure lists them; the importer writes it. The bundled region has none, the US
+tiles get theirs with their next build.
 
 ## 0.15.0 — 2026-12-30
 
