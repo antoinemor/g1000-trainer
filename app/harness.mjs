@@ -4383,6 +4383,98 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
   S.mixture=1; for(let i=0;i<800;i++)api.stepSim(1/40); }
  console.log("ALL PASS (engine quadrant levers + cowl flaps)");}
 
+{ // Wing flaps: detents/Vfe/stall per handbook, transit, drag/lift/
+ // pitch, AP + manual + demo, overspeed flag on the selector (no
+ // invented G1000 CAS), GA retracts one notch like the checklist.
+ const keep=JSON.parse(JSON.stringify(S)); // whole state back afterwards: later blocks inherit it
+ const fly=sec=>{for(let i=0;i<sec*40;i++)api.stepSim(1/40);};
+ const setup=(ac,thr,deg=0,alt=2500)=>{api.setAircraft(ac);api.setDemoMode("MANUAL");
+  Object.assign(S,{lat:40.895,lon:-74.3,hdg:360,trk:360,alt,altTrue:alt,altBug:alt,
+   demoAlt:alt,demoHdg:360,pitch:0,roll:0,throttle:thr,mixture:1,mixEff:1,egtMix:1,
+   cowlFlaps:0,flaps:deg,flapPos:deg,paused:false,ail:0,ele:0,windSpd:0,baro:29.92,oat:10});
+  S.prop=api.AIRCRAFT[ac].propDefault??1;S.afcs.ap=false;S.mfd.page="NAVMAP";S.pfd.fplWindow=false;S.dtoWin=null;api.buildQuadrant();};
+ const want={"172S":[[0,"UP",null,48],[10,"10°",110,44],[20,"20°",85,42],[30,"FULL",85,40]],
+  "182T":[[0,"UP",null,51],[10,"10°",140,46],[20,"20°",120,43],[30,"FULL",100,41]],
+  "DA40":[[0,"UP",null,52],[20,"T/O",108,51],[42,"LDG",91,49]]};
+ for(const ac of Object.keys(want)){ setup(ac,0.55);
+  A(JSON.stringify(api.flapPositions().map(q=>[q.deg,q.label,q.vfe,q.stall]))===JSON.stringify(want[ac]),
+   ac+" flap detents/Vfe/stall "+api.flapPositions().map(q=>q.label+"/"+q.vfe+"/"+q.stall).join(" "));
+  A(api.flapCfg().kind===(ac==="DA40"?"diamond":"cessna"),ac+" selector kind "+api.flapCfg().kind);
+  // Selector snaps, surfaces travel, stall/Vfe follow the surfaces.
+  const full=want[ac].at(-1)[0]; api.setFlaps(full-3);
+  A(S.flaps===full&&S.flapPos===0,ac+" selector snaps to FULL/LDG, surfaces still up");
+  fly(1); A(S.flapPos>0&&S.flapPos<full&&api.flapState().travelling,
+   ac+" flaps travelling after 1 s at "+S.flapPos.toFixed(0)+" deg");
+  fly(10); A(Math.abs(S.flapPos-full)<0.01&&!api.flapState().travelling,
+   ac+" flaps arrive at "+full+" deg");
+  A(api.flapStall()===want[ac].at(-1)[3]&&api.flapVfe()===want[ac].at(-1)[2],
+   ac+" full-flap stall/Vfe "+api.flapStall()+"/"+api.flapVfe());
+  // Drag + balloon + altitude: extending full at cruise power, demo
+  // pilot holding altitude, costs speed and balloons on the way.
+  setup(ac,0.55); fly(60); const cleanIas=S.ias,cleanAlt=S.alt,cleanPitch=S.pitch;
+  api.setFlaps(full); let peakVs=-9e9;
+  for(let i=0;i<40*15;i++){api.stepSim(1/40);peakVs=Math.max(peakVs,S.vs);}
+  fly(60);
+  A(S.ias<cleanIas-8,ac+" full flap at same throttle: IAS "+Math.round(cleanIas)+"->"+Math.round(S.ias));
+  A(peakVs>200,ac+" extending balloons, peak VS "+Math.round(peakVs));
+  A(Math.abs(S.alt-cleanAlt)<40,ac+" demo pilot holds altitude dirty, err "+Math.round(S.alt-cleanAlt)+" ft");
+  A(S.pitch<cleanPitch-0.3,ac+" dirty pitch attitude lower "+cleanPitch.toFixed(1)+"->"+S.pitch.toFixed(1));
+  // Overspeed is flagged on the selector value, not annunciated.
+  S.ias=api.flapVfe()+15; A(api.flapState().overspeed===true,ac+" overspeed state at Vfe+15");
+  api.syncQuadrant();
+  S.ias=api.flapVfe()-15; A(api.flapState().overspeed===false,ac+" no overspeed below Vfe");
+  // Retracting sinks, then speed comes back.
+  setup(ac,0.55,full); fly(60); const dirtyIas=S.ias;
+  api.setFlaps(0); let minVs=9e9;
+  for(let i=0;i<40*15;i++){api.stepSim(1/40);minVs=Math.min(minVs,S.vs);}
+  fly(60);
+  A(minVs<-150,ac+" retracting sinks, min VS "+Math.round(minVs));
+  A(S.ias>dirtyIas+8,ac+" clean again: IAS "+Math.round(dirtyIas)+"->"+Math.round(S.ias));
+ }
+ // Keyboard + lever steps move one detent each way.
+ setup("182T",0.55); keydown("f"); A(S.flaps===10,"F extends one detent: "+S.flaps);
+ keydown("f"); A(S.flaps===20,"F again: "+S.flaps);
+ keydown("F",true); A(S.flaps===10,"Shift+F retracts one detent: "+S.flaps);
+ api.stepLever("flaps",1); A(S.flaps===20,"wheel step extends one detent: "+S.flaps);
+ api.setLever("flaps",0.9); A(S.flaps===30,"drag to near FULL snaps FULL: "+S.flaps);
+ api.setLever("flaps",0); A(S.flaps===0,"drag to top is UP");
+ // AP ALT holds altitude through extension, pitching down dirty;
+ // AP VS descent at approach speed needs more throttle dirty.
+ setup("172S",0.55); fly(60);
+ Object.assign(S.afcs,{fd:true,ap:true,cws:false,rollCoupled:"ROL",rollRef:0,
+  pitchCoupled:"ALT",altRef:S.alt,pitchArmed:"",pitchArmedV:""});
+ const apAlt=S.alt,apPitch=S.pitch; api.setFlaps(30); fly(90);
+ A(Math.abs(S.alt-apAlt)<30,"AP ALT holds altitude extending full flap, err "+Math.round(S.alt-apAlt)+" ft");
+ A(S.pitch<apPitch-0.3,"AP pitches down dirty "+apPitch.toFixed(1)+"->"+S.pitch.toFixed(1));
+ const thrForVs=deg=>{let lo=0,hi=1;for(let i=0;i<12;i++){const m=(lo+hi)/2;
+   setup("172S",m,deg,4000);S.time=1000000;S.tas=68;S.ias=65;
+   Object.assign(S.afcs,{fd:true,ap:true,cws:false,rollCoupled:"ROL",rollRef:0,
+    pitchCoupled:"VS",vsRef:-500,pitchArmed:"",pitchArmedV:""});
+   fly(40); if(S.ias<65)lo=m;else hi=m;} return (lo+hi)/2;};
+ const tClean=thrForVs(0),tDirty=thrForVs(30);
+ A(tDirty>tClean+0.08,"172S VS-500 at 65 KIAS throttle clean "+tClean.toFixed(2)+" -> full flap "+tDirty.toFixed(2));
+ // Manual: holding attitude (ele=0, AP off, demo overridden by a
+ // held elevator input) balloons and bleeds speed extending.
+ setup("172S",0.45); fly(60); const manIas=S.ias,manAlt=S.alt;
+ S.ele=0.001; api.setFlaps(30); fly(12); S.ele=0;
+ A(S.alt>manAlt+15&&S.ias<manIas-2,"manual attitude held: balloon +"+Math.round(S.alt-manAlt)+" ft, IAS "+Math.round(manIas)+"->"+Math.round(S.ias));
+ // GA from full flap retracts one notch (20 deg / T/O) and climbs.
+ for(const ac of ["172S","182T","DA40"]){ const full=want[ac].at(-1)[0];
+  setup(ac,0.3,full,2500); S.tas=70; S.ias=67; S.altBug=S.demoAlt=4500; api.gaPress();
+  A(S.flaps===want[ac].at(-2)[0],ac+" GA retracts flaps to "+want[ac].at(-2)[1]);
+  fly(20); A(S.vs>200,ac+" GA climb VS "+Math.round(S.vs)+" at IAS "+Math.round(S.ias)); }
+ // Stall arrives later dirty: idle, pitch held up by AP PIT.
+ const stallMin=deg=>{setup("172S",0,deg,4000);S.tas=80;S.ias=76;
+  Object.assign(S.afcs,{fd:true,ap:true,cws:false,rollCoupled:"ROL",rollRef:0,
+   pitchCoupled:"PIT",pitRef:12,pitchArmed:"",pitchArmedV:""});
+  let m=99;for(let i=0;i<40*20;i++){api.stepSim(1/40);m=Math.min(m,S.ias);}return m;};
+ A(stallMin(30)<stallMin(0)-3,"172S stall break IAS lower full flap than clean");
+ // Changing airplane resets flaps up.
+ setup("182T",0.55,30); api.setAircraft("DA40");
+ A(S.flaps===0&&S.flapPos===0,"aircraft change: flaps up");
+ Object.assign(S,keep);S.terAlert=keep.terAlert??null;api.buildQuadrant();
+ console.log("ALL PASS (wing flaps)");}
+
 // --- The approach preview: past the runway to the altitude, the missed approach and its hold [guide Fig 5-74, 5-98] ---
 {const bad=[],were=api.WPTS.length;let n=0,holds=0;for(const[ap,e]of Object.entries(api.PROCDB))for(const p of e.APR||[]){n++;const r=globalThis.aprPreview?.(ap,p,(p.trans||[])[0]||"VECTORS");if(!r){bad.push(ap+" "+p.name);continue;}
   const ids=r.pts.map(q=>q&&q.id),want=[...p.climb?[p.climb[0]+"FT"]:[],...(p.missed||[]).filter(id=>api.wpt(id))],i=ids.indexOf(p.map);for(let k=ids.length;k--;)if(r.pts[k]&&r.pts[k].hdg)ids.splice(k,1); // its headings aside
@@ -4848,7 +4940,7 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
   A(steps.join()==="6100,5900,4200,3600","KMYF 28R"+(slow?", selected altitude lowered in the turn at BAKEL":"")+": every step flown, "+steps);A(["OGOTE","BAKEL","MIBBY","NESTY"].every((id,i)=>{const h=over[id][1]-[6100,5900,4200,3600][i];return h>-30&&h<200;}),"each crossed at or a little above: "+Object.entries(over).slice(1,5).map(([k,v])=>k+" "+Math.round(v[1])));
   A(late<15,"3600 at NESTY is the target within 15 seconds of its leg: "+late.toFixed(0));A(!flashed,"and nothing to acknowledge on the way");}
   // The round-out into a selected altitude: down or up, from the rate it is captured at and without passing it; no faster than that when captured slowly (bumps in the air add up to 150 fpm; they repeat every 20 pi seconds, and each starts at the same one)
-  {const bad=[],WAVE=20*Math.PI,level=(name,vs,bug)=>{S.time=Math.ceil(S.time/WAVE)*WAVE;start(8000);api.afcsPress("VNV");api.setAltBug(bug);api.afcsPress("VS");a.vsRef=vs;let at=null,t50=null,t20=null,over=0,peak=0,half=null;
+  {const bad=[],WAVE=20*Math.PI,level=(name,vs,bug)=>{S.time=Math.ceil(S.time/WAVE)*WAVE;start(8000);if(vs>0)S.throttle=.65;api.afcsPress("VNV");api.setAltBug(bug);api.afcsPress("VS");a.vsRef=vs;let at=null,t50=null,t20=null,over=0,peak=0,half=null;
     for(let i=0;i<40*300&&!(at!=null&&i-at>40*90);i++){api.stepSim(1/40);const e=(S.alt-bug)*-Math.sign(vs);if(at==null&&a.pitchCoupled==="ALTS")at=i;if(at==null)continue;const t=(i-at)/40;if(half==null&&t>=3)half=Math.abs(S.vs);if(t50==null&&e<=50)t50=t;if(t20==null&&e<=20)t20=t;over=Math.max(over,-e);peak=Math.max(peak,Math.abs(S.vs));}
     const r=name+": 3 s in "+Math.round(half)+" fpm, 50 ft at "+t50?.toFixed(0)+" s, 20 ft at "+t20?.toFixed(0)+" s, past it "+Math.round(over)+", most "+Math.round(peak)+" fpm";const v=Math.abs(vs);if(!(half>v*.5&&t50<=(v<500?40:22)&&t20<=(v<500?60:40)&&over<20&&peak<v+175))bad.push(r);return r;};
    const all=[level("down 1000",-1000,7000),level("down 500",-500,7500),level("down 200",-200,7700),level("up 700",700,8600)];A(!bad.length,"ALTS rounds out: "+all.join(" | "));}

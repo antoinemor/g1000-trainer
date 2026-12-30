@@ -72,6 +72,12 @@ export function createG1000(options = {}) {
     // Merge, so a host can send only the values it has: replacing the
     // object left the EIS without the rest, and it threw.
     if (p.engine) p.engine = { ...S.engine, ...p.engine };
+    // Flap selector snaps to the type's detents; flapPos (where the
+    // surfaces are) passes through clamped, for a host replaying a
+    // flight or starting configured. Without flapPos the surfaces
+    // travel to the new selection in step().
+    if (p.flaps != null) p.flaps = flapSnap(p.flaps);
+    if (p.flapPos != null) p.flapPos = clamp(p.flapPos, 0, flapFullDeg());
     if (p.fail) { const f = p.fail; delete p.fail;
       Object.assign(S, p);
       for (const [n, on] of Object.entries(f)) setFail(n, on);

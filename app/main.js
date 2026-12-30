@@ -70,21 +70,38 @@ const btnInstrClose=document.getElementById("btnInstrClose");
 if(btnInstrClose)btnInstrClose.onclick=()=>setInstructor(false);
 
 // Engine quadrant (web chrome): black throttle, blue prop where a
-// constant-speed propeller is fitted, red mixture. Drag, wheel, or
-// focus + arrows/Home/End; full forward is up. Values are S.throttle /
-// S.prop / S.mixture (0-1), so keyboard, GA and host pokes all agree.
+// constant-speed propeller is fitted, red mixture, cowl flaps on the
+// 182, and the wing-flap selector as the type has it -- Cessna slotted
+// lever with stops and a scale-and-pointer indicator, DA40 3-position
+// switch with position lights (two lit while travelling). Drag,
+// wheel, or focus + arrows/Home/End; engine levers full forward is
+// up, the flap selector is up at the top and extends downward.
+// Values are S.throttle / S.prop / S.mixture / S.cowlFlaps (0-1) and
+// S.flaps (selector detent, degrees), so keyboard, GA and host pokes
+// all agree.
 const LEVER_META={throttle:{name:"THROTTLE",get:()=>S.throttle,set:v=>S.throttle=v},
  prop:{name:"PROP",get:()=>S.prop??1,set:v=>S.prop=v},
  mixture:{name:"MIXTURE",get:()=>S.mixture??1,set:v=>S.mixture=v},
- cowlFlaps:{name:"COWL FLAPS",get:()=>S.cowlFlaps??0,set:v=>S.cowlFlaps=v}};
-const leverFitted=l=>l==="cowlFlaps"?!!acft().cowlFlaps:hasLever(l);
+ cowlFlaps:{name:"COWL FLAPS",get:()=>S.cowlFlaps??0,set:v=>S.cowlFlaps=v},
+ flaps:{name:"FLAPS",get:()=>flapFullDeg()?flapSnap(S.flaps??0)/flapFullDeg():0,
+  set:v=>setFlaps(v*flapFullDeg())}};
+const leverFitted=l=>l==="cowlFlaps"?!!acft().cowlFlaps:l==="flaps"?!!flapCfg():hasLever(l);
 let leverEls={};
 function leverValueText(l){ const v=LEVER_META[l].get();
+ if(l==="flaps"){ const f=flapState(),q=flapPositions().find(q=>q.deg===f.sel);
+  // No G1000 annunciation for flap overspeed in the guides' CAS
+  // lists, so none is invented on the displays: the selector itself
+  // (web chrome) carries the Vfe warning, in the value line.
+  return (q?q.label:Math.round(f.sel)+"°")+(f.travelling?" · "+Math.round(f.deg)+"°":"")
+   +(f.overspeed?" · VFE "+f.vfe:""); }
  if(l==="cowlFlaps")return v<0.02?"CLOSED":v>0.98?"OPEN":Math.round(v*100)+"% OPEN";
  return l==="prop"&&propRpmSel()!=null?Math.round(propRpmSel())+" RPM":Math.round(v*100)+"%"; }
 function setLever(l,v){ if(!leverFitted(l))return false;
  v=clamp(v,0,1);
  if(l==="cowlFlaps")v=Math.round(v*8)/8; // detent ticks in the slot
+ if(l==="flaps"){ // the selector snaps to the type's detents
+  const deg=flapSnap(v*flapFullDeg()); setFlaps(deg);
+  syncQuadrant(); renderDirty=true; return true; }
  LEVER_META[l].set(v); syncQuadrant(); renderDirty=true; return true; }
 // Discrete steps (keys, wheel) on the cowl lever move one detent:
 // a 0.02/0.05 step snapped straight back to the current eighth, so
@@ -92,8 +109,22 @@ function setLever(l,v){ if(!leverFitted(l))return false;
 // and the CHTs never answered. Dragging still sets an absolute
 // position, snapped to the nearest detent by setLever.
 function stepLever(l,d){ if(l==="cowlFlaps")d=Math.sign(d)/8;
+ if(l==="flaps"){ const ok=stepFlaps(d); syncQuadrant(); renderDirty=true; return ok; }
  return setLever(l,LEVER_META[l].get()+d); }
 function syncQuadrant(){ for(const l in leverEls){ const e=leverEls[l],v=LEVER_META[l].get();
+  if(l==="flaps"){ const f=flapState(),frac=deg=>deg/flapFullDeg();
+   e.knob.style.bottom=(8+(1-frac(f.sel))*116)+"px"; // selector: UP top, extends down
+   e.knob.style.transform="translate(-50%,50%)";
+   if(e.pointer)e.pointer.style.bottom=(8+(1-frac(f.deg))*116)+"px"; // scale pointer: where they are
+   if(e.lights)for(const[deg,el]of e.lights){ // DA40: lit at the position, two while travelling between
+    const near=flapPositions().reduce((a,q)=>Math.abs(q.deg-f.deg)<Math.abs(a.deg-f.deg)?q:a);
+    const on=f.travelling?(deg===near.deg||deg===f.sel):deg===near.deg;
+    el.className="flap-light"+(deg===0?" green":"")+(on?" on":""); }
+   if(e.root.classList)e.root.classList.toggle("flap-overspeed",!!f.overspeed);
+   e.val.textContent=leverValueText(l);
+   if(e.root.setAttribute){e.root.setAttribute("aria-valuenow",String(Math.round(f.sel)));
+    e.root.setAttribute("aria-valuetext",leverValueText(l));}
+   continue; }
   e.knob.style.bottom=(8+v*116)+"px";
   // Push/pull knobs: pushed in (full forward) reads smaller/flatter,
   // pulled out toward the pilot reads larger.
@@ -103,12 +134,15 @@ function syncQuadrant(){ for(const l in leverEls){ const e=leverEls[l],v=LEVER_M
    e.root.setAttribute("aria-valuetext",leverValueText(l));} } }
 function buildQuadrant(){ const host=document.getElementById("quadrant"); if(!host)return;
  host.innerHTML=""; if(Array.isArray(host.children))host.children.length=0; leverEls={};
- for(const l of [...leverList(),...(acft().cowlFlaps?["cowlFlaps"]:[])]){ const meta=LEVER_META[l];
+ for(const l of [...leverList(),...(acft().cowlFlaps?["cowlFlaps"]:[]),...(flapCfg()?["flaps"]:[])]){ const meta=LEVER_META[l];
   const root=document.createElement("div"); root.className="lever lever-"+l;
-  root.tabIndex=0; root.title=meta.name+" push/pull knob — drag, wheel, or arrow keys (full forward up / pushed in)";
+  root.tabIndex=0; root.title=l==="flaps"
+   ?"Wing flap selector — drag, wheel, F / Shift+F, or arrow keys (UP at the top, extends downward)"
+   :meta.name+" push/pull knob — drag, wheel, or arrow keys (full forward up / pushed in)";
   if(root.setAttribute){root.setAttribute("role","slider");
    root.setAttribute("aria-label",meta.name+" lever");
-   root.setAttribute("aria-valuemin","0");root.setAttribute("aria-valuemax","100");}
+   root.setAttribute("aria-valuemin","0");
+   root.setAttribute("aria-valuemax",l==="flaps"?String(flapFullDeg()):"100");}
   const track=document.createElement("div"); track.className="lever-track";
   const knob=document.createElement("div"); knob.className="lever-knob";
   track.appendChild(knob);
@@ -119,11 +153,25 @@ function buildQuadrant(){ const host=document.getElementById("quadrant"); if(!ho
    for(const[txt,cls]of[["OPEN","cowl-open"],["CLOSED","cowl-closed"]]){
     const lab=document.createElement("div");lab.className=cls;
     lab.textContent=txt;track.appendChild(lab);} }
+  let pointer=null; const lights=[];
+  if(l==="flaps"){ const cfg=flapCfg();
+   root.className+=" flap-"+cfg.kind;
+   for(const q of flapPositions()){ const y=8+(1-q.deg/flapFullDeg())*116;
+    const lab=document.createElement("div"); lab.className="flap-detent";
+    lab.textContent=q.label; lab.style.bottom=y+"px"; track.appendChild(lab);
+    const tick=document.createElement("div"); tick.className="flap-tick";
+    tick.style.bottom=y+"px"; track.appendChild(tick);
+    if(cfg.kind==="diamond"){ const li=document.createElement("div");
+     li.className="flap-light"+(q.deg===0?" green":"");
+     li.style.bottom=y+"px"; track.appendChild(li); lights.push([q.deg,li]); } }
+   if(cfg.kind==="cessna"){ pointer=document.createElement("div");
+    pointer.className="flap-pointer"; track.appendChild(pointer); } }
   const name=document.createElement("div"); name.className="lever-name"; name.textContent=meta.name;
   const val=document.createElement("div"); val.className="lever-val";
   root.appendChild(track);root.appendChild(name);root.appendChild(val);
   const fromEvent=e=>{ const r=track.getBoundingClientRect?track.getBoundingClientRect():null;
-   if(!r||!r.height)return; setLever(l,1-(e.clientY-r.top-8)/(r.height-16)); };
+   if(!r||!r.height)return; const up=1-(e.clientY-r.top-8)/(r.height-16);
+   setLever(l,l==="flaps"?1-up:up); };
   let drag=false;
   root.addEventListener("pointerdown",e=>{drag=true;
    if(root.setPointerCapture&&e.pointerId!==undefined)root.setPointerCapture(e.pointerId);
@@ -131,18 +179,18 @@ function buildQuadrant(){ const host=document.getElementById("quadrant"); if(!ho
   root.addEventListener("pointermove",e=>{if(drag)fromEvent(e);});
   const end=()=>drag=false;
   root.addEventListener("pointerup",end);root.addEventListener("pointercancel",end);
-  root.addEventListener("wheel",e=>{stepLever(l,e.deltaY<0?0.02:-0.02);
+  root.addEventListener("wheel",e=>{stepLever(l,(e.deltaY<0?0.02:-0.02)*(l==="flaps"?-1:1));
    if(e.preventDefault)e.preventDefault();});
   root.addEventListener("keydown",e=>{ const step=e.shiftKey?0.1:0.02;
    const d={ArrowUp:step,ArrowRight:step,ArrowDown:-step,ArrowLeft:-step,
     PageUp:0.1,PageDown:-0.1}[e.key];
-   if(d!==undefined)stepLever(l,d);
-   else if(e.key==="Home")setLever(l,1);
-   else if(e.key==="End")setLever(l,0);
+   if(d!==undefined)stepLever(l,l==="flaps"?-d:d);
+   else if(e.key==="Home")setLever(l,l==="flaps"?0:1);
+   else if(e.key==="End")setLever(l,l==="flaps"?1:0);
    else return;
    if(e.preventDefault)e.preventDefault();
    if(e.stopPropagation)e.stopPropagation(); });
-  host.appendChild(root); leverEls[l]={root,knob,val}; }
+  host.appendChild(root); leverEls[l]={root,knob,val,pointer,lights}; }
  syncQuadrant(); }
 buildQuadrant();
 // Instructor sim rate: web chrome only (package step() is host-clocked
@@ -168,7 +216,7 @@ document.getElementById("btnPause").onclick=()=>{S.paused=!S.paused;};
 document.getElementById("btnAP").onclick=()=>afcsPress("AP");
 document.getElementById("btnReset").onclick=()=>{setBaro(29.92);
  Object.assign(S,{lat:40.895,lon:-74.30,hdg:360,hdgBug:360,alt:2500,altTrue:2500,
-  pitch:2,roll:0,throttle:0.62,prop:acft().propDefault??1,mixture:1,cowlFlaps:0,altBug:3000,demoHdg:360,demoAlt:3000,seqSuspended:false,
+  pitch:2,roll:0,throttle:0.62,prop:acft().propDefault??1,mixture:1,cowlFlaps:0,flaps:0,flapPos:0,altBug:3000,demoHdg:360,demoAlt:3000,seqSuspended:false,
   onGround:false,groundElev:null,rud:0,brake:0});syncQuadrant();};
 
 // Instructor slew controls (web chrome): named place, lat/lon,
@@ -207,7 +255,7 @@ if(document.body)document.body.appendChild(helpEl);
 function renderHelp(){ helpEl.textContent=
  "KEYBOARD (H closes)\n"+
  "Arrows      pitch / roll (manual, AP off)\n"+
- "Shift+Up/Dn throttle\n"+"Shift+L/R   mixture lean / enrich\n"+"[ / ]       prop RPM down / up\n"+"; / '       cowl flaps close / open (182)\n"+
+ "Shift+Up/Dn throttle\n"+"Shift+L/R   mixture lean / enrich\n"+"[ / ]       prop RPM down / up\n"+"; / '       cowl flaps close / open (182)\n"+"F / Shift+F flaps extend / retract one detent\n"+
  "Q / A       HDG bug -/+  (steers demo in MANUAL)\n"+
  "W / S       ALT bug +100 / -100\n"+
  ", / .       nosewheel / rudder left / right (ground)\n"+
@@ -261,6 +309,7 @@ window.addEventListener("keydown",e=>{
  const k=e.key.toLowerCase();
  if(k==="["||k==="]")setLever("prop",(S.prop??1)+(k==="]"?0.02:-0.02));
  else if(k===";"||k==="'")stepLever("cowlFlaps",k==="'"?1:-1);
+ else if(k==="f")stepLever("flaps",e.shiftKey?-1:1);
  else if(k==="q")hdgBugBy(-1);
  else if(k==="a")hdgBugBy(1);
  else if(k==="w")altKnob(1,false);
@@ -345,7 +394,7 @@ if(document.addEventListener){ document.addEventListener("visibilitychange",()=>
   document.addEventListener(ev,()=>{renderDirty=true;},true); }
 function instancePaused(){ return !!(!simStarted||instSuperseded||document.hidden||
  (instBlurredAt&&Date.now()-instBlurredAt>60000)); }
-function statusText(){ return `IAS ${Math.round(S.ias)} ALT ${Math.round(S.alt)} HDG ${Math.round(S.hdg)} TRK ${Math.round(S.trk)}${S.onGround?" GND "+Math.round(S.gs)+"kt":""} AP ${S.afcs.ap?S.afcs.rollCoupled+"/"+S.afcs.pitchCoupled:"off"} DEMO ${S.demoMode} THR ${Math.round(S.throttle*100)}%${hasLever("prop")?" PROP "+Math.round(propRpmSel()):""} MIX ${Math.round((S.mixture??1)*100)}% XPDR ${S.xpdr.mode} ${String(S.xpdr.code).padStart(4,"0")}${simRate>1?" RATE "+simRate+"x":""}`; }
+function statusText(){ return `IAS ${Math.round(S.ias)} ALT ${Math.round(S.alt)} HDG ${Math.round(S.hdg)} TRK ${Math.round(S.trk)}${S.onGround?" GND "+Math.round(S.gs)+"kt":""} AP ${S.afcs.ap?S.afcs.rollCoupled+"/"+S.afcs.pitchCoupled:"off"} DEMO ${S.demoMode} THR ${Math.round(S.throttle*100)}%${hasLever("prop")?" PROP "+Math.round(propRpmSel()):""} FLAPS ${Math.round(S.flapPos??0)}°${flapState().overspeed?" VFE!":""} MIX ${Math.round((S.mixture??1)*100)}% XPDR ${S.xpdr.mode} ${String(S.xpdr.code).padStart(4,"0")}${simRate>1?" RATE "+simRate+"x":""}`; }
 let last=null;
 function frame(now){ rafRunning=false;
  if(instancePaused()){ last=null; return; } // chain stops; resume via claim/focus/visibility
@@ -423,4 +472,4 @@ if(document.addEventListener)document.addEventListener("fullscreenchange",()=>{
    document.body.classList.add("fs-active"); fsLayout(); }
  else fsRestore(); });
 if(window.addEventListener)window.addEventListener("resize",()=>{ if(fsActive())fsLayout(); });
-window.__G1000={tawsCheck,terStatus,terSays,terSys,terShown,edrCheck,lineAt,PDA_LIMIT:PDA,acft,wptPush,wptWxRead,wptSt,wxInfoLines,dbRows,dbDates,metarFor,ptrMetar,proj,ptrWpt,rotForOrient,mapScale,mapFrame,nrstFreqName,enterHold,catExport,fmsWinTurn,vnvFrom,fmsAnswer,gpsCrs,obsCourse,navParts,lowAlt,stepLowAlt,hdgBugBy,wxActiveProducts,windAloft,mapRangeText,navTest,joyMove,mfdSoftInit,mapData:typeof MAP_DATA==="undefined"?null:MAP_DATA,ringCenter,setNavData,NAVD,vorOn,topoColor,terrainColor,topoGrid,topoPaint,topoExtent,topoScaleY,unprojLL,projLL,topoScaleOn,mapSetupFields,nrstRows,nrstFreqs,wptFreqs,nrstWx,chartHas,airspaceMessages,airspaceAlerts,setAlerts,auxField,auxStep,tripEte,raimText,sbasOk,posText,xmList,checkAlerts,stdBaro,svt,svtSet,svtLoad,svtWhy,svtGround,svtCam,svtAt,svtXY,svtBoxes,svtRoute,svtGl,fltaNeed,fltaCheck,fltaInhibited,svtStep,terPopKey,alertsTurn,drawRoadShield,svtProject,svtOn,chanEnt,facMatch,wpeBack,setMfdPage,compOn,planPt,ptkOn,ptkWhy,ptkPt,ptkStep,closestPoint,fplWinOpen,turnArc,aprShort,catUsed,catPut,fplXml,fplParse,catTake,planView,planEdit,planName,fplTitle,catTurn,catClear,catProc,nameOpen,atkAdd,atkOpen,atkRoom,idParts,ptrToggle,ptrMove,ptrSpot,ptrOn,loadWpt,fplSeg,catEdit,holdsAt,procTitle,vnvShown,alongPlan,vnvPrompt,vnvPath,vnvStep,vnvAlt,numOpen,numTurn,numType,numEnt,tempAlt,minsAlt,procNextField,procKind,procLegs,drawMapSymbols,procChoices,transOf,iafOf,procTrans,fplMenu,fplDo,catDo,planSave,planLoad,awyOpen,awyTurn,awyEnt,airwaysAt,airwayEntry,procRemove,routeLegs,wpeTabs,dtoTurn,holdTurn,wpeOpen,wpeTurn,wpeType,wpeMatch,fplClear,fmsWin,fplTurn,fplAt,legShown,turnPrompt,locOf,obsPress,obsLabel,turnAhead,flightPhase,legTo,angDiff,clearPlan,fafIdx,procService,procApply,loadHold,holdExpired,holdInbound,holdEntry,holdAtPresentPosition,removeHold,fplSplice,fplAddAirway,airwayFixes,pubAlt,legRole,legAltAt,txtW,EIS_DUAL,EIS_KINDS,drawEIS,drawEisFull,LEAN_DY,setFail,eisReadings,leanEgts,leanChts,leanReset,leanStep,FAIL_NAMES,navSignal,failAlerts,brgTo,destPt,distNm,AIRCRAFT,startAircraft,checklistText,placeMapLabels,mapWpts,drawMapSymbol,fsScale,fsEnter,fsExit,fsLayout,get fsMode(){return fsMode;},S,MAP_DATA:(typeof MAP_DATA!=="undefined"?MAP_DATA:null),ringContains,airspaceVisible,aptSizeClass,aptRangeNm,aptRunwayFt,obstacleColor,obstacleVisible,drawObstacles,OBSTACLE_META:(typeof OBSTACLE_META!=="undefined"?OBSTACLE_META:null),OBSTACLES:(typeof OBSTACLES!=="undefined"?OBSTACLES:null),wpt,WPTS,PROCDB,SETUP_FIELDS,afcsPress,swapFreq,stepFreq,stepSim,cdiDev,activeDest,onSoftkey,fplAdd,fplDelete,activateLeg,dtoActivate,procLoad,setupCycle,nearest,dtoMatches,legStats,rightKey,entPress,clrPress,fmsTurn,RANGE_STEPS,drumOffset,altDrum,iasDrum,dtoCancel,procCycleAirport,procOpen,procEnt,procTurn,procChooseOption,procActivateApproach,procVectorToFinal,procMissed,procRemoveApproach,suspPress,fplRows,aprLoaded,finalCourse,procOptionDisabled,procList,procSel,wptSearch,nrstSelect,setAircraft,vnvCalc,vnvAdjust,vnvCancel,U,dispAngle,nearestApt,clockStrings,cdiFullScale,dataBarValue,stepFreq,openDtoWindow,openPageMenu,menuChoose,wptRows,nearestOfKind,chkToggle,checklistCats,checklistLines,checklistFieldSize,checklistTail,chkEmergIdx,chkIsDone,mfdSoftLabels,pfdSoftLabels,PFD_SOFT,PROC_OPTIONS,cdiLabel,cdiCycle,vertDev,dtkLeg,toFrom,noseAdjust,afcsCapture,setBaro,setAltBug,setDemoMode,cycleDemoMode,DEMO_MODES,fdCommands,xtkNm,sequenceCheck,demoCommands,baroOffset,WX,wxFetchLive,wxCsv,wxFrzContours,wxBlitzDecode:(typeof wxBlitzDecode!=="undefined"?wxBlitzDecode:undefined),wxParseSfc,wxParseGairmet,wxMarkLive,wxIsLive,windAloft,legWind,parseMetar,metarCat,wxAgeMin,wxExpired,chartOpen,chartList,tripCalc,tripInputs,lruRows,mfdSoftState,sunTimes,audioPress,audioIcsMode,audioKnob,audioKnobPush,gaPress,cwsPress,apDiscPress,mapCfg,mapSetupFields,mapSetupOpen,mapSetupClose,mapSetupTurn,mapSetupEnt,mapSymbolItem,mapItemVisible,autoZoomStep,autoZoomRangeIdx,autoZoomEnabled,turnRange,MAP_GROUPS,MAP_AVIATION_ITEMS,MAP_LAND_ITEMS,vnvEnable,vnvConstraint,altTarget,vnvArmable,vnvIndications,vnvDirectTo,dtoEnt,dtoClr,instanceHeard,instanceClaim,instancePaused,startSim,SIM_RATES,setSimRate,stepSimRate,setInstructor,slewTo,slewNamed,slewPreset,slewRunway,parseLatLon,leverList,hasLever,setLever,stepLever,buildQuadrant,syncQuadrant,propRpmSel,mixModel,engineState,ambientPressure,manifoldPressure,densityRatio,powerAvailable,get instructorOpen(){return instrOpen;},get simRate(){return simRate;},get simStarted(){return simStarted;},get instanceSuperseded(){return instSuperseded;}};
+window.__G1000={tawsCheck,terStatus,terSays,terSys,terShown,edrCheck,lineAt,PDA_LIMIT:PDA,acft,wptPush,wptWxRead,wptSt,wxInfoLines,dbRows,dbDates,metarFor,ptrMetar,proj,ptrWpt,rotForOrient,mapScale,mapFrame,nrstFreqName,enterHold,catExport,fmsWinTurn,vnvFrom,fmsAnswer,gpsCrs,obsCourse,navParts,lowAlt,stepLowAlt,hdgBugBy,wxActiveProducts,windAloft,mapRangeText,navTest,joyMove,mfdSoftInit,mapData:typeof MAP_DATA==="undefined"?null:MAP_DATA,ringCenter,setNavData,NAVD,vorOn,topoColor,terrainColor,topoGrid,topoPaint,topoExtent,topoScaleY,unprojLL,projLL,topoScaleOn,mapSetupFields,nrstRows,nrstFreqs,wptFreqs,nrstWx,chartHas,airspaceMessages,airspaceAlerts,setAlerts,auxField,auxStep,tripEte,raimText,sbasOk,posText,xmList,checkAlerts,stdBaro,svt,svtSet,svtLoad,svtWhy,svtGround,svtCam,svtAt,svtXY,svtBoxes,svtRoute,svtGl,fltaNeed,fltaCheck,fltaInhibited,svtStep,terPopKey,alertsTurn,drawRoadShield,svtProject,svtOn,chanEnt,facMatch,wpeBack,setMfdPage,compOn,planPt,ptkOn,ptkWhy,ptkPt,ptkStep,closestPoint,fplWinOpen,turnArc,aprShort,catUsed,catPut,fplXml,fplParse,catTake,planView,planEdit,planName,fplTitle,catTurn,catClear,catProc,nameOpen,atkAdd,atkOpen,atkRoom,idParts,ptrToggle,ptrMove,ptrSpot,ptrOn,loadWpt,fplSeg,catEdit,holdsAt,procTitle,vnvShown,alongPlan,vnvPrompt,vnvPath,vnvStep,vnvAlt,numOpen,numTurn,numType,numEnt,tempAlt,minsAlt,procNextField,procKind,procLegs,drawMapSymbols,procChoices,transOf,iafOf,procTrans,fplMenu,fplDo,catDo,planSave,planLoad,awyOpen,awyTurn,awyEnt,airwaysAt,airwayEntry,procRemove,routeLegs,wpeTabs,dtoTurn,holdTurn,wpeOpen,wpeTurn,wpeType,wpeMatch,fplClear,fmsWin,fplTurn,fplAt,legShown,turnPrompt,locOf,obsPress,obsLabel,turnAhead,flightPhase,legTo,angDiff,clearPlan,fafIdx,procService,procApply,loadHold,holdExpired,holdInbound,holdEntry,holdAtPresentPosition,removeHold,fplSplice,fplAddAirway,airwayFixes,pubAlt,legRole,legAltAt,txtW,EIS_DUAL,EIS_KINDS,drawEIS,drawEisFull,LEAN_DY,setFail,eisReadings,leanEgts,leanChts,leanReset,leanStep,FAIL_NAMES,navSignal,failAlerts,brgTo,destPt,distNm,AIRCRAFT,startAircraft,checklistText,placeMapLabels,mapWpts,drawMapSymbol,fsScale,fsEnter,fsExit,fsLayout,get fsMode(){return fsMode;},S,MAP_DATA:(typeof MAP_DATA!=="undefined"?MAP_DATA:null),ringContains,airspaceVisible,aptSizeClass,aptRangeNm,aptRunwayFt,obstacleColor,obstacleVisible,drawObstacles,OBSTACLE_META:(typeof OBSTACLE_META!=="undefined"?OBSTACLE_META:null),OBSTACLES:(typeof OBSTACLES!=="undefined"?OBSTACLES:null),wpt,WPTS,PROCDB,SETUP_FIELDS,afcsPress,swapFreq,stepFreq,stepSim,cdiDev,activeDest,onSoftkey,fplAdd,fplDelete,activateLeg,dtoActivate,procLoad,setupCycle,nearest,dtoMatches,legStats,rightKey,entPress,clrPress,fmsTurn,RANGE_STEPS,drumOffset,altDrum,iasDrum,dtoCancel,procCycleAirport,procOpen,procEnt,procTurn,procChooseOption,procActivateApproach,procVectorToFinal,procMissed,procRemoveApproach,suspPress,fplRows,aprLoaded,finalCourse,procOptionDisabled,procList,procSel,wptSearch,nrstSelect,setAircraft,vnvCalc,vnvAdjust,vnvCancel,U,dispAngle,nearestApt,clockStrings,cdiFullScale,dataBarValue,stepFreq,openDtoWindow,openPageMenu,menuChoose,wptRows,nearestOfKind,chkToggle,checklistCats,checklistLines,checklistFieldSize,checklistTail,chkEmergIdx,chkIsDone,mfdSoftLabels,pfdSoftLabels,PFD_SOFT,PROC_OPTIONS,cdiLabel,cdiCycle,vertDev,dtkLeg,toFrom,noseAdjust,afcsCapture,setBaro,setAltBug,setDemoMode,cycleDemoMode,DEMO_MODES,fdCommands,xtkNm,sequenceCheck,demoCommands,baroOffset,WX,wxFetchLive,wxCsv,wxFrzContours,wxBlitzDecode:(typeof wxBlitzDecode!=="undefined"?wxBlitzDecode:undefined),wxParseSfc,wxParseGairmet,wxMarkLive,wxIsLive,windAloft,legWind,parseMetar,metarCat,wxAgeMin,wxExpired,chartOpen,chartList,tripCalc,tripInputs,lruRows,mfdSoftState,sunTimes,audioPress,audioIcsMode,audioKnob,audioKnobPush,gaPress,cwsPress,apDiscPress,mapCfg,mapSetupFields,mapSetupOpen,mapSetupClose,mapSetupTurn,mapSetupEnt,mapSymbolItem,mapItemVisible,autoZoomStep,autoZoomRangeIdx,autoZoomEnabled,turnRange,MAP_GROUPS,MAP_AVIATION_ITEMS,MAP_LAND_ITEMS,vnvEnable,vnvConstraint,altTarget,vnvArmable,vnvIndications,vnvDirectTo,dtoEnt,dtoClr,instanceHeard,instanceClaim,instancePaused,startSim,SIM_RATES,setSimRate,stepSimRate,setInstructor,slewTo,slewNamed,slewPreset,slewRunway,parseLatLon,leverList,hasLever,setLever,stepLever,buildQuadrant,syncQuadrant,flapCfg,flapPositions,flapSnap,setFlaps,stepFlaps,flapState,flapStall,flapVfe,propRpmSel,mixModel,engineState,ambientPressure,manifoldPressure,densityRatio,powerAvailable,get instructorOpen(){return instrOpen;},get simRate(){return simRate;},get simStarted(){return simStarted;},get instanceSuperseded(){return instSuperseded;}};

@@ -24,6 +24,15 @@ map_data = {"geo": {"land": [[-105, 39, -104, 39, -104, 40, -105, 40, -105, 39]]
             "airspace": [{"id": "KAAA", "name": "A", "cls": "D",
                           "areas": [{"f": 0, "c": 8000, "r": [-105, 39.4, -104.6, 39.4, -104.6, 39.6, -105, 39.6]}]}]}
 obstacles = [395100, -1048000, 300, 5300, 1, 396000, -1047000, 200, 5200, 0]
+# fetch_airport_maps.py --us --out-json shape: {meta, airports}; KZZZ is
+# mapped but not among the nav points and must still get a tile.
+airport_maps = {"meta": {"source": "FAA ADDS Airport Mapping (public use)", "airports": 2},
+                "airports": {
+                    "KZZZ": {"at": [41.0, -103.0], "twy": [], "apron": [], "hot": [["1", [0, 0, 10, 0, 10, 10, 0, 10]]]},
+                    "KAAA": {"at": [39.5, -104.8],
+                             "twy": [["A", [0, 0, 100, 0, 100, 20, 0, 20]]],
+                             "apron": [["", [-50, -50, 50, -50, 50, 50, -50, 50]]],
+                             "hot": []}}}
 
 def read_gz(path):
     return json.loads(gzip.decompress(open(path, "rb").read()))
@@ -37,8 +46,10 @@ with tempfile.TemporaryDirectory() as td:
     open(os.path.join(tdir, "-106_38.bin"), "wb").write(
         struct.pack("<12h", *range(5000, 5012)) + bytes([0, 255] * 6))
     out = os.path.join(td, "out")
-    manifest = bt.build(nav, map_data, obstacles, tdir, None, out, "2026-12-24")
+    manifest = bt.build(nav, map_data, obstacles, tdir, None, out, "2026-12-24",
+                        airport_maps=airport_maps)
     assert manifest["cycle"] == "2026-12-24" and manifest["counts"]["points"] == 5
+    assert manifest["counts"]["airportMaps"] == 2
     # every manifest hash is the file's
     for rel, info in manifest["files"].items():
         data = open(os.path.join(out, rel), "rb").read()
@@ -58,17 +69,37 @@ with tempfile.TemporaryDirectory() as td:
     assert aleut["points"][0]["id"] == "ALEUT", "antimeridian wrap tile"
     proc = read_gz(os.path.join(out, "proc/KAAA.json.gz"))
     assert proc["procedures"]["APR"][0]["legs"] == ["FIXAA", "KAAA"]
+    apt = read_gz(os.path.join(out, "apt/KAAA.json.gz"))
+    assert apt == {"apt": "KAAA", "cycle": "2026-12-24",
+                   "map": airport_maps["airports"]["KAAA"]}, apt
+    assert "apt/KZZZ.json.gz" in manifest["files"], "mapped, not a nav point"
     index = read_gz(os.path.join(out, "index.json.gz"))
     assert index["procedures"] == ["KAAA"] and len(index["points"]) == 5
+    assert index["airportMaps"] == ["KAAA", "KZZZ"], index["airportMaps"]
     assert index["points"][0]["var"] == "8E"
     raw = gzip.decompress(open(os.path.join(out, "terrain/-106_38.bin.gz"), "rb").read())
     head, body = raw.split(b"\n", 1)
     assert json.loads(head)["cols"] == 4 and len(body) == 36
     assert struct.unpack("<12h", body[:24])[0] == 5000 and body[25] == 255
-    # deterministic rebuild
+    # deterministic rebuild (bare {APT: map} accepted too, same bytes)
     out2 = os.path.join(td, "out2")
-    m2 = bt.build(nav, map_data, obstacles, tdir, None, out2, "2026-12-24")
+    m2 = bt.build(nav, map_data, obstacles, tdir, None, out2, "2026-12-24",
+                  airport_maps=airport_maps["airports"])
     assert m2["files"] == manifest["files"], "byte-identical rebuild"
+    # malformed airport maps refused before anything is written
+    assert bt.airport_maps_of({}) == {} and bt.airport_maps_of(None) == {}
+    for bad_maps in ({"../KAAA": {"at": [39.5, -104.8]}},
+                     {"meta": {"airports": 277}, "airports": {}},
+                     {"KAAA": {"twy": []}},
+                     {"KAAA": {"at": [39.5, float("nan")]}},
+                     {"KAAA": {"at": [39.5, -104.8], "twy": {}}}):
+        try:
+            bt.build(nav, None, None, None, None, os.path.join(td, "badapt"),
+                     "x", airport_maps=bad_maps)
+            raise SystemExit(f"bad airport maps not refused: {bad_maps}")
+        except SystemExit as e:
+            assert "airport maps" in str(e), e
+    assert not os.path.exists(os.path.join(td, "badapt"))
     # duplicate ids refused
     bad = dict(nav, points=nav["points"] + [dict(nav["points"][1])])
     try:
@@ -92,6 +123,10 @@ with tempfile.TemporaryDirectory() as td:
     m = bt.build(nav2, map2, None, None, None, out, "2026-12-24")
     # airway crosses only the diagonal tiles, not the bbox corners
     assert m["counts"]["navTiles"] == 2, m["counts"]
+    # no airport maps given: empty index list + count, no apt/ files
+    assert m["counts"]["airportMaps"] == 0
+    assert read_gz(os.path.join(out, "index.json.gz"))["airportMaps"] == []
+    assert not any(f.startswith("apt/") for f in m["files"])
     tile = read_gz(os.path.join(out, "nav/-106_38.json.gz"))
     ring = tile["map"]["geo"]["land"][0]
     xs, ys = ring[0::2], ring[1::2]

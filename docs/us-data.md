@@ -18,12 +18,16 @@ https://g1000.flyingclub.org/data/manifest-latest.json
                                        short cache; the current cycle
 .../data/<cycle>/manifest.json         counts + sha256/bytes of every file
 .../data/<cycle>/index.json.gz         every point (Direct-To anywhere),
-                                       procedure/chart airport ids, tile lists
+                                       procedure/airport-map/chart airport
+                                       ids, tile lists
 .../data/<cycle>/nav/<west>_<south>.json.gz
                                        2° tile: points, localizers, airways
                                        crossing it, Grid MORA slice, obstacles,
                                        map geo + airspace touching it
 .../data/<cycle>/proc/<APT>.json.gz    one airport's procedures
+.../data/<cycle>/apt/<APT>.json.gz     one airport's SafeTaxi map:
+                                       { apt, cycle, map }, map verbatim
+                                       { at, twy, apron, hot }
 .../data/<cycle>/terrain/<west>_<south>.bin.gz
                                        header JSON line, then Int16LE heights
                                        (ft MSL) + Uint8 wet, 9 arc-second cells
@@ -56,9 +60,25 @@ airway references are rewritten to the nearest point of that name.
 The index carries the marked ids, so a source built from it resolves
 the same points the procedures name.
 
+Airport maps are per airport for the same reason procedures are: the
+whole FAA set is 277 airports, 2.1 MB (0.7 MB compressed), and the
+airplane is only ever at one of them. `index.json.gz` lists the mapped
+ids in `airportMaps` (the manifest counts them too), so the shell
+fetches `apt/<APT>.json.gz` only for a mapped airport it is near or
+bound for, and merges it into what it already holds —
+`setNavData({ airportMaps })` replaces the whole set, so passing one
+fetched map alone would drop the rest. `map` is the
+`fetch_airport_maps.py` entry verbatim (`at` origin, `twy`/`apron`/`hot`
+outlines in whole metres from it; `docs/embedding.md` spells the shape
+out), ready to pass as `airportMaps[apt]`. Airports the FAA has not
+mapped have no `apt/` file; their runways still draw from the nav
+tile's `rwys`.
+
 Source cycles differ and the manifest says so by construction: nav /
 procedures / airspace are the AIRAC cycle in the path, obstacles are
-the FAA DOF (56-day) current at build time, terrain is USGS 3DEP
+the FAA DOF (56-day) current at build time, airport maps are the FAA
+ADDS Airport Mapping layers current at build time (they carry no AIRAC
+cycle of their own), terrain is USGS 3DEP
 (effectively static, cached across cycles), map geography is Natural
 Earth. The shell labels the AIRAC cycle in the UI and in AUX System
 Status (region `UNITED STATES`).
@@ -74,11 +94,16 @@ update (or manually with the `tiles` dispatch input):
    every coordinate of every referenced/enroute/NASR fix name.
 2. `fetch_map_data.py --us`, `fetch_obstacles.py --us` — US map
    geo/airspace and DOF obstacles ≥200 ft AGL.
-3. `build_tiles.py` — tile tree + manifest (deterministic: sorted
-   keys, gzip mtime 0; a rebuild is byte-identical).
-4. `fetch_terrain.py --tiles` — USGS 3DEP for every nav tile and its
+3. `fetch_airport_maps.py --us --out-json` — every FAA-mapped
+   airport's taxiways/aprons/hot spots. Unlike the DOF step, a failure
+   here fails the job: a cycle published with no `apt/` tiles would
+   silently regress the shell's SafeTaxi maps.
+4. `build_tiles.py --airport-maps …` — tile tree + manifest
+   (deterministic: sorted keys, gzip mtime 0; a rebuild is
+   byte-identical), splitting the airport maps into `apt/<APT>.json.gz`.
+5. `fetch_terrain.py --tiles` — USGS 3DEP for every nav tile and its
    neighbours, cached across cycles; existing tiles are kept.
-5. `tools/publish_tiles.sh` — force-push the tree as a single root
+6. `tools/publish_tiles.sh` — force-push the tree as a single root
    commit to the `data-tiles` branch (new + previous cycle,
    `manifest-latest.json` flipped in the same atomic push; a cycle
    whose manifest differs from the published one is refused). Uses

@@ -49,6 +49,12 @@ nominatively.
 - **AFCS / audio** — FD/AP modes with arming and capture annunciation,
   GA go-around, CWS, AP DISC, GMA 1347 audio panel (MIC/receiver
   selection, isolation, playback, DISPLAY BACKUP reversion).
+- **Flaps** — each type's own selector in the quadrant (Cessna
+  UP/10/20/FULL lever with scale pointer, DA40 UP/T/O/LDG switch
+  with position lights), handbook detents/Vfe/stall speeds, transit
+  time, and drag/lift/pitch/balloon the AP, demo pilot and hand
+  flying all feel; overspeed flagged on the selector (the G1000
+  has no flap annunciation).
 - **Failure modes** — AHRS, magnetometer (HSI Track Mode), ADC, OAT,
   GIA/COM/NAV/GS/GPS/XPDR, AFCS pitch/roll, GEA and per-sensor /
   per-cylinder engine red-X, per-wing fuel quantity, display

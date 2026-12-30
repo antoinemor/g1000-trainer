@@ -28,7 +28,7 @@ const svtLoad=d=>svt.load||=(async()=>{ if(svt.host)return; svt.state="loading";
 // A host's own terrain, decoded, in place of the last and of what was drawn or worked out from it. null: it is on its way,
 // and what there is stays while the airplane is over it
 function svtSet(d){ if(!d){ if(!svtIn(S)){Object.assign(svt,{db:null,state:"loading",region:null});S.terAlert=null;S.mfd.terPop=false;} return; }
- Object.assign(svt,{host:true,db:{...d,levels:null},wide:d.wide&&{...d.wide,levels:null},shores:d.shores||[],region:d.region||null,state:"ready",aptKey:null,stepAt:null});
+ Object.assign(svt,{host:true,db:{...d,levels:null},wide:d.wide&&{...d.wide,levels:null},shores:d.shores||[],region:d.region||null,state:"ready",aptKey:null,stepAt:null});S.terAlert=null;S.mfd.terPop=false;
  topoKept.length=0;topoSpan={key:""};_prof=null; }
 const svtIn=p=>{const d=svt.db;return !!d&&p.lat<d.north-.02&&p.lat>d.north-d.rows*d.step+.02&&p.lon>d.west+.02&&p.lon<d.west+d.cols*d.step-.02;};
 // Ground elevation, feet, between the cells' middles

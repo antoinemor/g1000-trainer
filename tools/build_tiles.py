@@ -8,12 +8,14 @@ into the tile tree that is uploaded, immutable, under /data/<cycle>/:
 
   manifest.json          cycle, counts, sha256+bytes of every file
   index.json.gz          every point (Direct-To / source anywhere),
-                         procedure and chart airport ids
+                         procedure, airport-map and chart airport ids
   nav/<west>_<south>.json.gz
                          one 2-degree tile: points, localizers,
                          airways crossing it, Grid MORA slice,
                          obstacles, map geo + airspace touching it
   proc/<APT>.json.gz     one airport's procedures, fetched on demand
+  apt/<APT>.json.gz      one airport's SafeTaxi map (taxiways, aprons,
+                         hot spots), fetched on demand, when given
   terrain/<west>_<south>.bin.gz
                          header JSON line, then h Int16LE + wet bytes
   charts/index.json.gz, charts/<APT>.json.gz   (when chart data given)
@@ -35,7 +37,7 @@ Deterministic: sorted keys, gzip mtime 0, so a rebuild of the same
 cycle is byte-identical and the manifest hashes mean something.
 Training only, NOT for navigation.
 """
-import argparse, gzip, hashlib, io, json, math, os, sys
+import argparse, gzip, hashlib, io, json, math, os, re, sys
 from collections import defaultdict
 
 TILE = 2  # degrees, nav and terrain alike
@@ -175,7 +177,39 @@ class Tree:
         self.write(rel, buf.getvalue())
 
 
-def build(nav, map_data, obstacles, terrain_dir, charts_dir, out, cycle):
+def airport_maps_of(data):
+    """{APT: map} from fetch_airport_maps.py --us --out-json output
+    ({"meta": ..., "airports": {APT: map}}), or a bare {APT: map}.
+    Refuses ids that are not safe file names and maps without a finite
+    `at` origin, so a truncated/reshaped download fails the build
+    instead of publishing broken apt/ tiles."""
+    if data is None or data == {}:
+        return {}
+    if isinstance(data, dict) and set(data) <= {"meta", "airports"}:
+        meta, data = data.get("meta") or {}, data.get("airports")
+        if isinstance(meta, dict) and isinstance(meta.get("airports"), int) \
+                and isinstance(data, dict) and meta["airports"] != len(data):
+            raise SystemExit(f"airport maps: meta says {meta['airports']} "
+                             f"airports, file holds {len(data)}")
+    if not isinstance(data, dict):
+        raise SystemExit("airport maps: want {APT: map} or {meta, airports}")
+    for apt, m in data.items():
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", apt or ""):
+            raise SystemExit(f"airport maps: unsafe airport id {apt!r}")
+        at = m.get("at") if isinstance(m, dict) else None
+        if not (isinstance(at, (list, tuple)) and len(at) == 2 and
+                all(isinstance(v, (int, float)) and not isinstance(v, bool)
+                    and math.isfinite(v) for v in at)):
+            raise SystemExit(f"airport maps: {apt} has no finite at [lat, lon]")
+        for key in ("twy", "apron", "hot", "bldg", "way", "hold"):
+            if key in m and not isinstance(m[key], list):
+                raise SystemExit(f"airport maps: {apt}.{key} is not a list")
+    return dict(sorted(data.items()))
+
+
+def build(nav, map_data, obstacles, terrain_dir, charts_dir, out, cycle,
+          airport_maps=None):
+    airport_maps = airport_maps_of(airport_maps)
     tree = Tree(out)
     points = nav["points"]
     ids = [p["id"] for p in points]
@@ -322,6 +356,13 @@ def build(nav, map_data, obstacles, terrain_dir, charts_dir, out, cycle):
     if unresolved:
         print(f"warning: {len(unresolved)} unresolved procedure legs, "
               f"first: {unresolved[:5]}", file=sys.stderr)
+    # SafeTaxi airport maps per airport, fetched on demand like proc/:
+    # the whole US set is ~0.7 MB compressed, one airport is a few KB.
+    # `map` is the fetch_airport_maps entry verbatim ({at, twy, apron,
+    # hot}), ready for a shell to merge into setNavData({airportMaps}).
+    for apt, m in airport_maps.items():  # sorted by airport_maps_of
+        tree.write_json_gz(f"apt/{apt}.json.gz",
+                           {"apt": apt, "cycle": cycle, "map": m})
     # Terrain tiles arrive as .bin + .json sidecar from fetch_terrain.
     terrain_tiles = []
     if terrain_dir and os.path.isdir(terrain_dir):
@@ -359,6 +400,7 @@ def build(nav, map_data, obstacles, terrain_dir, charts_dir, out, cycle):
                      "elev", "var") if p.get(k) is not None}
                    for p in points],
         "procedures": sorted(nav.get("procedures", {})),
+        "airportMaps": sorted(airport_maps),
         "charts": chart_airports,
         "navTiles": sorted(tile_name(w, s) for w, s in by_tile),
         "terrainTiles": terrain_tiles,
@@ -372,6 +414,7 @@ def build(nav, map_data, obstacles, terrain_dir, charts_dir, out, cycle):
                    "localizers": len(nav.get("localizers", [])),
                    "navTiles": len(by_tile),
                    "terrainTiles": len(terrain_tiles),
+                   "airportMaps": len(airport_maps),
                    "chartAirports": len(chart_airports),
                    "unresolvedLegs": len(unresolved)},
         "files": tree.files,
@@ -388,14 +431,19 @@ def main():
     ap.add_argument("--obstacles", help="US obstacles JSON (fetch_obstacles --us)")
     ap.add_argument("--terrain-dir", help="terrain .bin/.json tiles (fetch_terrain --us-tiles)")
     ap.add_argument("--charts-dir", help="per-airport chart JSON (fetch_charts --out-dir)")
+    ap.add_argument("--airport-maps", help="US airport maps JSON (fetch_airport_maps --us --out-json)")
     ap.add_argument("--cycle", required=True)
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     load = lambda p: json.load(open(p)) if p else None
     obstacles = load(a.obstacles)
+    maps = load(a.airport_maps)
+    if a.airport_maps and not airport_maps_of(maps):
+        raise SystemExit(f"airport maps: {a.airport_maps} holds no airports")
     manifest = build(load(a.nav), load(a.map),
                      obstacles["obstacles"] if obstacles else None,
-                     a.terrain_dir, a.charts_dir, a.out, a.cycle)
+                     a.terrain_dir, a.charts_dir, a.out, a.cycle,
+                     airport_maps=maps)
     print(json.dumps(manifest["counts"], indent=1))
     print(f"{len(manifest['files'])} files, "
           f"{sum(f['bytes'] for f in manifest['files'].values())} bytes -> {a.out}")
