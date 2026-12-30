@@ -4159,6 +4159,21 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
   "8x AP HDG capture stable: err "+hdgErr.toFixed(1)+" maxRoll "+maxRoll.toFixed(1));
  api.afcsPress("AP"); api.setSimRate(1);
  console.log("ALL PASS (sim rate)");}
+{ // Instructor slew: named place, lat/lon, runway lineup, presets.
+ const r=api.slewNamed("GREKI",{alt:4000,hdg:90,ias:110});
+ A(r&&Math.abs(S.lat-api.wpt("GREKI").lat)<1e-9&&S.alt===4000&&S.hdg===90&&S.ias===110&&S.roll===0,"slew named fix alt/hdg/ias");
+ A(api.slewNamed("ZZZZZ")===null,"slew unknown place rejected");
+ const ll=api.parseLatLon("40.875, -74.281");A(ll&&Math.abs(ll.lat-40.875)<1e-9&&Math.abs(ll.lon+74.281)<1e-9,"parse lat/lon decimal");
+ A(api.parseLatLon("40.875N 74.281W").lon<0&&api.parseLatLon("junk")===null,"parse lat/lon hemisphere + reject junk");
+ const rw=api.slewRunway("KCDW","22");
+ A(rw&&S.hdg===220&&S.ias===0&&S.throttle===0&&Math.abs(S.alt-api.wpt("KCDW").elev)<1,"runway lineup KCDW 22 stopped at field elev");
+ A(api.distNm(S,api.wpt("KCDW"))<1,"lineup at runway threshold, not airport centre ("+api.distNm(S,api.wpt("KCDW")).toFixed(2)+" NM)");
+ for(const name of["faf","downwind","hold","cruise","missed"]){
+  const q=api.slewPreset(name);
+  A(q&&Number.isFinite(S.lat)&&Number.isFinite(S.alt)&&S.ias>0,"slew preset "+name+" -> "+(q&&q.label)+" "+Math.round(S.alt)+"ft "+Math.round(S.ias)+"kt"); }
+ A(api.slewPreset("bogus")===null,"slew preset rejects unknown");
+ api.slewNamed("KCDW",{alt:2500,hdg:360,ias:105});
+ console.log("ALL PASS (instructor slew)");}
 { // Cross-country at max sim rate: KTEB WENTZ1 DP, enroute SBJ, KBLM
  // WAALK2 STAR, flown from 25 NM before WAALK at 8x. STAR altitudes
  // are reference-only until designated with ENT [guide 5.7]; VNV then
