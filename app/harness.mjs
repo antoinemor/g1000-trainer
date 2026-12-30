@@ -4390,7 +4390,7 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  A(Math.abs(S.alt-apAlt)<30,"AP ALT holds altitude extending full flap, err "+Math.round(S.alt-apAlt)+" ft");
  A(S.pitch<apPitch-0.3,"AP pitches down dirty "+apPitch.toFixed(1)+"->"+S.pitch.toFixed(1));
  const thrForVs=deg=>{let lo=0,hi=1;for(let i=0;i<12;i++){const m=(lo+hi)/2;
-   setup("172S",m,deg,4000);S.tas=68;S.ias=65;
+   setup("172S",m,deg,4000);S.time=1000000;S.tas=68;S.ias=65;
    Object.assign(S.afcs,{fd:true,ap:true,cws:false,rollCoupled:"ROL",rollRef:0,
     pitchCoupled:"VS",vsRef:-500,pitchArmed:"",pitchArmedV:""});
    fly(40); if(S.ias<65)lo=m;else hi=m;} return (lo+hi)/2;};
@@ -4415,7 +4415,7 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  // Changing airplane resets flaps up.
  setup("182T",0.55,30); api.setAircraft("DA40");
  A(S.flaps===0&&S.flapPos===0,"aircraft change: flaps up");
- Object.assign(S,keep); api.buildQuadrant();
+ Object.assign(S,keep);S.terAlert=keep.terAlert??null;api.buildQuadrant();
  console.log("ALL PASS (wing flaps)");}
 
 // --- The approach preview: past the runway to the altitude, the missed approach and its hold [guide Fig 5-74, 5-98] ---
