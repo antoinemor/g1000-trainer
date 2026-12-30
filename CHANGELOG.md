@@ -74,6 +74,10 @@ catalog, loading and Direct-to maps said a quarter of it.
 Airports whose tower has approach control too, as Philadelphia and Allentown, are
 towered: `fetch_faa_data.py` knew only plain towers. A heliport has an H.
 
+Class B, C and D airspace, restricted areas and MOAs are on every map the guide
+lists, not only the Navigation Map: flight plan, catalog, loading, Direct-to,
+waypoint and Trip Planning.
+
 ## 0.14.0 — 2026-12-30
 
 FAA data of cycle 2026-12-24. New cycles are fetched, checked and proposed
