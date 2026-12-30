@@ -139,7 +139,7 @@ function directTo(c,x,y,col){
 function navParts(d){ const L=aprLoaded(),i=S.fplActive,hold=S.hold&&S.hold.active,vtf=S.proc.vtf&&L,o=obsCourse(),from=!o&&!S.directTo&&!vtf&&!hold&&i+1<S.fpl.length?i:-1,to=S.fpl.indexOf(d.par||d.id,from<0?0:from+1),parts=[];
  const name=(id,k)=>{parts.push([id+(ptkAt(k)&&!/-p$/.test(id)?"-p":""),20]);if(legRole(k))parts.push([legRole(k),14]);};
  if(from>=0)name(S.fpl[from],from); if(o&&o.on)parts.push(["obs",20],[navAng((o.crs)),20]); // and a Direct-to after it [guide Fig 2-26]
- parts.push([hold?S.hold.pt!=null?"PT":"HOLD":o&&o.on?"ARROW":o?"DTO":vtf?"vtf":from>=0?"ARROW":"DTO",0]);name(d.id,to); return parts; }
+ parts.push([hold?S.hold.pt!=null?"PT":"HOLD":o&&o.on?"ARROW":o?"DTO":vtf?"vtf":from>=0?arcNow()?arcNow().s<0?"ARCL":"ARCR":"ARROW":"DTO",0]);name(d.id,to); return parts; }
 function drawNavStatus(c,d,dis,brg){
  LN(c,542.5,0,542.5,27,C.w,1);
  const km=S.setup.disSpd==="KM/KPH";
@@ -155,6 +155,8 @@ function drawNavStatus(c,d,dis,brg){
     LN(c,x,y,x+34,y,C.mag,2);c.beginPath();c.moveTo(x+8,y);c.quadraticCurveTo(x+1,y+6*s,x+8,y+12*s);c.lineTo(x+26,y+12*s);c.quadraticCurveTo(x+33,y+6*s,x+26,y);c.stroke();c.fillStyle=C.blk;c.beginPath();c.arc(x+25,y,2.5,0,7);c.fill();c.stroke();}
    else if(t==="PT"){const s=S.hold.turn==="LEFT"?-1:1,y=14+6*s; // out from the fix, up and around to the right, down and around to the left [guide p. 139]
     LN(c,x,y,x+34,y,C.mag,2);c.beginPath();c.moveTo(x+17,y);c.lineTo(x+24,y-9*s);c.quadraticCurveTo(x+29,y-14*s,x+31,y-8*s);c.quadraticCurveTo(x+32,y-3*s,x+28,y);c.stroke();c.fillStyle=C.blk;c.beginPath();c.arc(x+5,y,2.5,0,7);c.fill();c.stroke();}
+   else if(t==="ARCR"||t==="ARCL"){const s=t==="ARCL"?-1:1,y=14.5; // up and over to the right, down and under to the left [guide p. 139]
+    c.strokeStyle=C.mag;c.lineWidth=4;c.beginPath();c.moveTo(x+1,y+3*s);c.quadraticCurveTo(x+4,y-6*s,x+11,y-5*s);c.quadraticCurveTo(x+17,y-5*s,x+18.5,y+1*s);c.stroke();poly(c,[[x+12,y],[x+25,y],[x+18.5,y+8*s]],C.mag);}
    else if(t==="DTO")directTo(c,x,14.5,C.mag);
    else{rect(c,x,12,18,5,C.mag);poly(c,[[x+18,8],[x+25,14.5],[x+18,21]],C.mag);}
    x+=Math.ceil(w)+7;}}
@@ -202,7 +204,7 @@ function drawTopBar(c,unit,title){
   txt(c,f(S.com[i].s,3),977,y,20,C.w,"r");}
  if(known(S.com)&&!cd[tuneCom==="COM1"?0:1]){rect(c,889,tuneCom==="COM1"?4:28,90,24,null,C.cyn);transferArrow(c,868,tuneCom==="COM1"?16:40);}
  cd.forEach((x,i)=>x&&redX(c,764,i?30:3,257,23));
- const d=activeDest(),to=measured("to"),dis=to?to.dis:d?distNm({lat:S.lat,lon:S.lon},d):0,brg=to?to.brg:d?brgTo({lat:S.lat,lon:S.lon},d):0;
+ const d=activeDest(),to=measured("to"),dis=to?to.dis:legLeft(),brg=to?to.brg:d?brgTo({lat:S.lat,lon:S.lon},d):0;
  if(unit==="MFD"){
   // MFD data bar [guide p. 139]: a white label, the value beside it, its unit in small letters.
   // Labels x268+123i [E]; a long value is pressed together, short of the next label.

@@ -31,6 +31,13 @@ US data tiles: an airspace is whole in every tile it touches. It was cut at
 the tile's edge, and the cut was drawn as a boundary. `setNavData({ map })`
 keeps one of an airspace that several joined tiles have.
 
+DME arcs and RF legs are curves [guide p. 139, 465, 478]. They were straight lines
+between their ends, miles inside the arc on a long one. The course, crosstrack, distance
+to go, turns, autopilot, maps and the pathway of synthetic vision follow the arc, and the
+status box has its left or right arc symbol. No switch to the localizer until the arc is
+done. `arcs` in a procedure: `[from, to, lat, lon, NM, "R"]`. The importer writes them;
+the bundled region has none, the US tiles get theirs with their next build.
+
 ## 0.15.0 — 2026-12-30
 
 ### Flying
