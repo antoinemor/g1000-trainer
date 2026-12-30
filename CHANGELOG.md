@@ -1,5 +1,15 @@
 # Changelog
 
+## Next
+
+Failures as the guides show them. The Annunciation Window has the airplane's
+own alerts only (172S, 182T and DA40, `cas` in a config), from the readings:
+a failed unit is a red X and the guide's message in the Alerts Window, whose
+texts in `state.alerts` are now whole. The softkey says WARNING, CAUTION or
+ADVISORY. Loss of GPS: LOI, INTEG OK, NO GPS POSITION and dashes, or dead
+reckoning enroute; a GIA takes its GPS receiver with it. HSI Track Mode,
+ATTITUDE FAIL and the air data tapes redrawn.
+
 ## 0.14.0 — 2026-12-30
 
 FAA data of cycle 2026-12-24. New cycles are fetched, checked and proposed
