@@ -2,6 +2,11 @@
 
 ## Next
 
+US data tiles carry SafeTaxi airport maps one airport at a time
+(`apt/<APT>.json.gz` for every FAA-mapped airport, listed in the index),
+so a hosted shell fetches taxiways, aprons and hot spots on demand
+instead of the whole US set.
+
 Wing flaps, all three airplanes: the quadrant gains the type's own
 selector (Cessna slotted lever UP/10/20/FULL with the scale pointer
 following the surfaces; DA40 UP/T/O/LDG switch with its position
