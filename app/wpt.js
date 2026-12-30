@@ -74,14 +74,14 @@ function wptCity(c,s,y,x=WXT){ const e=wptEntry(); if(e&&e.city)cityText(c,e,s,x
 // The region, and the hours from UTC: all that is loaded here is in the northeast and on Eastern Time, standard as in Fig 5-33 [Fig 5-32 has a NE USA; its limits are I]
 const wptNE=s=>s&&s.lat>37.7&&s.lat<45&&s.lon>-81&&s.lon<-69,wptRegion=s=>wptNE(s)?"NE USA":wptNone(9),wptUtc=s=>"UTC"+(wptNE(s)?"-5":wptNone(2));
 const wptFuel=s=>[["AVGAS",/100/],["JET",/(^|,)(A|J)/],["MOGAS",/MOGAS/]].filter(([,r])=>r.test(s.fuel||"")).map(x=>x[0]).join(", "); // "AVGAS" [Fig 5-33], the others [I]
-// The map never turns with the navigation map [guide p. 167]; its range is top to bottom, 1NM is the whole height [guide p. 142]
+// An airport's map never turns with the Navigation Map [guide p. 167], the others do [p. 141]; its range is top to bottom, 1NM is the whole height [guide p. 142]
 // The range of a map in a window is what its height covers [guide Fig 5-31]
-function wptMap(c,s,o={}){ const up=S.mfd.orient,f=o.fit; S.mfd.orient="N-UP"; mapFocus=s||{};
+function wptMap(c,s,o={}){ const up=S.mfd.orient,f=o.fit; if(S.mfd.page==="WPTAPT")S.mfd.orient="N-UP"; mapFocus=s||{};
  try{wptSt().fit=procMapPreview(c,o.x||0,o.y||0,o.w||588,o.h||686,o.legs||[s||S],o.legs?null:f?f.at:s||S,{k:wptK()??(f?f.k:o.legs?undefined:8),full:true,tall:o.k?0:o.h,...o});}finally{S.mfd.orient=up;mapFocus=null;} }
 const wptName=s=>["VOR","NDB"].includes(s.kind)?s.name.replace(/ (vortac|vor\/dme|vor|ndb|ndb\/dme|dme|tacan)$/i,""):s.name; // the FAA's names end in the type
 function wptNear(c,title,y,n,s){ gbox(c,WX0,y,270,title==="NEAREST VOR"?104:74,title); wptVal(c,n?n.id:wptNone(4),WXT,y+23); if(n)drawMapSymbol(c,n,title==="NEAREST VOR"?671:702,y+23,.85);
- if(title==="NEAREST VOR"){txt(c,"RAD",WXT,y+54,14,C.w);wptVal(c,n?ang3(dispAngle(brgTo(n,s))):"___°",704,y+53,{r:1});txt(c,"DIS",WXT,y+84,14,C.w);wptVal(c,n?U.dis(n.dist):"___._NM",704,y+83,{r:1});} // the VOR's radial the intersection is on
- else{wptVal(c,n?ang3(dispAngle(n.brg)):"___°",654,y+53,{r:1});wptVal(c,n?U.dis(n.dist):"___._NM",744,y+53,{r:1});} }
+ if(title==="NEAREST VOR"){txt(c,"RAD",WXT,y+54,14,C.w);wptVal(c,n?navAng((brgTo(n,s))):"___°",704,y+53,{r:1});txt(c,"DIS",WXT,y+84,14,C.w);wptVal(c,n?U.dis(n.dist):"___._NM",704,y+83,{r:1});} // the VOR's radial the intersection is on
+ else{wptVal(c,n?navAng((n.brg)):"___°",654,y+53,{r:1});wptVal(c,n?U.dis(n.dist):"___._NM",744,y+53,{r:1});} }
 // Runways, the longest first: the numbers, size, surface, lights and ends [tools/fetch_faa_data.py]. Surfaces
 // as in guide p. 168; of two, the first. The other words are the directory's [Fig 5-34]
 const RW_TOP={ASPH:["HARD","asphalt"],CONC:["HARD","concrete"],PEM:["HARD","asphalt"],TURF:["TURF","turf"],GRVL:["GRAVEL","gravel"],GRAVEL:["GRAVEL","gravel"],DIRT:["DIRT","dirt"],TRTD:["SEALED","treated"],SAND:["SOFT","sand"],WATER:["WATER","water"]};
@@ -116,7 +116,7 @@ function wptDirText(a){ const F={},out=[],add=(l,t)=>{if(t)out.push([l,t]);};
  add("Frequencies: ",Object.entries(F).map(([n,l])=>n+" "+l.join(" ")).join("; "));
  add("FSS: ",a.fss&&a.fss[0]&&a.fss[0]+" "+a.fss[1]);
  add("Approaches: ",procList(a.id,"APR").map(p=>aprShort(p,procService(p)).replace("GPS"," GPS")).join("; "));
- add("NAVAIDS: ",WPTS.filter(v=>v.kind==="VOR"&&distNm(v,a)<40).map(v=>[distNm(v,a),v]).sort((x,y)=>x[0]-y[0]).slice(0,4).map(([d,v])=>wptVorType(v)+" "+v.id+" "+(+v.freq).toFixed(2)+" "+ang3(dispAngle(brgTo(v,a)))+" "+U.dis(d)).join("; ")); // the nearest four [I]
+ add("NAVAIDS: ",WPTS.filter(v=>v.kind==="VOR"&&distNm(v,a)<40).map(v=>[distNm(v,a),v]).sort((x,y)=>x[0]-y[0]).slice(0,4).map(([d,v])=>wptVorType(v)+" "+v.id+" "+(+v.freq).toFixed(2)+" "+navAng((brgTo(v,a)))+" "+U.dis(d)).join("; ")); // the nearest four [I]
  return out; }
 function wptDirLines(a){ const L=[]; for(const[l,t]of a?wptDirText(a):[]){ if(L.length)L.push(null); let line=[l,""],n=l.length; // 43 letters to a line
   for(const w of t.split(" ")){ if(n+w.length>43){L.push(line);line=["",""];n=0;} line[1]+=w+" ";n+=w.length+1; } L.push(line); } return L; }
@@ -192,7 +192,7 @@ const wptMine=()=>!!WPT_KIND[S.mfd.page];
 
 // ENT with the map pointer out: the page of what it is on, on the weather map an airport's weather, or a new user
 // waypoint there. GO BACK, CLR or ENT returns to the map as it was [guide Fig 5-11, p. 146, 180-183, 6-80]
-function wptFromMap(open){ const m=S.mfd; if(!ptrOn()||m.menu||S.dtoWin)return false; const{at,on:o}=ptrSpot(),on=open?null:o,wx=m.page==="WX",back={page:m.page,set:{ptr:[...m.ptr],panX:m.panX,panY:m.panY,cursorOn:m.cursorOn,fplPtr:m.fplPtr}};
+function wptFromMap(open){ const m=S.mfd; if(!ptrOn()||m.menu||S.dtoWin)return false; const{at,on:o}=ptrSpot(),on=open||o&&o.kind==="CITY"?null:o,wx=m.page==="WX",back={page:m.page,set:{ptr:[...m.ptr],panX:m.panX,panY:m.panY,cursorOn:m.cursorOn,fplPtr:m.fplPtr,pagePtr:m.pagePtr}};
  const p=on?Object.keys(WPT_KIND).find(k=>WPT_KIND[k]===on.kind):"WPTUSR"; if(!p)return false; setMfdPage(p); wptSt().back=back;
  if(on){wptGo(on.id);if(wx&&p==="WPTAPT")wptSt().v="WX";} else usrName("WPTNEW",usrFree(),at); return true; }
 function wptBack(){ const b=wptSt().back; if(!b)return false; setMfdPage(b.page); Object.assign(S.mfd,b.set); return true; }
