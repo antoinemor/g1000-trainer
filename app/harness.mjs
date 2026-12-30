@@ -696,7 +696,7 @@ S.mfd.wpt.f="id";api.entPress();A(!S.mfd.info&&!S.directTo,"WPT ENT: no window, 
  A(Array.isArray(api.airspaceAlerts()),"airspace alert rows derived");}
 S.mfd.page="NAVMAP";api.onSoftkey("MFD",0);A(S.mfd.eis==="ENGINE","ENGINE EIS strip subpage");
 api.onSoftkey("MFD",1);A(S.mfd.eis==="LEAN","LEAN strip subpage");
-api.onSoftkey("MFD",4);A(S.engine.cyl===1,"CYL SLCT");
+{const c0=S.engine.cyl;api.onSoftkey("MFD",4);A(S.engine.cyl===(c0+1)%6,"CYL SLCT");}
 api.onSoftkey("MFD",5);A(S.engine.assist===true,"ASSIST on");
 api.onSoftkey("MFD",2);A(S.mfd.eis==="SYSTEM","SYSTEM strip subpage");
 A(api.mfdSoftLabels()[6]==="RST FUEL"&&api.mfdSoftLabels()[7]==="GAL REM","SYSTEM RST FUEL7 GAL REM8");
@@ -714,7 +714,7 @@ A(api.mfdSoftLabels()[6]==="RST FUEL"&&api.mfdSoftLabels()[7]==="GAL REM","SYSTE
  // Where the guide's figures have them, whose strips are as large as this one
  const at=(id,page)=>api.AIRCRAFT[id].eis[page].map(x=>x.join(" ")).join();
  A(at("182T","ENGINE")==="man 68,rpm 180,ff 270,oilP 318,oilT 366,cht 414,egt 462,fuel 509,electrical 564,volts 610,amps 665","182T ENGINE as in Fig 3-5");
- A(at("182T","LEAN")==="man 68,rpm 180,ffRow 242,egtGraph 270 375,egtRow 405,peakRow 427,chtGraph 457 545,chtRow 575,fuel 641 plain","182T LEAN as in Fig 3-8");
+ A(at("182T","LEAN")==="man 68,rpm 180,ffRow 242,egtGraph 270 375,egtRow 405,peakRow 427,chtGraph 457 545,chtRow 575,fuel 641","182T LEAN as in Fig 3-8");
  A(at("182T","SYSTEM")==="man 68,rpm 180,oilPRow 243,oilTRow 273,hoursRow 303,vac 360,fuelCalc 373,ffRow 396,usedRow 426,remRow 456,fuel 509,electrical 564,volts 610,amps 665","182T SYSTEM as in Fig 3-10");
  A(at("172S","ENGINE")==="rpm 68,ff 173,oilP 231,oilT 291,egt 351,vac 411,fuel 473,hours 529,electrical 566,volts 612,amps 667","172S ENGINE as in Fig 3-5");
  A(at("172S","LEAN")==="rpm 68,egtGraph 172 252,egtRow 282,peakRow 312,chtGraph 377 465,chtRow 495,ffRow 555,fuel 636","172S LEAN as in Fig 3-8");
@@ -838,9 +838,9 @@ api.onSoftkey("MFD",10);A(!S.mfd.eis,"EIS BACK");
   amps:"+88.8",endur:"8:88",rangeNm:"888",oilP:"888",oilT:"888",egts:"8888",
   chts:"888",belowPeak:"-888°F"};
  for(const a of Object.values(api.AIRCRAFT))for(const page of Object.values(a.eis))
-  for(const [n,,plain] of page){const gg=a.gauges[n];
-   if(gg.kind==="tank")A(api.txtW(null,plain?gg.label:gg.label+" GAL",14)<=138,
-    "tank label fits the strip "+(plain?gg.label:gg.label+" GAL"));
+  for(const [n] of page){const gg=a.gauges[n];
+   if(gg.kind==="tank")A(api.txtW(null,gg.label+" GAL",14)<=138,
+    "tank label fits the strip "+gg.label+" GAL");
    if(gg.kind!=="row")continue;
    A(10+api.txtW(null,gg.label,14)+6<=141-api.txtW(null,worst[gg.value]||"8888",17),
     "strip row label fits "+gg.label);}}
@@ -4529,6 +4529,29 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  // Once each: the page of the nearest airspaces draws its own
  api.setMfdPage("NRSTAIRSPACE");{m.rangeIdx=api.RANGE_STEPS.indexOf(5);const l=see(),n=l.filter(x=>x===2.8).length;A(l.length>0&&n>0&&n<=3,"nearest airspaces: drawn once "+n);}
  api.clearPlan();Object.assign(m,{page:keep.page,rangeIdx:keep.k,fplView:keep.view,orient:keep.orient,catalog:keep.cat,catCursor:keep.at});S.declutterLevel=keep.d;S.pfd.inset=keep.inset;S.lat=keep.lat;S.lon=keep.lon;console.log("ALL PASS (airspace on every map)");}
+
+// --- Engine scales, slow airspeed, the turn rate's arrowhead [guide p. 50, 60, 84-90] ---
+{const keep={id:api.acft().id,alt:S.alt,ias:S.ias,tas:S.tas,roll:S.roll,eis:S.mfd.eis,soft:S.mfdSoft,hsi:S.pfd.hsiFormat,air:S.airborne};let clock=1.42e10;
+ const see=()=>{api.setSimRate(1);const p=S.paused;S.paused=true;globalThis.__glyphColorLog=[];const cb=rafCb;rafCb=null;if(cb)cb(clock+=2000);const l=globalThis.__glyphColorLog;globalThis.__glyphColorLog=null;S.paused=p;return l;};
+ api.setAircraft("182T");const v=api.acft().gauges.vac,at=x=>(x-v.scale[0])/(v.scale[1]-v.scale[0]);A(at(4.5)>.35&&at(4.5)<.4&&at(5.5)>.6&&at(5.5)<.65&&!v.ticks,"vacuum: green from 38 to 62% of 3 to 7, no marks inside [Fig 3-5]");
+ {api.setMfdPage("NAVMAP");S.mfd.eis="LEAN";const l=see().filter(x=>x[3]<150&&x[4]>600).map(x=>x[0]);A(l.includes("FUEL QTY GAL")&&["0","10","20","30","F"].every(x=>l.includes(x)),"182T LEAN: the fuel scale, as on the other pages [Fig 3-8]: "+l);S.mfd.eis=keep.eis;}
+ api.setAircraft("172S");const g=api.acft().gauges.rpm,arc=ft=>{S.alt=ft;return globalThis.eisGreenTop(g);};
+ A([1000,5200,5310,4800,4690,5400,10200,10310,9800,9690,4600].map(arc).join()==="2500,2500,2600,2600,2500,2600,2600,2700,2700,2600,2500","172S green arc: up at 5300 and 10,300, down at 9700 and 4700 [p. 84]");
+ {S.engine.greenStep=0;A(arc(11000)===2700&&arc(1000)===2500,"two steps at once, there and back");}
+ api.setAircraft("182T");S.alt=0;const tape=ias=>{S.ias=ias;S.tas=ias;return see().filter(x=>x[3]>158&&x[3]<230&&(x[1]==="rgba(229,229,229,0.898)"||x[0]==="-"&&x[2]===25)).map(x=>x[0]);};
+ {const l=tape(0),m=tape(12),n=tape(45);A(!l.concat(m).some(x=>+x<20)&&l.includes("20")&&l.includes("50"),"the tape begins at 20 [p. 50]: "+[...new Set(l)]);const dash=q=>q.filter(x=>x==="-").length;A(dash(l)===3&&dash(m)===3&&!dash(n)&&!dash(tape(20.5)),"no airspeed under 20 knots");}
+ {S.ias=S.tas=90;const tip=(roll,f)=>{S.roll=roll;S.pfd.hsiFormat=f;globalThis.__turnTip=null;see();return globalThis.__turnTip;};S.tas=100;for(const f of["360","ARC"]){const slow=tip(18,f),fast=tip(40,f),left=tip(-40,f);A(!slow&&fast===24&&left===-24,"an arrowhead past 4 degrees a second, "+f+" HSI: "+[slow,fast,left]);}}
+ // Fuel: full short of F, red under a gallon [p. 85, Fig 3-5]
+ for(const[id,full,end]of[["172S",24,30],["182T",35,40]]){api.setAircraft(id);const g=api.acft().gauges.fuel;A(g.scale[1]===end&&g.bands.at(-1)[1]===full&&g.bands[0].join()==="0,1,red",id+": full at "+full+" of a scale to F at "+end);}
+ // The cylinder: the hottest, till the pilot takes another; not with ASSIST nor a hot one [p. 88-89]
+ {api.setAircraft("182T");const e=S.engine,own=[e.egts,e.chts],go=()=>{const p=S.paused;S.paused=false;for(let i=0;i<4;i++)api.stepSim(1/40);S.paused=p;};S.mfd.eis=null;S.mfdSoft=0;api.onSoftkey("MFD",0);api.onSoftkey("MFD",1);e.chts=[300,310,320,330,340,350];e.egts=[1200,1210,1290,1220,1230,1240];go();A(e.cyl===2,"LEAN: cylinder 3, the hottest");e.egts=[1200,1210,1290,1220,1300,1240];go();A(e.cyl===4,"it goes on seeking: 5");
+  api.onSoftkey("MFD",4);go();A(e.cyl===5,"CYL SLCT: 6, and it stays");e.chts=[300,310,320,330,340,502];go();A(S.mfd.eis==="ENGINE","a cylinder over its limit: back to the ENGINE page");api.onSoftkey("MFD",1);go();A(S.mfd.eis==="LEAN","LEAN again, and it stays there");e.cyl=5;e.cylOwn=true;A(api.mfdSoftState("CYL SLCT")==="dim","a cylinder too hot: CYL SLCT is subdued");api.onSoftkey("MFD",4);A(e.cyl===5,"and does nothing");e.chts=[300,310,320,330,340,350];A(api.mfdSoftState("CYL SLCT")==="","back to normal");
+  api.onSoftkey("MFD",5);A(api.mfdSoftState("CYL SLCT")==="dim","with ASSIST too");api.onSoftkey("MFD",5);go();A(e.cyl===4,"after ASSIST the hottest again");api.onSoftkey("MFD",4);api.onSoftkey("MFD",2);go();api.onSoftkey("MFD",1);go();A(e.cyl===4,"and when the page was left");[e.egts,e.chts]=own;S.mfd.eis=keep.eis;S.mfdSoft=0;}
+ // Back to the ENGINE page when a limit is passed [p. 84]
+ for(const[id,page,key,ok,bad]of[["172S","LEAN","oilP",60,15],["172S","SYSTEM","fuelL",20,.5],["182T","SYSTEM","oilT",180,248],["182T","LEAN","rpm",2300,2650]]){api.setAircraft(id);const e=S.engine,go=v=>{const p=S.paused;S.paused=false;const set=globalThis.eisGuard;e[key]=v;set();S.paused=p;};
+  S.mfd.eis=page;S.mfdSoft=2;e.overWas=null;go(ok);go(ok);A(S.mfd.eis===page,id+" "+page+": it stays while all is well");go(bad);A(S.mfd.eis==="ENGINE"&&S.mfdSoft===2,key+" "+bad+": ENGINE");S.mfd.eis=page;go(bad);go(bad);A(S.mfd.eis===page,"the pilot goes back to "+page+": left there");go(ok);go(bad);A(S.mfd.eis==="ENGINE","passed again: ENGINE again");e[key]=ok;}
+ S.mfd.eis=keep.eis;S.mfdSoft=0;
+ api.setAircraft(keep.id);Object.assign(S,{alt:keep.alt,ias:keep.ias,tas:keep.tas,roll:keep.roll,mfdSoft:keep.soft});S.pfd.hsiFormat=keep.hsi;console.log("ALL PASS (engine scales and slow airspeed)");}
 
 // --- Flying the approach: SBAS, the minimums on the ALT knob, status box and messages ---
 {const a=S.afcs,keep=JSON.parse(JSON.stringify({afcs:S.afcs,lat:S.lat,lon:S.lon,hdg:S.hdg,trk:S.trk,alt:S.alt,altTrue:S.altTrue,vs:S.vs,pitch:S.pitch,roll:S.roll,tas:S.tas,ias:S.ias,gs:S.gs,throttle:S.throttle,windSpd:S.windSpd,cdiSource:S.cdiSource,crs:S.crs,altBug:S.altBug,demoAlt:S.demoAlt,refs:S.refs,timer:S.timer,setup:S.setup}));

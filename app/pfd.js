@@ -380,10 +380,12 @@ function tapeBug(c,x,y,w,h,d,n,tip){const a=d>0?x:x+w,b=d>0?x+w:x;
 // A speed with its unit on a smaller letter, same baseline, right edge at x.
 function valKt(c,v,x,y,col){txt(c,"KT",x,y+1.5,14,col,"r");txt(c,v,x-txtW(c,"KT",14)-1,y,17,col,"r");}
 let _prevIas=null,_prevT=0,_iasAccel=0; // ASI trend accel estimate (kt/s)
+// The color of the trend vector's arrowhead, and where it is for the harness
+const TURN_TIP=e=>{if(typeof globalThis!=="undefined"&&"__turnTip"in globalThis)globalThis.__turnTip=e;return"rgba(255,0,255,0.85)";};
 function drawTapes(c){
  const cyT=228.5;
  // ASI x153-240 y57-400 span60kt/343px; bands x229 w9 (acft().asi).
- (function(){const yv=v=>cyT-(v-S.ias)*5.7167,tas=()=>{rect(c,153,400,87,27,C.blk,C.w);txt(c,"TAS",196.5,413.5,14,C.yel,"c");redX(c,153,400,87,27);};
+ (function(){const slow=S.ias<20,ias=slow?20:S.ias,yv=v=>cyT-(v-ias)*5.7167,tas=()=>{rect(c,153,400,87,27,C.blk,C.w);txt(c,"TAS",196.5,413.5,14,C.yel,"c");redX(c,153,400,87,27);};
   if(failOn("adc")){rect(c,153,57,87,343,FAIL_BG,C.w);for(let y=cyT-5.5*28.6;y<400;y+=28.6)tick(c,229,238,y); // its marks alone [guide p. 592-593]
    redX(c,153,57,87,343);failWords(c,cyT,[["AIRSPEED",181],["FAIL",210]]);tas();return;}
   rect(c,153,57,87,343,C.tapeBg,C.w);
@@ -398,7 +400,8 @@ function drawTapes(c){
    c.restore();}
   band(...yellow,229,9,C.yel);band(white[1],green[1],229,9,"#008000");band(...white,229,9,C.w);
   band(green[0],white[1],233.5,4.5,"#008000");if(low)band(...low,229,9,C.yel);band(...red,229,9,C.red);
-  for(let v=Math.ceil((S.ias-32)/5)*5;v<=S.ias+32;v+=5){const y=yv(v);if(y<52||y>405)continue;
+  for(let v=Math.max(20,Math.ceil((ias-32)/5)*5);v<=ias+32;v+=5){ // from 20 knots [guide p. 50]
+   const y=yv(v);if(y<52||y>405)continue;
    if(v%10===0){tick(c,221,238,y);txt(c,v,213,y,20,"rgba(229,229,229,0.898)","r");}
    else tick(c,229,238,y);}
   const flc=S.afcs.pitchCoupled==="FLC"&&S.iasBug!=null; // Airspeed Reference: with FLC only [guide p. 449]
@@ -424,7 +427,8 @@ function drawTapes(c){
   // trend that visibly doesn't cross Vne).
   const vne=yellow[1],iasCol=S.ias>=vne?C.red:(S.ias+6*accel>=vne?"#FFBF00":C.w); // red at Vne, amber trend crossing [guide]
   poly(c,[[158,208],[205,208],[205,195],[227,195],[227,cyT-7],[237,cyT],[227,cyT+7],[227,262],[205,262],[205,249],[158,249]],S.ias>=vne?C.red:C.blk);
-  {const d=iasDrum(S.ias);
+  if(slow)for(const x of[189,206,223])txt(c,"-",x,cyT,25,C.w,"r"); // under them it has none: the dashes are [U]
+  else{const d=iasDrum(S.ias);
    rollDigits(c,d.hundreds,25,189,cyT,30,159,209,30,39,iasCol===C.red?C.w:iasCol);
    rollDigits(c,d.tens,25,206,cyT,30,189,209,16,39,iasCol===C.red?C.w:iasCol);
    rollDigits(c,d.ones,25,223,cyT,30,205,199,22,58,iasCol===C.red?C.w:iasCol);}
@@ -597,7 +601,8 @@ function drawArcHSI(c){
  for(const a of[-18,-9,9,18])LN(c,...arcPt(a,1.02),...arcPt(a,1.12),C.w,2);
  const rate=S.tas>10?Math.tan(S.roll*Math.PI/180)*9.81/(S.tas*0.51444)*180/Math.PI:0;
  if(Math.abs(rate)>0.2&&!failOn("ahrs")){const e=clamp(rate*6,-24,24);
-  poly(c,[...band(0,e,1.067),...band(e,0,1.045)],"rgba(255,0,255,0.85)");}
+  poly(c,[...band(0,e,1.067),...band(e,0,1.045)],"rgba(255,0,255,0.85)");
+  if(Math.abs(rate)>4)poly(c,[arcPt(e+Math.sign(e)*3,1.056),arcPt(e-Math.sign(e)*.5,1.085),arcPt(e-Math.sign(e)*.5,1.027)],TURN_TIP(e));} // over 4 degrees a second [guide p. 60]
  // Course pointer, one line or two, down to the deviation box
  {const two=navIdx(S.cdiSource),o=noCard?0:angDiff(S.crs,ref),w=two?0.026:0.012; // course ptr straight up, heading failed [AFMS]
   const p=at(o,[[0,0.909],[0.08,0.76],[w,0.76],[w,0.01],[-w,0.01],[-w,0.76],[-0.08,0.76]]);
@@ -663,7 +668,8 @@ function drawHSI(c){
  c.arc(cx,cy,0.98*r,(-90+24)*Math.PI/180,(-90-24)*Math.PI/180,true);c.closePath();c.fill();
  const rate=S.tas>10?Math.tan(S.roll*Math.PI/180)*9.81/(S.tas*0.51444)*180/Math.PI:0;
  if(Math.abs(rate)>0.2&&!failOn("ahrs")){c.strokeStyle="rgba(255,0,255,0.85)";c.lineWidth=3;c.beginPath();
-  c.arc(cx,cy,1.04*r,-Math.PI/2,(-90+clamp(rate*6,-24,24))*Math.PI/180,rate<0);c.stroke();}
+  const e=clamp(rate*6,-24,24);c.arc(cx,cy,1.04*r,-Math.PI/2,(-90+e)*Math.PI/180,rate<0);c.stroke();
+  if(Math.abs(rate)>4){const at=(a,k)=>[cx+Math.sin(a*Math.PI/180)*k*r,cy-Math.cos(a*Math.PI/180)*k*r],s=Math.sign(e);poly(c,[at(e+s*4,1.04),at(e-s*.5,1.085),at(e-s*.5,.995)],TURN_TIP(e));}} // an arrowhead over 4 degrees a second [guide Fig 2-17]
  for(const a of[-18,-9,9,18]){const t=(a-90)*Math.PI/180;
   LN(c,cx+Math.cos(t)*r,cy+Math.sin(t)*r,cx+Math.cos(t)*1.10*r,cy+Math.sin(t)*1.10*r,C.w,3);}
  // Track diamond id7 magenta raster

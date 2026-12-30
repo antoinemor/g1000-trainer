@@ -156,11 +156,11 @@ const AIRCRAFT={
    egt:{kind:"bar",label:"EGT",value:"egts",ticks:7,scale:[1100,1500],bands:[]},
    egtGraph:{kind:"columns",value:"egts",peak:"leanPeak",scale:[1100,1500]},
    hoursRow:{kind:"row",label:"ENG HRS",value:"engHrs",digits:1},
-   vac:{kind:"bar",label:"VAC",value:"vac",digits:1,number:"right",ticks:3,scale:[0,7],bands:[[4.5,5.5,"green"]]},
-   fuel:{kind:"tank",label:"FUEL QTY",values:["fuelL","fuelR"],scale:[0,35],bands:[[0,8,"yellow"],[8,35,"green"]]}}, // red line at 0, full 35/side [POH]
+   vac:{kind:"bar",label:"VAC",value:"vac",digits:1,number:"right",scale:[3,7],bands:[[4.5,5.5,"green"]]},
+   fuel:{kind:"tank",label:"FUEL QTY",values:["fuelL","fuelR"],scale:[0,40],bands:[[0,1,"red"],[1,8,"yellow"],[8,35,"green"]]}}, // full 35/side, short of F [guide p. 85, Fig 3-5, measured]
   eis:{ // lines as in guide 190-00498-08 Fig 3-5, 3-8, 3-10
    ENGINE:[["man",68],["rpm",180],["ff",270],["oilP",318],["oilT",366],["cht",414],["egt",462],["fuel",509],["electrical",564],["volts",610],["amps",665]],
-   LEAN:[["man",68],["rpm",180],["ffRow",242],["egtGraph",270,375],["egtRow",405],["peakRow",427],["chtGraph",457,545],["chtRow",575],["fuel",641,"plain"]],
+   LEAN:[["man",68],["rpm",180],["ffRow",242],["egtGraph",270,375],["egtRow",405],["peakRow",427],["chtGraph",457,545],["chtRow",575],["fuel",641]],
    SYSTEM:[["man",68],["rpm",180],["oilPRow",243],["oilTRow",273],["hoursRow",303],["vac",360],["fuelCalc",373],["ffRow",396],["usedRow",426],["remRow",456],["fuel",509],["electrical",564],["volts",610],["amps",665]]},
   engineModel:{hp:235,cht:[245,225],chtLimit:500,mixPeak:0.68,mixRough:0.40,mixCutoff:0.20,cowlCool:45,mixLag:[1.5,2.5],mpRefAlt:2000,mpLoss:1.0,perfRefAlt:2000,lapseK:0.17}, // IO-540; cowl flaps cool ~45F open [U]
   performance:{ // fig. 5-9 sheet 3: 2000 ft, 2400 RPM, standard temperature
@@ -183,13 +183,13 @@ const AIRCRAFT={
    {msg:"STBY BATT",level:"CAUTION",value:"sbyAmps",below:-.5,for:10}],
   fuel:{tabs:35,full:53},
   gauges:{...EIS_COMMON,
-   rpm:{kind:"arc",label:"RPM",value:"rpm",step:10,scale:[0,3000],bands:[[0,2100,"white"],[2100,2500,"green"],[2500,2700,"white"],[2700,3000,"red"]],greenTopAlt:[[5000,2600],[10000,2700]]},
+   rpm:{kind:"arc",label:"RPM",value:"rpm",step:10,scale:[0,3000],bands:[[0,2100,"white"],[2100,2500,"green"],[2500,2700,"white"],[2700,3000,"red"]],greenTopAlt:[[5300,4700,2600],[10300,9700,2700]]},
    ff:{kind:"bar",label:"FFLOW GPH",value:"ff",ends:true,ticks:10,scale:[0,20],bands:[[0,12,"green"]]},
    egt:{kind:"bar",label:"EGT",value:"egts",ticks:7,scale:[1000,1600],bands:[]},
    egtGraph:{kind:"columns",value:"egts",peak:"leanPeak",scale:[1000,1600]},
-   vac:{kind:"bar",label:"VAC",value:"vac",digits:1,number:"right",ticks:3,scale:[0,7],bands:[[4.5,5.5,"green"]]},
+   vac:{kind:"bar",label:"VAC",value:"vac",digits:1,number:"right",scale:[3,7],bands:[[4.5,5.5,"green"]]},
    hours:{kind:"row",label:"ENG HRS",value:"engHrs",digits:1,x:[8,148]},
-   fuel:{kind:"tank",label:"FUEL QTY",values:["fuelL","fuelR"],scale:[0,24],bands:[[0,5,"yellow"],[5,24,"green"]]}}, // red line at 0, sensor max 24/side [POH]
+   fuel:{kind:"tank",label:"FUEL QTY",values:["fuelL","fuelR"],scale:[0,30],bands:[[0,1,"red"],[1,5,"yellow"],[5,24,"green"]]}}, // full 24/side, short of F [guide p. 85, Fig 3-5, measured]
   eis:{ // lines as in guide 190-00498-08 Fig 3-5, 3-8, 3-10
    ENGINE:[["rpm",68],["ff",173],["oilP",231],["oilT",291],["egt",351],["vac",411],["fuel",473],["hours",529],["electrical",566],["volts",612],["amps",667]],
    LEAN:[["rpm",68],["egtGraph",172,252],["egtRow",282],["peakRow",312],["chtGraph",377,465],["chtRow",495],["ffRow",555],["fuel",636]],

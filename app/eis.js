@@ -62,6 +62,11 @@ const eisLevel=(g,key,v)=>{ if(!eisHas(v))return 0; const own=g.bands&&g.bands.l
  const cas=(acft().cas||[]).filter(c=>[].concat(c.value).includes(key)&&!c.for&&(c.below!=null&&v<c.below||c.above!=null&&v>c.above)).map(c=>c.level==="WARNING"?2:1);
  return Math.max(0,own?Math.min(rank(v),rank(v-slack),rank(v+slack)):0,...cas); };
 const eisLit=(...levels)=>{const l=Math.max(...levels);return l===2?Math.floor(S.time*2)%2?C.w:C.red:l?C.yel:C.w;};
+// From LEAN or SYSTEM back to ENGINE when a limit is passed [guide p. 84]. Which ones it does not say: here what the
+// ENGINE page shows, going into its red range [I]. Once for each: the pilot can go back to look at the other page [I]
+function eisOver(){ const a=acft(),r=eisReadings(); return a.eis.ENGINE.flatMap(([n])=>{const g=a.gauges[n];return g?(g.values||[g.value]).filter(k=>k&&[].concat(r[k]).some(v=>eisLevel(g,k,v)===2)):[];}); }
+function eisGuard(){ const m=S.mfd,e=S.engine; if(m.eis!=="LEAN"&&m.eis!=="SYSTEM"||acft().eisFull){e.overWas=null;return;} const now=eisOver(),was=e.overWas; e.overWas=now;
+ if(was&&now.some(k=>!was.includes(k))){m.eis="ENGINE";S.mfdSoft=2;e.overWas=null;if(e.assist)leanReset(false);} }
 if(typeof globalThis!=="undefined")globalThis.eisColors={white:C.w,yellow:C.yel,red:C.red};
 // What a standing scale is drawn with: y of a value, h over the line it stands on.
 const eisUp=(g,y,h)=>v=>Math.round(y-h*clamp(eisAt(g,v),0,1));
@@ -77,6 +82,9 @@ const EIS_DUAL={off:.345,unitY:.18,digY:.68,digSize:19};
 const EIS_ARC={cx:75,rad:64.5,start:202.5,name:[10,7],num:31,ends:[32,32],sweep:225};
 const eisArc=g=>({...EIS_ARC,...g.dial});
 if(typeof globalThis!=="undefined")globalThis.eisArc=eisArc;
+// The top of the green arc by altitude: one step up at the first figure, down again at the second [guide p. 84]
+function eisGreenTop(g){ const L=g.greenTopAlt,e=S.engine,alt=S.alt||0; let k=clamp(e.greenStep||0,0,L.length); while(k<L.length&&alt>=L[k][0])k++; while(k&&alt<L[k-1][1])k--; e.greenStep=k; return k?L[k-1][2]:2500; }
+if(typeof globalThis!=="undefined")Object.assign(globalThis,{eisGreenTop,eisGuard});
 const EIS_KINDS={
  // A round one, its number under the name.
  arc(c,g,r,y){
@@ -88,7 +96,7 @@ const EIS_KINDS={
    c.stroke();};
   ring(0,1,R,C.w,1);
   let bands=g.bands;
-  if(g.greenTopAlt){let top=2500;for(const[alt,t]of g.greenTopAlt)if((S.alt||0)>=alt)top=t;
+  if(g.greenTopAlt){const top=eisGreenTop(g);
    bands=bands.map(([lo,hi,col])=>col==="green"?[lo,top,col]:lo>=2500&&lo<2700?[top,2700,col]:[lo,hi,col]);}
   for(const[lo,hi,col]of bands)ring(eisAt(g,lo),eisAt(g,hi),R-4.5,EIS_COLOR[col],5);
   for(const f of[0,1])LN(c,...at(f,R+.5),...at(f,R-11.5),C.w,1.5);
@@ -123,19 +131,17 @@ const EIS_KINDS={
    poly(c,[[x,y-1],[x-7,y-8],[x-7,y-18],[x+7,y-18],[x+7,y-8]],lit,C.blk,1);
    if(cyl!=null)eisTxt(c,String(cyl+1),x+.5,y-11,10,C.blk,"c");}},
  // Fuel: one line for both tanks, L above and R below. values: [left, right].
- // every: gallons between two marks; the scale ends at F. plain: the 182T
- // LEAN page's, labelled FUEL QTY alone with no scale numbers [guide
- // Fig 3-7]; ENGINE/SYSTEM and the 172S LEAN page have GAL and the scale.
- tank(c,g,r,y,plain){
+ // every: gallons between two marks; the scale ends at F.
+ tank(c,g,r,y){
   const max=g.scale[1],dz=g.deadZone,step=g.every||10;
   // Full, a tank reads where the color ends: 35 of a 182T's 43 gal [guide].
   const shown=v=>dz&&v>dz[0]&&v<dz[1]?dz[0]:Math.min(v,g.bands.length?g.bands[g.bands.length-1][1]:max);
   LN(c,EIS_X,y+.5,EIS_X+EIS_W,y+.5,C.w,1);
   eisBands(c,g,y-3,7);
-  const lit=(...ks)=>eisLit(...ks.map(k=>eisLevel(g,k,r[k])));eisTxt(c,plain?g.label:g.label+" "+r.fuelUnit,73,y-27,14,lit(...g.values),"c");
+  const lit=(...ks)=>eisLit(...ks.map(k=>eisLevel(g,k,r[k])));eisTxt(c,g.label+" "+r.fuelUnit,73,y-27,14,lit(...g.values),"c");
   const mark=(v,text)=>{const x=eisX(g,v)+.5;LN(c,x,y-7,x,y+8,C.w,1);eisTxt(c,text,Math.max(12,x),y+27,10,C.w,"c");};
-  if(!plain){for(let v=0;v<max;v+=step)mark(v,String(v));
-   mark(max,g.endLabel||"F");}
+  for(let v=0;v<max;v+=step)mark(v,String(v));
+  mark(max,g.endLabel||"F");
   g.values.forEach((name,i)=>{ if(!eisHas(r[name]))return; const x=eisX(g,shown(r[name])),up=i?1:-1;
    poly(c,[[x,y+.5],[x-12,y+17*up],[x+12,y+17*up]],lit(name),C.blk,1);
    eisTxt(c,"LR"[i],x+.5,y+11*up,10,C.blk,"c");});},

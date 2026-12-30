@@ -133,6 +133,13 @@ a trainer page that reads it.
 
 VAPP tracks a VOR closer than VOR does.
 
+The 182T LEAN page has its fuel scale, the vacuum gauge its own, and the 172S
+green arc steps at different altitudes up and down. The airspeed tape begins at
+20 knots, and a turn past 4 degrees a second has an arrowhead. Full tanks read
+24 or 35 gallons, short of F, with red under one. LEAN selects the hottest
+cylinder, and CYL SLCT is subdued while one is too hot or with ASSIST. LEAN and
+SYSTEM give way to ENGINE when a limit is passed.
+
 An approach is previewed to its end: the altitude after the runway, the
 missed approach and its hold.
 

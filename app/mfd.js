@@ -213,6 +213,8 @@ function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
 const mfdSoftState=lb=>onUnit("MFD",()=>mfdSoftStateOf(lb)); // of the MFD's cursor
 function mfdSoftStateOf(lb){ const p=S.mfd.page,m=mfdSoftInit();
  if(lb==="INHIBIT")return S.terInh?"sel":"";
+ if(lb==="CYL SLCT")return S.engine.assist||cylHot()?"dim":"";
+ if(lb==="ASSIST")return S.engine.assist?"sel":"";
  if(S.mfdSoft===1&&["TRAFFIC","TOPO","TERRAIN","STRMSCP","NEXRAD","XM LTNG","METAR","RADAR"].includes(lb))
   return m.layers[lb]?"sel":"";
  if(lb==="LEGEND")return !wxLegendOf().length?"dim":m.wxLegend?"sel":""; // it needs a product [guide p. 295]
