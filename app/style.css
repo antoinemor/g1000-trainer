@@ -260,6 +260,19 @@ body.fs-active{overflow:hidden}
 .slew-grid label{display:flex;flex-direction:column;gap:2px;font-size:11px;color:#9fc6e8}
 .slew-grid input{background:#0d141d;color:#e8f1fa;border:1px solid #33506e;border-radius:6px;padding:6px 8px;min-width:0}
 .slew-grid button{grid-column:1/-1}
+.slew-grid label.slew-typeahead{position:relative}
+.slew-suggest{position:absolute;top:calc(100% + 2px);left:0;z-index:6;
+ min-width:min(300px,calc(100vw - 56px));max-height:248px;overflow:auto;
+ background:#101922;border:1px solid #33506e;border-radius:8px;
+ box-shadow:0 10px 28px rgba(0,0,0,.6);padding:4px}
+.slew-suggest[hidden]{display:none}
+.slew-option{display:flex;gap:8px;align-items:baseline;padding:6px 8px;
+ border-radius:6px;cursor:pointer;color:#e8f1fa;font-size:12px;white-space:nowrap}
+.slew-option.active{background:#1d3a56}
+.slew-option b{letter-spacing:.04em}
+.slew-kind{color:#9fc6e8;font-size:10px;text-transform:uppercase;letter-spacing:.06em}
+.slew-name{color:#c7d6e6;overflow:hidden;text-overflow:ellipsis}
+.slew-dist{margin-left:auto;color:#9fc6e8}
 .slew-presets{margin-top:6px}
 #slewMsg{min-height:16px;color:#9fe8a8;font-size:11px;margin-bottom:6px}
 #instrPanel fieldset{border:1px solid #33506e;border-radius:8px;margin:8px 0}

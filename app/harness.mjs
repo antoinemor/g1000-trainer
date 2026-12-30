@@ -4163,6 +4163,32 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  const r=api.slewNamed("GREKI",{alt:4000,hdg:90,ias:110});
  A(r&&Math.abs(S.lat-api.wpt("GREKI").lat)<1e-9&&S.alt===4000&&S.hdg===90&&S.ias===110&&S.roll===0,"slew named fix alt/hdg/ias");
  A(api.slewNamed("ZZZZZ")===null,"slew unknown place rejected");
+ // Typeahead: identifier prefixes (airports and intersections),
+ // facility-name matches, kind limiting, and the host source -- the
+ // web trainer's global point index -- for places whose tile has not
+ // loaded. Picking a match slews to that point, duplicates included.
+ const ta=api.slewMatches("GRE");
+ A(ta.length&&ta[0].ident==="GREKI"&&ta[0].kind==="FIX","typeahead GRE -> GREKI intersection first ("+(ta[0]&&ta[0].ident)+")");
+ A(api.slewMatches("KCD").some(w=>w.ident==="KCDW"&&w.kind==="APT"),"typeahead KCD offers KCDW airport");
+ A(api.slewMatches("KCD","APT").every(w=>w.kind==="APT"),"typeahead Airport field offers airports only");
+ A(api.slewMatches("essex").some(w=>w.ident==="KCDW"),"typeahead facility name finds KCDW");
+ A(api.slewMatches("G").length===0&&api.slewMatches("ZZZZZ").length===0,"typeahead needs 2+ chars, no match no offers");
+ A(api.slewMatches("KC").length<=8,"typeahead offers capped at 8");
+ const far={id:"KDEN",name:"Denver Intl",city:"Denver",lat:39.856,lon:-104.674,kind:"APT",elev:5434},
+  dup={id:"GREKI\u2060",name:"GREKI fix",lat:35,lon:-100,kind:"FIX"};
+ api.NAVD.source={point:id=>[far,dup].find(p=>p.id===id)||null,
+  starting:(q,kind)=>[far,dup].filter(p=>p.id.replace(/\u2060+$/,"").startsWith(q)&&(!kind||p.kind===kind)),
+  named:(q,{airport}={})=>[far,dup].filter(p=>(!airport||p.kind==="APT")&&
+   ((p.name||"")+" "+(p.city||"")).toUpperCase().includes(q))};
+ A(api.slewMatches("KDEN").some(w=>w.ident==="KDEN"),"typeahead global index offers unloaded KDEN");
+ A(api.slewMatches("denver").some(w=>w.ident==="KDEN"),"typeahead global index name search finds KDEN");
+ const dups=api.slewMatches("GREKI");
+ A(dups.filter(w=>w.ident==="GREKI").length===2,"typeahead duplicate identifiers both offered");
+ const picked=dups.find(w=>w.id.includes("\u2060"));
+ A(api.slewNamed(picked,{alt:5000})&&Math.abs(S.lat-35)<1e-9&&Math.abs(S.lon+100)<1e-9,
+  "picking a duplicate slews to the picked one, not the bundled namesake");
+ api.NAVD.source=null;
+ api.slewNamed("GREKI",{alt:4000,hdg:90,ias:110});
  const ll=api.parseLatLon("40.875, -74.281");A(ll&&Math.abs(ll.lat-40.875)<1e-9&&Math.abs(ll.lon+74.281)<1e-9,"parse lat/lon decimal");
  A(api.parseLatLon("40.875N 74.281W").lon<0&&api.parseLatLon("junk")===null,"parse lat/lon hemisphere + reject junk");
  const rw=api.slewRunway("KCDW","22");

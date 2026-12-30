@@ -2,6 +2,13 @@
 
 ## Next
 
+Instructor slew Place and Airport fields have typeahead: type two or
+more characters of an identifier (airport, intersection, VOR) or a
+facility name and pick from the list — arrows and Enter, or click.
+Offers come from the loaded data and, on the web trainer, the global
+point index, so a place anywhere in the US can be picked before its
+tile loads; picking a Place slews there (and the tiles follow).
+
 Instructor ground presets (ramp / hold short / runway) and downwind now
 use the Airport field when one is entered, else the nearest airport to
 the airplane. They used the flight plan's destination, so with the
