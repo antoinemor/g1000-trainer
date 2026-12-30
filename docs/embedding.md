@@ -280,6 +280,24 @@ import * as charts from "g1000-trainer/charts";
 g.registerCharts(charts);        // or pass { charts } to createG1000
 ```
 
+Charts of your own can come one at a time, when they are looked at:
+
+```js
+g.registerCharts({
+  CHARTS: { KTEB: [{ tab: "APR", name: "ILS OR LOC RWY 19", pdf: "00890IL19.PDF" }] }, // tab: INFO, DP, STAR or APR
+  CHART_META: { cycle: "2613", effective: "0901Z 12/24/26 to 0901Z 01/21/27" },
+  image: pdf => ready.get(pdf) ?? null, // an image or a canvas; null: on its way; false: can't be had
+});
+```
+
+[examples/chart-server](https://github.com/gdickinson/g1000-trainer/tree/main/examples/chart-server)
+does this with the FAA's own PDFs, for every airport: a small server, as
+no web page may read them, and the page's side.
+
+`image` is asked while drawing, each time, so start a fetch once and
+answer `null` until it is there. After `false` it is asked again: answer
+`null` when you try again.
+
 ### Synthetic vision (opt-in)
 
 SYN VIS (PFD softkey) needs terrain, a separate entry point as well, and

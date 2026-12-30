@@ -496,6 +496,15 @@ export interface NavAirportMap {
   /** Holding lines, each from one side of the taxiway to the other. */
   hold?: number[][];
 }
+/** Charts of a host's own, one at a time: the list of them all, and image() for the one that is looked at. */
+export interface HostCharts {
+  /** By airport id. INFO is the airport diagram; name is what the chart's list shows, pdf only what image() is asked with. */
+  CHARTS: Record<string, { tab: "INFO" | "DP" | "STAR" | "APR"; name: string; pdf: string }[]>;
+  CHART_META?: { cycle?: string; effective?: string };
+  /** Asked each time the chart is drawn, so don't fetch twice: null while it is on its way (blank), false when it
+   * can't be had (UNABLE TO DISPLAY CHART). */
+  image(pdf: string): HTMLImageElement | HTMLCanvasElement | null | false;
+}
 /** Asked while drawing, for places that aren't in the data: look things
  * up, don't fetch. The points it answers with are kept. */
 export interface NavSource {
@@ -603,8 +612,8 @@ export interface G1000Instance {
   failures(): Partial<Record<FailureName, boolean>>;
   /** Advance the built-in flight model by dt seconds. */
   step(dt: number): void;
-  /** Pass the g1000-trainer/charts module. Returns chart airport ids. */
-  registerCharts(chartsModule: unknown): string[];
+  /** Pass the g1000-trainer/charts module, or charts of your own (HostCharts). Returns chart airport ids. */
+  registerCharts(charts: HostCharts | object): string[];
   /** Pass the g1000-trainer/terrain module, for synthetic vision (SYN VIS). */
   registerTerrain(terrainModule: unknown): Promise<boolean>;
   /**

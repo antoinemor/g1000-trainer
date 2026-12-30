@@ -88,6 +88,21 @@ a.setState({ cdiSource: "GPS" });
   A((await GET({ url: "/?product=icing&alt=9001" })).status === 400, "example server: only what the unit asks for");
 }
 
+// The example chart server, and the page's side of it, without a network.
+{
+  const { GET, lists } = await import("../examples/chart-server/charts.js"), { openCharts } = await import("../examples/chart-server/browser.js"), was = globalThis.fetch;
+  const rec = (code, name, pdf) => `<record><chart_code>${code}</chart_code><chart_name>${name}</chart_name><useraction/><pdf_name>${pdf}</pdf_name></record>`;
+  const xml = `<digital_tpp cycle="2613" from_edate="0901Z  12/24/26" to_edate="0901Z  01/21/27"><airport_name ID="A" apt_ident="TEB" icao_ident="KTEB">${rec("MIN", "TAKEOFF MINIMUMS", "NE2TO.PDF")}${rec("APD", "AIRPORT DIAGRAM", "AD.PDF")}${rec("IAP", "A &amp; B", "IL19.PDF")}${rec("IAP", "GONE", "DELETED_JOB.PDF")}</airport_name><airport_name ID="B" apt_ident="1N7" icao_ident="">${rec("ODP", "X ONE", "X-ONE.PDF")}</airport_name></digital_tpp>`;
+  const l = lists(xml); A(JSON.stringify(l.CHARTS) === '{"KTEB":[{"tab":"INFO","name":"AIRPORT DIAGRAM","pdf":"AD.PDF"},{"tab":"APR","name":"A & B","pdf":"IL19.PDF"}],"1N7":[{"tab":"DP","name":"X ONE","pdf":"X-ONE.PDF"}]}' && l.CHART_META.cycle === "2613", "example chart server: the unit's lists from the FAA's index");
+  const asked = []; let answer = () => new Response("%PDF", { headers: { "content-type": "application/pdf" } }); globalThis.fetch = async u => { asked.push(String(u)); return answer(); };
+  const got = await GET({ url: "/?cycle=2613&file=IL19.PDF" }); A(got.status === 200 && /immutable/.test(got.headers.get("cache-control")) && asked.join() === "https://aeronav.faa.gov/d-tpp/2613/IL19.PDF", "and a chart, to keep");
+  const bad = []; for (const q of ["cycle=2613", "file=A.PDF", "cycle=26&file=A.PDF", "cycle=2613&file=../A.PDF", "cycle=2613&file=A.PDF%3Fx", "cycle=2613&file=https://example.com/A.PDF"]) bad.push((await GET({ url: "/?" + q })).status); A(bad.every(s => s === 400) && asked.length === 1, "and nothing else");
+  answer = () => new Response("", { status: 404 }); const none = await GET({ url: "/?cycle=2613&file=A.PDF" }); A(none.status === 404 && none.headers.get("cache-control") === "no-store", "a failure isn't kept");
+  answer = () => new Response(JSON.stringify(l)); let t = 0, ok = false; const drawn = [], c = await openCharts({ server: "/c", now: () => t, draw: async u => { drawn.push(u); if (!ok) throw new Error("offline"); return { width: 1, height: 1 }; } }), turn = () => new Promise(r => setTimeout(r, 0)); globalThis.fetch = was;
+  A(c.image("AD.PDF") === null && c.image("AD.PDF") === null && drawn.join() === "/c?cycle=2613&file=AD.PDF", "the page's side: fetched once"); await turn();
+  A(c.image("AD.PDF") === false && drawn.length === 1, "false when it failed"); ok = true; t = 6000; c.image("AD.PDF"); await turn(); A(c.image("AD.PDF").width === 1 && drawn.length === 2, "and there after another try");
+}
+
 // FPL closes to the page it was opened from, by way of PROC too.
 {
   const k = createG1000(), pages = (...keys) => keys.map(x => { k.key(x); return k.state.mfd.page; }).join();
@@ -150,6 +165,12 @@ a.setState({ cdiSource: "GPS" });
   const gone = cdi(37.5, -104.65); v.setNavData({ points: [near[0]] }); A(cdi(37.5, -104.65) === gone, "none from farther than 130 NM"); v.destroy(); globalThis.Date = Now;
   const w = createG1000(), said = f => { try { f(); return ""; } catch (e) { return e instanceof TypeError ? e.message : "?"; } };
   A(/lat, lon/.test(said(() => w.setNavData({ points: [{ id: "X" }] }))) && /five/.test(said(() => w.setNavData({ obstacles: [1, 2] }))) && /bbox/.test(said(() => w.setNavData({ map: { meta: {} } }))) && /point/.test(said(() => w.setNavSource({}))), "nav data of the wrong shape is refused");
+  { // Tiles joined: an airspace that several of them have is there once.
+    const q = createG1000(), ring = [-105, 39.3, -104.6, 39.3, -104.6, 39.7, -105, 39.7], b = { id: "KAAA", name: "A", cls: "B", areas: [{ f: 0, c: 10000, r: ring }] }, d = { ...b, id: "KBBB", areas: [{ f: 0, c: 9000, r: ring }] };
+    q.setFlightPlan([]); q.setState({ lat: 39.5, lon: -104.8, alt: 6000, altTrue: 6000 });
+    const lines = (...airspace) => { let n = 0; q.setNavData({ points: near, map: { ...map, airspace } }); q.drawMFD(new Proxy(ctx2d(), { get: (o, k) => k === "stroke" ? () => { n++; } : o[k], set: (o, k, v) => { o[k] = v; return true; } })); return n; };
+    const one = lines(b), two = lines(b, d); A(two > one && lines(b, structuredClone(b)) === one && lines(b, d, structuredClone(b), structuredClone(d)) === two, "an airspace from several tiles is drawn once"); q.destroy();
+  }
   A(/localizer/.test(said(() => w.setNavData({ localizers: [{ apt: "KAAA", rwy: "18", freq: 110.3 }] }))), "and a localizer without its antenna, course and width");
   // A host's own airport maps: drawn at close range where its airport is, the wrong shape refused
   { const q = createG1000(), map = { at: [39.5, -104.8], twy: [["A", [0, 0, 400, 0, 0, 30, -400, 0]]], apron: [["", [0, 60, 300, 0, 0, 200, -300, 0]]], hot: [["1", [0, 0, 50, 0, 0, 50]]] };
@@ -714,6 +735,19 @@ A(true, "core entry renders outside bundled data region");
 
 // Charts entry is opt-in and registers.
 const charts = await import("../dist/charts.js");
+// Charts from a host one at a time: asked for while drawing, blank until there, said when it can't be, and asked for again.
+{
+  const h = createG1000(), asked = [], drawn = []; let answer = null;
+  const ids = h.registerCharts({ CHARTS: { KTEB: [{ tab: "INFO", name: "AIRPORT DIAGRAM", pdf: "AD.PDF" }, { tab: "APR", name: "ILS OR LOC RWY 19", pdf: "IL19.PDF" }] }, image: pdf => { asked.push(pdf); return answer; } });
+  A(ids.join() === "KTEB" && !asked.length, "a host's charts: none is asked for before it is looked at");
+  const page = () => { let said = 0; const c = ctx2d(); h.drawMFD(new Proxy(c, { get: (o, k) => k === "drawImage" ? im => drawn.push(im) : k === "fillRect" ? (x, y, w, tall) => { if (tall === 24 && w > 150) said++; } : o[k], set: (o, k, v) => { o[k] = v; return true; } })); return said; }; // the white boxes a message is in
+  h.setFlightPlan(["KCDW", "KTEB"]); h.softkey("MFD", h.softkeyLabels("MFD").indexOf("SHW CHRT")); 
+  A(page() === 0 && asked.at(-1) === "AD.PDF", "asked for by its file, and blank while it is on its way");
+  answer = false; A(page() === 1, "one that can't be had is said to be");
+  const plate = { width: 850, height: 1300 }; answer = plate; A(page() === 0 && drawn.includes(plate), "and is there as soon as the host has it");
+  h.softkey("MFD", h.softkeyLabels("MFD").indexOf("APR")); page(); A(asked.at(-1) === "IL19.PDF", "APR: the approach's");
+  let said = ""; try { h.registerCharts({ CHARTS: {}, image: "x" }); } catch (e) { said = e.message; } A(/image must be a function/.test(said), "a wrong image is an error"); h.destroy();
+}
 const apts = a.registerCharts(charts);
 A(apts.includes("KCDW"), "charts register (" + apts.join(",") + ")");
 a.render();

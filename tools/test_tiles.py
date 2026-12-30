@@ -163,4 +163,18 @@ with tempfile.TemporaryDirectory() as td:
     r = pub(tree("c", {"nav/x.json.gz": b"CHANGED",
                        "apt/KAAA.json.gz": b"map"}))
     assert r.returncode != 0 and "immutable" in r.stderr, r.stderr
+# An airspace is never cut: a cut edge would be drawn as a boundary that
+# isn't there. Each tile it touches has all of it, the same in each, so a
+# client that joins tiles can keep one; a tile it doesn't touch has none.
+with tempfile.TemporaryDirectory() as td:
+    pts = [{"id": f"P{w}{s}", "lat": s + 1, "lon": w + 1, "kind": "FIX"} for w in (-106, -104, -102) for s in (38, 40)]
+    ring = [-104.5, 39, -103.5, 39, -103.5, 40.5, -104.5, 40.5]; shelf = [-104.4, 39.2, -104.2, 39.2, -104.2, 39.4]
+    area = {"id": "KBBB", "name": "B", "cls": "B", "areas": [{"f": 0, "c": 10000, "r": ring}, {"f": 3000, "c": 10000, "r": shelf}]}
+    bt.build({"points": pts}, {"geo": {}, "airspace": [area]}, None, None, None, td, "2026-12-24")
+    got = {n: (read_gz(os.path.join(td, "nav", n)).get("map") or {}).get("airspace", []) for n in os.listdir(os.path.join(td, "nav"))}
+    for n in ("-106_38", "-104_38", "-106_40", "-104_40"):
+        assert got[n + ".json.gz"] == [area], (n, got[n + ".json.gz"])
+    for n in ("-102_38", "-102_40"):
+        assert got[n + ".json.gz"] == [], n
+
 print("ALL PASS (tiles publish)")
