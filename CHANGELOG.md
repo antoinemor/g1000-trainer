@@ -22,6 +22,9 @@ there. `addLegs` reads them from the FAA's file.
 LOW ALT beside the altimeter, 164 feet under the altitude at the FAF on an
 approach with vertical guidance, when terrain alerts are inhibited or out.
 
+The minimums start at 0 and go 10 feet at a time, on the approach loading page
+too, not digit by digit.
+
 ## 0.14.0 — 2026-12-30
 
 FAA data of cycle 2026-12-24. New cycles are fetched, checked and proposed
