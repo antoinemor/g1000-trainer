@@ -223,8 +223,12 @@ jobs:
       CYCLE: ${{ needs.update.outputs.cycle }}
       DTPP: ${{ needs.update.outputs.dtpp }}
     steps:
+      # Schedule builds main; a manual dispatch builds the dispatched
+      # ref, so a branch dry-run exercises that branch's pipeline
+      # (publish below stays gated to main).
       - uses: actions/checkout@v4
-        with: {ref: main}
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'main' || github.ref }}
       - name: Cache downloads (FAA, Natural Earth, USGS terrain/water tiles)
         uses: actions/cache@v4
         with:
@@ -233,8 +237,12 @@ jobs:
             ${{ runner.temp }}/mapdata
             ${{ runner.temp }}/terrain
             ${{ runner.temp }}/water
-          key: us-tiles-${{ env.CYCLE }}
-          restore-keys: us-tiles-
+          # v2: the pre-water cache exact-hits by cycle and would
+          # never save the water tiles fetched into it.
+          key: us-tiles-v2-${{ env.CYCLE }}
+          restore-keys: |
+            us-tiles-v2-
+            us-tiles-
       - name: Build US datasets
         run: |
           set -e

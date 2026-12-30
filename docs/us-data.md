@@ -159,9 +159,17 @@ update (or manually with the `tiles` dispatch input):
    outlines (USGS 3DHP FeatureServer, 6-wide with retries; a tile
    that fails is skipped with a warning and the shell falls back to
    the wet mask there, but more than a tenth failing refuses the
-   publish). First run queries every nav tile (~5 s a tile sampled,
-   so of the order of ten minutes 6-wide); after that the cache
-   holds them and a cycle fetches only new tiles.
+   publish; `build_tiles.py` repeats that coverage gate against the
+   nav tiles actually emitted, refuses a missing `--water-dir`, and
+   does not publish stale cached tiles outside the nav set). First
+   run queries every nav tile (~5 s a tile sampled, so of the order
+   of ten minutes 6-wide); after that the cache holds them and a
+   cycle fetches only new tiles. The download cache key is
+   `us-tiles-v2-<cycle>`: the pre-water cache exact-hit by cycle and
+   would never have saved water tiles fetched into it. A manual
+   dispatch builds the dispatched ref (publish stays gated to main),
+   so a branch dry-run exercises that branch's pipeline end to end
+   without publishing.
 6. `tools/publish_tiles.sh` — force-push the tree as a single root
    commit to the `data-tiles` branch (new + previous cycle,
    `manifest-latest.json` flipped in the same atomic push; a cycle

@@ -392,17 +392,38 @@ def build(nav, map_data, obstacles, terrain_dir, charts_dir, out, cycle, tree_na
     # for the cycle stamp. Validated enough that a truncated download
     # fails the build instead of publishing rings a shell cannot decode.
     water_tiles = []
-    if water_dir and os.path.isdir(water_dir):
+    if water_dir:
+        # Given a water dir, it must be there and cover the nav tiles:
+        # publishing a tree whose water silently vanished (empty cache,
+        # wrong path) would regress every lake to wet-mask blobs. The
+        # fetch tool already refuses >10% failures; this is the same
+        # gate at publish time, against the tiles actually emitted.
+        if not os.path.isdir(water_dir):
+            raise SystemExit(f"water dir {water_dir} does not exist")
+        nav_names = {tile_name(w, s) for w, s in by_tile}
         for name in sorted(os.listdir(water_dir)):
             if not name.endswith(".json"):
                 continue
             stem = name[:-5]
             if not re.fullmatch(r"-?\d+_-?\d+", stem):
                 raise SystemExit(f"water {name}: not a tile name")
+            if stem not in nav_names:
+                # Stale cache from a previous cycle's tile set: not
+                # published, so the index never lists a tile no nav
+                # block will ask for.
+                print(f"warning: water {name} is not a nav tile; skipped",
+                      file=sys.stderr)
+                continue
             d = json.load(open(os.path.join(water_dir, name)))
             west, south = (int(v) for v in stem.split("_"))
             if d.get("west") != west or d.get("south") != south:
                 raise SystemExit(f"water {name}: west/south do not match")
+            if not (isinstance(d.get("pad"), (int, float))
+                    and isinstance(d.get("unit"), (int, float))
+                    and d["pad"] >= 0 and d["unit"] > 0):
+                raise SystemExit(f"water {name}: no pad/unit")
+            # Decoded deltas must stay inside the padded box.
+            span = round((TILE + 2 * d["pad"]) / d["unit"])
             for key in ("sea", "lakes"):
                 rings = d.get(key)
                 if not isinstance(rings, list) or any(
@@ -410,12 +431,21 @@ def build(nav, map_data, obstacles, terrain_dir, charts_dir, out, cycle, tree_na
                         or any(not isinstance(v, int) or isinstance(v, bool)
                                for v in r) for r in rings):
                     raise SystemExit(f"water {name}: {key} is not delta rings")
-            if not (isinstance(d.get("pad"), (int, float))
-                    and isinstance(d.get("unit"), (int, float))):
-                raise SystemExit(f"water {name}: no pad/unit")
+                for r in rings:
+                    x = y = 0
+                    for i in range(0, len(r), 2):
+                        x += r[i]; y += r[i + 1]
+                        if not (0 <= x <= span and 0 <= y <= span):
+                            raise SystemExit(
+                                f"water {name}: {key} ring leaves the tile")
             tree.write_json_gz(f"water/{stem}.json.gz",
                                {**d, "cycle": cycle})
             water_tiles.append(stem)
+        if len(water_tiles) < 0.9 * len(nav_names):
+            raise SystemExit(
+                f"water covers {len(water_tiles)}/{len(nav_names)} nav "
+                "tiles; refusing to publish a water tree with holes "
+                "that big")
     chart_airports = []
     if charts_dir and os.path.isdir(charts_dir):
         for name in sorted(os.listdir(charts_dir)):
