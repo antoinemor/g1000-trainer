@@ -1085,6 +1085,70 @@ function leanStep(){ const e=S.engine;if(!e.assist){if(!acft().eisFull&&S.mfd.ei
   if(v>(e.leanMax[i]??-1e9)){e.leanMax[i]=v;e.leanMaxMix[i]=m;}
   else if(m<(e.leanMaxMix[i]??1)-0.01&&v<=e.leanMax[i]-3){
    e.peaks[i]=e.leanMax[i];e.peakOrder.push(i);e.cyl=i;e.leanPeak=e.peaks[i];} }); }
+
+// --- Instructor slew (web chrome; not a G1000 function): place the
+// airplane at a named point / lat-lon / runway / preset, level, at a
+// chosen altitude, heading and IAS, with the throttle set to hold
+// roughly that speed so it does not immediately surge or decay.
+function slewThrottleFor(tas){ let best=S.throttle,bd=1e9;const keep=S.throttle;
+ for(let t=0;t<=1.001;t+=0.02){S.throttle=t;const d=Math.abs(engineState().tas-tas);
+  if(d<bd){bd=d;best=t;}} S.throttle=keep;return best; }
+function slewTo(o){ if(!o||!isFinite(o.lat)||!isFinite(o.lon))return null;
+ const alt=o.alt!=null?clamp(o.alt,-1000,20000):S.alt,
+  hdg=o.hdg!=null?wrap360(o.hdg)||360:S.hdg,ias=o.ias!=null?clamp(o.ias,0,200):S.ias;
+ Object.assign(S,{lat:clamp(o.lat,-89,89),lon:((o.lon+540)%360)-180,
+  alt,altTrue:alt-baroOffset(),hdg,trk:hdg,hdgBug:hdg,demoHdg:hdg,
+  altBug:Math.round(alt/100)*100,demoAlt:alt,pitch:ias>40?2:0,roll:0,vs:0,ail:0,ele:0});
+ _altIndSeen=S.alt;
+ const sigma=Math.max(densityRatio(),0.2);S.tas=ias/Math.sqrt(sigma);S.ias=ias;S.gs=S.tas;
+ if(o.throttle!=null)S.throttle=clamp(o.throttle,0,1);
+ else if(o.ias!=null)S.throttle=slewThrottleFor(S.tas);
+ S.gps.lat=S.lat;S.gps.lon=S.lon;_seq={};
+ if(S.mfd){S.mfd.panX=0;S.mfd.panY=0;}
+ if(S.pfd){S.pfd.insetPanX=0;S.pfd.insetPanY=0;}
+ return{lat:S.lat,lon:S.lon,alt:S.alt,hdg:S.hdg,ias:S.ias,label:o.label||""}; }
+function slewNamed(id,o={}){ const w=wpt(String(id||"").trim().toUpperCase());
+ if(!w)return null;
+ return slewTo({lat:w.lat,lon:w.lon,label:identOf(w.id),
+  alt:o.alt!=null?o.alt:(w.kind==="APT"&&w.elev!=null?w.elev+1000:undefined),
+  hdg:o.hdg,ias:o.ias!=null?o.ias:105}); }
+function parseLatLon(txt){ const m=String(txt||"").trim().toUpperCase()
+  .match(/^(-?\d+(?:\.\d+)?)\s*([NS])?[,\s]+(-?\d+(?:\.\d+)?)\s*([EW])?$/);
+ if(!m)return null;let lat=+m[1],lon=+m[3];
+ if(m[2]==="S")lat=-Math.abs(lat);if(m[4]==="W")lon=-Math.abs(lon);
+ if(Math.abs(lat)>90||Math.abs(lon)>180)return null;return{lat,lon}; }
+// Runway lineup: threshold end from the airport's runway endpoints
+// (NASR rwys: [name,length,width,surface,lights,endA,endB]); heading
+// from the runway number, altitude field elevation, stopped.
+function slewRunway(aptId,rwyId){ const w=wpt(String(aptId||"").trim().toUpperCase());
+ if(!w||w.kind!=="APT")return null;const want=String(rwyId||"").trim().toUpperCase();
+ const ends=(w.rwys||[]).flatMap(r=>{const[a,b]=r[0].split("/");
+  return[{id:a,pt:r[5]},{id:b,pt:r[6]}];});
+ const e=ends.find(x=>x.id===want)||ends[0];if(!e||!e.pt)return null;
+ const num=parseInt(e.id,10);if(!num)return null;
+ return slewTo({lat:e.pt[0],lon:e.pt[1],alt:w.elev??0,hdg:num*10,ias:0,
+  throttle:0,label:identOf(w.id)+" RWY "+e.id}); }
+const slewDest=()=>{const L=aprLoaded();if(L&&wpt(L.apt))return wpt(L.apt);
+ const last=S.fpl[S.fpl.length-1],w=last&&wpt(last);
+ return w&&w.kind==="APT"?w:wpt(S.procAirport)||(nearestApt()[0]||{}).wpt||nearestApt()[0];};
+function slewPreset(name){ const apt=slewDest(),L=aprLoaded();
+ if(name==="cruise")return slewTo({lat:S.lat,lon:S.lon,alt:6500,ias:120,label:"Cruise"});
+ if(!apt)return null;const elev=apt.elev??0;
+ if(name==="faf"||name==="missed"){
+  const course=L?finalCourse():(apt.rwyTrue!=null?wrap360(apt.rwyTrue-S.magvar):360);
+  const faf=L&&wpt(L.faf),map=L&&(wpt(S.fpl[L.mapIdx])||wpt(L.apt));
+  if(name==="missed"){const at=map||apt;
+   const r=slewTo({lat:at.lat,lon:at.lon,alt:elev+500,hdg:course,ias:90,label:"Missed"});
+   if(L&&L.missed&&L.missed.length)procMissed();return r;}
+  const at=faf?destPt(faf,course+180,1):destPt(apt,course+180,5);
+  const alt=(L&&pubAlt(fafIdx())&&pubAlt(fafIdx()).v)||elev+1500;
+  return slewTo({lat:at.lat,lon:at.lon,alt,hdg:course,ias:90,label:"FAF"}); }
+ if(name==="downwind"){ const course=apt.rwyTrue!=null?wrap360(apt.rwyTrue-S.magvar):360;
+  const abeam=destPt(apt,course+90,1);
+  return slewTo({lat:abeam.lat,lon:abeam.lon,alt:elev+1000,hdg:course+180,ias:90,label:"Downwind "+identOf(apt.id)}); }
+ if(name==="hold"){ const d=activeDest()||apt;
+  return slewTo({lat:d.lat,lon:d.lon,alt:Math.round(S.alt/500)*500,ias:100,label:"Hold "+identOf(d.id||apt.id)}); }
+ return null; }
 let _acc=0,_wob=0;
 function stepSim(dt){ _acc+=dt; const h=1/40; let n=0;
  while(_acc>=h&&n<10){ _acc-=h; n++;

@@ -2,6 +2,8 @@
 
 ## Next
 
+Instructor slew: reposition to a named fix/airport (altitude, heading, IAS), lat/lon, a runway threshold lineup, or FAF/downwind/hold/cruise/missed presets, from the instructor panel.
+
 The altitudes of class B, C and D are no longer printed on the maps: the unit
 does not. They are under the map pointer and on the nearest airspaces page.
 
