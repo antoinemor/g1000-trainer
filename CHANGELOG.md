@@ -40,6 +40,13 @@ A VOR's needle, TO/FROM, bearing pointer and CRS push go by the station's own
 alignment, as its radials do [AIM 1-1-3; ARINC 424-18 5.66]: Sparta's are at 11°W.
 A charted radial now centers on the charted course, whatever the variation is today.
 
+DME arcs and RF legs are curves [guide p. 139, 465, 478]. They were straight lines
+between their ends, miles inside the arc on a long one. The course, crosstrack, distance
+to go, turns, autopilot, maps and the pathway of synthetic vision follow the arc, and the
+status box has its left or right arc symbol. No switch to the localizer until the arc is
+done. `arcs` in a procedure: `[from, to, lat, lon, NM, "R"]`. The importer writes them;
+the bundled region has none, the US tiles get theirs with their next build.
+
 ## 0.15.0 — 2026-12-30
 
 ### Flying
