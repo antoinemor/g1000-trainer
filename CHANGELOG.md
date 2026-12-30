@@ -119,6 +119,46 @@ FAA has mapped them, and runways to scale at every airport, their
 displaced thresholds too. SAFETAXI in Map
 Setup, 3 NM by default. `setNavData({ airportMaps })` takes a host's own.
 
+The 182T LEAN page has its fuel scale, the vacuum gauge its own, and the 172S
+green arc steps at different altitudes up and down. The airspeed tape begins at
+20 knots, and a turn past 4 degrees a second has an arrowhead. Full tanks read
+24 or 35 gallons, short of F, with red under one. LEAN selects the hottest
+cylinder, and CYL SLCT is subdued while one is too hot or with ASSIST. LEAN and
+SYSTEM give way to ENGINE when a limit is passed.
+
+Marker beacons, where the FAA has them: O, M and I beside the altimeter, MKR/MUTE
+and HI SENS. A COM MIC key has its own receiver alone, the DME key only opens and
+closes its window, and a transponder code is active 5 seconds after its last
+digit. Without air data the transponder keeps its mode.
+
+The checklist page is as in the guide: one checklist at a time, numbered, dots to
+the action at the right, GO TO NEXT CHECKLIST? in its own box. GROUP and
+CHECKLIST have their lists, EMERGCY lets the pilot choose, and EXIT goes back to
+the page before. SHW CHRT shows the destination's chart or that it has none, and
+INFO-1 does nothing on the airport diagram.
+
+The Terrain page is its own, as in the guide: heading up without the basemap,
+rings or a 120 degree ARC from 1 to 200 NM, the GPS altitude, VIEW and INHIBIT,
+and aviation data from its menu. TAWS-B can take the place of Terrain-SVS, from
+the Instructor panel: PULL UP and cautions for terrain and obstacles ahead, a
+high descent rate, a descent short of the destination and sinking after takeoff,
+and its test. The annunciations have the guide's colors, on the Navigation Map
+too. Without a GPS position terrain colors and obstacles go, and the icons are
+crossed out.
+
+Every departure, arrival, approach and missed approach in the data was flown on
+the autopilot, in calm air and in wind. What that turned up:
+the glideslope and the glidepath are followed once they are reached, not half a
+scale before, so the FAF is no longer crossed low, and with the wind taken into
+account. There is no glideslope behind the runway. Another roll mode takes it away.
+GPS steering is back on its course sooner after an overshoot, so holds in a
+crosswind come over their fix. Where the plan turns back the way it came, the
+waypoint is flown over first; the airplane circled. The procedure turns of KPOU
+VOR 24 and N40 VOR 07 are flown and shown; they were left out. A missed approach
+heading along its course, as at KABE, no longer goes on for ever. A plan with a
+departure or an arrival can be inverted; it stopped the simulation. One waypoint
+alone is no leg to fly.
+
 ## 0.14.0 — 2026-12-30
 
 FAA data of cycle 2026-12-24. New cycles are fetched, checked and proposed
@@ -173,33 +213,6 @@ works, without dependencies, and `build-demo.mjs --weather-server=URL` builds
 a trainer page that reads it.
 
 VAPP tracks a VOR closer than VOR does.
-
-The 182T LEAN page has its fuel scale, the vacuum gauge its own, and the 172S
-green arc steps at different altitudes up and down. The airspeed tape begins at
-20 knots, and a turn past 4 degrees a second has an arrowhead. Full tanks read
-24 or 35 gallons, short of F, with red under one. LEAN selects the hottest
-cylinder, and CYL SLCT is subdued while one is too hot or with ASSIST. LEAN and
-SYSTEM give way to ENGINE when a limit is passed.
-
-Marker beacons, where the FAA has them: O, M and I beside the altimeter, MKR/MUTE
-and HI SENS. A COM MIC key has its own receiver alone, the DME key only opens and
-closes its window, and a transponder code is active 5 seconds after its last
-digit. Without air data the transponder keeps its mode.
-
-The checklist page is as in the guide: one checklist at a time, numbered, dots to
-the action at the right, GO TO NEXT CHECKLIST? in its own box. GROUP and
-CHECKLIST have their lists, EMERGCY lets the pilot choose, and EXIT goes back to
-the page before. SHW CHRT shows the destination's chart or that it has none, and
-INFO-1 does nothing on the airport diagram.
-
-The Terrain page is its own, as in the guide: heading up without the basemap,
-rings or a 120 degree ARC from 1 to 200 NM, the GPS altitude, VIEW and INHIBIT,
-and aviation data from its menu. TAWS-B can take the place of Terrain-SVS, from
-the Instructor panel: PULL UP and cautions for terrain and obstacles ahead, a
-high descent rate, a descent short of the destination and sinking after takeoff,
-and its test. The annunciations have the guide's colors, on the Navigation Map
-too. Without a GPS position terrain colors and obstacles go, and the icons are
-crossed out.
 
 An approach is previewed to its end: the altitude after the runway, the
 missed approach and its hold.

@@ -139,20 +139,22 @@ function directTo(c,x,y,col){
 function navParts(d){ const L=aprLoaded(),i=S.fplActive,hold=S.hold&&S.hold.active,vtf=S.proc.vtf&&L,o=obsCourse(),from=!o&&!S.directTo&&!vtf&&!hold&&i+1<S.fpl.length?i:-1,to=S.fpl.indexOf(d.par||d.id,from<0?0:from+1),parts=[];
  const name=(id,k)=>{parts.push([id+(ptkAt(k)&&!/-p$/.test(id)?"-p":""),20]);if(legRole(k))parts.push([legRole(k),14]);};
  if(from>=0)name(S.fpl[from],from); if(o&&o.on)parts.push(["obs",20],[navAng((o.crs)),20]); // and a Direct-to after it [guide Fig 2-26]
- parts.push([hold?"HOLD":o&&o.on?"ARROW":o?"DTO":vtf?"vtf":from>=0?"ARROW":"DTO",0]);name(d.id,to); return parts; }
+ parts.push([hold?S.hold.pt!=null?"PT":"HOLD":o&&o.on?"ARROW":o?"DTO":vtf?"vtf":from>=0?"ARROW":"DTO",0]);name(d.id,to); return parts; }
 function drawNavStatus(c,d,dis,brg){
  LN(c,542.5,0,542.5,27,C.w,1);
  const km=S.setup.disSpd==="KM/KPH";
  const turn=turnPrompt();
  if(turn){const tw=txtW(c,turn,17);rect(c,403-Math.min(136,tw/2+6),3,Math.min(272,tw+12),22,C.w);txt(c,turn,403,14.5,17,C.blk,"c");} // [guide Fig 5-122]
  else if(d){const parts=navParts(d);
-  const wide=([t,p])=>p?txtW(c,t,p):t==="vtf"?txtW(c,t,17):t==="HOLD"?34:t==="DTO"?23:25;
+  const wide=([t,p])=>p?txtW(c,t,p):t==="vtf"?txtW(c,t,17):t==="HOLD"||t==="PT"?34:t==="DTO"?23:25;
   let x=Math.round(403-(parts.reduce((s,p)=>s+wide(p)+7,0)-7)/2);
   for(const p of parts){const[t,pix]=p,w=wide(p);
    if(pix)txt(c,t,x,pix===20?14:17,pix,C.mag);
    else if(t==="vtf")txt(c,t,x,15,17,C.mag);
    else if(t==="HOLD"){const s=S.hold.turn==="LEFT"?-1:1,y=14-6*s; // the inbound line with its fix, the turns below it to the right, above it to the left [guide p. 139]
     LN(c,x,y,x+34,y,C.mag,2);c.beginPath();c.moveTo(x+8,y);c.quadraticCurveTo(x+1,y+6*s,x+8,y+12*s);c.lineTo(x+26,y+12*s);c.quadraticCurveTo(x+33,y+6*s,x+26,y);c.stroke();c.fillStyle=C.blk;c.beginPath();c.arc(x+25,y,2.5,0,7);c.fill();c.stroke();}
+   else if(t==="PT"){const s=S.hold.turn==="LEFT"?-1:1,y=14+6*s; // out from the fix, up and around to the right, down and around to the left [guide p. 139]
+    LN(c,x,y,x+34,y,C.mag,2);c.beginPath();c.moveTo(x+17,y);c.lineTo(x+24,y-9*s);c.quadraticCurveTo(x+29,y-14*s,x+31,y-8*s);c.quadraticCurveTo(x+32,y-3*s,x+28,y);c.stroke();c.fillStyle=C.blk;c.beginPath();c.arc(x+5,y,2.5,0,7);c.fill();c.stroke();}
    else if(t==="DTO")directTo(c,x,14.5,C.mag);
    else{rect(c,x,12,18,5,C.mag);poly(c,[[x+18,8],[x+25,14.5],[x+18,21]],C.mag);}
    x+=Math.ceil(w)+7;}}
@@ -831,7 +833,7 @@ const PFD_SOFT=[ // oracle-verified Dec 20 2026
 const eisKeys=()=>reversion()&&!!S.pfd.eisKeys&&!!S.mfd.eis&&!acft().eisFull;
 function pfdSoftLabels(){ if(eisKeys())return[...mfdSoftLabels().slice(0,11),alertKey()];
  let labs=[...(PFD_SOFT[S.pfdSoft]||PFD_SOFT[0])]; if(S.pfdSoft===0&&reversion()&&!acft().eisFull)labs[0]="ENGINE";
- if(S.pfdSoft===0&&(obsLabel()==="SUSP"||(S.hold&&S.hold.active)))labs=labs.map(l=>l==="OBS"?"SUSP":l);
+ if(S.pfdSoft===0&&(obsLabel()==="SUSP"||S.hold&&S.hold.active&&S.hold.pt==null))labs=labs.map(l=>l==="OBS"?"SUSP":l);
  labs[11]=alertKey(); // until acknowledged, then ALERTS again [guide p. 73, 575, 590]
  if(S.pfdSoft===1&&S.pfd.insetLayers.TRAFFIC)labs[3]="TRFC-"+S.pfd.insetLayers.TRAFFIC; // [guide Fig 1-16]
  if(S.pfdSoft===1)labs[1]=declutterLabel();
@@ -986,7 +988,7 @@ function drawPlanWindow(c){const y=pfdWin(c,"FLIGHT PLAN"),L=aprLoaded(),rows=fp
  txt(c,"DTK",WIN.x+204,y+56.5,14,C.w,"r");txt(c,"DIS",WIN.x+284,y+56.5,14,C.w,"r");
  const cur=fplAt(),first=clamp(cur-n+2,0,Math.max(rows.length-n,0));
  rows.slice(first,first+n).forEach((r,i)=>{const yy=at(i),on=S.pfd.fplCursorOn&&first+i===cur,x=27+8*(r.ind||0);
-  if(r.type==="hold"){winVal(c,"HOLD",37,yy,{on});winVal(c,navAng((r.course)),205,yy,{align:"r"});return winVal(c,S.hold&&S.hold.active&&S.hold.idx===r.of?U.dis(distNm(S,wpt(S.hold.fix)||S)):r.mode==="DIST"?U.dis(r.len):holdTime(r.len),284,yy,{align:"r"});}
+  if(r.type==="hold"){winVal(c,r.label,37,yy,{on});winVal(c,navAng((r.course)),205,yy,{align:"r"});return winVal(c,S.hold&&S.hold.active&&S.hold.idx===r.of?U.dis(distNm(S,wpt(S.hold.fix)||S)):r.mode==="DIST"?U.dis(r.len):holdTime(r.len),284,yy,{align:"r"});}
   if(r.type==="header"){let x0=17;titleParts(r.label).forEach((s,k)=>{const pix=k===1?12:17,w=txtW(c,s,pix);if(on)rect(c,WIN.x+x0-2,yy-9,w+4,19,C.cyn);txt(c,s,WIN.x+x0,yy+(k===1?2:0),pix,on?C.blk:C.w);x0+=w+(k?3:0);});return;} // section titles white
   if(r.type==="blank")return winVal(c,"_____",x,yy,{on,w:120});
   const st=legShown(r),[id0,ofs]=idParts(r.id);winVal(c,id0+(ptkAt(r.idx)?"-p":""),x,yy,{on:on&&!(S.num&&S.num.key==="atk"),w:120});if(ofs)txt(c,ofs,WIN.x+x+5+txtW(c,id0,17),yy+1.5,14,on?C.blk:C.cyn);
