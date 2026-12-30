@@ -46,9 +46,12 @@ a.setFlightPlan(
 a.setState({ lat: 40.83, lon: -74.36, alt: 828, hdg: 43, trk: 43, pitch: 0, roll: 2, ias: 89, tas: 89, gs: 89, vs: -450 });
 A(a.state.fpl.join() === "KWITE,HOSBE,KMMU" && a.state.fplActive === 1, "coordinate flight plan registered");
 A(a.state.altTrue === 828, "altTrue defaults from alt");
-A(a.state.crs === 206, "flight plan sets the course pointer to the DTK (" + a.state.crs + ")");
+A(a.state.crs === 205, "flight plan sets the course pointer to the DTK (" + a.state.crs + ")");
 a.setState({ magvar: 5 }); a.setFlightPlan(["KCDW", "KMMU"]); const east = a.state.crs; a.setState({ magvar: -13 }); a.setFlightPlan(["KCDW", "KMMU"]);
 A(a.state.crs - east === 18, "variation set by the host");
+a.setState({ lat: 33.68, lon: -117.87 }); A(a.state.magvar === -13, "and kept, wherever the airplane goes");
+a.setState({ magvar: null }); A(a.state.magvar > 10.8 && a.state.magvar < 11.6, "null: the model's where it is, " + a.state.magvar.toFixed(1));
+a.setState({ lat: 40.83, lon: -74.36 }); A(a.state.magvar < -12 && a.state.magvar > -12.7, "and it follows");
 a.setFlightPlan(["KWITE", "HOSBE", "KMMU"], { activeLeg: 1 });
 a.setState({ crs: 200 }); a.knob("CRS", 5);
 A(a.state.crs === 200, "host crs kept, CRS knob leaves the GPS DTK alone");
@@ -397,9 +400,9 @@ A(typeof globalThis.S === "undefined" && typeof globalThis.drawPFD === "undefine
   S.pfd.insetRangeIdx = 17; // 30 NM
   A(leg("#FF00FF") === "121,567,121,528", "30 NM: a third of that");
   S.pfd.insetRangeIdx = 14; S.mfd.orient = "TRK-UP";
-  A(leg("#FF00FF") === "185,597,70,570", "turned as the Navigation Map is, 090 magnetic up [guide p. 141]: " + leg("#FF00FF"));
+  A(leg("#FF00FF") === "185,596,70,570", "turned as the Navigation Map is, 090 magnetic up [guide p. 141]: " + leg("#FF00FF"));
   S.mfd.panX = 50; S.pfd.insetPanY = 10;
-  A(leg("#FF00FF") === "185,607,70,580", "moved by its own joystick, not by the MFD's");
+  A(leg("#FF00FF") === "185,606,70,580", "moved by its own joystick, not by the MFD's: " + leg("#FF00FF"));
   A(drawn.some(([k, , , x, y, w]) => k === "strokeRect" && x === 86.5 && y === 662.5 && w === 86), "the ISA box, beside the OAT; the declutter level is in the softkey only [guide Fig 2-30, p. 156]");
 }
 
