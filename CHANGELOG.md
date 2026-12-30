@@ -41,6 +41,9 @@ Stored flight plans: Load Airway shows its page, altitudes are not kept, the
 catalog has the safe altitude, an import says what was left out, and an export's
 name can be changed. Distances are in whole miles from 100.
 
+Engine readouts, pointers and labels turn yellow or red with what is wrong;
+the red ones flash.
+
 ## 0.14.0 — 2026-12-30
 
 FAA data of cycle 2026-12-24. New cycles are fetched, checked and proposed
