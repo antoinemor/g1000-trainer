@@ -2,6 +2,12 @@
 
 ## Next
 
+The wing-flap selector carries its extension limits beside the
+detents, as the Cessna placard does: shaded bands between the labels
+and the slot, each with the KIAS limit for extending to the detent
+below it (182T 140/120/100, 172S 110 then 85 to FULL, DA40 108/91).
+
+
 The R in a restricted (private) airport's map symbol is centred in
 the disc and sized to fit inside it, on the legacy and Perspective+
 maps. It was drawn below centre at a size that spilled out of the

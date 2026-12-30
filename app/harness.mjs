@@ -4447,6 +4447,12 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
   A(JSON.stringify(api.flapPositions().map(q=>[q.deg,q.label,q.vfe,q.stall]))===JSON.stringify(want[ac]),
    ac+" flap detents/Vfe/stall "+api.flapPositions().map(q=>q.label+"/"+q.vfe+"/"+q.stall).join(" "));
   A(api.flapCfg().kind===(ac==="DA40"?"diamond":"cessna"),ac+" selector kind "+api.flapCfg().kind);
+  // Extension-limit bands beside the detents: each band carries the
+  // Vfe of the detent it extends to; equal limits merge (172S 85).
+  const wantBands={"172S":[[110,0,10],[85,10,30]],"182T":[[140,0,10],[120,10,20],[100,20,30]],
+   "DA40":[[108,0,20],[91,20,42]]};
+  A(JSON.stringify(api.flapLimitBands().map(b=>[b.vfe,b.fromDeg,b.toDeg]))===JSON.stringify(wantBands[ac]),
+   ac+" flap extension-limit bands "+api.flapLimitBands().map(b=>b.vfe+" "+b.fromDeg+"-"+b.toDeg).join(" "));
   // Selector snaps, surfaces travel, stall/Vfe follow the surfaces.
   const full=want[ac].at(-1)[0]; api.setFlaps(full-3);
   A(S.flaps===full&&S.flapPos===0,ac+" selector snaps to FULL/LDG, surfaces still up");
