@@ -151,6 +151,15 @@ CHECKLIST have their lists, EMERGCY lets the pilot choose, and EXIT goes back to
 the page before. SHW CHRT shows the destination's chart or that it has none, and
 INFO-1 does nothing on the airport diagram.
 
+The Terrain page is its own, as in the guide: heading up without the basemap,
+rings or a 120 degree ARC from 1 to 200 NM, the GPS altitude, VIEW and INHIBIT,
+and aviation data from its menu. TAWS-B can take the place of Terrain-SVS, from
+the Instructor panel: PULL UP and cautions for terrain and obstacles ahead, a
+high descent rate, a descent short of the destination and sinking after takeoff,
+and its test. The annunciations have the guide's colors, on the Navigation Map
+too. Without a GPS position terrain colors and obstacles go, and the icons are
+crossed out.
+
 An approach is previewed to its end: the altitude after the runway, the
 missed approach and its hold.
 

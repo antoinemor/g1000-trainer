@@ -797,7 +797,7 @@ function openPageMenu(){ if(S.mfd.menu){S.mfd.menu=null;return;}
  else if(p==="WPTUSR"){items=USR_MENU;disabled=usrMenuDim();}
  else if(WPT_KIND[p])items=["No Options"]; // the guide shows no menu for these [U]
  else if(p==="PROC"&&S.proc.view==="load"&&S.proc.kind==="APR"&&S.proc.into==null&&procSel())items=["Load & Activate Approach"]; // [guide p. 245]
- else if(p==="TERRAIN"&&svt.state!=="none")items=[S.terInh?"Enable Terrain-SVS":"Inhibit Terrain-SVS"]; // [guide p. 387]
+ else if(p==="TERRAIN"){const n=terSys();items=[...n.ann?[(S.terInh?"Enable ":"Inhibit ")+n.name]:[],S.mfd.terView==="ARC"?"View 360\u00B0":"View Arc",(S.mfd.terAv?"Hide":"Show")+" Aviation Data",...S.tawsB&&n.ann?["Test TAWS System"]:[]];disabled=S.gs>30?["Test TAWS System"]:[];} // [guide p. 383-387, 393, 400]
  else if(auxMenu(p)){const[l,off]=auxMenu(p);items=l;disabled=off||[];}
  else if(p==="TRAFFIC"){const m=mfdSoftInit(),alt={BELOW:"Below",NORMAL:"Normal",ABOVE:"Above"}[m.trafficAlt]||"Unrestricted"; // [guide Fig 6-167]
   items=[m.trafficMode==="OPERATE"?"Standby Mode":"Operate Mode",m.trafficId?"Hide Flight IDs":"Show Flight IDs","Test Mode","Below","Normal","Above","Unrestricted"];
@@ -866,7 +866,10 @@ function menuChoose(){ const m=S.mfd.menu; if(!m)return; const it=m.items[m.idx]
  else if(S.mfd.page==="FPLCAT"&&/port F/.test(it))catDo(it[0]==="I"?"IMPORT":"EXPORT");
  else if(S.mfd.page==="FPLCAT")catDo({A:"ACTIVE",I:"INVERT",E:"EDIT",C:it[1]==="r"?"NEW":"COPY",D:it==="Delete All"?"ALL":"DELETE"}[it[0]]);
  else if(it==="Load & Activate Approach"){S.mfd.menu=null;Object.assign(S.proc,{stage:4,shut:true});S.procCursor=1;rightKey("ENT");}
- else if(it.endsWith("Terrain-SVS")){S.terInh=!S.terInh;S.terAlert=null;}
+ else if(/^(Enable|Inhibit) T/.test(it)){S.terInh=!S.terInh;S.terAlert=null;}
+ else if(/^View (Arc|360)/.test(it))S.mfd.terView=it==="View Arc"?"ARC":"360";
+ else if(it.endsWith("Aviation Data"))S.mfd.terAv=!S.mfd.terAv;
+ else if(it==="Test TAWS System")S.terTest=S.time;
  else if(it==="Direct-To")openDtoWindow();
  else if(it==="Load Approach"){const r=wptRows(S.mfd.page),t=r[S.wptCursor%Math.max(r.length,1)];loadAprAt(t&&t.id,S.mfd.nrstApr);}
  else if(nrstMenuDo(it)){}
@@ -1114,6 +1117,8 @@ function mfdSoftkey(i){ { const labels=mfdSoftLabels(); const lb=labels[i]; if(!
   else if(S.mfdSoft===1&&(lb==="AIRWAYS"||lb.startsWith("AIRWY"))){
    m.airwy=(m.airwy+1)%4; m.layers.AIRWAYS=m.airwy>0; }
   else if(lb==="INHIBIT"){S.terInh=!S.terInh;S.terAlert=null;}
+  else if(page==="TERRAIN"&&lb==="VIEW")S.mfdSoft=30;
+  else if(page==="TERRAIN"&&(lb==="360"||lb==="ARC"))m.terView=lb;
   else if(S.mfdSoft===1&&["TRAFFIC","TOPO","TERRAIN","STRMSCP","NEXRAD","XM LTNG","METAR","RADAR"].includes(lb)){
    layerSet(m.layers,lb,!m.layers[lb]);
    if(lb==="TOPO")mapCfg().topoData=m.layers.TOPO; } // same setting as Map Setup TOPO DATA [guide]

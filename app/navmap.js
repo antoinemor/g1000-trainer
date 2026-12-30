@@ -15,7 +15,7 @@ const inkLine=(c,col,w,path)=>{for(const[k,l]of[[C.blk,w+2],[col,w]]){c.strokeSt
 function mapRangeBox(c,right,bottom,nm){ const[num,unit]=mapRangeText(nm),glass=nm<=3?22:0,w=Math.max(txtW(c,String(num),17)+txtW(c,unit,14)+12,58)+glass,x=right-w-1,y=bottom-25;
  mapBox(c,x,y,w,24); if(glass){const gx=x+12,gy=y+10;LN(c,gx+3,gy+3,gx+8,gy+8,"#C08040",3);c.beginPath();c.arc(gx,gy,5,0,7);c.fillStyle="#80C0FF";c.fill();c.strokeStyle=C.w;c.lineWidth=1.5;c.stroke();}
  txt(c,unit,right-6,y+14,14,C.cyn,"r");txt(c,String(num),right-6-txtW(c,unit,14),y+12.5,17,C.cyn,"r"); return x; }
-function drawTerrainIcon(c,x,y){ mapBox(c,x,y,32,24);poly(c,[[x+12,y+19],[x+19,y+5],[x+28,y+19]],"#EF461B",C.blk,1);poly(c,[[x+4,y+19],[x+10,y+10],[x+17,y+19]],"#FFE428",C.blk,1); } // terrain is on [guide Fig 6-107]
+function drawTerrainIcon(c,x,y){ mapBox(c,x,y,32,24);poly(c,[[x+12,y+19],[x+19,y+5],[x+28,y+19]],"#EF461B",C.blk,1);poly(c,[[x+4,y+19],[x+10,y+10],[x+17,y+19]],"#FFE428",C.blk,1);if(gpsLost())drawLostX(c,x,y); } // terrain is on [guide Fig 6-107]
 const TER_LEGEND=[110,66];
 function drawTerrainLegend(c,x,y){ const[w,h]=TER_LEGEND; mapBox(c,x,y,w,h); txt(c,"TERRAIN",x+w/2,y+12,14,C.w,"c");
  // One stack, a height on each border [guide p. 391, Fig 6-138]
@@ -209,7 +209,7 @@ function drawNavMap(c){
  const[mx,my,mw,mh]=navMapBox(),{cx,cy}=mapFrame(),box=[mx,my,mw,mh],R=mx+mw,B=my+mh,cfg=mapCfg(),m=mfdSoftInit(),page=m.page;
  const rangeNm=RANGE_STEPS[m.rangeIdx]||20;m.range=rangeNm;
  const scale=mapScale(),rot=rotForOrient(),ptr=ptrOn()&&!S.dtoWin&&!S.wpe,px0=cx+m.panX,py0=cy+m.panY; // a pan moves the map and the airplane together
- const ter=(m.layers.TERRAIN||page==="TERRAIN")&&rangeNm<=cfg.terrainRng,topoS=topoScaleOn(),panned=!!(m.panX||m.panY);
+ const ter=m.layers.TERRAIN&&rangeNm<=cfg.terrainRng,topoS=topoScaleOn(),panned=!!(m.panX||m.panY);
  const side=topoS?TOPO_SCALE_W:ter?TER_LEGEND[0]+1:0,up=my+(ptr?PTR_BOX_H:0),oriented=m.orient==="N-UP"||!panned; // no orientation nor wind while panned off north up [guide p. 142, 161]
  c.save();c.beginPath();c.rect(...box);c.clip();
  drawTerrain(c,...box,cx,cy,scale,rot);
@@ -217,7 +217,7 @@ function drawNavMap(c){
  const names=drawAirways(c,cx,cy,scale,rot,box,rangeNm);
  if(ptr)drawPtrAirspace(c,cx,cy,scale,rot);
  const ring=mh/4,keep=[...names,[R-99,up,R,up+29],[mx,up,mx+75,up+26],[R-side-94,B-27,R,B]];
- if(side)keep.push([R-side,B-(topoS?TOPO_SCALE_H:TER_LEGEND[1]),R,B]); if(ptr)keep.push([mx,my,R,up]);
+ if(side)keep.push([R-side,B-(topoS?TOPO_SCALE_H:TER_LEGEND[1]+TER_ANN_H),R,B]); if(ptr)keep.push([mx,my,R,up]);
  if(!noPos()&&cfg.navRing)for(let d=0;d<360;d+=30){const a=mapAng(d),x=px0+Math.cos(a)*.88*ring,y=py0+Math.sin(a)*.88*ring;keep.push([x-10,y-9,x+10,y+9]);}
  if(!noPos()&&profOn())drawProfPath(c,px0,py0,scale);
  drawMapSymbols(c,cx,cy,scale,box,keep);
@@ -237,10 +237,10 @@ function drawNavMap(c){
  if(ptr)drawPointer(c,cx,cy,scale,rot);
  if(m.layers.RADAR)txt(c,"RADAR (synthetic)",mx+10,B-12,12,C.cyn);
  if(topoS){const at=ptr&&ptrSpot().at;drawTopoScale(c,R-side,B-TOPO_SCALE_H,box,[cx,cy,scale,rot,m.panX,m.panY],at&&{ft:topoReady()&&svtIn(at)?svtGround(at):null});}
- else if(ter)drawTerrainLegend(c,R-side,B-TER_LEGEND[1]-1);
+ else if(ter){const A=terStatus()?TER_ANN_H:0;drawTerrainLegend(c,R-side,B-TER_LEGEND[1]-1-A);if(A)drawTerAnn(c,R-side,B-A-1,TER_LEGEND[0],A);} // its annunciation under it [guide Fig 6-134]
  {let x=mapRangeBox(c,R-side,B,rangeNm)-33;if(ter){drawTerrainIcon(c,x,B-25);x-=33;}if(m.layers.TRAFFIC)drawTrafficIcon(c,x,B-28);}
  if(oriented){mapBox(c,R-98,up+1,97,27);txt(c,ORIENT_TEXT[m.orient]||m.orient,R-50,up+15,14,C.w,"c");if(windShown())drawWindVector(c,R-100,up+1);}
- drawWxAges(c,wx,R-1,up+(oriented?28:0));if(wx.length&&wxSourceShort())txt(c,wxSourceShort(),mx+8,B-10,12,"#A0A4A6");if(page!=="TERRAIN")drawTfrBox(c,mx,up);
+ drawWxAges(c,wx,R-1,up+(oriented?28:0));if(wx.length&&wxSourceShort())txt(c,wxSourceShort(),mx+8,B-10,12,"#A0A4A6");drawTfrBox(c,mx,up);
  if(ptr){drawPtrMetar(c,cx+S.mfd.ptr[0],cy+S.mfd.ptr[1],[mx,up,R,B]);drawPtrBox(c,mx,my,mw);} drawNoGps(c,mx+mw/2,my+mh/2,20);
  c.restore();
  if(profOn())drawProfile(c);

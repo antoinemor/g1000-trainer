@@ -200,7 +200,7 @@ function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
  if(nrstMine(p))return L({1:"ENGINE",3:"MAP",...NRST_SOFT[p],12:"CHKLIST"});
  if(p==="WPTUSR")return L({1:"ENGINE",3:"MAP",5:"NEW",8:"DELETE",9:"RENAME",10:wptSt().hide?"SHW LST":"HIDE LST",12:"CHKLIST"}); // [guide Fig 5-45]; the label once hidden [U]
  if(p.startsWith("WPT"))return L({1:"ENGINE",3:"MAP",12:"CHKLIST"}); // [guide Fig 5-39 to 5-43]
- if(p==="TERRAIN"&&svt.state!=="none")return L({1:"ENGINE",3:"MAP",10:"INHIBIT",12:"CHKLIST"}); // [guide p. 387]; which key [U]
+ if(p==="TERRAIN")return S.mfdSoft===30?L({1:"ENGINE",3:"360",4:"ARC",11:"BACK",12:"CHKLIST"}):L({1:"ENGINE",3:"VIEW",5:terSys().key===null?"":"INHIBIT",12:"CHKLIST"}); // [guide Fig 6-131, 6-141]
  if(auxSoft(p))return L(auxSoft(p));
  if(p==="CHKLIST"){ // SYSTEM/CHECK/EXIT/EMERGCY [guide Fig 8-103];
   // CHECK<->UNCHECK dynamic; RETURN from emergency [p.578]
@@ -213,6 +213,7 @@ function mfdSoftLabels(){ const p=S.mfd.page,m=mfdSoftInit();
 const mfdSoftState=lb=>onUnit("MFD",()=>mfdSoftStateOf(lb)); // of the MFD's cursor
 function mfdSoftStateOf(lb){ const p=S.mfd.page,m=mfdSoftInit();
  if(lb==="INHIBIT")return S.terInh?"sel":"";
+ if(p==="TERRAIN"&&(lb==="360"||lb==="ARC"))return (S.mfd.terView||"360")===lb?"sel":"";
  if(lb==="CYL SLCT")return S.engine.assist||cylHot()?"dim":"";
  if(lb==="ASSIST")return S.engine.assist?"sel":"";
  if(S.mfdSoft===1&&["TRAFFIC","TOPO","TERRAIN","STRMSCP","NEXRAD","XM LTNG","METAR","RADAR"].includes(lb))
@@ -275,7 +276,7 @@ function mfdSoftStateOf(lb){ const p=S.mfd.page,m=mfdSoftInit();
  if(/^PS\d+$/.test(lb))return m.xmPresetSel===+lb.slice(2)?"sel":"";
  return ""; }
 const MFD_TITLES={NAVMAP:"MAP - NAVIGATION MAP",TRAFFIC:"MAP - TRAFFIC MAP",STRMSCP:"MAP - STORMSCOPE",
- WX:"MAP - WEATHER DATA LINK (XM)",TERRAIN:"MAP - TERRAIN",WPTAPT:"WPT - AIRPORT INFORMATION",WPTINT:"WPT - INTERSECTION INFORMATION",
+ WX:"MAP - WEATHER DATA LINK (XM)",get TERRAIN(){return "MAP - "+terSys().page;},WPTAPT:"WPT - AIRPORT INFORMATION",WPTINT:"WPT - INTERSECTION INFORMATION",
  WPTNDB:"WPT - NDB INFORMATION",WPTVOR:"WPT - VOR INFORMATION",WPTUSR:"WPT - USER WPT INFORMATION",
  TRIP:"AUX - TRIP PLANNING",UTILITY:"AUX - UTILITY",GPS:"AUX - GPS STATUS",XM:"AUX - XM RADIO",
  SETUP:"AUX - SYSTEM SETUP",SYSTEM:"AUX - SYSTEM STATUS",NRSTAPT:"NRST - NEAREST AIRPORTS",
@@ -458,7 +459,7 @@ function drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,opts){
  opts=opts||{};
  const rangeNm=opts.rangeNm||mh/Math.max(scale,0.01),decl=mapDecl();
  const cfg=mapCfg(),land=cfg.land;
- const sea=opts.sea,topo=!sea&&opts.topo!==false&&rangeNm<=cfg.topoRng,terrain=!sea&&!!opts.terrain&&(rangeNm<=cfg.terrainRng||!opts.rangeNm); // TOPO DATA + range [guide]
+ const sea=opts.sea,topo=!sea&&opts.topo!==false&&rangeNm<=cfg.topoRng,terrain=!sea&&!!opts.terrain&&!gpsLost()&&(rangeNm<=cfg.terrainRng||!opts.rangeNm); // TOPO DATA + range [guide]
  const panX=opts.panX??S.mfd.panX,panY=opts.panY??S.mfd.panY;
  const v=[cx,cy,scale,rot,panX,panY],ground=(topo||terrain)&&topoReady(),lakes=cfg.landData&&mapItemVisible(land.riverLake,rangeNm);
  const vb=viewBox(cx,cy,scale,mx,my,mw,mh,panX,panY),far=navMap()&&wideOutlines(vb);
@@ -638,12 +639,12 @@ function drawAirspaceLabels(c){
 function obstacleColor(amslFt){ const d=S.altTrue-amslFt;
  return d<=100?"#FF2020":d<=1000?"#FFD020":"#A0A0A0"; }
 function obstacleVisible(rangeNm,itemNm){
- if(!navObstacles().length)return false;
- if(mapDecl()>1)return false;
+ if(!navObstacles().length||gpsLost())return false; // none without a GPS position [guide p. 372]
+ if(S.mfd.page!=="TERRAIN"&&mapDecl()>1||itemNm&&mapDecl()>1)return false; // the Terrain page has no declutter
  const o=mapCfg().obstacle,k=Math.min(o.rng/20,1); // set below 20 NM, the other maps' go down with it
  if(itemNm)return !!S.pfd.insetLayers.TERRAIN&&rangeNm<=10*k;
  if(S.mfd.page==="FPL")return !!S.mfd.layers.TERRAIN&&rangeNm<=15*k;
- return (S.mfd.page==="TERRAIN"||!!S.mfd.layers.TERRAIN||o.on)&&rangeNm<=o.rng; }
+ return S.mfd.page==="TERRAIN"?rangeNm<=20:(!!S.mfd.layers.TERRAIN||o.on)&&rangeNm<=o.rng; } // on the Terrain page [U]
 function drawObstacles(c,cx,cy,scale,rot,clip,rangeNm,itemNm){
  if(!obstacleVisible(rangeNm,itemNm))return 0;
  const[mx,my,mw,mh]=clip,pan=mapPan||S.mfd;
@@ -750,7 +751,7 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
  // readable: Table 5-1/5-2 defaults (airport classes 250/150/50,
  // INT/NDB 15, VOR 150), full top-to-bottom range basis.
  const rangeNm=mh/Math.max(scale,0.01);
- drawObstacles(c,cx,cy,scale,rot,[mx,my,mw,mh],rangeNm,itemNm);
+ if(S.mfd.page!=="TERRAIN"||itemNm)drawObstacles(c,cx,cy,scale,rot,[mx,my,mw,mh],rangeNm,itemNm); // that page draws its own
  pts.forEach(p=>{const inFpl=mine(p);
   if(!declutterVisible(p)&&!inFpl)return;
   // Symbol range [Tables 5-1/5-2]: FPL waypoints use ACTIVE FPL WPT,
@@ -884,7 +885,9 @@ function drawTraffic(c,cx,cy,scale,rot,clip){ // on a map
  if(off){mapBox(c,x+1,y+h-25,116,24);txt(c,"TA OFF SCALE",x+58,y+h-12,14,C.yel,"c");} }
 function drawTrafficIcon(c,x,y){mapBox(c,x,y,32,27); // traffic is on; crossed out in standby [guide Table 6-26]
  c.beginPath();c.arc(x+13,y+13,7,0,7);c.fillStyle=C.yel;c.fill();LN(c,x+25,y+8,x+25,y+18,C.yel,1);poly(c,[[x+22,y+11],[x+25,y+7],[x+28,y+11]],C.yel);
- if(S.mfd.trafficMode!=="OPERATE"){LN(c,x+5,y+5,x+27,y+22,C.w,2);LN(c,x+27,y+5,x+5,y+22,C.w,2);} }
+ if(S.mfd.trafficMode!=="OPERATE"||gpsLost())drawLostX(c,x,y+1.5); }
+// Over the icon of what is not there: traffic in standby, or without a GPS position [guide p. 637]
+function drawLostX(c,x,y){ for(const[k,w]of[[C.blk,5],[C.w,2.4]]){LN(c,x+6,y+3,x+26,y+21,k,w);LN(c,x+26,y+3,x+6,y+21,k,w);} }
 function drawTrafficMap(c,x,y,w,h,r,ringIdx){ // heading up, r px to the outer ring [guide Fig 6-158, 6-165]
  const rings=TRAFFIC_RINGS[ringIdx],far=rings[rings.length-1],cx=x+w/2,cy=y+h-r-(w>400?0:3);
  c.save();c.beginPath();c.rect(x,y,w,h);c.clip();rect(c,x,y,w,h,"#282C2C");
@@ -1282,11 +1285,11 @@ function drawAux(c,page){
  if(drawAuxPage(c,page)){}
  else if(page==="WX"){drawNavMap(c);} // Weather Data Link page [guide ch.6]
  else if(page==="TRAFFIC")drawTrafficMap(c,151,56,873,686,343,S.mfd.rings??1);
- else if(page==="STRMSCP"||page==="TERRAIN"){
+ else if(page==="TERRAIN")drawTerrainPage(c);
+ else if(page==="STRMSCP"){
   drawNavMap(c);c.save();c.translate(151,56);
-  const label={STRMSCP:"STORMSCOPE "+S.mfd.strmMode+" (SYNTHETIC)",
-   TERRAIN:"TERRAIN (SYNTHETIC)"}[page];
-  rect(c,10,10,340,30,C.blk,C.w);txt(c,label,18,25,14,C.cyn);if(page==="TERRAIN")drawTerAnn(c,776,612);c.restore();}
+  const label="STORMSCOPE "+S.mfd.strmMode+" (SYNTHETIC)";
+  rect(c,10,10,340,30,C.blk,C.w);txt(c,label,18,25,14,C.cyn);c.restore();}
 }
 // One checklist on the page, as measured in guide Fig 8-104 and 8-105: the two fields after their labels, a line every
 // 30, the one selected in a white box, GO TO NEXT CHECKLIST? in a box of its own
