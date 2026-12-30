@@ -231,10 +231,12 @@ function setFail(name,on){
  gpsStep(); refreshFailAlerts(); return S.fail[name];}
 function refreshFailAlerts(){
  setAlerts([...failAlerts(),...(S.alerts||[]).filter(m=>!FAIL_MSGS.has(m))]);}
-function setAlerts(msgs){ // the softkey flashes for a new message until it is pressed [guide p. 73]
- msgs=[...new Set(msgs)];
- if(msgs.some(m=>!S.alerts.includes(m)))S.alertsNew=true;
- if(!msgs.length)S.alertsNew=false;
+// The softkey flashes for a new message until it is pressed [guide p. 73]. One that is over turns gray, the softkey flashes
+// again, and pressing it takes the gray ones away [p. 592]; `read`: those the pilot has dealt with just go
+function setAlerts(msgs,read){
+ msgs=[...new Set(msgs)]; const over=read?[]:S.alerts.filter(m=>!msgs.includes(m)); S.alertsOver=[...new Set([...S.alertsOver||[],...over])].filter(m=>!msgs.includes(m)).slice(-12);
+ if(over.length||msgs.some(m=>!S.alerts.includes(m)))S.alertsNew=true;
+ if(!msgs.length&&!S.alertsOver.length)S.alertsNew=false;
  S.alerts=msgs;S.alertMsg=msgs[0]||"";}
 // Baro/indicated altitude: ~1000 ft per inHg. S.alt is indicated (what the
 // tape, ALT bug capture and scoreboard use); altTrue only integrates VS and

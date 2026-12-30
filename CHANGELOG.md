@@ -61,6 +61,10 @@ OPTN 3 has head or tailwind and crosswind. On the Cessnas ISA is beside OAT. The
 baro alert flashes in light blue, COMP MIN is magenta, and the DME key is
 lit with its window.
 
+An alert that is over turns gray until the ALERTS key is pressed. The flight plan
+has METAR flags, hollow for a station nearby, and the map pointer shows the
+report. System Status has the databases' cycles and dates, yellow when expired.
+
 ## 0.14.0 — 2026-12-30
 
 FAA data of cycle 2026-12-24. New cycles are fetched, checked and proposed

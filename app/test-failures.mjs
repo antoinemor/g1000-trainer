@@ -37,8 +37,8 @@ const at = (d, s) => d.text.find(t => t.s === s), has = (d, s) => !!at(d, s);
 const cas = d => d.text.filter(t => t.x === 880 && t.y < 420).map(t => t.s + (t.col === "#FF0000" ? "!" : t.col === "#FFFF00" ? "?" : "")).join();
 const E0 = structuredClone(S.engine);
 const reset = (id = "172S") => { for (const k of T.FAIL_NAMES) if (S.fail[k]) setFail(k, false); T.setAircraft(id); S.fpl = ["KCDW", "DOWDY", "KTEB"]; S.fplActive = 0; S.directTo = null;
-  Object.assign(S, { lat: 40.895, lon: -74.3, hdg: 360, trk: 360, roll: 0, pitch: 2, alt: 2500, ias: 105, tas: 108, gs: 108, pfdSoft: 0, pfdPanel: null, alerts: [], alertsNew: false, cdiSource: "GPS" });
-  Object.assign(S.engine, structuredClone(E0), { fuelL: 20, fuelR: 20 }); S.pfd.hsiFormat = "360"; S.mfd.page = "NAVMAP"; fly(1); fly(6); S.alertsNew = false; pfd(); };
+  Object.assign(S, { lat: 40.895, lon: -74.3, hdg: 360, trk: 360, roll: 0, pitch: 2, alt: 2500, ias: 105, tas: 108, gs: 108, pfdSoft: 0, pfdPanel: null, alerts: [], alertsOver: [], alertsNew: false, cdiSource: "GPS" });
+  Object.assign(S.engine, structuredClone(E0), { fuelL: 20, fuelR: 20 }); S.pfd.hsiFormat = "360"; S.mfd.page = "NAVMAP"; fly(1); fly(6); S.alertsNew = false; S.alertsOver = []; pfd(); };
 const enroute = () => { reset(); Object.assign(S, { fpl: ["KCDW", "KTEB"], lat: 42.6, lon: -76.6 }); fly(1); };
 const read = (v, s = 1.2) => { for (let i = 0; i < s * 10; i++) { Object.assign(S.engine, v); T.stepSim(0.1); } Object.assign(S.engine, v); };
 

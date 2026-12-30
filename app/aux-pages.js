@@ -95,7 +95,7 @@ function schedStep(h){ let due=false; sched().forEach((q,i)=>{ if(!q.text)return
   if(q.type==="Event"){ if(q.done||q.day==null||q.min==null)return; const now=Date.now()+auxOffset()*3600e3; if(now>=q.day*864e5+q.min*6e4){q.done=true;say();} }
   else if(q.rem>0){ q.rem-=h; if(q.rem<=0){say();q.rem=q.type==="Periodic"?q.set:0;} } }); // periodic: from the start again [guide p. 574]
  _schedT+=h; if(due||_schedT>10){_schedT=0;schedKeep();} if(due)setAlerts([...S.alerts.filter(a=>!S.schedDue.includes(a)),...S.schedDue]); }
-function schedSeen(){ if(!S.schedDue.length)return; const was=S.schedDue; S.schedDue=[]; setAlerts(S.alerts.filter(a=>!was.includes(a))); } // read, and gone [guide p. 575]
+function schedSeen(){ if(!S.schedDue.length)return; const was=S.schedDue; S.schedDue=[]; setAlerts(S.alerts.filter(a=>!was.includes(a)),true); } // read, and gone [guide p. 575]
 // The generic timer's direction, starting time and START?, what starts the flight timer and sets the departure time, then the reminders
 function utilTurn(d){ const u=S.mfd.util,T=S.timer,f=auxField(),q=schedAt(f),k=q&&f[2],e=S.mfd.editing,pick=(key,opts,now)=>{S.mfd.editing={key,value:opts[(opts.indexOf(e?e.value:now)+d+opts.length)%opts.length]};},on=["PWR-ON","IN-AIR"],hms=s=>{const[a,b,x]=s.split(":").map(Number);return a*3600+b*60+x;};
  if(f==="dir"){if(!T.running)pick("dir",["UP","DOWN"],T.mode);}
@@ -206,8 +206,15 @@ function baroStep(){ const ta=parseInt(S.setup.baroAlt)||18000; if(S.setup.baroT
 // The units there are and whether they answer; their numbers and versions are not known here
 function lruRows(){ const f=failOn,rx=n=>f("gia"+n); return[["COM1",f("com1")||rx(1)],["COM2",f("com2")||rx(2)],["GCU",false],["GDC1",f("adc")],["GDL69",false],["GEA1",f("gea")],["GIA1",rx(1)],["GIA2",rx(2)],["GMA1",false],["GMU1",f("magnetometer")],["GPS1",f("gps1")||rx(1)],["GPS2",f("gps2")||rx(2)],["GRS1",f("ahrs")],["GS1",f("gs1")||rx(1)],["GS2",f("gs2")||rx(2)],["GTX1",f("xpdr")],["MFD1",f("mfdDisplay")],["NAV1",f("nav1")||rx(1)],["NAV2",f("nav2")||rx(2)],["PFD1",f("pfdDisplay")]]; }
 const LRU_VIS=16,DB_VIS=13;
+// A database's dates [guide Fig 8-17, B-8]: the FAA's cycles of 28 days are numbered in the year, obstacles are for 56; charts stop 180 days
+// after they expire [p. 545]. Past its last day a date is yellow
+const dbDay=t=>{const d=new Date(t);return String(d.getUTCDate()).padStart(2,"0")+"-"+["JAN","FEB","MAR","APR","MAY","JUN","JUL","AUG","SEP","OCT","NOV","DEC"][d.getUTCMonth()]+"-"+String(d.getUTCFullYear()).slice(2);};
+function dbDates(cycle,kind,now=Date.now()){ const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(cycle||"")||(kind==="FLITECHARTS"&&(q=>q&&[0,"20"+q[3],q[1],q[2]])(/(\d\d)\/(\d\d)\/(\d\d)/.exec((globalThis.CHART_META||{}).effective||""))); if(!m)return null;
+ const day=864e5,at=Date.UTC(+m[1],m[2]-1,+m[3]),end=at+(kind==="OBSTACLE"?56:28)*day,n=Math.floor((at-Date.UTC(+m[1],0,1))/day/28)+1;
+ return[["CYCLE",kind==="OBSTACLE"?dbDay(at).slice(7)+"B"+Math.ceil(n/2):m[1].slice(2)+String(n).padStart(2,"0")],["EFFECTIVE",dbDay(at),now<at],["EXPIRES",dbDay(end),now>=end],...kind==="FLITECHARTS"?[["DISABLES",dbDay(end+180*day),now>=end+180*day]]:[]]; }
+if(typeof globalThis!=="undefined")globalThis.dbDates=dbDates; // for the harness
 function dbRows(){ const cyc=v=>typeof v!=="undefined"&&v?v.cycle:null,D=[["NAVIGATION",...NAVD.points?[NAVD.region,NAVD.cycle]:["NORTHEAST USA",cyc(globalThis.FAA_META)]],["OBSTACLE",...NAVD.obstacles?[NAVD.region,NAVD.cycle]:["NORTHEAST USA",cyc(globalThis.OBSTACLE_META)]],["TERRAIN",svt.region,null],["FLITECHARTS",globalThis.CHART_META?"NORTHEAST USA":null,cyc(globalThis.CHART_META)]]; // the FAA's and USGS's files loaded here
- return D.flatMap(([t,r,y])=>[["#",t],["REGION",r||auxBlank(9)],["VERSION",auxBlank(4)],["CYCLE",y||auxBlank(4)]]); }
+ return D.flatMap(([t,r,y])=>[["#",t],["REGION",r||auxBlank(9)],...dbDates(y,t)||(t==="TERRAIN"?[["VERSION",auxBlank(4)]]:[["CYCLE",y||auxBlank(4)]])]); }
 function sysTurn(d){ const m=mfdSoftInit(),n={LRU:lruRows().length-LRU_VIS,DB:dbRows().length-DB_VIS}[m.sysWindow]||0; m.sysCursor=clamp((m.sysCursor||0)+d,0,Math.max(n,0)); }
 function sysPick(w){ const m=mfdSoftInit(); if(w!==m.sysWindow)m.sysCursor=0; m.sysWindow=w; m.cursorOn=true; }
 function drawSystem(c){ const m=mfdSoftInit(),top=w=>m.sysWindow===w?m.sysCursor||0:0,L=lruRows(),D=dbRows(),a=top("LRU"),b=top("DB");
@@ -215,7 +222,7 @@ function drawSystem(c){ const m=mfdSoftInit(),top=w=>m.sysWindow===w?m.sysCursor
  L.slice(a,a+LRU_VIS).forEach(([n,bad],i)=>{const y=79+36*i;auxLab(c,n,21,y);if(bad){LN(c,188,y-10,208,y+10,"#FF2020",4);LN(c,208,y-10,188,y+10,"#FF2020",4);}else{LN(c,189,y+3,196,y+12,C.grn,4);LN(c,196,y+12,207,y-11,C.grn,3);}auxVal(c,auxBlank(8),343,y,{r:1});auxVal(c,auxBlank(4),429,y,{r:1});}); // [guide p. 40]
  winScroll(c,72,632,a,LRU_VIS,L.length,438);
  gbox(c,474,23,372,194,"AIRFRAME");[["AIRFRAME",acft().name||S.aircraft],["SYS SOFTWARE VERSION",auxBlank(7)],["CONFIGURATION ID",auxBlank(8)],["CRG PART NUMBER",auxBlank(16)],["SYSTEM ID",auxBlank(9)],["CHECKLIST",auxBlank(13)]].forEach(([l,v],i)=>auxRow(c,l,v,474,365,47+30*i));
- gbox(c,474,247,372,404,m.sysDb.replace(" DB"," DATABASE"));D.slice(b,b+DB_VIS).forEach(([l,v],i)=>{const y=272+30*i;if(l==="#"){if(i)LN(c,481,y-15,836,y-15,"#A0A0A0",1);auxLab(c,v,481,y);}else{auxLab(c,l,511,y);auxVal(c,v,831,y,{r:1});}});
+ gbox(c,474,247,372,404,m.sysDb.replace(" DB"," DATABASE"));D.slice(b,b+DB_VIS).forEach(([l,v,old],i)=>{const y=272+30*i;if(l==="#"){if(i)LN(c,481,y-15,836,y-15,"#A0A0A0",1);auxLab(c,v,481,y);}else{auxLab(c,l,511,y);if(old)txt(c,v,831,y,17,C.yel,"r");else auxVal(c,v,831,y,{r:1});}});
  winScroll(c,264,638,b,DB_VIS,D.length,838); }
 
 // --- XM Radio and XM Information [guide Fig 8-94 to 8-100, p. 568-573] ---
@@ -235,11 +242,11 @@ function xmTurn(d,outer){ const m=mfdSoftInit(),e=m.editing,soft=S.mfdSoft>=5&&S
  if(!outer&&S.mfdSoft===7){xmVol(d);return true;} if(!m.cursorOn&&(outer||!soft))return false;
  if(outer)m.editing={key:"ch",value:xmStep(d,e&&e.key==="ch"?e.value:undefined)}; else m.editing={key:"cat",value:XM_CATS[clamp(XM_CATS.indexOf(e&&e.key==="cat"?e.value:m.xm.cat)+d,0,XM_CATS.length-1)]}; return true; }
 function xmEnt(){ const m=mfdSoftInit(),e=m.editing; m.editing=false; if(!e)return; if(e.key==="ch")xmTune(e.value); else m.xm.cat=e.value; }
-const XM_WX=[["AIRMET","CITY","CLD TOP","COUNTY","CYCLONE","ECHO TOP"],["FRZ LVL","LTNG","METAR","NEXRAD","RADAR CVRG","SCIT"],["SIGMET","SFC","TAF","TFR","WIND"]];
+const XM_WX=[["AIRMET","CANADA","CITY","CLD TOP","COUNTY","CYCLONE"],["ECHO TOP","FRZ LVL","LTNG","METAR","NEXRAD","RADAR CVRG"],["SCIT","SIGMET","SFC","TAF","TFR","WIND"],["ICING/SLD","TURBULENCE","AIREPS","PIREPS"]]; // [guide Fig 6-1]
 function drawXM(c){ const m=mfdSoftInit(),x=m.xm,e=m.editing;
  if(x.mode==="INFO"){ const box=(X,y,w,t,s)=>{gbox(c,X,y,w,50,t);txt(c,s,X+23,y+28,17,C.cyn);};
   box(6,48,270,"DATA RADIO ID",auxBlank(8));box(597,48,270,"AUDIO RADIO ID",auxBlank(8));box(6,122,270,"DATA SIGNAL STRENGTH",auxBlank(8));box(597,122,270,"AUDIO SIGNAL STRENGTH",auxBlank(8));box(6,196,861,"SERVICE CLASS",auxBlank(11)); // no receiver, no numbers
-  gbox(c,6,270,861,250,"WEATHER PRODUCTS");XM_WX.forEach((l,i)=>l.forEach((s,j)=>{const X=27+250*i,y=307+35*j;rect(c,X,y-5,11,11,C.grn,"#A0A0A0");txt(c,s,X+20,y,17,C.cyn);}));
+  gbox(c,6,270,861,250,"WEATHER PRODUCTS");XM_WX.forEach((l,i)=>l.forEach((s,j)=>{const X=27+212*i,y=307+35*j;rect(c,X,y-5,11,11,C.grn,"#A0A0A0");txt(c,s,X+20,y,17,C.cyn);}));
   return box(6,544,861,"INSTRUCTION","When activation has been completed, press the LOCK softkey to lock the activation."); }
  const now=xmNow(); gbox(c,6,24,861,56,"ACTIVE CHANNEL");
  [[29,44,now.artist],[29,67,now.title],[340,44,"XM"+String(now.n).padStart(3)],[340,67,now.name],[700,44,now.kind]].forEach(([X,y,s])=>txt(c,s,X,y,17,C.cyn));

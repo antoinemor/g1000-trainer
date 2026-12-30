@@ -711,7 +711,7 @@ function pfdToggle(name){ pfdShow(pfdWindow()===name?null:name); return pfdWindo
 // next airport. ENT on a frequency makes it the COM standby [guide p. 107]; on an
 // airport it shows its information, and again returns, on the next one [guide pp. 171-172].
 // FMS knob in the Alerts Window: scrolls the messages [guide p. 73]
-function alertsTurn(d){S.pfd.alertIdx=clamp((S.pfd.alertIdx||0)+d,0,Math.max(S.alerts.length-3,0));}
+function alertsTurn(d){S.pfd.alertIdx=clamp((S.pfd.alertIdx||0)+d,0,Math.max(S.alerts.length+(S.alertsOver||[]).length-3,0));}
 // The push shows and removes the cursor [guide p. 172]; the first click shows it too, on the airport it was on [guide p. 107, I].
 function nrstTurn(d){ const P=S.pfd,L=nearestApt().slice(0,25); if(P.nrstInfo)return; if(!P.nrstCur){P.nrstCur=true;return;}
  for(;d;d-=Math.sign(d)){ const i=clamp(P.nrstIdx||0,0,L.length-1);
@@ -965,6 +965,7 @@ function fmsTurn(d,outer){ const p=S.mfd.page; S.fmsUnit="MFD";
  if(p==="XM"&&!S.mfd.menu&&xmTurn(d,outer))return;
  if(wxWin()&&!S.mfd.menu){wxTurn(d);return;} // [guide p. 295, 305]
  if(S.mfd.arspc&&!S.mfd.menu){const a=S.mfd.arspc;a.at=clamp(a.at+Math.sign(d),0,a.list.length-1);return;}
+ if(wptWxRead()&&!S.mfd.menu){wptScroll(Math.sign(d));return;} // the text, from the weather map [guide p. 308]
  const cursorActive=S.mfd.cursorOn||S.mfd.menu;
  if(!cursorActive){ const m=S.mfd,up=pageTabs(),until=Date.now()+1000*S.setup.pageNavTimeout; m.tabsUntil=until;
   if(!up&&S.setup.pageNav!=="ON")return; // the first click only shows the page group tabs [guide p. 30, 38]
@@ -1022,8 +1023,9 @@ function onSoftkey(unit,i){ if(onPfd(unit)){unit="PFD";
    S.pfdFlash={lb,until:S.time+0.4}; // momentary black-on-grey [guide]
   if(lb==="WARNING"||lb==="CAUTION"){casAck();return;} // acknowledged; a second press opens the window [guide p. 589]
   if(lb==="ALERTS"||lb==="ADVISORY"){
-   if(S.pfdPanel!=="ALERTS"){pfdShow("ALERTS");S.pfd.alertIdx=0;}
-   else if(!S.alertsNew){pfdShow(null);schedSeen();} // open with a new message: the press acknowledges it [guide p. 73]
+   if(S.pfdPanel!=="ALERTS"){pfdShow("ALERTS");S.pfd.alertIdx=0;} // what was over before it was seen is there once [I]
+   else if(!S.alertsNew){pfdShow(null);S.alertsOver=[];schedSeen();}
+   else S.alertsOver=[]; // open with a new message: the press acknowledges it [guide p. 73]
    S.alertsNew=false;return;} // pos12 every page, stays
   else if(lb==="DME"&&S.pfdSoft===2)S.pfd.dme=!S.pfd.dme; // information window [guide p. 61]
   else if(lb==="DME"){S.pfd.dmeWin=S.pfd.dmeWin||{open:false,src:"NAV1",held:null};
