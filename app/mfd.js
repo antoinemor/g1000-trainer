@@ -667,6 +667,10 @@ function drawObstacles(c,cx,cy,scale,rot,clip,rangeNm,itemNm){
   n++; }
  return n; }
 function drawHoldTrack(c,h,x,y,scale,rot){
+ if(h.pt!=null){ // procedure turn: out a minute, 45 degrees to it for another, around and back to the line
+  const nm=Math.max(S.gs||110,60)/60,r=nm/Math.PI,s=h.turn==="RIGHT"?1:-1,at=(p,b,d)=>{const a=(b+S.magvar-rot-90)*Math.PI/180;return[p[0]+Math.cos(a)*d*scale,p[1]+Math.sin(a)*d*scale];},out=holdInbound(h)+180;
+  const p=at([x,y],out,nm),q=at(p,h.pt,nm),mid=at(q,h.pt+90*s,r);c.save();c.strokeStyle=h.active?C.mag:C.w;c.lineWidth=2;c.beginPath();c.moveTo(x,y);c.lineTo(...p);c.lineTo(...q);
+  for(let i=1;i<=12;i++)c.lineTo(...at(mid,h.pt+90*s+180+15*i*s,r)); c.lineTo(...at(at(mid,h.pt+90*s,r),h.pt+180,Math.max(nm-2*r,0)));c.lineTo(...p);c.stroke();c.restore();return; }
  // Racetrack: two straights + two 180deg std-rate turns. Inbound
  // leg ends at fix; outbound offset to holding side (right of
  // inbound course for right turns). Turn radius from groundspeed
@@ -964,7 +968,7 @@ function drawFPL(c){ if(S.awy&&S.awy.unit==="MFD")return drawAirwayPage(c);
    if(o.on)rect(c,x0-3,y-10,Math.max(o.w||0,tw+6),20,C.cyn);txt(c,s,x0,y,pix,o.on?C.blk:o.col||C.cyn);return tw;};
   const row=(r,ri)=>{const y=at(ri),on=S.mfd.cursorOn&&!S.vnv.edit&&S.fplHead!=="NAME"&&off+ri===cur;
    if(r.type==="header"){{let x=bx+30;titleParts(r.label).forEach((s,k)=>{x+=cell(s,x,y+(k===1?1.5:0),{on,col:C.w,pix:k===1?14:17})+(k?8:0);});}return;}
-   if(r.type==="hold"){const now=S.hold&&S.hold.active&&S.hold.idx===r.of;cell("HOLD",bx+48,y,{on});cell(navAng((r.course)),cxD,y,{align:"c"});cell(now?U.dis(distNm(S,wpt(S.hold.fix)||S)):r.mode==="DIST"?U.dis(r.len):holdTime(r.len),cxDis,y,{align:"c"});return;}
+   if(r.type==="hold"){const pt=r.pt!=null,now=S.hold&&S.hold.active&&S.hold.idx===r.of;cell(pt?r.label:"HOLD",bx+48,y,{on});cell(navAng((r.course)),cxD,y,{align:"c"});cell(now?U.dis(distNm(S,wpt(S.hold.fix)||S)):r.mode==="DIST"?U.dis(r.len):holdTime(r.len),cxDis,y,{align:"c"});return;}
    const x=bx+38+9*(r.ind||0);
    if(r.type==="blank"){cell("_____",x,y,{on,w:100});return;}
    const i=r.idx,st=legShown(r),[id0,ofs]=idParts(r.id),dial=k=>on&&S.num&&S.num.key===k,lit=on&&!S.fplAlt&&!dial("atk");let tw=cell(id0+(ptkAt(i)?"-p":""),x,y,{on:lit,w:100});if(ofs)tw+=5+cell(ofs,x+tw+5,y+1.5,{pix:14,on:lit});

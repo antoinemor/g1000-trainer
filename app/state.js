@@ -294,7 +294,7 @@ function finalCourse(){ const L=aprLoaded(); if(!L)return S.crs;
 function activeDest(){ if(S.hold&&S.hold.active)return wpt(S.hold.fix);
  if(S.directTo)return wpt(S.directTo);
  if(S.proc.vtf&&aprLoaded())return wpt(aprLoaded().faf); // VTF: FAF is active-to, guidance is final course line
- return S.fpl[S.fplActive+1]?planPt(S.fplActive+1):wpt(S.fpl[S.fplActive]); }
+ return S.fpl[S.fplActive+1]?planPt(S.fplActive+1):undefined; } // one waypoint is no leg
 // Where in the flight plan the airplane is going; -1 outside it
 // Parallel track [guide p. 219-221]: S.ptk={nm,key}, miles right of the plan (left negative), from
 // the leg being flown to the end or the approach. Another plan, a direct-to or a hold ends it.
@@ -395,11 +395,11 @@ function legFrom(){ const h=S.hold,d=activeDest();
 // The course through the active waypoint in OBS mode, and what is left of it after [guide p. 67]
 function obsCourse(){ const d=activeDest(),l=S.obsLeg; return !d||S.hold&&S.hold.active?null:S.obs?{at:d,crs:S.crs,on:true}:l&&l.id===d.id?{at:d,crs:l.crs,on:false}:null; }
 // GPS and an active leg only [guide p. 67], not the final approach course [p. 629]: of an approach GPS flies, for Fig 2-26 has OBS to the MAP in TERM [I]
-const obsOk=()=>{const L=aprLoaded();return cdiLabel()==="GPS"&&!!activeDest()&&!hdgLeg()&&!(L&&L.service&&onApproach()&&legTo()>fafIdx());};
+const obsOk=()=>{const L=aprLoaded();return cdiLabel()==="GPS"&&!!activeDest()&&!hdgLeg()&&!(S.hold&&S.hold.active)&&!(L&&L.service&&onApproach()&&legTo()>fafIdx());};
 function obsPress(){ const d=activeDest(); if(!S.obs&&!obsOk())return false;
- S.obs=!S.obs; if(!S.obs){S.obsLeg={id:d.id,crs:S.crs};_seq={key:legKey(),ahead:true};} // beyond the waypoint already: on to the next leg
+ S.obs=!S.obs; if(!S.obs){S.obsLeg=d?{id:d.id,crs:S.crs}:null;_seq={key:legKey(),ahead:true};} // beyond the waypoint already: on to the next leg
  return true; }
-function obsLabel(){ return S.proc.susp||S.hold&&S.hold.active&&!S.hold.leaving||manLeg()?"SUSP":S.obs?"OBS":""; }
+function obsLabel(){ return S.proc.susp||S.hold&&S.hold.active&&!S.hold.leaving&&S.hold.pt==null||manLeg()?"SUSP":S.obs?"OBS":""; }
 function dtkLeg(){ const o=obsCourse(); if(o)return o.crs; if(S.directTo&&S.dtoCourse!=null)return S.dtoCourse; // manual DTO course [guide 5.5]
  if(hdgLeg())return activeDest().crs;
  const a=legFrom(),b=activeDest(); if(!b)return S.crs;
@@ -443,9 +443,11 @@ function vertDev(){ const m=measured("vertical"); if(m!==undefined)return m&&m.k
  const lab=cdiLabel(),L=aprLoaded();
  if(!navSignal(lab))return null;
  const loc=lab.startsWith("LOC")&&locOf(lab);
- if(loc)return loc.ils&&!failOn("gs"+(navIdx(lab)+1))&&distNm({lat:S.lat,lon:S.lon},loc.thr||loc.at)<=15?{kind:"GS",dev:pathDev(loc.p,loc.thr||loc.at)}:null; // a localizer alone has none
+ if(loc)return loc.ils&&!failOn("gs"+(navIdx(lab)+1))&&distNm(S,loc.thr||loc.at)<=15&&Math.abs(angDiff(brgTo(S,loc.thr||loc.at),loc.crs))<90?{kind:"GS",dev:pathDev(loc.p,loc.thr||loc.at)}:null; // a localizer alone has none; nor is there one behind the threshold
  if(lab==="GPS"&&L&&["LPV","L/VNAV","LNAV+V"].includes(aprService(L))&&onApproach()&&!S.proc.susp)return {kind:"GP",dev:pathDev(L.p||{},wpt(S.fpl[L.mapIdx]))};
  return null; }
+// The angle of that path, down through the air as it moves: with the wind [I]
+function pathPitch(){ const lab=cdiLabel(),p=lab.startsWith("LOC")?(locOf(lab)||{}).p:(aprLoaded()||{}).p,ang=((p||{}).gp||[0,3])[1]; return -Math.atan2(Math.max(S.gs,40)*Math.tan(ang*Math.PI/180),Math.max(S.tas,40))*180/Math.PI; }
 // VOR, LOC and back course: toward the needle, at 45 degrees to the course at most
 const navSteer=bc=>clamp(angDiff(S.crs+(bc?180:0)+clamp((bc?-1:1)*cdiDev()*(S.afcs.apr&&/^VOR/.test(S.afcs.rollCoupled)?90:45),-45,45),S.trk)*0.8,-25,25); // VAPP is closer than VOR [guide p. 464]; twice, as flown [I]
 const rollModeText=m=>m.replace(/^(LOC)[12]$/,"$1").replace(/^VOR[12]$/,S.afcs.apr?"VAPP":"VOR"); // no suffix [guide Table 7-3]
@@ -499,7 +501,7 @@ function fdCommands(){ const m=measured("fd"); if(m)return m; let rollCmd=0,pitc
   const vsCmd=vc?Math.min(vc.vsTgt-clamp(vc.vdev,-1000,1000)*0.5,0):0; // without commanding a climb
   pitchCmd=vc?clamp(Math.atan2(vsCmd/101.27,Math.max(S.tas,30))*180/Math.PI+(vsCmd-S.vs)*0.002,-11.5,vsCmd<0||S.vs<0?12.5:0):S.pitch;}
  else if(a.pitchCoupled==="GS"||a.pitchCoupled==="GP"){const v=vertDev();
-  pitchCmd=v?clamp(-3-v.dev*6,-11.5,12.5):S.pitch;} // 3deg path in this model (VS=sin(pitch)*TAS), dev+ = above => pitch down
+  pitchCmd=v?clamp(pathPitch()-v.dev*6,-11.5,12.5):S.pitch;} // VS=sin(pitch)*TAS in this model, dev+ = above => pitch down
  else if(a.pitchCoupled==="PIT") pitchCmd=a.pitRef??S.pitch;
  else if(a.pitchCoupled==="GA") pitchCmd=7; // GA: 7-degree pitch-up [guide sec.7]
  if(["ALT","ALTS","ALTV","VS","FLC","VPTH","GS","GP"].includes(a.pitchCoupled))
@@ -581,8 +583,15 @@ function afcsKey(k){ const a=S.afcs;
   // does not arm VPTH [guide Table 7-2 note, 7.3 conditions].
  }
  else if(k==="UP"||k==="DN"){ noseAdjust(k==="UP"?1:-1); } // NOSE UP/DN bezel labels
+ if(["HDG","NAV","BC"].includes(k))pathAlone();
  armAlts();
 }
+// The glideslope is flown with the localizer and the glidepath with GPS: without them it goes, armed or active, as when
+// the source is changed [guide p. 465; for the other roll modes I]
+function pathAlone(){ const a=S.afcs,on=k=>k==="GS"?/^LOC/:/^GPS/;
+ if(["GS","GP"].includes(a.pitchCoupled)&&!on(a.pitchCoupled).test(a.rollCoupled))a.pitchCoupled="PIT";
+ if(a.pitchArmed2&&![a.rollCoupled,a.rollArmed].some(m=>on(a.pitchArmed2).test(m)&&(a.apr||m!==a.rollCoupled)))a.pitchArmed2="";
+ if(a.apr&&!/^(GPS|VOR|LOC)/.test(a.rollArmed||a.rollCoupled))a.apr=false; }
 // ALTS is armed whenever PIT/VS/FLC is active [guide Table 7-2]. Under
 // VPTH the capture armed is ALTV, or ALTS when the Selected Altitude is
 // to be captured instead (it lies between the aircraft and the VNV
@@ -767,8 +776,9 @@ function afcsCapture(){ const a=S.afcs;
   const off=Math.abs(angDiff(src==="GPS"?dtkLeg():S.crs+(bc?180:0),S.trk));
   // Less than one dot, half the scale [guide p. 462]; no localizer beyond 105 degrees [p. 465]
   if(src==="GPS"?dev<0.5:dev<0.5&&off<(src.startsWith("LOC")?105:120)){ autoRoll(a.rollArmed); a.rollArmed=""; } }
+ // Upon reaching the path [guide p. 455, 457]: from below it is all but centered, from above within half the scale [I]
  if(a.pitchArmed2){ const v=vertDev();
-  if(v&&v.kind===a.pitchArmed2&&Math.abs(v.dev)<0.5&&Math.abs(cdiDev())<1&&a.rollCoupled===cdiLabel()){
+  if(v&&v.kind===a.pitchArmed2&&v.dev>-0.08&&v.dev<0.5&&Math.abs(cdiDev())<1&&a.rollCoupled===cdiLabel()){
    autoPitch(a.pitchArmed2); a.pitchArmed2=""; } }
  // VNV [guide 7.3]: VPTH capture at the descent path, ALTV/ALTS capture
  // under it, reversion to PIT on invalid/discontinuous deviation.
@@ -828,13 +838,16 @@ function afcsCapture(){ const a=S.afcs;
 // altitude-hold fallback. No AFCS annunciation is changed by demo steering.
 function altHoldPitch(target){ const vsCmd=clamp(2.0*(target-S.alt)-0.2*S.vs,-3000,3000); // PD + maxVS fallback [E form, gains adapted: extracted 0.3/-0.1 tail is minutes-long]
  return clamp(Math.atan2(vsCmd/101.27,Math.max(S.tas,30))*180/Math.PI-flapPitchOffset(),-15,15); }
-const steerTo=(crs,off,bank=25)=>clamp(angDiff(crs-clamp(off*40,-45,45),S.trk)*0.8,-bank,bank); // toward the course at 45 degrees at most [guide p. 462]
+// Toward the course at 45 degrees at most [guide p. 462], and onto it as quickly as this speed can without weaving:
+// three times slower than the airplane takes up a new track [I]
+const onCourse=()=>clamp(1.05e6/Math.max(S.gs,60)**2,40,120); // degrees a mile
+const steerTo=(crs,off,bank=25,k=onCourse())=>clamp(angDiff(crs-clamp(off*k,-45,45),S.trk)*0.8,-bank,bank);
 function gpsSteerRoll(){ const d=activeDest(); if(!d)return 0;
  if(S.hold&&S.hold.active)return holdSteer(d);
  if(S.obs)return steerTo(S.crs,-cdiDev()*cdiFullScale());
  if(hdgLeg()){ let t=angDiff(d.crs,S.hdg); // the way the procedure turns, until the heading is near
   if(Math.abs(t)<5)d.near=true; else if(d.turn&&!d.near)t+=d.turn==="R"&&t<0?360:d.turn==="L"&&t>0?-360:0; return clamp(t*0.8,-25,25); }
- const t=turnAhead(); if(t&&t.left<=0)return steerTo(t.crs,xtkFrom(d,t.next),20); // rounds the corner
+ const t=turnAhead(); if(t&&t.left<=0)return steerTo(t.crs,xtkFrom(d,t.next),20,40); // rounds the corner
  return steerTo(dtkLeg(),xtkNm()); }
 // The turn at the next waypoint, flown at some 15 degrees of bank [guide p. 629]:
 // its course, and how far (NM) and how long (s) until it begins.
@@ -846,7 +859,7 @@ function turnArc(a,w,b){ const inb=brgTo(w,a)+180,t=angDiff(brgTo(w,b),inb),k=Ma
 function turnAhead(){ const i=legTo(),a=activeDest(),b=i>=0&&planPt(i+1),L=aprLoaded();
  if(!a||!b||noFix(a)||b.hdg||S.obs||S.proc.susp||holdFor(i)||L&&i>=L.mapIdx&&(i===L.mapIdx||a.kind==="ALT")||distNm(a,b)<0.1)return null;
  const own={lat:S.lat,lon:S.lon},inb=dtkLeg(),crs=brgTo(a,b),turn=angDiff(crs,inb);
- const r=S.gs*S.gs/(11.26*Math.tan(turnBank()*Math.PI/180))/6076,lead=Math.min(r*Math.tan(Math.min(Math.abs(turn),120)/2*Math.PI/180),distNm(a,b)/2);
+ const r=S.gs*S.gs/(11.26*Math.tan(turnBank()*Math.PI/180))/6076,lead=Math.abs(turn)>150?0:Math.min(r*Math.tan(Math.min(Math.abs(turn),120)/2*Math.PI/180),distNm(a,b)/2); // back the way it came: over the waypoint first [I], as the map has it
  const left=distNm(own,a)*Math.cos(angDiff(brgTo(own,a),inb)*Math.PI/180)-lead;
  return{next:b,crs,turn,left,secs:S.gs>20?left/S.gs*3600:Infinity}; }
 function legSteerRoll(){ return gpsSteerRoll(); }
@@ -884,8 +897,8 @@ function sequenceCheck(){ if(noPos())return; if(S.hold&&S.hold.active){holdStep(
   else if(distNm(S,d)<0.5)Object.assign(d,destPt(d,d.crs,1));
   return; }
  if(d.kind==="INT"&&!S.directTo){ // the heading until the course to the next fix, a turn before it
-  const n=planPt(i+1); if(!n)return; const off=xtkFrom(destPt(n,d.to+180,60),n),t=Math.abs(angDiff(d.to,S.trk)),r=S.gs*S.gs/(11.26*Math.tan(15*Math.PI/180))/6076,on=Math.abs(off)<=r*Math.tan(Math.min(t,120)/2*Math.PI/180)+0.03||d.side!=null&&Math.sign(off)!==d.side;
-  d.side=Math.sign(off); if(on){Object.assign(d,destPt(n,d.to+180,distNm(S,n)+0.5));nextLeg(i);} else if(d.hdg)Object.assign(d,destPt(S,d.crs,clamp(Math.abs(off),1,5)));
+  const n=planPt(i+1); if(!n)return; const off=xtkFrom(destPt(n,d.to+180,60),n),t=Math.abs(angDiff(d.to,S.trk)),r=S.gs*S.gs/(11.26*Math.tan(15*Math.PI/180))/6076,on=Math.abs(off)<=r*Math.tan(Math.min(t,120)/2*Math.PI/180)+0.03||d.side!=null&&Math.sign(off)!==d.side,along=Math.abs(angDiff(d.to,d.crs))<5; // a heading along the course never meets it: to the fix from here [I]
+  d.side=Math.sign(off); if(on||along){Object.assign(d,along?{lat:S.lat,lon:S.lon}:destPt(n,d.to+180,distNm(S,n)+0.5));nextLeg(i);_seq={key:legKey(),ahead:true};} else if(d.hdg)Object.assign(d,destPt(S,d.crs,clamp(Math.abs(off),1,5)));
   return; }
  if(d.kind==="MAN"&&!S.directTo){ if(d.hdg)Object.assign(d,destPt(S,d.crs,4)); else if(distNm(S,d)<1)Object.assign(d,destPt(d,d.crs,3)); return; } // flown until the pilot ends it
  if(!wptPassed(d,i))return;
@@ -1581,7 +1594,7 @@ function fplAddAirway(route,from,to,at=fplEnd()){ const seg=airwayFixes(route,fr
 // at the present position, and the published ones: the missed approach's, and
 // the one flown once in place of a procedure turn (HF).
 function holdInbound(h){return h.dir==="OUTBOUND"?wrap360(h.course+180):h.course;}
-const makeHold=(fix,o,idx)=>({fix,idx,course:o.course??(Math.round(dtkLeg())||360),dir:o.dir||"INBOUND",mode:o.mode||"TIME",len:o.len??1,turn:o.turn||"RIGHT",efc:o.efc||"",published:!!o.published,once:!!o.once,active:false});
+const makeHold=(fix,o,idx)=>({fix,idx,course:o.course??(Math.round(dtkLeg())||360),dir:o.dir||"INBOUND",mode:o.mode||"TIME",len:o.len??1,turn:o.turn||"RIGHT",efc:o.efc||"",published:!!o.published,once:!!o.once,active:false,...o.pt!=null?{pt:o.pt,max:o.max}:{}});
 // Closest point of the plan to a waypoint, kept as a user waypoint named after it [guide p. 226; its name U]
 function closestPoint(id){ const w=wpt(id); let best=null; if(!w)return null;
  for(let i=1;i<S.fpl.length;i++){const a=wpt(S.fpl[i-1]),b=wpt(S.fpl[i]);if(!a||!b)continue;const len=distNm(a,b),crs=brgTo(a,b),along=clamp(distNm(a,w)*Math.cos(angDiff(brgTo(a,w),crs)*Math.PI/180),0,len),p=along<.01?a:len-along<.01?b:destPt(a,brgTo(a,b),along),d=distNm(w,p);if(!best||d<best.dis)best={lat:p.lat,lon:p.lon,dis:d};}
@@ -1611,7 +1624,11 @@ function holdSpot(h,d){ const own={lat:S.lat,lon:S.lon},n=distNm(d,own),a=angDif
 // Outbound for the time or the distance, inbound to the fix, and around again [AIM 5-3-8]
 function holdStep(){ const h=S.hold,d=wpt(h.fix),inb=holdInbound(h); if(!d)return;
  const[past]=holdSpot(h,d),before=h.past; h.past=past;
- if(h.part==="OUT"){ const out=inb+180;
+ // A procedure turn: outbound as far as a minute goes without wind, a minute at 45 degrees to it, around and back to the course, inside its distance [AIM 5-4-9]
+ if(h.pt!=null&&h.part!=="IN"){ const to=h.part==="OUT"?inb+180:h.pt;
+  if(h.since==null&&past<=0.05&&Math.abs(angDiff(S.trk,to))<(h.part==="OUT"?45:15))h.since=S.time;
+  if(h.part==="OUT"?h.since!=null&&-past>=Math.min(Math.max(S.tas,60)/60,h.max*.4):h.since!=null&&(S.time-h.since>=60||distNm(S,d)>=h.max*.68))Object.assign(h,h.part==="OUT"?{part:"45",since:null}:{part:"IN",turning:true}); }
+ else if(h.part==="OUT"){ const out=inb+180;
   if(h.since==null&&past<=0.05&&Math.abs(angDiff(S.trk,out))<45)h.since=S.time; // abeam the fix
   if(h.since!=null&&(h.mode==="DIST"?-past>=h.len:S.time-h.since>=h.len*60)){h.part="IN";h.turning=true;} }
  else if(before<0&&past>=0&&Math.abs(angDiff(S.trk,inb))<90){ // back over the fix
@@ -1619,6 +1636,7 @@ function holdStep(){ const h=S.hold,d=wpt(h.fix),inb=holdInbound(h); if(!d)retur
   Object.assign(h,{part:"OUT",since:null,entry:"DIRECT",turning:true}); } }
 function holdSteer(d){ const h=S.hold,inb=holdInbound(h),side=h.turn==="LEFT"?-1:1,[,off]=holdSpot(h,d);
  let want,way=side;
+ if(h.pt!=null&&h.part!=="IN")return clamp(angDiff(h.part==="OUT"?inb+180+clamp(off*onCourse(),-45,45):h.pt,S.trk)*0.8,-25,25);
  if(h.part==="OUT"){want=inb+180-(h.entry==="TEARDROP"?30*side:0);
   // Established outbound, track the depicted outbound line (offset a turn
   // diameter to the holding side), not just its direction: direction-only
@@ -1627,7 +1645,7 @@ function holdSteer(d){ const h=S.hold,inb=holdInbound(h),side=h.turn==="LEFT"?-1
   // side. Entry legs keep their AIM headings [AIM 5-3-8].
   if(h.entry==="DIRECT")want+=clamp((off-side*2*Math.max(S.gs||110,60)/3600/(3*Math.PI/180))*80,-45,45);
   if(h.entry!=="DIRECT")way=0;}
- else{want=inb-clamp(off*40,-45,45);if(h.entry==="PARALLEL")way=-side;}
+ else{want=inb-clamp(off*onCourse(),-45,45);if(h.entry==="PARALLEL")way=-side;}
  let turn=angDiff(want,S.trk); if(Math.abs(turn)<100)h.turning=false;
  if(h.turning&&way&&turn*way<0)turn+=360*way; // the way round the hold goes, not the short one
  return clamp(turn*0.8,-25,25); }
@@ -1796,7 +1814,7 @@ function procApply(kind,apt,p,trans,activate,rwy){
   freq:/^[HPR]/.test(p.cifp||"")?null:p.freq||null, // RNAV rows of a runway with an ILS carry its frequency
   start,mapIdx:start+legs.length-1,missedStart:start+legs.length,
   faf:p.faf||legs[legs.length-2],service:procLevel(p),hold:p.hold||null,
-  reversal:(p.reversal||[]).includes(trans)?p.holds.find(h=>h.type==="HF"&&legs.includes(h.fix))||null:null,reversed:false};
+  reversal:(p.reversal||[]).includes(trans)?p.holds.find(h=>["HF","PI"].includes(h.type)&&legs.includes(h.fix))||null:null,reversed:false};
  S.proc.active=!S.directTo&&legTo()>=start; S.proc.susp=false; S.proc.vtf=false; S.proc.missedActive=false; // active once a leg of it is [guide p. 278]
  procTune();
  if(activate)return trans==="VECTORS"?procVectorToFinal():procActivateApproach();
@@ -1916,7 +1934,7 @@ const aprShort=(p,service)=>{const[k,r]=aprParts(p),[rwy,v]=r.split(" ");return 
 function airwayShown(a){ const to=legTo(),i=to>=0?to:S.fplActive+1; // the To and the Next waypoint always show [guide p. 225]
  return !a.collapsed||[i,i+1].some(k=>k>=a.start&&k<a.start+a.len); }
 function fplRows(){ const L=aprLoaded(),{DEP,ARR}=S.proc.loaded,rows=[],title=(kind,label,key)=>rows.push({type:"header",kind,label,idx:null,key:key||kind,sel:kind!=="ENR"});
- const hold=(h,i,o)=>rows.push({type:"hold",idx:null,label:"HOLD",course:holdInbound(h),mode:h.mode,len:h.len,turn:h.turn,key:"HOLD"+i,of:i,sel:true,...o});
+ const hold=(h,i,o)=>rows.push({type:"hold",idx:null,label:h.pt!=null?"PROC TURN":"HOLD",...h.pt!=null?{pt:h.pt}:{},course:holdInbound(h),mode:h.mode,len:h.len,turn:h.turn,key:"HOLD"+i,of:i,sel:true,...o});
  let titled=false;
  S.fpl.forEach((id,i)=>{ const a=S.airways.find(a=>i>=a.start&&i<a.start+a.len),inApr=L&&i>=L.start;
   if(DEP&&i===DEP.start-1){title("DEP","Departure - "+procTitle("DEP",DEP));titled=true;}
@@ -1955,12 +1973,13 @@ function fplClear(){ if(S.fplHead==="NAME"){S.fplName="";return true;}
  if(S.fplAlt&&r.type==="wpt")return altClear(r.idx);
  if(r.type==="wpt")return fmsConfirm(r.id==="PPOS-H"?"Remove Holding Pattern?":"Remove "+r.id+"?",()=>fplDelete(r.idx));
  if(r.kind==="AWY")return fmsConfirm("Remove "+r.label.slice(9).replace(" (collapsed)","")+"?",()=>fplSplice(r.awy.start,r.awy.len));
- if(r.type==="hold")return fmsConfirm("Remove Holding Pattern?",()=>{const L=aprLoaded(); if(holdsAt(r.of).length)removeHold(r.of); else if(L&&r.of===reversalIdx())L.reversal=null; else if(L)L.hold=null;});
+ if(r.type==="hold")return fmsConfirm(r.pt!=null?"Remove Procedure Turn?":"Remove Holding Pattern?",()=>{const L=aprLoaded(); if(holdsAt(r.of).length)removeHold(r.of); else if(L&&r.of===reversalIdx())L.reversal=null; else if(L)L.hold=null;});
  return fmsConfirm("Remove "+r.label.replace(/^\w+ - /,"")+" from flight plan?",()=>procRemove(r.kind)); }
 // ENT on a waypoint, or ACT LEG: the leg TO it [guide p. 222]
 function askLeg(i){ if(!(i>0)||i>=S.fpl.length)return false; return fmsConfirm(S.fpl[i-1]+" \u2192 "+S.fpl[i],()=>activateLeg(i-1),"ACTIVATE"); }
 function invertPlan(){ if(aprLoaded())procRemoveApproach(); if(S.fpl.length<2)return false; // the airways' titles go [guide p. 204]; an arrival's and a departure's too [I]
- const legs=[...S.fpl].reverse(); clearPlan(); S.fpl=legs; fplCursors(c=>{c.fplCursor=1;}); gpsCrs(); return true; }
+ const legs=[...S.fpl].reverse().filter(id=>!(wpt(id)||{}).own&&id!=="PPOS-H"); if(S.fpl.includes("PPOS-H"))dropPpos(); clearPlan(); S.fpl=legs.filter(id=>wpt(id)); // the climbs and headings of a procedure have no place without it
+ fplCursors(c=>{c.fplCursor=1;}); gpsCrs(); return true; }
 // Stored flight plans keep their airways and procedures, not their altitudes [guide p. 230]
 function planSave(){ const L=aprLoaded(),{DEP,ARR}=S.proc.loaded,copy=o=>o&&{...o};
  return{...S.fplName?{name:S.fplName}:{},atk:S.fpl.map(atkAt).filter(Boolean).map(copy),holds:[...S.hold&&S.hold.idx!=null&&!S.hold.once?[S.hold]:[],...S.holds].map(h=>({...h,active:false})),legs:L?[...S.fpl.slice(0,L.start),...ARR?[L.apt]:[]]:[...S.fpl],airways:S.airways.map(copy),DEP:copy(DEP),ARR:copy(ARR),APR:L&&{apt:L.apt,cifp:L.p.cifp,trans:L.trans}}; }
@@ -2098,9 +2117,9 @@ function turnPrompt(){ if(arriving())return "Arriving at waypoint"; const h=hold
  // The entry the unit recommends, in the Navigation Status Box before the
  // fix is crossed [G1000 Pilot's Training Guide, Procedures]; how long
  // before is not stated [U: a minute out, by groundspeed].
- if(h&&!(S.hold&&S.hold.active)&&S.cdiSource==="GPS"){const d=wpt(h.fix),dis=d?distNm(S,d):null;
+ if(h&&h.pt==null&&!(S.hold&&S.hold.active)&&S.cdiSource==="GPS"){const d=wpt(h.fix),dis=d?distNm(S,d):null;
   if(dis!=null&&S.gs>20&&dis/S.gs*3600<=60)return "HOLD "+holdEntry(h,S.trk);}
- const t=!h&&S.cdiSource==="GPS"&&turnAhead(); if(!t||t.secs>10||S.hold&&S.hold.active)return "";
+ const t=!(h&&h.pt==null)&&S.cdiSource==="GPS"&&turnAhead(); if(!t||t.secs>10||S.hold&&S.hold.active)return "";
  const crs=navAng((t.crs)),n=Math.max(0,Math.ceil(t.secs)),big=Math.abs(t.turn)>=10;
  return (big?"Turn "+(t.turn>0?"right":"left")+" to "+crs:"Next DTK "+crs)+(n<1?" now":" in "+n+" seconds"); }
 // Loading page: 0 airport, 1 procedure, then transition and minimums (approach),
@@ -2465,11 +2484,12 @@ const vnvFpa=()=>S.vnv.now??S.vnv.fpa,vnvKey=r=>r.id+":"+r.set;
 // be used, and the altitude worked out for the others [guide Table 5-8, p. 234]
 // Direct to a waypoint with an offset point before it: the plan is flown to the waypoint, its altitude is for the point, while that is ahead [guide p. 193, 267]
 function vnvFrom(){ const to=legTo(),w=to>0&&S.directTo&&!(S.hold&&S.hold.active)&&atkAt(S.fpl[to-1]); return w&&w.nm<0&&w.of===S.fpl[to]&&distNm(S,wpt(w.of))>-w.nm?to-1:to; }
+const ptAt=i=>{const h=holdFor(i);return !!h&&h.pt!=null;};
 function vnvPath(){ const to=vnvFrom(),own={lat:S.lat,lon:S.lon},d=activeDest(),L=aprLoaded(),v=S.vnv,out=[];
  if(!d||S.hold&&S.hold.active||ptkOn()||gpsLost()||failOn("adc"))return out; // none on a parallel track [guide p. 219], in dead reckoning [p. 450] or without an altitude
  let dis=distNm(own,d)+(to<legTo()?atkAt(S.fpl[to]).nm:0); const last=L?fafIdx()-(vertGuided(L)?1:0):Infinity;
  if(to<0)out.push({i:-1,id:d.id,dis});
- else for(let i=to,p;i<S.fpl.length&&(!L||i<=L.mapIdx);i++){const w=wpt(S.fpl[i]);if(!w||noFix(w))break;if(p)dis+=distNm(p,w);out.push({i,id:w.id,dis});p=w;}
+ else for(let i=to,p;i<S.fpl.length&&(!L||i<=L.mapIdx);i++){const w=wpt(S.fpl[i]);if(!w||noFix(w))break;if(p)dis+=distNm(p,w);out.push({i,id:w.id,dis});p=w;if(ptAt(i))break;} // no way through a procedure turn [guide p. 603]
  const at=v.set?out.findIndex(r=>r.id===v.wpt):0,tan=Math.tan(vnvFpa()*Math.PI/180)*6076; let a0=S.alt,d0=0,from=0;
  out.forEach((r,k)=>{ const own=v.set&&k===at; r.at=r.dis-(own?v.offset:0); r.set=own&&!v.plan?v.alt:r.i<0?null:vnvAlt(r.i);
   if(r.set==null||at<0||k<at||v.done===r.id+r.set)return; // done: leveled off there
@@ -2491,7 +2511,7 @@ function vnvTarget(P=vnvPath()){ const on=S.vnv.on; if(oneDisplay()&&!S.directTo
  return next; }
 // An altitude to come down to, behind a leg that has no path: a climb or a heading [guide p. 230, 603]
 function vnvBlocked(){ const L=aprLoaded(); if(S.cdiSource!=="GPS"||obsLabel()||S.hold&&S.hold.active||ptkOn()||noPos())return false;
- for(let i=legTo(),no=false;i>=0&&i<S.fpl.length&&(!L||i<=L.mapIdx);i++){ if(/^(ALT|INT|MAN)$/.test((wpt(S.fpl[i])||{}).kind))no=true; const at=vnvAlt(i); if(at!=null&&S.alt>at)return no; } return false; }
+ for(let i=legTo(),no=false;i>=0&&i<S.fpl.length&&(!L||i<=L.mapIdx);i++){ if(/^(ALT|INT|MAN)$/.test((wpt(S.fpl[i])||{}).kind))no=true; const at=vnvAlt(i); if(at!=null&&S.alt>at)return no; if(ptAt(i))no=true; } return false; }
 function vnvConstraint(){ const v=S.vnv,t=vnvTarget(); return t&&{id:t.id,alt:t.set,offset:v.set&&v.wpt===t.id?v.offset:0,idx:t.i}; }
 // VNV flight control availability [guide 7.3]: GPS source, enabled VNV
 // profile with a constraint, sequencing not suspended (VNV is inhibited

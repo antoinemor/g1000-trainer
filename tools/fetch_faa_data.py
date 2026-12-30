@@ -120,6 +120,13 @@ def hold_record(l):
             "len": int(raw[1:] if raw.startswith("T") else raw) / 10,
             "type": l[47:49]}
 
+def procedure_turn(l):
+    """A procedure turn, from its PI leg: the heading of the 45 degree leg and the way of the 180 degree turn after it
+    [ARINC 424 5.21, 5.26], so the course back to the fix; no farther than so many miles from it."""
+    out45, right = int(l[70:74]) / 10, l[43] != "L"
+    return {"fix": l[29:34].strip(), "course": round((out45 + (225 if right else 135)) % 360, 1) or 360,
+            "turn": "RIGHT" if right else "LEFT", "mode": "TIME", "len": 1, "pt": out45, "max": int(l[74:78]) / 10, "type": "PI"}
+
 def service_level(row):
     """The best GPS service level an approach's 2W continuation record allows."""
     ok = [row[i+1:i+11].strip() for i in (40, 51, 62) if row[i] == "A"]
@@ -567,10 +574,11 @@ def main():
                 ta={f:leg_alt(x) for x,f in zip(legs,fixes) if f and leg_alt(x)}
                 if ta: by_pid[pid].setdefault("transAlt",{})[trans]=ta
                 by_pid[pid]["iaf"].update(initial_fixes(trans, legs))
-                if any(x[47:49] == "HF" for x in legs): by_pid[pid]["reversal"].append(trans)  # its hold is flown once
+                if any(x[47:49] in ("HF", "PI") for x in legs): by_pid[pid]["reversal"].append(trans)  # its hold or procedure turn is flown once
                 for x in legs:
                     if x[47:49] == "HF" and hold_record(x) not in by_pid[pid]["hf"]:
                         by_pid[pid]["hf"].append(hold_record(x))
+                    if x[47:49] == "PI": by_pid[pid]["hf"].append(procedure_turn(x))
             else:
                 by_pid[pid]["apr"] = approach_legs(legs)
                 if missed_tokens(legs): legs_out.setdefault(apt, {}).setdefault("APR", {})[pid] = missed_tokens(legs)
@@ -593,7 +601,7 @@ def main():
                 **({"iaf": p["iaf"]} if p["iaf"] else {}), **({"ch": sbas[(apt, pid)]} if (apt, pid) in sbas else {}),
                 "freq": approach_freq(pid, p.get("nav"), ils_freq.get((apt, rwy)), nav_all), "cifp": pid,
                 **({"hold": p["hm"]} if p["hm"] else {}),
-                **({"holds": [*p["hf"], p["hm"]]} if p["hf"] and p["hm"] else {}),
+                **({"holds": [*p["hf"], *([p["hm"]] if p["hm"] else [])]} if p["hf"] else {}),
                 **({"transAlt": p["transAlt"]} if p.get("transAlt") else {})})
             referenced.update(legs); referenced.update(apr["missed"])
             for v in p["trans"].values(): referenced.update(v)
