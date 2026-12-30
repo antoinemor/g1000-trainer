@@ -714,6 +714,19 @@ A(true, "core entry renders outside bundled data region");
 
 // Charts entry is opt-in and registers.
 const charts = await import("../dist/charts.js");
+// Charts from a host one at a time: asked for while drawing, blank until there, said when it can't be, and asked for again.
+{
+  const h = createG1000(), asked = [], drawn = []; let answer = null;
+  const ids = h.registerCharts({ CHARTS: { KTEB: [{ tab: "INFO", name: "AIRPORT DIAGRAM", pdf: "AD.PDF" }, { tab: "APR", name: "ILS OR LOC RWY 19", pdf: "IL19.PDF" }] }, image: pdf => { asked.push(pdf); return answer; } });
+  A(ids.join() === "KTEB" && !asked.length, "a host's charts: none is asked for before it is looked at");
+  const page = () => { let said = 0; const c = ctx2d(); h.drawMFD(new Proxy(c, { get: (o, k) => k === "drawImage" ? im => drawn.push(im) : k === "fillRect" ? (x, y, w, tall) => { if (tall === 24 && w > 150) said++; } : o[k], set: (o, k, v) => { o[k] = v; return true; } })); return said; }; // the white boxes a message is in
+  h.setFlightPlan(["KCDW", "KTEB"]); h.softkey("MFD", h.softkeyLabels("MFD").indexOf("SHW CHRT")); 
+  A(page() === 0 && asked.at(-1) === "AD.PDF", "asked for by its file, and blank while it is on its way");
+  answer = false; A(page() === 1, "one that can't be had is said to be");
+  const plate = { width: 850, height: 1300 }; answer = plate; A(page() === 0 && drawn.includes(plate), "and is there as soon as the host has it");
+  h.softkey("MFD", h.softkeyLabels("MFD").indexOf("APR")); page(); A(asked.at(-1) === "IL19.PDF", "APR: the approach's");
+  let said = ""; try { h.registerCharts({ CHARTS: {}, image: "x" }); } catch (e) { said = e.message; } A(/image must be a function/.test(said), "a wrong image is an error"); h.destroy();
+}
 const apts = a.registerCharts(charts);
 A(apts.includes("KCDW"), "charts register (" + apts.join(",") + ")");
 a.render();

@@ -22,7 +22,7 @@ export function createG1000(options = {}) {
   const localStorage = undefined;
   // Chart data is opt-in (2.6 MB): registerCharts() fills these in.
   // The MFD guards every use with typeof, so undefined = no charts.
-  let CHARTS, CHART_IMGS, CHART_META;
+  let CHARTS, CHART_IMGS, CHART_META, CHART_IMAGE;
 
   const PKG_FONT = options.font || "inconsolata"; // read by font-inconsolata.js
 
@@ -252,7 +252,10 @@ export function createG1000(options = {}) {
     registerCharts(data) {
       const d = data && data.default ? data.default : data;
       if (!d || !d.CHARTS) throw new TypeError("registerCharts: pass the g1000-trainer/charts module");
-      CHARTS = d.CHARTS; CHART_IMGS = d.CHART_IMGS; CHART_META = d.CHART_META;
+      // A host with a chart at a time has no CHART_IMGS, but image(pdf), asked while drawing: an image or a canvas,
+      // null while it is on its way, false when it can't be had. It is asked again, so false can turn into the chart.
+      if (d.image !== undefined && typeof d.image !== "function") throw new TypeError("registerCharts: image must be a function of the chart's file name");
+      CHARTS = d.CHARTS; CHART_IMGS = d.CHART_IMGS; CHART_META = d.CHART_META; CHART_IMAGE = d.image;
       return Object.keys(CHARTS);
     },
     // Synthetic vision's terrain; resolves once it can be shown
