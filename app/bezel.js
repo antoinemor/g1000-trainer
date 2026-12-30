@@ -19,7 +19,7 @@ const FMS_GROUPS=[["MAP",["NAVMAP","TRAFFIC","STRMSCP","WX","TERRAIN"]],
  ["FPL",["FPL","FPLCAT"]],["LST",["CHKLIST"]], // [guide Fig 1-22, 1-25, 1-26]
  ["NRST",["NRSTAPT","NRSTINT","NRSTNDB","NRSTVOR","NRSTUSR","NRSTFREQ","NRSTAIRSPACE"]]];
 function fmsPageGroup(page){ const g=FMS_GROUPS.find(([,pages])=>pages.includes(page)); return g?g[0]:null; }
-function setMfdPage(page){ if(page!=="PROC")S.proc.into=S.proc.chan=null; fmsDrop("MFD",true); if(S.dtoWin&&S.dtoWin.unit!=="PFD")dtoClose(); S.mfd.catEdit=S.mfd.mapSetup=false; S.mfd.wxInfo=null; S.mfd.wxLegend=false; // per-page WPT/NRST cursor: switching pages
+function setMfdPage(page){ S.mfd.pagePtr=false;S.mfd.ownMap=null; if(page!=="PROC")S.proc.into=S.proc.chan=null; fmsDrop("MFD",true); if(S.dtoWin&&S.dtoWin.unit!=="PFD")dtoClose(); S.mfd.catEdit=S.mfd.mapSetup=false; S.mfd.wxInfo=null; S.mfd.wxLegend=false; // per-page WPT/NRST cursor: switching pages
  // must not carry a list index into a different list
  const m0=mfdSoftInit();m0.wptCursors??={};
  if(WPT_KIND[S.mfd.page])wptLeave();else if(S.mfd.page.startsWith("WPT")||S.mfd.page.startsWith("NRST"))
@@ -741,7 +741,7 @@ function dmeTune(mode){ const dw=S.pfd.dmeWin;if(mode==="HOLD"&&dw.src!=="HOLD")
 function joyMove(isPFD,dx,dy){ const m=S.mfd; if(isPFD){if(S.pfd.insetPan){S.pfd.insetPanX-=dx;S.pfd.insetPanY-=dy;}} else if(m.chart){m.chartPanX-=dx*3;m.chartPanY-=dy*3;} else if(ptrOn())ptrMove(dx,dy); }
 // The Joystick pushed: the map pointer comes, or goes and the map is on the airplane again
 function ptrToggle(){ const m=S.mfd; if(m.chart){m.chartPanX=m.chartPanY=0;return;} // centers the chart [guide p. 532]
- if(m.page==="FPL")m.fplPtr=!m.fplPtr; else if(m.page==="NAVMAP"||m.page==="WX")m.cursorOn=!m.cursorOn; else return; m.ptr=[0,0]; m.panX=m.panY=0; m.measure=null; m.ptrAt=S.time; }
+ if(m.page==="FPL")m.fplPtr=!m.fplPtr; else if(m.page==="NAVMAP"||m.page==="WX")m.cursorOn=!m.cursorOn; else if(ownMap())m.pagePtr=!m.pagePtr; else return; m.ptr=ownMap()?[m.ownMap.mid[0]-m.ownMap.cx,m.ownMap.mid[1]-m.ownMap.cy]:[0,0]; m.panX=m.panY=0; m.measure=null; m.ptrAt=S.time; }
 function openDtoWindow(isPFD,presetId,idx){ // DTO window on the unit whose D-> key
  // was pressed [guide: either MFD or PFD]; default = active FPL waypoint, else a blank field
  if(isPFD)pfdShow(null); const p=S.mfd.page,rows=!isPFD&&/^(WPT|NRST)/.test(p)&&!presetId?wptRows(p):[];
@@ -915,6 +915,7 @@ function clrPress(hold,isPFD){
  if(p==="FPLCAT"&&S.mfd.catEdit){if(!(S.mfd.cursorOn&&catClear()))S.mfd.catEdit=false;return;}
  if(p==="FPLCAT"&&S.mfd.cursorOn&&catPlan()){catDo("DELETE");return;}
  if(p==="PROC"&&S.proc.view==="load"){if(S.proc.chan){S.proc.chan=null;S.proc.stage=0;}else if(procChoices())S.proc.shut=true;else if(S.proc.into!=null)catBack();else S.proc.view="window";return;}
+ if(ownMap()&&ptrOn()){ptrToggle();return;}
  if(wptMine()&&wptClr()||p==="UTILITY"&&utilClr())return;
  if(ptrOn()){ptrToggle();return;}
  if(S.mfd.cursorOn){S.mfd.cursorOn=false;return;} // tap backs out one level
@@ -934,7 +935,7 @@ function entPress(){ const p=S.mfd.page; S.fmsUnit="MFD"; if(fmsWinKey("MFD","EN
  if(p==="WX"&&!S.mfd.menu&&(!ptrSpot().on||/^(PI|AI)REP$/.test((wxPicked()||{}).kind))&&wxInfoOpen())return;
  if(S.mfd.arspc){S.mfd.arspc=null;return;}
  if(!S.mfd.menu&&S.mfd.measure&&ptrOn()){S.mfd.measure=ptrSpot().at;S.mfd.ptrAt=S.time;return;} // measured from here on
- if(!S.mfd.menu&&p==="NAVMAP"&&ptrOn()&&ptrAsk())return;
+ if(!S.mfd.menu&&(p==="NAVMAP"||ownMap())&&ptrOn()&&ptrAsk())return;
  if(wptFromMap())return;
  if(S.mfdSoft===10){const m=mfdSoftInit(); // DIR CH: ENT activates channel [guide]
   if(m.xmDir)xmTune(parseInt(m.xmDir,10)); S.mfdSoft=5; return;}

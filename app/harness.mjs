@@ -3784,7 +3784,7 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  // Intersection [Fig 5-39]
  open("WPTINT","DOWDY");let l=see();
  A(shows(l,"WPT - INTERSECTION INFORMATION","INTERSECTION","DOWDY","INFORMATION","N 41°00.78'","W074°10.63'","NEAREST VOR","RAD","DIS"),"WPT INT boxes and fields");
- A(shows(l,"NORTH UP","15","NM"),"its map is north up and 15NM from top to bottom");A(S.mfd.orient==="HDG-UP","the navigation map's own orientation stays");
+ A(shows(l,"HDG UP","15","NM"),"its map turns as the Navigation Map does [guide p. 141], 15NM from top to bottom");A(S.mfd.orient==="HDG-UP","the navigation map's own orientation stays");
  A(api.mfdSoftLabels().filter(Boolean).join()==="ENGINE,MAP,CHKLIST","WPT INT softkeys "+api.mfdSoftLabels().join("|"));
  {const r=S.mfd.rangeIdx;api.turnRange(false,1);A(W().k.WPTINT===16&&S.mfd.rangeIdx===r&&shows(see(),"20"),"RANGE is this map's own");W().k={};}
  push();A(S.mfd.cursorOn,"FMS push: cursor");big(1,3);A(sel()==="DOWDY","the large knob doesn't leave the waypoint");
@@ -3885,7 +3885,7 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
  console.log("ALL PASS (WPT user waypoints)");
  // From a map: ENT on what the pointer is on, or on an empty place [Fig 5-11, p. 146, 180-183]
  const onto=w=>{api.setMfdPage("NAVMAP");S.mfd.orient="N-UP";S.mfd.cursorOn=false;api.ptrToggle();for(let i=0;i<4;i++){const q=api.ptrSpot().at;const k=686/Math.max(api.RANGE_STEPS[S.mfd.rangeIdx],.1);api.ptrMove((w.lon-q.lon)*54.6*k,-(w.lat-q.lat)*60*k);}};
- S.mfd.rangeIdx=17;const vor=api.wpt("SAX");onto(vor);A((api.ptrSpot().on||{}).id==="SAX","the pointer is on SAX");const at0=api.ptrSpot().at;key("ENT");
+ S.mfd.rangeIdx=17;S.declutterLevel=0;const vor=api.wpt("SAX");onto(vor);A((api.ptrSpot().on||{}).id==="SAX","the pointer is on SAX");const at0=api.ptrSpot().at;key("ENT");
  A(S.mfd.page==="WPTVOR"&&sel()==="SAX"&&!S.mfd.cursorOn&&api.mfdSoftLabels()[10]==="GO BACK","ENT opens its page, with GO BACK "+S.mfd.page+" "+api.mfdSoftLabels());
  soft("GO BACK");A(S.mfd.page==="NAVMAP"&&S.mfd.cursorOn&&near(api.ptrSpot().at,at0,.5),"GO BACK: the map as it was");key("ENT");key("CLR");A(S.mfd.page==="NAVMAP"&&S.mfd.cursorOn,"CLR too");key("ENT");key("ENT");A(S.mfd.page==="NAVMAP"&&S.mfd.cursorOn,"and ENT");
  onto(api.wpt("KCDW"));key("ENT");A(S.mfd.page==="WPTAPT"&&sel()==="KCDW","an airport");big(1);small(1);small(1);A(S.mfd.page!=="WPTAPT"&&api.mfdSoftLabels()[10]!=="GO BACK","another page of the group forgets the map "+S.mfd.page);
@@ -4425,6 +4425,34 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
   A(ink("fuel",{fuelL:3,fuelR:20},509).split(",").includes(Y)&&ink("fuel",{fuelL:20,fuelR:20},509)===Wh,"3 gallons on the left: yellow");A(ink("vac",{vac:3},411).split(",").includes(Y)&&ink("vac",{vac:5},411)===Wh,"vacuum 3: yellow");
   const top=ac==="172S"?2700:2400;A(ink("rpm",{rpm:top+10},180)===Wh&&ink("rpm",{rpm:top+80},180).split(",").includes(R),"RPM over its red line, not for the 10 it wanders");S.time=Math.floor(T);}
  S.time=T;api.setAircraft(was);S.mfd.eis=page;console.log("ALL PASS (gauge colors)");}
+// --- Maps: orientation, names and roses by range; stations out of reach; the nearest airport's frequency [guide p. 57, 61, 141, 152-153, 167, 170, 186] ---
+{const keep=JSON.parse(JSON.stringify({lat:S.lat,lon:S.lon,trk:S.trk,hdg:S.hdg,gs:S.gs,page:S.mfd.page,orient:S.mfd.orient,k:S.mfd.rangeIdx,nav:S.nav,cdiSource:S.cdiSource,win:S.pfd.nrstWindow,alt:S.alt})),m=S.mfd;
+ let clock=1.8e10;const see=()=>{api.setSimRate(1);globalThis.__glyphColorLog=[];const cb=rafCb;rafCb=null;if(cb)cb(clock+=2000);const l=globalThis.__glyphColorLog;globalThis.__glyphColorLog=null;return l.map(x=>x[0]);};
+ api.clearPlan();S.fmsAsk=S.dtoWin=null;m.menu=null;m.eis=null;m.chart=false;m.cursorOn=false;Object.assign(S,{lat:40.9,lon:-74.3,trk:120,hdg:120,gs:100});m.orient="TRK-UP";
+ for(const[p,want]of[["NRSTAPT","TRK UP"],["NRSTVOR","TRK UP"],["WPTVOR","TRK UP"],["WPTINT","TRK UP"],["WPTAPT","NORTH UP"]]){api.setMfdPage(p);const l=see().filter(s=>/ UP$/.test(s));A(l.includes(want)&&(want==="TRK UP"||l.length>=1),p+": "+want+" with the Navigation Map track up "+l);}
+ A(m.orient==="TRK-UP","the setting stays");m.orient="N-UP";
+ // Nearest airports on the PFD: UNICOM, MULTICOM, no CTAF
+ S.pfd.nrstWindow=true;{const l=see();A(!l.includes("CTAF")&&(l.includes("UNICOM")||l.includes("MULTICOM")||l.includes("OTHER")||l.includes("TOWER")),"no CTAF: "+l.filter(s=>/COM$|TOWER|OTHER/.test(s)));const a=api.nearestApt().find(a=>!a.towered&&+a.freq===122.8);A(!a||api.nrstFreqName(a)==="UNICOM","122.800 is a UNICOM");A(api.nrstFreqName({id:"X",towered:false,freq:122.9})==="MULTICOM","122.900 is MULTICOM");}S.pfd.nrstWindow=false;
+ // 150 NM: roads' shields, names of cities and rivers
+ api.setMfdPage("NAVMAP");m.rangeIdx=api.RANGE_STEPS.indexOf(150);const dl=S.declutterLevel;S.declutterLevel=0;{globalThis.__glyphLog=[];const l=see();l.push(...(globalThis.__glyphLog||[]).map(String));globalThis.__glyphLog=null;A(l.some(s=>/^\d{2,3}$/.test(s)&&["95","80","84","87","78","76"].includes(s)),"150 NM: highway shields "+l.filter(s=>["95","80","84","87","78","76"].includes(s)));{const big=api.mapData.geo.cities.filter(c=>c.pop>200000).map(c=>c.n.toUpperCase());A(l.some(s=>big.includes(s)),"and large cities [guide Fig 5-48] "+l.filter(s=>big.includes(s)));};}
+ S.declutterLevel=dl;
+ // A VOR 287 NM away
+ S.cdiSource="VOR1";S.nav[0].a=115.7;const v=api.wpt("SAX");Object.assign(S,api.destPt(v,60,40));A(api.navSignal("VOR1"),"SAX received at 40 NM");Object.assign(S,api.destPt(v,60,287));A(!api.navSignal("VOR1"),"not at 287 [guide p. 57, 61]");{const l=see();A(l.includes("NO DATA"),"its window: NO DATA");}
+ // True angles: heading, bug, course and card, a T beside each [guide p. 35, 59]
+ {const was=S.setup.navAngle,vars=S.magvar;S.magvar=-13;Object.assign(S,{lat:40.9,lon:-74.3,hdg:120,trk:120,hdgBug:200,cdiSource:"GPS"});S.fpl=["KCDW","SAX"];S.fplActive=0;const mag=see();S.setup.navAngle="TRUE";const tr=see();S.setup.navAngle="MAGNETIC";
+  A(mag.includes("120")&&mag.includes("200°")&&!mag.some(s=>/°T$/.test(s)),"magnetic: 120, HDG 200");A(tr.includes("107")&&tr.includes("187°T"),"true: 107T, HDG 187T "+tr.filter(s=>/°T/.test(s)).slice(0,4));A(tr.every((s,i)=>!/^\d{3}°$/.test(s)||tr[i+1]==="T"),"nothing magnetic is left "+tr.filter((s,i)=>/^\d{3}°$/.test(s)&&tr[i+1]!=="T"));S.setup.navAngle=was;S.magvar=vars;}
+ // The track vector, the rings, the wind and the airways on the other maps [guide p. 140, 161-162]
+ {const cfg=api.mapCfg(),was=JSON.parse(JSON.stringify([cfg.navRing,cfg.fuelRng,cfg.trkVector,cfg.windVector]));cfg.navRing=true;cfg.fuelRng.on=true;cfg.trkVector.on=true;cfg.windVector=true;Object.assign(S,{gs:110,tas:110,windSpd:37,windDir:300});S.fail={};
+  const got=p=>{api.setMfdPage(p);S.pfd.inset=false;cfg.windVector=false;const n=see().filter(s=>s==="37").length;cfg.windVector=true;const l=see();return{ring:l.includes("N")&&l.includes("E")&&l.includes("W"),fuel:l.some(s=>/^\d\dh \d\dm$/.test(s)),wind:l.filter(s=>s==="37").length>n};},f=x=>[x.ring,x.fuel,x.wind].map(Number).join("");
+  A(f(got("FPL"))==="111","FPL page: ring, fuel, wind");A(f(got("NRSTVOR")).slice(1)==="11","nearest pages: fuel and wind");A(got("WPTVOR").fuel&&!got("WPTVOR").wind,"waypoint pages: no wind");
+  [cfg.navRing,cfg.windVector]=[was[0],was[3]];Object.assign(cfg.fuelRng,was[1]);Object.assign(cfg.trkVector,was[2]);S.pfd.inset=true;S.windSpd=0;}
+ // The pointer: on what is shown, on cities, and on the nearest and waypoint pages [guide p. 140, 144-146, 180]
+ {const dl=S.declutterLevel;S.paused=true;const over=(w)=>{const f=api.mapFrame(),[x,y]=api.projLL(w.lon,w.lat,0,0,api.mapScale(),api.rotForOrient(),0,0);m.ptr=[x+m.panX,y+m.panY];};
+  Object.assign(S,{lat:40.9,lon:-74.3,gs:0});S.fpl=[];S.directTo=null;S.declutterLevel=0;api.setMfdPage("NAVMAP");m.cursorOn=false;api.ptrToggle();m.rangeIdx=api.RANGE_STEPS.indexOf(20);const n07=api.wpt("N07");over(n07);A((api.ptrSpot().on||{}).id==="N07","20 NM: on N07");m.rangeIdx=api.RANGE_STEPS.indexOf(150);over(n07);A((api.ptrSpot().on||{}).id!=="N07","150 NM: it is not drawn, so not on it");
+  const ny=api.mapData.geo.cities.find(c=>c.n==="Philadelphia");over(ny);A((api.ptrSpot().on||{}).id==="PHILADELPHIA","on a city [guide p. 145]");A(api.ptrWpt()==="MAPWPT","a direct-to there: a map waypoint");api.ptrToggle();
+  for(const p of["NRSTVOR","WPTVOR","WPTAPT"]){m.orient="TRK-UP";api.setMfdPage(p);see();api.ptrToggle();A(m.pagePtr,p+": the Joystick brings the pointer");A(see().includes("MAP POINTER")||see().includes("ELEV"),"its box");const at=api.ptrSpot().at;m.ptr=[m.ptr[0]+40,m.ptr[1]];A(api.distNm(at,api.ptrSpot().at)>.05,"it moves over the map");const g=api.ptrSpot().at;S.paused=false;S.gs=120;for(let i=0;i<400;i++)api.stepSim(1/40);S.paused=true;S.gs=0;see();A(api.distNm(g,api.ptrSpot().at)<.02,"and the map stands still under it: "+api.distNm(g,api.ptrSpot().at).toFixed(3)+" NM");api.rightKey("CLR");A(!m.pagePtr&&m.page===p,"CLR: away, on the same page");}
+  api.setMfdPage("NRSTVOR");see();api.ptrToggle();const sax=api.wpt("SAX");over(sax);A((api.ptrSpot().on||{}).id==="SAX","on SAX");api.rightKey("ENT");A(m.page==="WPTVOR"&&see().includes("SAX"),"ENT: its page");api.rightKey("CLR");see();A(m.page==="NRSTVOR"&&m.pagePtr,"CLR: back, the pointer there");api.ptrToggle();S.declutterLevel=dl;m.orient="N-UP";}
+ m.rangeIdx=keep.k;m.orient=keep.orient;api.setMfdPage("NAVMAP");m.page=keep.page;S.pfd.nrstWindow=keep.win;S.nav=keep.nav;for(const k of["lat","lon","trk","hdg","gs","cdiSource"])S[k]=keep[k];console.log("ALL PASS (maps)");}
 
 // --- Flying the approach: SBAS, the minimums on the ALT knob, status box and messages ---
 {const a=S.afcs,keep=JSON.parse(JSON.stringify({afcs:S.afcs,lat:S.lat,lon:S.lon,hdg:S.hdg,trk:S.trk,alt:S.alt,altTrue:S.altTrue,vs:S.vs,pitch:S.pitch,roll:S.roll,tas:S.tas,ias:S.ias,gs:S.gs,throttle:S.throttle,windSpd:S.windSpd,cdiSource:S.cdiSource,crs:S.crs,altBug:S.altBug,demoAlt:S.demoAlt,refs:S.refs,timer:S.timer,setup:S.setup}));
@@ -4700,7 +4728,7 @@ const X=S.xpdr,x0={...X},pfd=()=>{const cb=rafCb;rafCb=null;if(cb)cb(fmsAt+=2000
 { // A host's nav data, last here: it takes the place of the bundled data. Made up, around Denver.
  const M="\u2060",P=(id,kind,lat,lon,more={})=>({id,name:id.replace(M,"")+" "+kind,kind,lat,lon,...more}),see=()=>{globalThis.__glyphLog=[];const cb=rafCb;rafCb=null;if(cb)cb(clock+=2000);const l=globalThis.__glyphLog;globalThis.__glyphLog=null;return l.map(String);}; let clock=4e10; // after the terrain block's clock, or no frame is due
  const first=f=>api.WPTS.find(w=>w.kind==="VOR"&&w.freq===f); Object.assign(S,{lat:43.4,lon:-79.4}); // Buffalo's side of the bundled data
- const far=api.WPTS.filter(w=>w.kind==="VOR").every(w=>api.vorOn(+w.freq)===first(w.freq)); A(!api.NAVD.points&&far,"bundled data: the VOR on a frequency is the first, however far, as before");
+ const far=api.WPTS.filter(w=>w.kind==="VOR").every(w=>{const got=api.vorOn(+w.freq);return got?api.distNm(S,got)<130&&Math.abs(got.freq-w.freq)<.005:api.WPTS.every(q=>q.kind!=="VOR"||Math.abs(q.freq-w.freq)>=.005||api.distNm(S,q)>=130);}); A(!api.NAVD.points&&far,"bundled data: the first VOR on a frequency within 130 NM, none beyond [guide p. 57, 61; AIM 1-1-8]");
  S.mfd.page="SYSTEM";A(see().includes("NORTHEAST USA"),"and AUX - System Status has its region");
  api.clearPlan();S.directTo=null;Object.assign(S,{lat:39.55,lon:-104.8,magvar:8}); const far2=[P("AB"+M,"NDB",39.7,-104.9,{freq:350}),P("ZZZ","VOR",42.5,-104.8,{freq:115.3})];
  api.setNavData({points:[P("KAAA","APT",39.5,-104.8,{freq:"118.3",elev:5000,rwy:"18/36 8000FT"}),P("AB","NDB",39.6,-104.7,{freq:350}),P("FAA","VOR",40.6,-104.6,{freq:114.7}),P("DVV","VOR",39.8,-104.6,{freq:114.7}),...far2],region:"MOUNTAIN USA",cycle:"2026-12-24"});

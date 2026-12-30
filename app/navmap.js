@@ -15,7 +15,7 @@ const inkLine=(c,col,w,path)=>{for(const[k,l]of[[C.blk,w+2],[col,w]]){c.strokeSt
 function mapRangeBox(c,right,bottom,nm){ const[num,unit]=mapRangeText(nm),glass=nm<=3?22:0,w=Math.max(txtW(c,String(num),17)+txtW(c,unit,14)+12,58)+glass,x=right-w-1,y=bottom-25;
  mapBox(c,x,y,w,24); if(glass){const gx=x+12,gy=y+10;LN(c,gx+3,gy+3,gx+8,gy+8,"#C08040",3);c.beginPath();c.arc(gx,gy,5,0,7);c.fillStyle="#80C0FF";c.fill();c.strokeStyle=C.w;c.lineWidth=1.5;c.stroke();}
  txt(c,unit,right-6,y+14,14,C.cyn,"r");txt(c,String(num),right-6-txtW(c,unit,14),y+12.5,17,C.cyn,"r"); return x; }
-function drawTerrainIcon(c,x,y){ mapBox(c,x,y,32,24);poly(c,[[x+4,y+19],[x+12,y+6],[x+17,y+13],[x+20,y+9],[x+27,y+19]],"#8A5A2B",C.w,1); } // terrain is on [guide Fig 6-107]
+function drawTerrainIcon(c,x,y){ mapBox(c,x,y,32,24);poly(c,[[x+12,y+19],[x+19,y+5],[x+28,y+19]],"#EF461B",C.blk,1);poly(c,[[x+4,y+19],[x+10,y+10],[x+17,y+19]],"#FFE428",C.blk,1); } // terrain is on [guide Fig 6-107]
 const TER_LEGEND=[110,66];
 function drawTerrainLegend(c,x,y){ const[w,h]=TER_LEGEND; mapBox(c,x,y,w,h); txt(c,"TERRAIN",x+w/2,y+12,14,C.w,"c");
  [["#EF461B","-100FT"],["#FFE428","-1000FT"]].forEach(([col,s],i)=>{rect(c,x+6,y+22+20*i,26,18,col);const n=s.slice(0,-2);txt(c,"FT",x+w-6,y+33+20*i,12,C.w,"r");txt(c,n,x+w-7-txtW(c,"FT",12),y+32+20*i,14,C.w,"r");}); }
@@ -32,10 +32,10 @@ const windShown=()=>!noPos()&&mapCfg().windVector&&S.gs>30&&S.windSpd>=1&&!failO
 function drawWindVector(c,right,y){ const w=74,x=right-w; mapBox(c,x,y,w,25); c.save();c.translate(x+14,y+12);c.rotate(mapAng(S.windDir+180)+Math.PI/2);
  LN(c,0,9,0,-3,C.w,2.5);poly(c,[[0,-10],[5,-2],[-5,-2]],C.w);c.restore(); const s=String(Math.round(S.windSpd)),u=txtW(c,"KT",12);txt(c,"KT",x+w-5,y+14,12,C.w,"r");txt(c,s,x+w-5-u,y+12.5,17,C.w,"r"); }
 // A quarter of the range around the airplane, magnetic or true as the bearings are [guide p. 162]
-function drawRangeRing(c,x,y,r){ const mag=S.setup.navAngle!=="TRUE",at=d=>(d+(mag?S.magvar:0)-rotForOrient()-90)*Math.PI/180;
+function drawRangeRing(c,x,y,r,k=S.mfd.rangeIdx){ const mag=S.setup.navAngle!=="TRUE",at=d=>(d+(mag?S.magvar:0)-rotForOrient()-90)*Math.PI/180;
  inkLine(c,C.w,1.2,()=>{c.arc(x,y,r,0,7);for(let d=0;d<360;d+=5){const a=at(d),q=r*(d%10?.98:.95);c.moveTo(x+Math.cos(a)*q,y+Math.sin(a)*q);c.lineTo(x+Math.cos(a)*r,y+Math.sin(a)*r);}});
  for(let d=0;d<360;d+=30){const a=at(d),s={0:"N",90:"E",180:"S",270:"W"}[d]||String(d/10);halo(c,s,x+Math.cos(a)*.88*r,y+Math.sin(a)*.88*r,14,"c");}
- const m=/^([\d.]+)(\D+)$/.exec(RANGE_LABELS[S.mfd.rangeIdx]||"");if(!m)return;const a=txtW(c,m[1],14),b=txtW(c,m[2].toUpperCase(),12),w=a+b+8,qx=x+r*Math.SQRT1_2-w/2,qy=y-r*Math.SQRT1_2-10;
+ const m=/^([\d.]+)(\D+)$/.exec(RANGE_LABELS[k]||"");if(!m)return;const a=txtW(c,m[1],14),b=txtW(c,m[2].toUpperCase(),12),w=a+b+8,qx=x+r*Math.SQRT1_2-w/2,qy=y-r*Math.SQRT1_2-10;
  mapBox(c,qx,qy,w,20);txt(c,m[1],qx+4,qy+10,14,C.w);txt(c,m[2].toUpperCase(),qx+4+a,qy+11,12,C.w); }
 // How far the fuel goes [guide p. 163]: dashed green to the reserve, with the time to it; solid green to
 // the last of it; yellow when only the reserve is left
@@ -50,13 +50,17 @@ function altArcNm(){ const d=S.altBug-S.alt; return Math.abs(S.vs)<100||Math.abs
 const altArcHalf=r=>Math.min(Math.PI/6,36/r);
 function drawAltArc(c,x,y,scale){ const nm=altArcNm(); if(!(nm*scale>1))return; const a=mapAng(S.trk),r=nm*scale,h=altArcHalf(r); inkLine(c,C.cyn,3,()=>circlePath(c,x,y,r,a-h,a+h)); }
 
+// On the other maps too [guide p. 140]: no wind on the waypoint pages [p. 161], no Nav Range Ring there, on the nearest
+// pages or in the Direct-to window [p. 162]. at: the airplane; ring: its radius, k: the range's number
+function drawOwnMarks(c,x,y,scale,{ring,k,arc}={}){ const cfg=mapCfg(); if(noPos())return; if(cfg.navRing&&ring)drawRangeRing(c,x,y,ring,k); if(cfg.fuelRng.on)drawFuelRings(c,x,y,scale); if(arc&&cfg.altArc)drawAltArc(c,x,y,scale); if(cfg.trkVector.on)drawTrackVector(c,x,y,scale); }
+
 /* --- Airways [guide p. 158-160, Fig 5-26] --- */
 // Low ones gray, high ones green on top of them. Their fixes and navaids show whatever the detail level
 let _awyEnds=null;
 function awyBox(aw){ _awyEnds??=new WeakMap(); let b=_awyEnds.get(aw); if(!b)_awyEnds.set(aw,b=ringBox(aw.p)); return b; }
 const airwaysShown=nm=>{const m=mfdSoftInit(),r=mapCfg().airways;return m.layers.AIRWAYS?["L","H"].filter(k=>(m.airwy===3?k==="H":m.airwy===2?k==="L":true)&&nm<=(k==="L"?r.low:r.high)):[];};
 function drawAirways(c,cx,cy,scale,rot,[mx,my,mw,mh],nm){ const kinds=airwaysShown(nm),m=S.mfd; if(!kinds.length)return[];
- const vb=viewBox(cx,cy,scale,mx,my,mw,mh,m.panX,m.panY),P=(o,a)=>projLL(o,a,cx,cy,scale,rot,m.panX,m.panY),names=[],marks=new Map();
+ const pan=mapPan||m,vb=viewBox(cx,cy,scale,mx,my,mw,mh,pan.panX,pan.panY),P=(o,a)=>projLL(o,a,cx,cy,scale,rot,pan.panX,pan.panY),names=[],marks=new Map();
  for(const k of kinds){ c.strokeStyle=k==="H"?"#00B000":"#8E9496";c.lineWidth=1.5;c.beginPath();
   for(const aw of navAirways()){ if(aw.cls!==k)continue; const b=awyBox(aw); if(b[2]<vb[0]||b[0]>vb[2]||b[3]<vb[1]||b[1]>vb[3])continue;
    let was=null,best=null; for(let i=0;i<aw.p.length;i+=2){ const q=P(aw.p[i],aw.p[i+1]); was?c.lineTo(q[0],q[1]):c.moveTo(q[0],q[1]);
@@ -82,11 +86,12 @@ function ptrElev(at,on){ const g=topoReady()&&svtIn(at)?svtGround(at):on&&on.ele
 const ptrDist=nm=>{const km=S.setup.disSpd==="KM/KPH",v=nm*(km?1.852:1);return(v<100?v.toFixed(1):Math.round(v))+(km?"KM":"NM");};
 const ptrFrom=()=>S.mfd.measure||{lat:S.lat,lon:S.lon};
 function drawPtrBox(c,x,y,w){ const{at,on}=ptrSpot(),from=ptrFrom(),h=PTR_BOX_H,pk=wxPicked(),as=!pk&&ptrAirspaces(at)[0]; rect(c,x,y,w,h,"#343939",C.w); for(const d of[300,w-152])LN(c,x+d+.5,y,x+d+.5,y+h,C.w,1);
- const nm=distNm(from,at),brg=nm>.05?ang3(dispAngle(brgTo(from,at))):"___°";
- if(S.mfd.measure)txt(c,"MEASURE POINTER",x+8,y+17,17,C.w); else if(on){txt(c,on.id,x+8,y+17,17,C.cyn);drawMapSymbol(c,on,x+24+txtW(c,on.id,17),y+17,.9);} else txt(c,"MAP POINTER",x+8,y+17,17,C.w);
+ const nm=distNm(from,at),brg=nm>.05?navAng((brgTo(from,at))):"___°";
+ if(S.mfd.measure)txt(c,"MEASURE POINTER",x+8,y+17,17,C.w); else if(on){txt(c,on.id,x+8,y+17,17,C.cyn);if(on.kind!=="CITY")drawMapSymbol(c,on,x+24+txtW(c,on.id,17),y+17,.9);} else txt(c,"MAP POINTER",x+8,y+17,17,C.w);
  smallUnits(c,ptrDist(nm),x+8,y+42,C.cyn);txt(c,brg,x+92,y+42,17,C.cyn);txt(c,"ELEV",x+150,y+42,17,C.w);smallUnits(c,ptrElev(at,on),x+290,y+42,C.cyn,"r");
  if(pk)pk.lines.forEach((s,i)=>txt(c,s,x+308,y+17+25*i,17,C.cyn));
- if(as){const r=x+w-160;txt(c,fitText(c,as.a.tfr?"TFR: "+as.a.tfr.type:arspcTitle(as.a),265),x+308,y+17,17,C.cyn);if(!as.a.tfr)txt(c,arspcKind(as.a),x+308,y+42,17,C.cyn);smallUnits(c,ptrAlt(as.ar.c,as.ar.cAgl),r,y+17,C.cyn,"r");LN(c,r-104,y+29.5,r,y+29.5,C.cyn,1);smallUnits(c,ptrAlt(as.ar.f,as.ar.fAgl),r,y+42,C.cyn,"r");}
+ if(as&&w<700){txt(c,fitText(c,as.a.tfr?"TFR: "+as.a.tfr.type:arspcTitle(as.a),w-464),x+308,y+17,17,C.cyn);if(!as.a.tfr)txt(c,arspcKind(as.a),x+308,y+42,17,C.cyn);} // no room for its altitudes beside the lists: ENT has them [I]
+ else if(as){const r=x+w-160;txt(c,fitText(c,as.a.tfr?"TFR: "+as.a.tfr.type:arspcTitle(as.a),265),x+308,y+17,17,C.cyn);if(!as.a.tfr)txt(c,arspcKind(as.a),x+308,y+42,17,C.cyn);smallUnits(c,ptrAlt(as.ar.c,as.ar.cAgl),r,y+17,C.cyn,"r");LN(c,r-104,y+29.5,r,y+29.5,C.cyn,1);smallUnits(c,ptrAlt(as.ar.f,as.ar.fAgl),r,y+42,C.cyn,"r");}
  posText(at).forEach((s,i)=>txt(c,s,x+w-144,y+17+25*i,17,C.cyn)); }
 const fitText=(c,s,w)=>{while(s.length>1&&txtW(c,s,17)>w)s=s.slice(0,-1);return s;};
 function drawPtrAirspace(c,cx,cy,scale,rot){ const as=ptrAirspaces(ptrSpot().at)[0]; if(!as)return; const col=as.a.tfr?WX_TFR:(AIRSPACE_STYLE[as.a.cls]||AIRSPACE_STYLE.U).col===AIR_MAG?"#CD00CD":"#87CEFF";

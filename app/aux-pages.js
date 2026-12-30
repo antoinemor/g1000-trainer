@@ -47,7 +47,7 @@ function tripCalc(){ const m=mfdSoftInit(),inp=tripInputs(),w=tripWay(),go=w.way
  const etaMin=(active&&m.tripMode==="AUTO"?auxMinutes():inp.dep)+(m.tripSel==="FPL"&&tripSt().fpl&&go?sum(w.before)/inp.gs:ete)*60;
  const endur=inp.ff>.1?inp.fob/inp.ff:NaN,fuelReq=ete*inp.ff,pa=inp.alt+(29.92-inp.baro)*1000,isa=15-1.98*inp.alt/1000;
  const tas=m.tripMode==="MANUAL"?inp.cas*Math.sqrt((inp.tat+273.15)/288.15/Math.pow(1-6.8756e-6*pa,5.2559)):S.tas; // of a slow airplane
- return{inp,way:w,dis,ete,to:w.to,from:w.from?w.from.id:null,etaMin,dtk:w.ends?ang3(dispAngle(brgTo(w.ends[0],w.ends[1]))):"___°",
+ return{inp,way:w,dis,ete,to:w.to,from:w.from?w.from.id:null,etaMin,dtk:w.ends?navAng((brgTo(w.ends[0],w.ends[1]))):"___°",
   esa:go?moraFt(alongWay(w.way)):null,eff:inp.ff>.1?inp.gs/inp.ff:NaN,endur,fuelReq,remFuel:inp.fob-fuelReq,remEndur:endur-ete,range:endur*inp.gs,densAlt:pa+118.8*(inp.tat-isa),tas}; }
 function tripSetMode(mode){ const m=mfdSoftInit(); if(mode==="MANUAL"&&!m.tripManual)m.tripManual={...tripInputs()}; m.tripMode=mode; S.num=null; if(mode==="MANUAL")S.mfd.cursorOn=true; auxNext(0); return mode; }
 function tripSelect(sel){ const m=mfdSoftInit(); m.tripSel=sel; m.tripCursor=0; S.num=S.wpe=null; S.mfd.cursorOn=true; } // the cursor in the first field [guide p. 252]
@@ -151,7 +151,7 @@ function drawGPS(c){ const m=mfdSoftInit(),rx=m.gpsRx,bad=!gpsOk(rx),diff=sbasOk
  row("EPU",bad?"_.__|"+nm:((diff?.03:.05)*(nm==="KM"?1.852:1)).toFixed(2)+"|"+nm,53);row("HDOP",bad?"_._":diff?"0.7":"1.4",79);row("HFOM",ft(diff?16:33),104);row("VFOM",ft(diff?23:46),130);LN(c,315,154,556,154,"#A0A0A0",1);
  const P=bad?["_ __°__.__'","____°__.__'"]:posText(S);row("POSITION",P[0],180);auxVal(c,P[1],556,199,{r:1});
  {const k=clockStrings(),u=k.zone==="UTC"?"UTC":"LCL";row("TIME",/M$/.test(k.hms)?k.hms:k.hms+"|"+u,250);}row("ALT GSL",bad?auxBlank(5)+"|FT":auxCut(U.alt(S.altTrue)),277);
- row("GROUND SPEED",bad?auxBlank(3)+"|KT":(S.gs*(nm==="KM"?1.852:1)).toFixed(1)+(nm==="KM"?"|KPH":"|KT"),308);row("TRACK",bad?"___°":ang3(dispAngle(S.trk)),336);
+ row("GROUND SPEED",bad?auxBlank(3)+"|KT":(S.gs*(nm==="KM"?1.852:1)).toFixed(1)+(nm==="KM"?"|KPH":"|KT"),308);row("TRACK",bad?"___°":navAng((S.trk)),336);
  gbox(c,590,25,256,154,"GPS STATUS");auxRow(c,"ACTIVE GPS","GPS"+rx,590,256,53);auxRow(c,"GPS SOLUTION",bad?"ACQUIRING":diff?"3D DIFF NAV":"3D NAV",590,256,110);auxRow(c,"SBAS",!sb.some(Boolean)?"DISABLED":diff?"ACTIVE":"INACTIVE",590,256,140);
  if(m.gpsView==="RAIM"){gbox(c,590,203,256,156,"RAIM PREDICTION");const on=i=>S.mfd.cursorOn&&m.raimCur===i,s=raimText();
   auxRow(c,"WAYPOINT",m.raim.wpt||"P.POS",590,256,227,{on:on(0)});auxRow(c,"ARV TIME",m.raim.time?m.raim.time+"|"+(auxOffset()||S.setup.timeFmt!=="UTC"?"LCL":"UTC"):auxClock(auxMinutes()),590,256,257,{on:on(1),num:"raim"});auxRow(c,"ARV DATE",raimDate(m.editing?m.editing.value:m.raim.date),590,256,287,{on:on(2)});
