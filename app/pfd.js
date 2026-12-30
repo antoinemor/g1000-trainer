@@ -1016,7 +1016,7 @@ function drawPfdHold(c){const h=S.holdEdit,y=pfdWin(c,"HOLD AT"),v=(f,s,x,yy,o)=
  winLab(c,"LEG",7,y+90);v(2,h.mode,82,y+90);v(3,h.mode==="TIME"?holdTime(h.len):U.dis(h.len),292,y+90,{align:"r",num:"hlen"});
  winLab(c,"TURN",7,y+117);v(4,h.turn,82,y+117);winRule(c,y+131);
  winLab(c,"EXPECT FURTHER CLEARANCE",7,y+148);v(5,(h.efc?h.efc.slice(0,2)+":"+h.efc.slice(2):"__:__")+"UTC",292,y+148,{align:"r",num:"hefc"});
- winButton(c,h.here?"ACTIVATE?":"LOAD?",189,y+180,113,h.field===6);}
+ winButton(c,h.here||h.dto?"ACTIVATE?":"LOAD?",189,y+180,113,h.field===6);}
 function drawPfdAirway(c){const w=S.awy,y=pfdWin(c,"SELECT AIRWAY"),row=(l,s,i,f)=>{winLab(c,l,7,y+36+32*i);winVal(c,s,118,y+36+32*i,{on:w.field===f});};
  row("ENTRY",w.entry,0,-1);row("AIRWAY",w.list[w.ai],1,0);row("EXIT",w.exits[w.ei],2,1);
  const n=(airwayFixes(w.list[w.ai],w.entry,w.exits[w.ei])||[]).length-1;winLab(c,"WAYPOINTS",7,y+132);winVal(c,n,118,y+132);
@@ -1040,11 +1040,11 @@ function drawProcedures(c){const P=S.proc;
 function drawDirectTo(c,q){const D=S.dtoWin,own=S.wpe&&S.wpe.use==="DTO"&&S.wpe.unit==="PFD",w=q?q.none?null:q:wpt(D.id),act=D.stage==="activate",f=s=>({on:D.stage===s});
  const y=pfdWin(c,"DIRECT TO"),me={lat:S.lat,lon:S.lon},b=w?brgTo(me,w):0,brg=w?ang3(dispAngle(b)):"___°";
  if(own)wpeText(c,S.wpe,w,WIN.x+7,y+33,17);else winVal(c,w?w.id:"_____",7,y+33,{...f("edit"),w:60});if(w){drawMapSymbol(c,w,WIN.x+88,y+33,.85);}
- cityText(c,own?S.wpe:null,w,WIN.x+104,y+33,20);facText(c,own?S.wpe:null,w,WIN.x+7,y+62,28);winRule(c,y+76); // [guide Fig 5-52]
+ cityText(c,own?S.wpe:null,w,WIN.x+104,y+33,20,D.stage==="city");facText(c,own?S.wpe:null,w,WIN.x+7,y+62,28,D.stage==="fac");winRule(c,y+76); // [guide Fig 5-52]
  winLab(c,"ALT",7,y+90);winVal(c,D.alt!=null?U.alt(D.alt):"_____FT",43,y+90,{...f("alt"),num:"dalt"});winLab(c,"OFFSET",173,y+90);winVal(c,(D.ofs||"+0")+"NM",287,y+90,{align:"r",...f("ofs"),num:"dofs"});winRule(c,y+105);
  winLab(c,"BRG",7,y+120);winVal(c,brg,43,y+120);winLab(c,"DIS",173,y+120);winVal(c,w?U.dis(distNm(me,w)):"____NM",217,y+120);
  winLab(c,"CRS",7,y+149);winVal(c,D.crs!=null?ang3(dispAngle(D.crs)):brg,43,y+149,{...f("crs"),num:"dcrs"});
- winButton(c,"ACTIVATE?",4,y+185,110,act);}
+ winButton(c,"ACTIVATE?",4,y+185,110,act);winButton(c,"HOLD?",217,y+185,75,D.stage==="hold");} // [guide Fig 5-52]
 
 function drawDmeTuning(c){const y=pfdWin(c,"DME TUNING"),dw=S.pfd.dmeWin;
  winLab(c,"DME",7,y+31);winLab(c,"MODE",67,y+31);winVal(c,dw.src,118,y+31,{on:true});

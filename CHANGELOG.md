@@ -33,6 +33,10 @@ Activating the approach being flown again, before the MAP, asks first.
 
 VNV says why it has no guidance: UNABLE V WPT, or an unsupported leg.
 
+Direct-to with an altitude some miles before flies to the waypoint; the point
+before it has the altitude. HOLD? and the two hold items are in its window, and
+after NRST on the PFD it opens on the nearest airport.
+
 ## 0.14.0 — 2026-12-30
 
 FAA data of cycle 2026-12-24. New cycles are fetched, checked and proposed
