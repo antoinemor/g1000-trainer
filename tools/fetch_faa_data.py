@@ -58,8 +58,16 @@ def final_navaid(rows):
     at = next((i for i, x in enumerate(rows) if x[42] == "M"), len(rows) - 1)
     return next((x[50:54].strip() for x in reversed(rows[:at + 1]) if x[50:54].strip()), None)
 
-def approach_freq(pid, nav, ils, navaids):
-    """Its primary frequency: the localizer's, or its VOR's; an NDB's is for the ADF."""
+def localizer_freqs(cifp):
+    """{localizer identifier: frequency} from their records (PI) [ARINC 424 4.1.11]."""
+    return {l[13:17].strip(): f"{int(l[22:27]) / 100:.2f}" for l in cifp
+            if l[0:1] == "S" and l[4:5] == "P" and l[12:13] == "I" and l[13:17].strip() and l[22:27].isdigit()}
+
+def approach_freq(pid, nav, ils, navaids, locs={}):
+    """Its primary frequency: the localizer's, or its VOR's; an NDB's is for the ADF. By the localizer's
+    identifier: a back course has that of the runway's other end, a circling approach any, and
+    a runway may have two (the ILS and the LDA RWY 20R at KSNA)."""
+    if pid[0] in "BILXU": return locs.get(nav, ils)
     if pid[0] not in "VDSTNQ": return ils
     n = navaids.get(nav)
     return f"{n['freq']:.2f}" if n and n["kind"] == "VOR" and pid[0] in "VDST" else None
@@ -299,6 +307,50 @@ def in_us(lat, lon):
     170E are in, and tile longitudes wrap (docs/us-data.md)."""
     return 13 <= lat <= 72 and (lon <= -60 or lon >= 170)
 
+def add_legs(procdb, legs):
+    """The legs without a fix, into the procedures themselves as `more`: what addLegs() of the app does
+    with FAA_LEGS, for the tiles."""
+    for apt, entry in legs.items():
+        for kind, of in entry.items():
+            procs = procdb.setdefault(apt, {"APR": [], "ARR": [], "DEP": []}).setdefault(kind, [])
+            for cifp, x in of.items():
+                p = next((q for q in procs if q["cifp"] == cifp), None)
+                if kind != "APR":
+                    if not p: p = {"name": cifp, "cifp": cifp, "legs": [], "trans": []}; procs.append(p)
+                    for k in ("rwys", "transLegs"): p[k] = {**{n: [] for n in x[k]}, **p.get(k, {})}
+                    p["trans"] = [*p["trans"], *(n for n in x["transLegs"] if n not in p["trans"])]
+                if p: p["more"] = x
+
+def arc_centers(cifp):
+    """Where arcs are flown around: {(identifier, region, section, airport or None): (lat, lon)}. A
+    navaid's DME where it has one [ARINC 424 4.1.2, 4.1.4]."""
+    out = {}
+    for l in cifp:
+        if len(l) < 51 or l[0] != "S": continue
+        if l[4:6] == "D ": key, at = (l[13:17].strip(), l[19:21], "D", None), l[55:74]
+        elif l[4:6] == "EA": key, at = (l[13:18].strip(), l[19:21], "EA", None), ""
+        elif l[4] == "P" and l[12] == "C": key, at = (l[13:18].strip(), l[19:21], "PC", l[6:10].strip()), ""
+        else: continue
+        ll = latlon(at.strip()) or latlon(l[32:51].strip())
+        if ll: out.setdefault(key, ll)
+    return out
+
+def leg_arcs(rows, place):
+    """The arcs among the legs of a route: [from, to, lat and lon of the center, radius in NM, "L" or "R"],
+    and those that could not be placed. AF is a DME arc around the recommended navaid, RF a turn of a
+    set radius around a fix [ARINC 424 5.21, 5.24, 5.26, 5.144, 5.204]. place(identifier, region, section, airport)."""
+    out, bad, was = [], [], None
+    for x in rows:
+        fix, path = x[29:34].strip(), x[47:49]
+        if path in ("AF", "RF") and fix and was:
+            nm = x[66:70] if path == "AF" else x[56:62]
+            key = (x[50:54].strip(), x[54:56], x[78:80].strip()) if path == "AF" else (x[106:111].strip(), x[112:114], x[114:116].strip())
+            at = place(*key, x[6:10].strip()) if nm.strip().isdigit() and x[43] in "LR" else None
+            if at: out.append([was, fix, round(at[0], 6), round(at[1], 6), int(nm) / (10 if path == "AF" else 1000), x[43]])
+            else: bad.append(f"{was} {fix}")
+        was = fix or None
+    return out, bad
+
 def mark_duplicates(points, procdb, airways):
     """US-wide, identifiers repeat (NDBs especially). Keep every point:
     the first of a name (airport, then VOR, fix, NDB; then south-west)
@@ -321,7 +373,7 @@ def mark_duplicates(points, procdb, airways):
             return (p["lat"] - lat) ** 2 + (dlon * math.cos(math.radians(lat))) ** 2
         return min(group, key=d2)["id"]
     def fix_list(ids, at):
-        return [resolve(f, at["lat"], at["lon"]) if at else f for f in ids]
+        return [resolve(f, at["lat"], at["lon"]) if at and f[0] != "~" else f for f in ids]
     def fix_dict(d, at):
         return {resolve(k, at["lat"], at["lon"]) if at else k: v for k, v in d.items()}
     for apt, entry in procdb.items():
@@ -332,6 +384,11 @@ def mark_duplicates(points, procdb, airways):
                     if k in p: p[k] = fix_list(p[k], at)
                 for k in ("transLegs", "rwys"):
                     if k in p: p[k] = {t: fix_list(v, at) for t, v in p[k].items()}
+                m = p.get("more")
+                if isinstance(m, dict): p["more"] = {"legs": fix_list(m["legs"], at), **{k: {t: fix_list(v, at) for t, v in m[k].items()} for k in ("rwys", "transLegs")}}
+                elif m: p["more"] = fix_list(m, at)
+
+                for a in p.get("arcs", []): a[:2] = fix_list(a[:2], at)
                 for k in ("alt", "missedAlt"):
                     if k in p: p[k] = fix_dict(p[k], at)
                 if "transAlt" in p:
@@ -347,6 +404,12 @@ def mark_duplicates(points, procdb, airways):
         awy["f"] = [resolve(f, awy["p"][2 * i + 1], awy["p"][2 * i])
                     for i, f in enumerate(awy["f"])]
     return points
+
+def finish_us(points, procdb, legs, airways):
+    """The US dataset's last step: the app adds the legs without a fix to the bundled region itself
+    (FAA_LEGS), a tile has to come with them. Then identifiers that repeat are told apart."""
+    add_legs(procdb, legs)
+    return mark_duplicates(points, procdb, airways)
 
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument("--cycle", required="--localizers" not in sys.argv,
@@ -556,6 +619,17 @@ def main():
         if fid.startswith("RW"): return None  # runway threshold -> airport
         return fid or None
 
+    loc_freqs = localizer_freqs(cifp)
+
+    centers, lost = arc_centers(cifp), []  # of DME arcs
+    def place(ident, region, section, apt):
+        return next((centers[k] for k in ((ident, region, section, None), (ident, region, section, apt)) if k in centers), None)
+    def arcs_of(apt, pid, groups):
+        out = []
+        for rows in groups:
+            got, bad = leg_arcs(rows, place); lost.extend(f"{apt} {pid} {b}" for b in bad)
+            out += [a for a in got if a not in out]
+        return {"arcs": out} if out else {}
     procdb, referenced = {}, set()
     legs_out = {}  # legs without a fix, by airport, kind and procedure
     proc_by_apt = defaultdict(dict)
@@ -563,12 +637,13 @@ def main():
     for apt in sorted(proc_airports):
         entry = {"APR": [], "ARR": [], "DEP": []}
         # approaches: route type R/L/etc = final, A = transition, M = missed (in final seq)
-        by_pid = defaultdict(lambda: {"trans": {}, "apr": None, "reversal": [], "iaf": {}, "hf": [], "hm": None})
+        by_pid = defaultdict(lambda: {"trans": {}, "apr": None, "reversal": [], "iaf": {}, "hf": [], "hm": None, "rows": []})
         for (a2, sub, pid, rt, trans), legs in proc_by_apt.get(apt, {}).items():
             if a2 != apt or sub != "F": continue
             level = next((service_level(x) for x in legs if x[38:40] == "2W"), None)
             legs = sorted([x for x in legs if x[38] in '01 '], key=lambda x: x[26:29])  # drop continuation records
             fixes = [leg_fix(x) for x in legs]
+            by_pid[pid]["rows"].append(legs)
             if rt == "A":
                 by_pid[pid]["trans"][trans] = [f for i,f in enumerate(fixes) if f and (i==0 or f!=fixes[i-1])]
                 ta={f:leg_alt(x) for x,f in zip(legs,fixes) if f and leg_alt(x)}
@@ -599,10 +674,10 @@ def main():
             entry["APR"].append({"name": apr_name(apt, pid), **apr,
                 "trans": trans + ["VECTORS"], "transLegs": p["trans"], "reversal": p["reversal"], "rwy": rwy,
                 **({"iaf": p["iaf"]} if p["iaf"] else {}), **({"ch": sbas[(apt, pid)]} if (apt, pid) in sbas else {}),
-                "freq": approach_freq(pid, p.get("nav"), ils_freq.get((apt, rwy)), nav_all), "cifp": pid,
+                "freq": approach_freq(pid, p.get("nav"), ils_freq.get((apt, rwy)), nav_all, loc_freqs), "cifp": pid,
                 **({"hold": p["hm"]} if p["hm"] else {}),
                 **({"holds": [*p["hf"], *([p["hm"]] if p["hm"] else [])]} if p["hf"] else {}),
-                **({"transAlt": p["transAlt"]} if p.get("transAlt") else {})})
+                **({"transAlt": p["transAlt"]} if p.get("transAlt") else {}), **arcs_of(apt, pid, p["rows"])})
             referenced.update(legs); referenced.update(apr["missed"])
             for v in p["trans"].values(): referenced.update(v)
         for sub, kind in (("D", "DEP"), ("E", "ARR")):
@@ -619,7 +694,7 @@ def main():
                 for d in tpp_names.get(apt, []):
                     if d.get("faanfd18", "").endswith("." + pid) or d.get("faanfd18", "").startswith(pid + "."):
                         name = d["chart_name"]; break
-                entry[kind].append({"name": name, **p, "cifp": pid})
+                entry[kind].append({"name": name, **p, "cifp": pid, **arcs_of(apt, pid, groups.values())})
                 for v in parts: referenced.update(v)
         if any(entry.values()): procdb[apt] = entry
 
@@ -742,8 +817,9 @@ def main():
                        "stars": sum(len(e["ARR"]) for e in procdb.values()),
                        "sids": sum(len(e["DEP"]) for e in procdb.values())},
             "unresolvedLegs": bad[:20]}
+    if lost: print(len(lost), "arcs without a center, straight:", "; ".join(lost[:10]))
     if a.us:
-        mark_duplicates(wpts, procdb, airways)
+        finish_us(wpts, procdb, legs_out, airways)
         meta["centre"] = None; meta["counts"]["points"] = len(wpts)
         meta["unresolvedLegs"] = bad[:20]
         dest = a.out_json or "us-nav.json"
