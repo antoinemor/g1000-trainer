@@ -3630,7 +3630,7 @@ const fmsPick=(label,pfd)=>{api.rightKey("MENU",pfd);const m=pfd?S.pfdMenu:S.mfd
  soft("FULL SCN");b=box();A(b.dw===859&&lit("FULL SCN"),"FULL SCN: without the windows [guide Fig 8-64]");l=see();A(!l.includes("RUNWAYS")&&has(l,"INFO","AIRPORT DIAGRAM","NOT TO SCALE"),"its name in the line above");
  soft("FULL SCN");A(!m.chartFull&&see().includes("RUNWAYS"),"and with them again");soft("ALL");A(Math.abs(box().dh-672)<1&&!lit("FIT WDTH"),"ALL again");soft("BACK");
  m.chartZoom=3;m.chartPanX=1e5;m.chartPanY=-1e5;b=box();A(b.dx===0&&Math.abs(b.dy+b.dh-672)<.01&&m.chartPanX<1e4,"panned no further than its edges");
- api.ptrToggle();A(!m.chartPanX&&!m.chartPanY&&!api.ptrOn(),"the joystick's push centers it [guide p. 532]");m.chartZoom=1;
+ api.ptrToggle();A(!m.chartPanX&&!m.chartPanY&&!api.ptrOn(),"the joystick's push centers it [guide p. 532]");m.chartZoom=1;{const k=KNOBS.find(k=>k.unit==="mfdUnit"&&/^RANGE/.test(k.label));k.turn(1,"inner");const out=m.chartZoom;k.turn(-1,"inner");k.turn(-1,"inner");A(out<1&&m.chartZoom>1,"RANGE clockwise zooms out, as on a map: "+out+", then "+m.chartZoom);m.chartZoom=1;}
  // page menu and Chart Setup
  key("MENU");A(m.menu.items.join()==="View Destination Airport,Show Departure Page,Show Arrival Page,Show Approach Page,Show Weather Page,View NOTAMs,Chart Mode Off,Chart Setup,Go Back To Previous Page","page menu [guide Fig 8-65]");
  m.menu.idx=7;key("ENT");A(W().setup&&blank(),"Chart Setup; the softkeys are blank [guide p. 541]");A(has(see(),"CHART SETUP","FULL SCREEN","COLOR SCHEME","Off","Day"),"its window [guide Fig 8-65]");
