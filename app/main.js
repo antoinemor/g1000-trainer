@@ -237,7 +237,7 @@ document.getElementById("btnReset").onclick=()=>{setBaro(29.92);
  on("btnSlewRwy",()=>slewRunway($("slewApt").value,$("slewRwy").value));
  if(document.querySelectorAll)
   document.querySelectorAll("[data-slew]").forEach(b=>
-   b.onclick=()=>show(slewPreset(b.getAttribute("data-slew"))));
+   b.onclick=()=>show(slewPreset(b.getAttribute("data-slew"),$("slewApt").value)));
  for(const id of["slewPlace","slewLatLon","slewApt","slewRwy"]){
   const e=$(id);if(e)e.addEventListener("keydown",ev=>{
    if(ev.key==="Enter"){ev.preventDefault();

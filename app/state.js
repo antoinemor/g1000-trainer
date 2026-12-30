@@ -1268,10 +1268,17 @@ function slewRunway(aptId,rwyId){ const w=wpt(String(aptId||"").trim().toUpperCa
  const num=parseInt(e.id,10);if(!num)return null;
  return slewTo({lat:e.pt[0],lon:e.pt[1],alt:w.elev??0,hdg:num*10,ias:0,
   throttle:0,ground:true,label:identOf(w.id)+" RWY "+e.id}); }
-const slewDest=()=>{const L=aprLoaded();if(L&&wpt(L.apt))return wpt(L.apt);
- const last=S.fpl[S.fpl.length-1],w=last&&wpt(last);
- return w&&w.kind==="APT"?w:wpt(S.procAirport)||(nearestApt()[0]||{}).wpt||nearestApt()[0];};
-function slewPreset(name){ const apt=slewDest(),L=aprLoaded();
+// Which airport a preset is at: the instructor's Airport field when
+// one is given, else the nearest airport to the airplane -- not the
+// flight plan's destination, which made every ground preset land at
+// the plan's last airport (KTEB in the default plan) wherever the
+// airplane was. FAF/missed are the exception: with nothing selected
+// they belong to the loaded approach's airport.
+function slewPreset(name,aptId){ const sel=aptId&&wpt(String(aptId).trim().toUpperCase());
+ if(aptId&&String(aptId).trim()&&(!sel||sel.kind!=="APT"))return null; // selected, but no such airport
+ const selected=sel&&sel.kind==="APT"?sel:null;let L=aprLoaded();
+ const apt=selected||((name==="faf"||name==="missed")&&L&&wpt(L.apt))||nearest("APT")[0];
+ if(L&&(!apt||identOf(L.apt)!==identOf(apt.id)))L=null;
  if(name==="cruise")return slewTo({lat:S.lat,lon:S.lon,alt:6500,ias:120,label:"Cruise"});
  if(!apt)return null;const elev=apt.elev??0;
  // Ground presets, stopped at field elevation with the taxi model
