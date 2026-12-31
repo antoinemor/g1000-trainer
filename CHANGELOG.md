@@ -8,6 +8,14 @@ and the slot, each with the KIAS limit for extending to the detent
 below it (182T 140/120/100, 172S 110 then 85 to FULL, DA40 108/91).
 
 
+A timed hold settles in a strong wind. Each outbound leg lasted the
+same minute, so into 30 knots the turn back never came to the inbound
+course, and every lap crossed the fix off it. Now the first outbound
+leg is the minute and each later one is lengthened or shortened by
+what the inbound leg was short or long, as the AIM has it (5-3-8),
+and the outbound track is a turn at the airspeed away from the
+inbound one, not at the speed over the ground.
+
 The R in a restricted (private) airport's map symbol is centred in
 the disc and sized to fit inside it, on the legacy and Perspective+
 maps. It was drawn below centre at a size that spilled out of the
