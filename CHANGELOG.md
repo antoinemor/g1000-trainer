@@ -1,17 +1,13 @@
 # Changelog
 
-## Next
+## 0.16.0 — 2026-12-31
+
+### Flying
 
 A procedure turn's 180 is flown the published way around, wherever it
 is come to from. Come to nearly on the outbound course, it was taken
 for a parallel entry of a hold, and turned the wrong way back (KSNA
 LDA 20R, KAVX VOR/DME-B, KSLE LOC Y 31, KGCC ILS 34, KSEE LOC-D).
-
-The wing-flap selector carries its extension limits beside the
-detents, as the Cessna placard does: shaded bands between the labels
-and the slot, each with the KIAS limit for extending to the detent
-below it (182T 140/120/100, 172S 110 then 85 to FULL, DA40 108/91).
-
 
 A timed hold settles in a strong wind. Each outbound leg lasted the
 same minute, so into 30 knots the turn back never came to the inbound
@@ -21,10 +17,53 @@ what the inbound leg was short or long, as the AIM has it (5-3-8),
 and the outbound track is a turn at the airspeed away from the
 inbound one, not at the speed over the ground.
 
-The R in a restricted (private) airport's map symbol is centred in
-the disc and sized to fit inside it, on the legacy and Perspective+
-maps. It was drawn below centre at a size that spilled out of the
-bottom of the disc; the H and ? marks share the fix.
+DME arcs and RF legs are curves [guide p. 139, 465, 478]. They were straight lines
+between their ends, miles inside the arc on a long one. The course, crosstrack, distance
+to go, turns, autopilot, maps and the pathway of synthetic vision follow the arc, and the
+status box has its left or right arc symbol. No switch to the localizer until the arc is
+done. `arcs` in a procedure: `[from, to, lat, lon, NM, "R"]`. The importer writes them;
+the bundled region has none, the US tiles get theirs with their next build.
+
+Fly-over waypoints: a procedure's are flown over before the turn, and the next leg is
+joined after it (SPHNX in KEKS's ENNIS TWO). The corner was cut as at any other. `over`
+in a procedure lists them; the importer writes it. The bundled region has none, the US
+tiles get theirs with their next build.
+
+Climb in a hold: departures that end in one, 34 of the FAA's charted obstacle departures
+among them (TRUCK FIVE at KTRK), have the hold in the plan. It ends by itself: on from
+the fix once the altitude is reached, and no hold if it is already. A track from a fix to
+an altitude is flown too (KDVT's departure, the missed approach of KTRM's VOR RWY 30). The
+importer writes both; the bundled region has none, the US tiles get theirs with their
+next build.
+
+Back course approaches (LOC BC) are tuned and flown as such [guide p. 63, 466]: the
+Selected Course is the localizer's front course, the autopilot arms and captures BC, there
+is no glideslope, and the pathway of synthetic vision is on the approach's side.
+The importer finds a localizer's frequency by its identifier. Back course and circling
+approaches had none, nor had the ILS approaches in Alaska, Hawaii and Puerto Rico; the LDA
+RWY 20R at KSNA had the ILS's. The bundled region is the same; the US tiles have this from
+their next build on.
+
+Magnetic variation follows the airplane: the World Magnetic Model 2025 where it is
+[guide p. 59], in place of 13°W everywhere. At Caldwell it is 12.3°W, in Los
+Angeles 11°E, so headings, courses and the legs that intercept a course are right
+there too. `setState({ magvar })` still sets one of your own; `null` hands it back.
+
+A VOR's needle, TO/FROM, bearing pointer and CRS push go by the station's own
+alignment, as its radials do [AIM 1-1-3; ARINC 424-18 5.66]: Sparta's are at 11°W.
+A charted radial now centers on the charted course, whatever the variation is today.
+
+Activating an enroute leg while waiting at the missed approach point, or in the missed
+approach, goes on with the plan. It stayed suspended, with the approach still active.
+
+A departure, arrival or approach that doesn't fit into a full flight plan (99 waypoints)
+leaves the one loaded before in place. It was removed first, and the new one refused then.
+One that fits in its place is no longer refused, and an approach can't go past 99.
+
+The altitude and the altimeter setting given together, by a host's `setState` or a saved
+flight: that altitude is shown. With 5,000 ft and 30.42 it showed 5,500.
+
+### Terrain, maps and airspace
 
 Water is back on the topography where the terrain comes from a host
 (the US tiles on the web trainer): the sea, lakes and wide rivers were
@@ -43,6 +82,18 @@ mask's flat-water detection misses much of one, so neither could do
 this. The bundled Northeast terrain keeps its shore outlines,
 unchanged.
 
+SafeTaxi airport maps at KCDW, KMMU, KACY, KFOK, KILG, KPNE and KRDG, which the
+FAA has not mapped: taxiways with their letters, ramps, buildings and hot spots,
+read off the FAA's airport diagrams (`tools/fetch_airport_diagrams.py`). They are
+approximate. `lab` in an airport map places the letters.
+
+The R in a restricted (private) airport's map symbol is centred in
+the disc and sized to fit inside it, on the legacy and Perspective+
+maps. It was drawn below centre at a size that spilled out of the
+bottom of the disc; the H and ? marks share the fix.
+
+### Instructor panel and quadrant
+
 Instructor slew Place and Airport fields have typeahead: type two or
 more characters of an identifier (airport, intersection, VOR) or a
 facility name and pick from the list — arrows and Enter, or click.
@@ -55,14 +106,12 @@ use the Airport field when one is entered, else the nearest airport to
 the airplane. They used the flight plan's destination, so with the
 default plan every ground slew landed at KTEB wherever you were.
 
-US tiles can republish mid-cycle as a revision tree (`<cycle>r2`):
-manifest `tree` separates the published directory/cache key from the
-AIRAC cycle, so tile fixes need not wait for the next cycle.
+The wing-flap selector carries its extension limits beside the
+detents, as the Cessna placard does: shaded bands between the labels
+and the slot, each with the KIAS limit for extending to the detent
+below it (182T 140/120/100, 172S 110 then 85 to FULL, DA40 108/91).
 
-SafeTaxi airport maps at KCDW, KMMU, KACY, KFOK, KILG, KPNE and KRDG, which the
-FAA has not mapped: taxiways with their letters, ramps, buildings and hot spots,
-read off the FAA's airport diagrams (`tools/fetch_airport_diagrams.py`). They are
-approximate. `lab` in an airport map places the letters.
+### For host apps and US data tiles
 
 Charts from a host one at a time: registerCharts({ CHARTS, image }) asks for
 a chart when it is looked at, blank while it is on its way.
@@ -72,56 +121,14 @@ US data tiles: an airspace is whole in every tile it touches. It was cut at
 the tile's edge, and the cut was drawn as a boundary. `setNavData({ map })`
 keeps one of an airspace that several joined tiles have.
 
-Back course approaches (LOC BC) are tuned and flown as such [guide p. 63, 466]: the
-Selected Course is the localizer's front course, the autopilot arms and captures BC, there
-is no glideslope, and the pathway of synthetic vision is on the approach's side.
-The importer finds a localizer's frequency by its identifier. Back course and circling
-approaches had none, nor had the ILS approaches in Alaska, Hawaii and Puerto Rico; the LDA
-RWY 20R at KSNA had the ILS's. The bundled region is the same; the US tiles have this from
-their next build on.
-
-DME arcs and RF legs are curves [guide p. 139, 465, 478]. They were straight lines
-between their ends, miles inside the arc on a long one. The course, crosstrack, distance
-to go, turns, autopilot, maps and the pathway of synthetic vision follow the arc, and the
-status box has its left or right arc symbol. No switch to the localizer until the arc is
-done. `arcs` in a procedure: `[from, to, lat, lon, NM, "R"]`. The importer writes them;
-the bundled region has none, the US tiles get theirs with their next build.
-
-Magnetic variation follows the airplane: the World Magnetic Model 2025 where it is
-[guide p. 59], in place of 13°W everywhere. At Caldwell it is 12.3°W, in Los
-Angeles 11°E, so headings, courses and the legs that intercept a course are right
-there too. `setState({ magvar })` still sets one of your own; `null` hands it back.
-
-A VOR's needle, TO/FROM, bearing pointer and CRS push go by the station's own
-alignment, as its radials do [AIM 1-1-3; ARINC 424-18 5.66]: Sparta's are at 11°W.
-A charted radial now centers on the charted course, whatever the variation is today.
-
 US data tiles: the legs without a fix (climb on a heading, fly a heading to a course, or
 until told) are in the procedures, as they are in the bundled region. Without them the ILS
 RWY 08 missed approach at KBUR went straight to VTU, and departures that begin with vectors
 had no vectors. They are in the tiles from their next build on.
 
-Climb in a hold: departures that end in one, 34 of the FAA's charted obstacle departures
-among them (TRUCK FIVE at KTRK), have the hold in the plan. It ends by itself: on from
-the fix once the altitude is reached, and no hold if it is already. A track from a fix to
-an altitude is flown too (KDVT's departure, the missed approach of KTRM's VOR RWY 30). The
-importer writes both; the bundled region has none, the US tiles get theirs with their
-next build.
-
-Fly-over waypoints: a procedure's are flown over before the turn, and the next leg is
-joined after it (SPHNX in KEKS's ENNIS TWO). The corner was cut as at any other. `over`
-in a procedure lists them; the importer writes it. The bundled region has none, the US
-tiles get theirs with their next build.
-
-The altitude and the altimeter setting given together, by a host's `setState` or a saved
-flight: that altitude is shown. With 5,000 ft and 30.42 it showed 5,500.
-
-A departure, arrival or approach that doesn't fit into a full flight plan (99 waypoints)
-leaves the one loaded before in place. It was removed first, and the new one refused then.
-One that fits in its place is no longer refused, and an approach can't go past 99.
-
-Activating an enroute leg while waiting at the missed approach point, or in the missed
-approach, goes on with the plan. It stayed suspended, with the approach still active.
+US tiles can republish mid-cycle as a revision tree (`<cycle>r2`):
+manifest `tree` separates the published directory/cache key from the
+AIRAC cycle, so tile fixes need not wait for the next cycle.
 
 ## 0.15.0 — 2026-12-30
 
