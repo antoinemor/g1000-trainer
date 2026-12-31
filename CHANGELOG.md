@@ -2,6 +2,11 @@
 
 ## Next
 
+A procedure turn's 180 is flown the published way around, wherever it
+is come to from. Come to nearly on the outbound course, it was taken
+for a parallel entry of a hold, and turned the wrong way back (KSNA
+LDA 20R, KAVX VOR/DME-B, KSLE LOC Y 31, KGCC ILS 34, KSEE LOC-D).
+
 The wing-flap selector carries its extension limits beside the
 detents, as the Cessna placard does: shaded bands between the labels
 and the slot, each with the KIAS limit for extending to the detent
