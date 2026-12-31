@@ -1739,7 +1739,7 @@ function holdSteer(d){ const h=S.hold,inb=holdInbound(h),side=h.turn==="LEFT"?-1
   // side. Entry legs keep their AIM headings [AIM 5-3-8].
   if(h.entry==="DIRECT")want+=clamp((off-side*2*Math.max(S.gs||110,60)/3600/(3*Math.PI/180))*80,-45,45);
   if(h.entry!=="DIRECT")way=0;}
- else{want=inb-clamp(off*onCourse(),-45,45);if(h.entry==="PARALLEL")way=-side;}
+ else{want=inb-clamp(off*onCourse(),-45,45);if(h.entry==="PARALLEL"&&h.pt==null)way=-side;} // a procedure turn has no entry: around the published way, however it was come to [ARINC 424 5.21 PI]
  let turn=angDiff(want,S.trk); if(Math.abs(turn)<100)h.turning=false;
  if(h.turning&&way&&turn*way<0)turn+=360*way; // the way round the hold goes, not the short one
  return clamp(turn*0.8,-25,25); }

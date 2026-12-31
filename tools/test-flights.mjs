@@ -126,10 +126,11 @@ function approach([apt, id, trans, what, want, o = {}]) { flight(apt + " " + id 
   put(at, vec ? fc - 30 : c, top, { ias: 100, throttle: .5, roll: vec ? "HDG" : "GPS" }); T.procApply("APR", apt, p, tr, true); L = T.aprLoaded(); samePlan(want, S.fpl.slice(L.start).map(plain).join(" "), wrong);
   if (o.freq && Math.abs(S.nav[0].a - o.freq) > .005) wrong.push("tuned to " + S.nav[0].a);
   if (o.nav === "BC") { if (vec) T.afcsPress("BC"); } else T.afcsPress("APR"); if (!vec) { a.rollCoupled = "GPS"; if (a.rollArmed === "GPS") a.rollArmed = ""; }
-  const map = L.mapIdx, legsTo = S.fpl.slice(L.start, map + 1).map(plain); let steps = null, nav = null, glide = null, worst = 0, low = null, on = -1;
+  const map = L.mapIdx, legsTo = S.fpl.slice(L.start, map + 1).map(plain); let steps = null, nav = null, glide = null, worst = 0, low = null, on = -1, turned = 0, hdg0 = 0, far = 0;
   const legs = follow({ wrong, max: 9000, until: () => S.proc.susp || o.glide && glide && S.alt < elev + 180, each: ({ L: l, say }) => { const i = T.legTo(), fi = T.fafIdx();
     if (i !== on && !S.hold?.active) { on = i; if (i > L.start && pub(i - 1) && i - 1 <= map && S.alt < pub(i - 1) - 60 && !(o.glide && i - 1 >= fi)) say("crosses " + plain(S.fpl[i - 1]) + " at " + r(S.alt) + " ft, " + pub(i - 1) + " published");
       const to = i <= fi ? Math.max(pub(i), ...S.fpl.slice(i, fi + 1).map((_, k) => pub(i + k))) || S.alt : o.glide ? 0 : pub(i) && i < map ? pub(i) : elev + 500; if (to && !["GS", "GP"].includes(a.pitchCoupled)) descend(to, i > fi ? 900 : 700); }
+    const H = S.hold; if (H?.active && H.pt != null) { if (H.part === "IN") { turned += T.angDiff(S.hdg, hdg0); if (turned * (H.turn === "LEFT" ? -1 : 1) < -20) say("turns back the wrong way in the procedure turn, not " + H.turn); far = Math.max(far, T.distNm(S, T.wpt(H.fix))); if (far > H.max) say("goes " + r(far, 1) + " NM out in the procedure turn, " + H.max + " at most"); } hdg0 = S.hdg; }
     if (["ALT", "ALTS"].includes(a.pitchCoupled)) S.throttle = .5; if (a.pitchCoupled === o.glide) { glide = a.pitchCoupled; S.throttle = .35; }
     if (i > fi || S.proc.susp) { nav ??= []; if (nav.at(-1) !== a.rollCoupled) nav.push(a.rollCoupled); const M = T.planPt(map), d = T.distNm(S, M); if (d > .5 && S.time - l.t > 25) worst = Math.max(worst, Math.abs(T.cdiDev())); } } });
   if (order(legs).filter(q => q !== "ONWARD").join(" ") !== legsTo.join(" ").replace(/^/, "")) { const got = order(legs).join(" "); if (!legsTo.join(" ").endsWith(got) || !vec) wrong.push("goes to " + got); }
