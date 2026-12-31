@@ -46,9 +46,14 @@ a.setFlightPlan(
 a.setState({ lat: 40.83, lon: -74.36, alt: 828, hdg: 43, trk: 43, pitch: 0, roll: 2, ias: 89, tas: 89, gs: 89, vs: -450 });
 A(a.state.fpl.join() === "KWITE,HOSBE,KMMU" && a.state.fplActive === 1, "coordinate flight plan registered");
 A(a.state.altTrue === 828, "altTrue defaults from alt");
-A(a.state.crs === 206, "flight plan sets the course pointer to the DTK (" + a.state.crs + ")");
+{ const g = createG1000(), sees = o => { g.setState({ paused: true, ...o }); g.step(1 / 40); return Math.round(g.state.alt); };
+  A(sees({ alt: 5000, baro: 30.42 }) === 5000, "an altitude and an altimeter setting together: that altitude"); A(sees({ alt: 5000, baro: 29.42 }) === 5000, "also when only the setting is another"); A(sees({ baro: 29.92 }) === 5500, "the setting alone moves it"); }
+A(a.state.crs === 205, "flight plan sets the course pointer to the DTK (" + a.state.crs + ")");
 a.setState({ magvar: 5 }); a.setFlightPlan(["KCDW", "KMMU"]); const east = a.state.crs; a.setState({ magvar: -13 }); a.setFlightPlan(["KCDW", "KMMU"]);
 A(a.state.crs - east === 18, "variation set by the host");
+a.setState({ lat: 33.68, lon: -117.87 }); A(a.state.magvar === -13, "and kept, wherever the airplane goes");
+a.setState({ magvar: null }); A(a.state.magvar > 10.8 && a.state.magvar < 11.6, "null: the model's where it is, " + a.state.magvar.toFixed(1));
+a.setState({ lat: 40.83, lon: -74.36 }); A(a.state.magvar < -12 && a.state.magvar > -12.7, "and it follows");
 a.setFlightPlan(["KWITE", "HOSBE", "KMMU"], { activeLeg: 1 });
 a.setState({ crs: 200 }); a.knob("CRS", 5);
 A(a.state.crs === 200, "host crs kept, CRS knob leaves the GPS DTK alone");
@@ -86,6 +91,21 @@ a.setState({ cdiSource: "GPS" });
   A(reports([{ pirepType: "AIREP", lat: 40, lon: -74, obsTime: now / 1000, fltLvl: 330 }, { pirepType: "PIREP", lat: 40, lon: -74, obsTime: now / 1000 }], now).map(r => r.fl).join() === "33000", "example server: AIREPs only, in feet");
   A(runs([0, 0, 2, 2, 2, 0]).join() === "0,2,2,3,0,1" && gather({ values: [0.1, 0.4, NaN] }, [0, 0, 1], turbulenceLevel, { w: 2, h: 1 }).join() === "3,0" && fields("1:0:d=1:EDPARM:3048 m above mean sea level:\n2:500:d=1:EDPARM:3353 m")[0].to === 499, "example server: the worst in a cell, and runs of them");
   A((await GET({ url: "/?product=icing&alt=9001" })).status === 400, "example server: only what the unit asks for");
+}
+
+// The example chart server, and the page's side of it, without a network.
+{
+  const { GET, lists } = await import("../examples/chart-server/charts.js"), { openCharts } = await import("../examples/chart-server/browser.js"), was = globalThis.fetch;
+  const rec = (code, name, pdf) => `<record><chart_code>${code}</chart_code><chart_name>${name}</chart_name><useraction/><pdf_name>${pdf}</pdf_name></record>`;
+  const xml = `<digital_tpp cycle="2613" from_edate="0901Z  12/24/26" to_edate="0901Z  01/21/27"><airport_name ID="A" apt_ident="TEB" icao_ident="KTEB">${rec("MIN", "TAKEOFF MINIMUMS", "NE2TO.PDF")}${rec("APD", "AIRPORT DIAGRAM", "AD.PDF")}${rec("IAP", "A &amp; B", "IL19.PDF")}${rec("IAP", "GONE", "DELETED_JOB.PDF")}</airport_name><airport_name ID="B" apt_ident="1N7" icao_ident="">${rec("ODP", "X ONE", "X-ONE.PDF")}</airport_name></digital_tpp>`;
+  const l = lists(xml); A(JSON.stringify(l.CHARTS) === '{"KTEB":[{"tab":"INFO","name":"AIRPORT DIAGRAM","pdf":"AD.PDF"},{"tab":"APR","name":"A & B","pdf":"IL19.PDF"}],"1N7":[{"tab":"DP","name":"X ONE","pdf":"X-ONE.PDF"}]}' && l.CHART_META.cycle === "2613", "example chart server: the unit's lists from the FAA's index");
+  const asked = []; let answer = () => new Response("%PDF", { headers: { "content-type": "application/pdf" } }); globalThis.fetch = async u => { asked.push(String(u)); return answer(); };
+  const got = await GET({ url: "/?cycle=2613&file=IL19.PDF" }); A(got.status === 200 && /immutable/.test(got.headers.get("cache-control")) && asked.join() === "https://aeronav.faa.gov/d-tpp/2613/IL19.PDF", "and a chart, to keep");
+  const bad = []; for (const q of ["cycle=2613", "file=A.PDF", "cycle=26&file=A.PDF", "cycle=2613&file=../A.PDF", "cycle=2613&file=A.PDF%3Fx", "cycle=2613&file=https://example.com/A.PDF"]) bad.push((await GET({ url: "/?" + q })).status); A(bad.every(s => s === 400) && asked.length === 1, "and nothing else");
+  answer = () => new Response("", { status: 404 }); const none = await GET({ url: "/?cycle=2613&file=A.PDF" }); A(none.status === 404 && none.headers.get("cache-control") === "no-store", "a failure isn't kept");
+  answer = () => new Response(JSON.stringify(l)); let t = 0, ok = false; const drawn = [], c = await openCharts({ server: "/c", now: () => t, draw: async u => { drawn.push(u); if (!ok) throw new Error("offline"); return { width: 1, height: 1 }; } }), turn = () => new Promise(r => setTimeout(r, 0)); globalThis.fetch = was;
+  A(c.image("AD.PDF") === null && c.image("AD.PDF") === null && drawn.join() === "/c?cycle=2613&file=AD.PDF", "the page's side: fetched once"); await turn();
+  A(c.image("AD.PDF") === false && drawn.length === 1, "false when it failed"); ok = true; t = 6000; c.image("AD.PDF"); await turn(); A(c.image("AD.PDF").width === 1 && drawn.length === 2, "and there after another try");
 }
 
 // FPL closes to the page it was opened from, by way of PROC too.
@@ -150,6 +170,12 @@ a.setState({ cdiSource: "GPS" });
   const gone = cdi(37.5, -104.65); v.setNavData({ points: [near[0]] }); A(cdi(37.5, -104.65) === gone, "none from farther than 130 NM"); v.destroy(); globalThis.Date = Now;
   const w = createG1000(), said = f => { try { f(); return ""; } catch (e) { return e instanceof TypeError ? e.message : "?"; } };
   A(/lat, lon/.test(said(() => w.setNavData({ points: [{ id: "X" }] }))) && /five/.test(said(() => w.setNavData({ obstacles: [1, 2] }))) && /bbox/.test(said(() => w.setNavData({ map: { meta: {} } }))) && /point/.test(said(() => w.setNavSource({}))), "nav data of the wrong shape is refused");
+  { // Tiles joined: an airspace that several of them have is there once.
+    const q = createG1000(), ring = [-105, 39.3, -104.6, 39.3, -104.6, 39.7, -105, 39.7], b = { id: "KAAA", name: "A", cls: "B", areas: [{ f: 0, c: 10000, r: ring }] }, d = { ...b, id: "KBBB", areas: [{ f: 0, c: 9000, r: ring }] };
+    q.setFlightPlan([]); q.setState({ lat: 39.5, lon: -104.8, alt: 6000, altTrue: 6000 });
+    const lines = (...airspace) => { let n = 0; q.setNavData({ points: near, map: { ...map, airspace } }); q.drawMFD(new Proxy(ctx2d(), { get: (o, k) => k === "stroke" ? () => { n++; } : o[k], set: (o, k, v) => { o[k] = v; return true; } })); return n; };
+    const one = lines(b), two = lines(b, d); A(two > one && lines(b, structuredClone(b)) === one && lines(b, d, structuredClone(b), structuredClone(d)) === two, "an airspace from several tiles is drawn once"); q.destroy();
+  }
   A(/localizer/.test(said(() => w.setNavData({ localizers: [{ apt: "KAAA", rwy: "18", freq: 110.3 }] }))), "and a localizer without its antenna, course and width");
   // A host's own airport maps: drawn at close range where its airport is, the wrong shape refused
   { const q = createG1000(), map = { at: [39.5, -104.8], twy: [["A", [0, 0, 400, 0, 0, 30, -400, 0]]], apron: [["", [0, 60, 300, 0, 0, 200, -300, 0]]], hot: [["1", [0, 0, 50, 0, 0, 50]]] };
@@ -376,9 +402,9 @@ A(typeof globalThis.S === "undefined" && typeof globalThis.drawPFD === "undefine
   S.pfd.insetRangeIdx = 17; // 30 NM
   A(leg("#FF00FF") === "121,567,121,528", "30 NM: a third of that");
   S.pfd.insetRangeIdx = 14; S.mfd.orient = "TRK-UP";
-  A(leg("#FF00FF") === "185,597,70,570", "turned as the Navigation Map is, 090 magnetic up [guide p. 141]: " + leg("#FF00FF"));
+  A(leg("#FF00FF") === "185,596,70,570", "turned as the Navigation Map is, 090 magnetic up [guide p. 141]: " + leg("#FF00FF"));
   S.mfd.panX = 50; S.pfd.insetPanY = 10;
-  A(leg("#FF00FF") === "185,607,70,580", "moved by its own joystick, not by the MFD's");
+  A(leg("#FF00FF") === "185,606,70,580", "moved by its own joystick, not by the MFD's: " + leg("#FF00FF"));
   A(drawn.some(([k, , , x, y, w]) => k === "strokeRect" && x === 86.5 && y === 662.5 && w === 86), "the ISA box, beside the OAT; the declutter level is in the softkey only [guide Fig 2-30, p. 156]");
 }
 

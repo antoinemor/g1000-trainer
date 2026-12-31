@@ -166,6 +166,18 @@ node examples/weather-server/serve.js    # then { server: "http://localhost:8787
 
 What it has to answer: [docs/embedding.md](https://github.com/gdickinson/g1000-trainer/blob/main/docs/embedding.md#weather-no-page-can-read).
 
+### Charts of every airport (optional)
+
+`g1000-trainer/charts` has those of KCDW, KTEB and KHPN. A host can bring
+its own instead, one at a time, when they are looked at:
+
+```js
+g.registerCharts({ CHARTS, image: pdf => ready.get(pdf) ?? null }); // null: on its way; false: can't be had
+```
+
+[examples/chart-server](https://github.com/gdickinson/g1000-trainer/tree/main/examples/chart-server)
+gets them from the FAA, each as the PDF it is published in.
+
 ## Run / build the trainer
     node app/harness.mjs
     node tools/build-demo.mjs /tmp/index.html --variant=public

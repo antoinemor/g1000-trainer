@@ -159,6 +159,7 @@ const svtGlide=(p,at)=>{const[alt,deg]=p.gp||[(at.elev||(p.rw||[])[2]||0)+50,3];
 function svtRoute(){ const lab=cdiLabel(),sel=S.altBug;
  if(!navSignal(lab))return[];
  if(lab.startsWith("LOC")){const l=locOf(lab);if(!l)return[];
+  if(l.back)return[{a:destPt(l.at,l.crs,18),b:l.at,col:C.grn,final:true,alt:()=>sel}]; // the back course, from its own side
   const on=l.thr?distNm(l.at,l.thr):0,end=on?destPt(l.at,l.crs+180,on):l.at, // abeam the threshold: the antenna is at the far end
    slope=l.ils&&!failOn("gs"+(navIdx(lab)+1))?svtGlide(l.p,l.thr||l.at):null; // level at the selected altitude, then down the glideslope
   return[{a:destPt(l.at,l.crs+180,18+on),b:end,col:C.grn,final:true,alt:nm=>slope?Math.min(sel,slope(nm)):sel}];}
@@ -168,14 +169,17 @@ function svtRoute(){ const lab=cdiLabel(),sel=S.altBug;
  // Down only on a programmed descent, with a lower altitude selected; otherwise level at the higher of the two
  const plan=x=>{let from=top;for(const r of rows){if(x<=r.at)return Math.min(from,r.set+(r.at-x)*tan);from=r.set;}return rows.length?from:0;};
  const own={lat:S.lat,lon:S.lon},slope=L&&vertGuided(L)&&["LPV","L/VNAV","LNAV+V"].includes(aprService(L))&&wpt(S.fpl[L.mapIdx])?svtGlide(L.p||{},wpt(S.fpl[L.mapIdx])):null;
- let gone=distNm(own,b0),a=legFrom()||(S.directTo?S.dtoFrom:null)||own;
+ let gone=legLeft(),a=legFrom()||(S.directTo?S.dtoFrom:null)||own;
  const last=to<0||obsLabel()||S.hold&&S.hold.active?to:L&&!S.proc.missedActive?L.mapIdx:S.fpl.length-1;
  for(let i=to,b=b0;b;){ if(b.hdg||b.kind==="ALT"&&!(L&&i>L.mapIdx))break; // a heading to an altitude isn't shown
-  const end=gone,left=slope&&i>=fafIdx()&&i<=L.mapIdx?S.fpl.slice(i,L.mapIdx).reduce((n,id,k)=>n+distNm(planPt(i+k),planPt(i+k+1)),0):null,
+  const end=gone,left=slope&&i>=fafIdx()&&i<=L.mapIdx?S.fpl.slice(i,L.mapIdx).reduce((n,id,k)=>n+legNm(i+k),0):null,
    set=i>=0?L&&i>L.mapIdx?legAltAt(S.fpl.length-1)??legAltAt(i):vnvAlt(i)??(slope&&i===fafIdx()?legAltAt(i):null):null;
-  out.push({a,b,col:out.length?C.w:C.mag,final:!!L&&i>=fafIdx()&&i<=L.mapIdx,left,
-   alt:nm=>{const lev=Math.max(down?plan(end-nm):sel,down?0:set||0);return left!=null?Math.min(lev,slope(nm+left)):lev;}});
-  if(i<0||i>=last)break; const n=planPt(++i);if(!n)break;gone+=distNm(b,n);a=b;b=n; if(gone>14)break; }
+  // An arc in short straight pieces, from the one the airplane is in
+  const A=i===to?arcNow():legArc(i),way=A?arcPts(A,planPt(i-1),b):[a,b],past=q=>i===to&&arcAngle(A,own,q)>180,col=out.length?C.w:C.mag;
+  for(let k=1;k<way.length;k++){const q=way[k];if(A&&k<way.length-1&&past(q))continue;const e=A?(way.length-1-k)*legNm(i-1)/(way.length-1):0;
+   out.push({a:way[k-1],b:q,col,final:!!L&&i>=fafIdx()&&i<=L.mapIdx,left:left==null?null:left+e,
+    alt:nm=>{const lev=Math.max(down?plan(end-e-nm):sel,down?0:set||0);return left!=null?Math.min(lev,slope(nm+left+e)):lev;}});}
+  if(i<0||i>=last)break; const n=planPt(++i);if(!n)break;gone+=legNm(i-1);a=b;b=n; if(gone>14)break; }
  return out; }
 // Boxes every quarter mile back from each waypoint, so that they stand still. 700 by 200 ft; on an
 // approach half of the full scale of the CDI and of the vertical deviation when that is less.

@@ -78,11 +78,12 @@ export function createG1000(options = {}) {
     // travel to the new selection in step().
     if (p.flaps != null) p.flaps = flapSnap(p.flaps);
     if (p.flapPos != null) p.flapPos = clamp(p.flapPos, 0, flapFullDeg());
+    const air = p.alt != null && p.baro != null; // the altitude shown at that setting
     if (p.fail) { const f = p.fail; delete p.fail;
-      Object.assign(S, p);
+      Object.assign(S, p); if (air) airGiven();
       for (const [n, on] of Object.entries(f)) setFail(n, on);
       return S; }
-    Object.assign(S, p);
+    Object.assign(S, p); if (air) airGiven();
     return S;
   }
 
@@ -194,7 +195,7 @@ export function createG1000(options = {}) {
       if (d.points && !d.points.every(p => p && p.id && Number.isFinite(p.lat) && Number.isFinite(p.lon))) bad("each point needs {id, lat, lon}");
       if (d.obstacles && d.obstacles.length % 5) bad("obstacles need five numbers each");
       if (d.airportMaps && !Object.values(d.airportMaps).every(a => a && Array.isArray(a.at) && a.at.length === 2 && a.at.every(Number.isFinite) && ["twy", "apron", "hot", "bldg"].every(k => !a[k] || a[k].every(f => Array.isArray(f) && f.slice(1).every(r => Array.isArray(r) && r.length >= 6 && r.length % 2 === 0))) &&
-        (!a.way || a.way.every(f => Array.isArray(f) && f[1] > 0 && f.slice(2).every(r => Array.isArray(r) && r.length >= 4 && r.length % 2 === 0))) && (!a.hold || a.hold.every(r => Array.isArray(r) && r.length === 4))))
+        (!a.way || a.way.every(f => Array.isArray(f) && f[1] > 0 && f.slice(2).every(r => Array.isArray(r) && r.length >= 4 && r.length % 2 === 0))) && (!a.hold || a.hold.every(r => Array.isArray(r) && r.length === 4)) && (!a.lab || a.lab.every(l => Array.isArray(l) && l.length === 3 && Number.isFinite(l[1]) && Number.isFinite(l[2])))))
         bad("each airport map needs {at: [lat, lon], twy, apron, hot}, each of these [name, ring, ...] and a ring at least three pairs of metres");
       if (d.localizers && !d.localizers.every(l => l && l.apt && l.rwy && Number.isFinite(l.freq) && Number.isFinite(l.lat) && Number.isFinite(l.lon) && Number.isFinite(l.t) && l.w > 0))
         bad("each localizer needs {apt, rwy, freq, lat, lon, t, w}: the antenna, its true course and the width of it in degrees");

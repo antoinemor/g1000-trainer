@@ -16,6 +16,11 @@ into the tile tree that is uploaded, immutable, under /data/<cycle>/:
   proc/<APT>.json.gz     one airport's procedures, fetched on demand
   apt/<APT>.json.gz      one airport's SafeTaxi map (taxiways, aprons,
                          hot spots), fetched on demand, when given
+  water/<west>_<south>.json.gz
+                         sharp water outlines (USGS 3DHP waterbodies,
+                         tools/fetch_water.py) for the nav tile, when
+                         given: delta-encoded rings for setTerrain
+                         shores, over the terrain wet mask's sea
   terrain/<west>_<south>.bin.gz
                          header JSON line, then h Int16LE + wet bytes
   charts/index.json.gz, charts/<APT>.json.gz   (when chart data given)
@@ -27,11 +32,13 @@ is normalized to [-180,180); the Aleutians straddle the seam, so the
 3x3 block across it. Guam/Marianas (east longitude, not
 wrapped) are out of scope and reported, not silently dropped.
 
-Map/airspace geometry is clipped to each tile (plus a small pad
-against seams), never duplicated whole: the first live build put the
+Map geometry is clipped to each tile (plus a small pad against
+seams), never duplicated whole: the first live build put the
 whole North America land ring in every tile its bbox touched and
 came to 660 MB before terrain. Airways go to the tiles their
-segments actually cross, not every tile in their bbox.
+segments actually cross, not every tile in their bbox. An airspace is
+the exception: whole in every tile it touches, as its outline is drawn
+and the edge of a cut would show as a boundary.
 
 Deterministic: sorted keys, gzip mtime 0, so a rebuild of the same
 cycle is byte-identical and the manifest hashes mean something.
@@ -207,8 +214,8 @@ def airport_maps_of(data):
     return dict(sorted(data.items()))
 
 
-def build(nav, map_data, obstacles, terrain_dir, charts_dir, out, cycle,
-          airport_maps=None):
+def build(nav, map_data, obstacles, terrain_dir, charts_dir, out, cycle, tree_name=None,
+          airport_maps=None, water_dir=None):
     airport_maps = airport_maps_of(airport_maps)
     tree = Tree(out)
     points = nav["points"]
@@ -247,9 +254,9 @@ def build(nav, map_data, obstacles, terrain_dir, charts_dir, out, cycle,
         for t in sorted(tiles):
             if t in by_tile:
                 by_tile[t]["airways"].append(awy)
-    # Map geo/airspace: clipped to each emitted tile (+PAD), never
-    # duplicated whole. Polygon layers (land/lakes/urban) and
-    # airspace rings clip as rings; line layers (rivers/states/roads)
+    # Map geo: clipped to each emitted tile (+PAD), never
+    # duplicated whole. Polygon layers (land/lakes/urban)
+    # clip as rings; line layers (rivers/states/roads)
     # clip per segment and stitch contiguous pieces per tile.
     emitted = set(by_tile)
     map_tiles = defaultdict(lambda: {"geo": defaultdict(list), "airspace": []})
@@ -300,15 +307,13 @@ def build(nav, map_data, obstacles, terrain_dir, charts_dir, out, cycle,
                                     {**item, "p": piece}
                                     if isinstance(item, dict) else piece)
         for area in map_data.get("airspace", []):
-            per_tile = defaultdict(list)
-            for a in area.get("areas", []):
-                for t in candidates(ring_bbox(a["r"])):
-                    cut = clip_ring(a["r"], box_of(t))
-                    if cut:
-                        per_tile[t].append({**a, "r": cut})
-            for t in sorted(per_tile):
-                map_tiles[t]["airspace"].append(
-                    {**area, "areas": per_tile[t]})
+            # Whole, in every tile it touches: the outline is drawn, so
+            # the edge of a cut would be a boundary that isn't there.
+            touched = {t for a in area.get("areas", [])
+                       for t in candidates(ring_bbox(a["r"]))
+                       if clip_ring(a["r"], box_of(t))}
+            for t in sorted(touched):
+                map_tiles[t]["airspace"].append(area)
     mora = nav.get("mora")
     for (west, south), tile in sorted(by_tile.items()):
         obs = sorted(tile["obstacles"], key=lambda o: o[3])  # lowest top first
@@ -383,6 +388,64 @@ def build(nav, map_data, obstacles, terrain_dir, charts_dir, out, cycle,
                 g.write(header + raw)
             tree.write(f"terrain/{stem}.bin.gz", buf.getvalue())
             terrain_tiles.append(stem)
+    # Sharp water outlines per nav tile (fetch_water.py), verbatim but
+    # for the cycle stamp. Validated enough that a truncated download
+    # fails the build instead of publishing rings a shell cannot decode.
+    water_tiles = []
+    if water_dir:
+        # Given a water dir, it must be there and cover the nav tiles:
+        # publishing a tree whose water silently vanished (empty cache,
+        # wrong path) would regress every lake to wet-mask blobs. The
+        # fetch tool already refuses >10% failures; this is the same
+        # gate at publish time, against the tiles actually emitted.
+        if not os.path.isdir(water_dir):
+            raise SystemExit(f"water dir {water_dir} does not exist")
+        nav_names = {tile_name(w, s) for w, s in by_tile}
+        for name in sorted(os.listdir(water_dir)):
+            if not name.endswith(".json"):
+                continue
+            stem = name[:-5]
+            if not re.fullmatch(r"-?\d+_-?\d+", stem):
+                raise SystemExit(f"water {name}: not a tile name")
+            if stem not in nav_names:
+                # Stale cache from a previous cycle's tile set: not
+                # published, so the index never lists a tile no nav
+                # block will ask for.
+                print(f"warning: water {name} is not a nav tile; skipped",
+                      file=sys.stderr)
+                continue
+            d = json.load(open(os.path.join(water_dir, name)))
+            west, south = (int(v) for v in stem.split("_"))
+            if d.get("west") != west or d.get("south") != south:
+                raise SystemExit(f"water {name}: west/south do not match")
+            if not (isinstance(d.get("pad"), (int, float))
+                    and isinstance(d.get("unit"), (int, float))
+                    and d["pad"] >= 0 and d["unit"] > 0):
+                raise SystemExit(f"water {name}: no pad/unit")
+            # Decoded deltas must stay inside the padded box.
+            span = round((TILE + 2 * d["pad"]) / d["unit"])
+            for key in ("sea", "lakes"):
+                rings = d.get(key)
+                if not isinstance(rings, list) or any(
+                        not isinstance(r, list) or len(r) < 8 or len(r) % 2
+                        or any(not isinstance(v, int) or isinstance(v, bool)
+                               for v in r) for r in rings):
+                    raise SystemExit(f"water {name}: {key} is not delta rings")
+                for r in rings:
+                    x = y = 0
+                    for i in range(0, len(r), 2):
+                        x += r[i]; y += r[i + 1]
+                        if not (0 <= x <= span and 0 <= y <= span):
+                            raise SystemExit(
+                                f"water {name}: {key} ring leaves the tile")
+            tree.write_json_gz(f"water/{stem}.json.gz",
+                               {**d, "cycle": cycle})
+            water_tiles.append(stem)
+        if len(water_tiles) < 0.9 * len(nav_names):
+            raise SystemExit(
+                f"water covers {len(water_tiles)}/{len(nav_names)} nav "
+                "tiles; refusing to publish a water tree with holes "
+                "that big")
     chart_airports = []
     if charts_dir and os.path.isdir(charts_dir):
         for name in sorted(os.listdir(charts_dir)):
@@ -404,10 +467,12 @@ def build(nav, map_data, obstacles, terrain_dir, charts_dir, out, cycle,
         "charts": chart_airports,
         "navTiles": sorted(tile_name(w, s) for w, s in by_tile),
         "terrainTiles": terrain_tiles,
+        "waterTiles": water_tiles,
     }
     tree.write_json_gz("index.json.gz", index)
     manifest = {
-        "version": 1, "cycle": cycle, "region": "UNITED STATES",
+        "version": 1, "cycle": cycle, "tree": tree_name or cycle,
+        "region": "UNITED STATES",
         "tileDeg": TILE,
         "counts": {"points": len(points),
                    "procedures": len(nav.get("procedures", {})),
@@ -415,6 +480,7 @@ def build(nav, map_data, obstacles, terrain_dir, charts_dir, out, cycle,
                    "navTiles": len(by_tile),
                    "terrainTiles": len(terrain_tiles),
                    "airportMaps": len(airport_maps),
+                   "waterTiles": len(water_tiles),
                    "chartAirports": len(chart_airports),
                    "unresolvedLegs": len(unresolved)},
         "files": tree.files,
@@ -431,8 +497,12 @@ def main():
     ap.add_argument("--obstacles", help="US obstacles JSON (fetch_obstacles --us)")
     ap.add_argument("--terrain-dir", help="terrain .bin/.json tiles (fetch_terrain --us-tiles)")
     ap.add_argument("--charts-dir", help="per-airport chart JSON (fetch_charts --out-dir)")
+    ap.add_argument("--water-dir", help="water outline tiles (fetch_water.py --out-dir)")
     ap.add_argument("--airport-maps", help="US airport maps JSON (fetch_airport_maps --us --out-json)")
     ap.add_argument("--cycle", required=True)
+    ap.add_argument("--tree", help="published tree name under /data/ "
+                    "(default: the cycle; use <cycle>r2 for a mid-cycle "
+                    "revision so cached clients are not stranded)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     load = lambda p: json.load(open(p)) if p else None
@@ -442,8 +512,8 @@ def main():
         raise SystemExit(f"airport maps: {a.airport_maps} holds no airports")
     manifest = build(load(a.nav), load(a.map),
                      obstacles["obstacles"] if obstacles else None,
-                     a.terrain_dir, a.charts_dir, a.out, a.cycle,
-                     airport_maps=maps)
+                     a.terrain_dir, a.charts_dir, a.out, a.cycle, tree_name=a.tree,
+                     airport_maps=maps, water_dir=a.water_dir)
     print(json.dumps(manifest["counts"], indent=1))
     print(f"{len(manifest['files'])} files, "
           f"{sum(f['bytes'] for f in manifest['files'].values())} bytes -> {a.out}")

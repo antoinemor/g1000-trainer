@@ -470,21 +470,27 @@ function drawBasemap(c,mx,my,mw,mh,cx,cy,scale,rot,opts){
  // land (TOPO/TERRAIN shading; black when topo removed [guide p.148])
  // Where there is no terrain data, land is taken to be at sea level [U].
  // Without TOPO everything is on black, water and roads too [guide p. 149, Fig 5-14].
- const m=[mx,my,mw,mh],how={alt:terrain?Math.round(S.altTrue/20)*20:null};
+ const m=[mx,my,mw,mh],shores=!!(svt.shores&&svt.shores.length);
+ // Host terrain with shore outlines (the US water tiles): the outlines
+ // draw lakes and wide rivers sharp, and the wet mask still paints the
+ // sea under them — the open coast is no waterbody polygon. Without
+ // outlines the mask paints all the water; the bundled outlines, whose
+ // sea is complete, still do it alone.
+ const how={alt:terrain?Math.round(S.altTrue/20)*20:null,...topoWater(shores,svt.host,lakes),bare:!topo&&!terrain};
  c.save();c.fillStyle=topo||terrain?`rgb(${terrain?terrainColor(0,S.altTrue):topoColor(0)})`:"#000000";
  if(far)beyondMap(c,m,v,()=>{c.beginPath();for(const r of far.land)if(vis(r))traceRing(c,r,...v,true);c.fill();});
  c.beginPath();
  for(const r of G.land)if(vis(r))traceRing(c,r,cx,cy,scale,rot,panX,panY,true);
  c.fill();if(ground&&svt.wide&&!topoCovers(m,v)){c.clip();drawTopo(c,m,v,how,svt.wide);}c.restore();
- if(topoReady()&&(topo||terrain||lakes)){ const d=svt.db,e=d.west+d.cols*d.step,s=d.north-d.rows*d.step;
-  if(topo||terrain)drawTopo(c,m,v,how);else{c.fillStyle="#000000";c.beginPath();const k=1/60/scale;traceRing(c,[d.west+k,d.north-k,e-k,d.north-k,e-k,s+k,d.west+k,s+k],...v,true);c.fill();}
-  drawShores(c,m,v,lakes); }
+ // The picture paints the water the outlines do not (above), then the
+ // outlines over it, sharp at small ranges as the basemap's are
+ if(topoReady()&&(topo||terrain||lakes)){ drawTopo(c,m,v,how); drawShores(c,m,v,lakes); }
  // lakes + rivers: shown at every declutter level, RIVER/LAKE range [Table 5-1/5-3]
  c.fillStyle=WATER;
  if(far&&cfg.landData)beyondMap(c,m,v,()=>{c.beginPath();for(const r of far.lakes)if(vis(r)&&wideLake(r,rangeNm))traceRing(c,r,...v,true);c.fill();});
  if(cfg.landData&&navMap().wide){c.beginPath();for(const r of navMap().wide.lakes)if(greatLake(r)&&vis(r)&&wideLake(r,rangeNm))traceRing(c,r,...v,true);c.fill();} // the detailed map lacks them
  if(lakes||far&&cfg.landData){c.beginPath();
-  for(const r of G.lakes)if(vis(r)&&wideLake(r,rangeNm)&&!(topoReady()&&svtIn({lon:r[0],lat:r[1]})))traceRing(c,r,cx,cy,scale,rot,panX,panY,true); // the terrain data has its own
+  for(const r of G.lakes)if(vis(r)&&wideLake(r,rangeNm)&&!(svt.shores&&svt.shores.length&&topoReady()&&svtIn({lon:r[0],lat:r[1]})))traceRing(c,r,cx,cy,scale,rot,panX,panY,true); // shore outlines have their own; the wet mask misses narrow lakes
   c.fill();}
  if(lakes){
   c.strokeStyle=WATER;c.lineWidth=rangeNm<=50?2:1;c.beginPath();
@@ -721,12 +727,14 @@ function drawMapSymbols(c,cx,cy,scale,clip,extraObstacles,itemNm){
  const hdgTo=i=>!!(wpt(S.fpl[i])||{}).hdg;
  // The turn at a waypoint, its first half with the leg into it: none where it is flown over
  const oc=route?null:obsCourse(); // it takes the place of the leg flown [guide p. 67]
- const arcAt=i=>{if(oc&&i===legTo())return null;const w=planPt(i),b=planPt(i+1),a=S.directTo&&S.dtoIndex===i?legFrom():i>0&&planPt(i-1);if(!w||!a||!b||noFix(w)||noFix(b)||noFix(a)||LA&&i===LA.mapIdx||holdFor(i))return null;const t=turnArc(a,w,b);return t&&t.lead*scale>2?t.pts:null;};
+ const arcAt=i=>{if(oc&&i===legTo())return null;const w=planPt(i),b=planPt(i+1),a=S.directTo&&S.dtoIndex===i?legFrom():i>0&&planPt(i-1);if(!w||!a||!b||noFix(w)||noFix(b)||noFix(a)||LA&&i===LA.mapIdx||flyOver(i)||holdFor(i))return null;const A=legArc(i),B=legArc(i+1),t=turnArc(A&&!S.directTo?destPt(w,arcCrs(A,w)+180,distNm(a,w)):a,w,B?destPt(w,arcCrs(B,w),distNm(w,b)):b);return t&&t.lead*scale>2?t.pts:null;};
  const half=(i,second)=>{const t=arcAt(i),m=t&&(t.length-1)/2;return t?second?t.slice(m):t.slice(0,m+1):[planPt(i)];};
+ // Around an arc, between the turns at its ends
+ const bend=i=>{const l=legArc(i+1)?legPts(i).slice(1,-1):[],a=arcAt(i),b=arcAt(i+1),lead=(t,w)=>t?distNm(t[0],w):0,u=lead(a,planPt(i)),v=lead(b,planPt(i+1));return l.filter(q=>distNm(q,planPt(i))>u&&distNm(q,planPt(i+1))>v);};
  if(!route){ if(vtf&&!oc&&mapItemVisible(cfg.aviation.activeFpl,effNm))active.push([legFrom(),activeDest()]);
  if(ptkOn())for(let i=S.fplActive;i<ptkEnd();i++)way([wpt(S.fpl[i]),wpt(S.fpl[i+1])],C.w,1.5); // the original track [guide Fig 5-81]
  for(let i=0;i<S.fpl.length-1;i++){if(!planPt(i)||!planPt(i+1)||vtf&&i>=vtf.start-1&&i<fafIdx())continue; // the final approach course is in place of the legs to the FAF
-  const l=[...i>0?half(i,true):[planPt(i)],...S.directTo&&S.dtoIndex===i+1?[planPt(i+1)]:half(i+1,false)];
+  const l=[...i>0?half(i,true):[planPt(i)],...bend(i),...S.directTo&&S.dtoIndex===i+1?[planPt(i+1)]:half(i+1,false)];
   if(i===S.fplActive&&!S.directTo&&!(S.hold&&S.hold.active)){if(!oc&&mapItemVisible(cfg.aviation.activeFpl,effNm))active.push(Object.assign(l,{dash:hdgTo(i+1)}));}else if(mapItemVisible(cfg.aviation.activeFpl,effNm))way(l,C.w,fplSeg(i+1)===seg?3:1.5,hdgTo(i+1));} // thin outside the part being flown [guide Table 5-7]
  for(const l of active)way(l,C.mag,3,l.dash);
  if(ptkOn())for(let i=S.fplActive+1;i<=ptkEnd();i++){const[x,y]=proj(planPt(i),cx,cy,scale,rot);c.beginPath();c.arc(x,y,3,0,7);c.lineWidth=2;c.strokeStyle="#FF9000";c.stroke();} }
@@ -826,7 +834,7 @@ const alongWay=w=>w.slice(1).flatMap((p,i)=>{const q=w[i],n=Math.ceil(distNm(q,p
 // Navigation Status Box fields [guide p. 38, 139; Trip Planning p. 250-251]. Dashes without
 // a waypoint, a fuel flow or an altitude to go down to. MSA is the Grid MORA around here,
 // ESA the highest along the rest of the plan [glossary; MORA for ESA is inferred, I].
-function dataBarValue(k){const d=activeDest(),to=measured("to"),dis=to?to.dis:d?distNm({lat:S.lat,lon:S.lon},d):0,m=S.setup.disSpd==="KM/KPH"?1.852:1,nm=m>1?"KM":"NM";
+function dataBarValue(k){const d=activeDest(),to=measured("to"),dis=to?to.dis:legLeft(),m=S.setup.disSpd==="KM/KPH"?1.852:1,nm=m>1?"KM":"NM";
  const ete=d&&S.gs>5?dis/S.gs:null,gea=failOn("gea"),ff=gea||failOn("ff")||!(S.engine.ff>.1)?null:S.engine.ff,fob=gea?null:S.engine.galRem??S.engine.fuelL+S.engine.fuelR;
  const two=n=>String(n).padStart(2,"0"),alt=f=>f==null?U.alt(0).replace("0","_____"):U.alt(f),gal=g=>(g==null?U.fuel(0).replace("0","___"):U.fuel(Math.max(0,g))).replace("GAL","GL");
  if(noPos()){const no={GS:U.spd(0).replace("0","___"),BRG:"___°",TRK:"___°",TKE:"___°",DIS:"__._"+nm,XTK:"_.__"+nm,ETE:"__:__",ETA:"__:__",FOD:gal(null),MSA:alt(null),ESA:alt(null),VSR:U.vs(0).replace("0","____")}[k];if(no)return no;} // [guide p. 592]

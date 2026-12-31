@@ -28,6 +28,10 @@ on:
         description: "Build and publish US-wide tiles for the current cycle to the data-tiles branch"
         type: boolean
         default: false
+      tiles_tree:
+        description: "Tree name under /data/ (blank = cycle; e.g. 2026-12-24r2 for a mid-cycle revision)"
+        type: string
+        default: ""
 permissions:
   contents: write
   issues: write
@@ -219,17 +223,28 @@ jobs:
       CYCLE: ${{ needs.update.outputs.cycle }}
       DTPP: ${{ needs.update.outputs.dtpp }}
     steps:
+      # Schedule builds main; a manual dispatch builds the dispatched
+      # ref, so a branch dry-run exercises that branch's pipeline
+      # (publish below stays gated to main). Branch runs cannot
+      # restore main's download cache (Actions cache scoping), so a
+      # branch dry-run re-fetches terrain and is slow.
       - uses: actions/checkout@v4
-        with: {ref: main}
-      - name: Cache downloads (FAA, Natural Earth, USGS terrain tiles)
+        with:
+          ref: ${{ github.event_name == 'schedule' && 'main' || github.ref }}
+      - name: Cache downloads (FAA, Natural Earth, USGS terrain/water tiles)
         uses: actions/cache@v4
         with:
           path: |
             ${{ runner.temp }}/faa
             ${{ runner.temp }}/mapdata
             ${{ runner.temp }}/terrain
-          key: us-tiles-${{ env.CYCLE }}
-          restore-keys: us-tiles-
+            ${{ runner.temp }}/water
+          # v2: the pre-water cache exact-hits by cycle and would
+          # never save the water tiles fetched into it.
+          key: us-tiles-v2-${{ env.CYCLE }}
+          restore-keys: |
+            us-tiles-v2-
+            us-tiles-
       - name: Build US datasets
         run: |
           set -e
@@ -280,6 +295,19 @@ jobs:
           python3 tools/fetch_terrain.py --tiles "$RUNNER_TEMP/terrain-list.txt" \
             --out-dir "$RUNNER_TEMP/terrain" --cache "$RUNNER_TEMP/faa" \
             ${cifp:+--cifp "$RUNNER_TEMP/cifp/FAACIFP18"}
+          # Sharp water outlines for every nav tile (USGS 3DHP, public
+          # domain; docs/us-data.md). Cached like terrain: the first
+          # run queries every tile, later cycles only new ones. A
+          # failed tile falls back to the wet mask in the shell; the
+          # tool itself refuses a publish with holes over a tenth.
+          python3 - "$RUNNER_TEMP/tiles-$CYCLE/index.json.gz" > "$RUNNER_TEMP/water-list.txt" <<'PY'
+          import gzip, json, sys
+          index = json.loads(gzip.decompress(open(sys.argv[1], "rb").read()))
+          for name in index["navTiles"]:
+              print(*name.split("_"))
+          PY
+          python3 tools/fetch_water.py --tiles "$RUNNER_TEMP/water-list.txt" \
+            --out-dir "$RUNNER_TEMP/water"
       - name: Build final tile tree with terrain
         run: |
           python3 tools/build_tiles.py --nav "$RUNNER_TEMP/us-nav.json" \
@@ -287,7 +315,9 @@ jobs:
             --obstacles "$RUNNER_TEMP/us-obstacles.json" \
             --airport-maps "$RUNNER_TEMP/us-airport-maps.json" \
             --terrain-dir "$RUNNER_TEMP/terrain" \
-            --cycle "$CYCLE" --out "$RUNNER_TEMP/tiles-$CYCLE"
+            --water-dir "$RUNNER_TEMP/water" \
+            --cycle "$CYCLE" --tree "${{ inputs.tiles_tree || env.CYCLE }}" \
+            --out "$RUNNER_TEMP/tiles-$CYCLE"
           python3 tools/test_tiles.py
       - name: Publish to data-tiles branch (Pages origin for /data)
         if: >-
@@ -298,7 +328,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           du -sh "$RUNNER_TEMP/tiles-$CYCLE"
-          tools/publish_tiles.sh "$RUNNER_TEMP/tiles-$CYCLE" "$CYCLE" \
+          tools/publish_tiles.sh "$RUNNER_TEMP/tiles-$CYCLE" \
+            "${{ inputs.tiles_tree || env.CYCLE }}" \
             "https://x-access-token:$GH_TOKEN@github.com/${{ github.repository }}.git"
       - name: Tiles dry-run summary
         if: inputs.dry_run

@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Publish a built tile tree to the data-tiles branch (docs/us-data.md).
 #
-# Usage: publish_tiles.sh <tiles-dir> <cycle> <remote> [branch]
+# Usage: publish_tiles.sh <tiles-dir> <tree> <remote> [branch]
+# <tree> is the directory under data/ (the cycle, or <cycle>r2 for a
+# mid-cycle revision: mutated files must never reuse a published
+# tree name, clients cache by tree+path and HTTP caches are immutable).
 #
 # The branch is a single root commit, force-pushed each cycle, holding
 # data/<cycle>/... for the new cycle and the one before it (clients
@@ -12,7 +15,7 @@
 # only ever see g1000.flyingclub.org/data/... (same origin, no CORS).
 # No secrets: the workflow's GITHUB_TOKEN (contents: write) suffices.
 set -euo pipefail
-tiles=$1 cycle=$2 remote=$3 branch=${4:-data-tiles}
+tiles=$1 cycle=$2 remote=$3 branch=${4:-data-tiles}  # $2: tree name
 [ -f "$tiles/manifest.json" ] || { echo "no manifest in $tiles" >&2; exit 1; }
 
 work=$(mktemp -d)
@@ -54,7 +57,7 @@ PYEOF
       exit 1
     fi
   fi
-  prev_cycle=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["cycle"])' \
+  prev_cycle=$(python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); print(m.get("tree") or m["cycle"])' \
     "$work/prev/data/manifest-latest.json" 2>/dev/null || true)
   if [ -n "${prev_cycle:-}" ] && [ -d "$work/prev/data/$prev_cycle" ]; then
     cp -a "$work/prev/data/$prev_cycle" "$work/data/$prev_cycle"

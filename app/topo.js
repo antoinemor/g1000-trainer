@@ -5,17 +5,25 @@
 // from the color over 1,000 ft to the one over 2,000. No shadows: the color is the elevation.
 const TOPO_FT=[-1000,0,1000,2000,3000,5000,7000,9000,12000,20000,28000];
 const TOPO_COL=[[34,112,139],[64,151,161],[98,167,120],[141,155,62],[250,212,93],[252,185,90],[216,141,71],[192,112,53],[186,94,42],[162,78,39],[121,66,35],[184,186,193]];
-const WATER="#253F89";
+const WATER="#253F89",WATER_RGB=[37,63,137];
 function topoColor(ft){ let i=0;while(i<TOPO_FT.length&&ft>=TOPO_FT[i])i++; const a=TOPO_COL[i],b=TOPO_COL[i+1];
  if(!i||!b)return a; const t=(ft-TOPO_FT[i-1])/(TOPO_FT[i]-TOPO_FT[i-1]); return a.map((v,k)=>Math.round(v+(b[k]-v)*t)); }
 // Red above or within 100 ft below the airplane, yellow to 1,000 ft below, else black
 const terrainColor=(ft,alt)=>ft>=alt-100?[239,70,27]:ft>=alt-1000?[255,228,40]:[0,0,0];
 const topoReady=()=>typeof svt!=="undefined"&&svt.state==="ready";
-// The data in cells twice, four times... as large, averaged
-function topoLevel(n,d=svt.db){ const L=d.levels??=[{h:d.h,cols:d.cols,rows:d.rows,step:d.step}];
- while(L.length<=n){ const a=L[L.length-1],W=a.cols>>1,H=a.rows>>1,h=new Int16Array(W*H);
-  for(let y=0,i=0;y<H;y++)for(let x=0,j=2*y*a.cols;x<W;x++,i++,j+=2){const k=j+a.cols;h[i]=(a.h[j]+a.h[j+1]+a.h[k]+a.h[k+1])/4;}
-  L.push({h,cols:W,rows:H,step:a.step*2}); }
+// The data in cells twice, four times... as large, averaged. The water goes with
+// it, as a fraction of the cell: wet is all of it, sea the part at sea level
+// (a lake above 5 ft is a lake, as in the shore outlines, fetch_terrain.py).
+// Terrain from a host (the US tiles) has the wet mask; with no shore
+// outlines the picture itself must paint the water or the coast is the
+// colour of sea-level ground, and with outlines (the water tiles) it
+// still paints the sea under them, which no waterbody polygon covers.
+// The bundled outlines' sea is complete, so there they do it alone.
+function topoLevel(n,d=svt.db){ const L=d.levels??=[{h:d.h,wet:d.wet||null,sea:d.wet?d.wet.map((w,i)=>w&&d.h[i]<=5?255:0):null,cols:d.cols,rows:d.rows,step:d.step}];
+ while(L.length<=n){ const a=L[L.length-1],W=a.cols>>1,H=a.rows>>1,h=new Int16Array(W*H),wet=a.wet&&new Uint8Array(W*H),sea=a.sea&&new Uint8Array(W*H);
+  for(let y=0,i=0;y<H;y++)for(let x=0,j=2*y*a.cols;x<W;x++,i++,j+=2){const k=j+a.cols;h[i]=(a.h[j]+a.h[j+1]+a.h[k]+a.h[k+1])/4;
+   if(wet){wet[i]=(a.wet[j]+a.wet[j+1]+a.wet[k]+a.wet[k+1])/4;sea[i]=(a.sea[j]+a.sea[j+1]+a.sea[k]+a.sea[k+1])/4;}}
+  L.push({h,wet,sea,cols:W,rows:H,step:a.step*2}); }
  return L[n]; }
 // Where a point of the screen is: projLL the other way round
 function unprojLL(px,py,...v){ const o=projLL(S.lon,S.lat,...v),a=projLL(S.lon+1,S.lat,...v),b=projLL(S.lon,S.lat+1,...v),
@@ -27,23 +35,46 @@ function topoBounds(m,...v){ const p=[[m[0],m[1]],[m[0]+m[2],m[1]],[m[0],m[1]+m[
 // data's own 9 arc-seconds close in, four times that from 30 NM on [I: photos of a unit at 10 and 30 NM,
 // Fig 5-14 at 80]. It reaches past the map in steps, so it is only made again once the map has moved on.
 function topoGrid(m,v,o,d=svt.db){ let n=d===svt.wide||m[3]/v[2]<28?0:2; while(d.step*60*2**n*v[2]<1.6&&n<7)n++;
+ // The water alone (o.waterOnly) is not held to the ground's coarse cells:
+ // it is painted from the finest level that still puts about a pixel to a
+ // cell, so at 50 NM the coast is the data's own 9 arc-seconds (some 2 px)
+ // under 36-arc-second ground blocks, not blocks of its own.
+ if(o.waterOnly){n=0;while(d.step*60*2**n*v[2]<1&&n<7)n++;}
  const g=topoLevel(n,d),st=g.step,vb=topoBounds(m,...v),snap=(a,max,up)=>clamp((up?Math.ceil(a/32+.5):Math.floor(a/32-.5))*32,0,max);
  const x0=snap((vb[0]-d.west)/st,g.cols),x1=snap((vb[2]-d.west)/st,g.cols,1),y0=snap((d.north-vb[3])/st,g.rows),y1=snap((d.north-vb[1])/st,g.rows,1);
- return{d,g,st,x0,y0,w:x1-x0,h:y1-y0,o,key:[d===svt.wide,n,x0,y0,x1,y1,o.alt].join()}; }
-function topoPaint(t){ const{g,x0,y0,w,h,o}=t,px=new Uint8ClampedArray(w*h*4),lut=new Map(),
- col=e=>{let c=lut.get(e);if(!c)lut.set(e,c=o.alt==null?topoColor(e):terrainColor(e,o.alt));return c;};
- for(let y=0,i=0;y<h;y++)for(let x=0,j=(y0+y)*g.cols+x0;x<w;x++,i+=4){const c=col(g.h[j++]);px[i]=c[0];px[i+1]=c[1];px[i+2]=c[2];px[i+3]=255;}
+ return{d,g,st,x0,y0,w:x1-x0,h:y1-y0,o,key:[d===svt.wide,n,x0,y0,x1,y1,o.alt,!!o.water,!!o.waterOnly,!!o.lakes,!!o.bare].join()}; }
+// o.water: paint the wet cells blue — the sea always, lakes and rivers only
+// where RIVER/LAKE shows them [Table 5-1]. A cell half water is water.
+// o.waterOnly: the water alone, transparent elsewhere, its alpha the wet
+// fraction of the cell, to be smoothed over the ground picture.
+// o.bare: no topography, so the dry cells are black [guide p. 148] and only
+// the water shows. Without o.water (the Terrain page) nothing changes.
+function topoPaint(t){ const{g,x0,y0,w,h,o}=t,px=new Uint8ClampedArray(w*h*4),lut=new Map(),mask=o.water&&(o.lakes?g.wet:g.sea),
+ col=e=>{let c=lut.get(e);if(!c)lut.set(e,c=o.bare?[0,0,0]:o.alt==null?topoColor(e):terrainColor(e,o.alt));return c;};
+ for(let y=0,i=0;y<h;y++)for(let x=0,j=(y0+y)*g.cols+x0;x<w;x++,i+=4,j++){
+  if(o.waterOnly){px[i]=WATER_RGB[0];px[i+1]=WATER_RGB[1];px[i+2]=WATER_RGB[2];px[i+3]=mask?mask[j]:0;continue;}
+  const c=mask&&mask[j]>=127?WATER_RGB:col(g.h[j]);px[i]=c[0];px[i+1]=c[1];px[i+2]=c[2];px[i+3]=255;}
  return px; }
 const topoKept=[]; // the last few pictures: both screens' maps, at one range or another
-function drawTopo(c,m,v,o,db=svt.db){ const t=topoGrid(m,v,o,db); if(t.w<1||t.h<1||typeof document==="undefined")return;
+function drawTopoPic(c,m,v,t,smooth){ if(t.w<1||t.h<1||typeof document==="undefined")return;
  let i=topoKept.findIndex(p=>p.key===t.key),p=topoKept[i];
  if(!p){ const cv=document.createElement("canvas");cv.width=t.w;cv.height=t.h;const x=cv.getContext&&cv.getContext("2d");if(!x||!x.createImageData)return;
   const im=x.createImageData(t.w,t.h);if(!im||!im.data)return;im.data.set(topoPaint(t));x.putImageData(im,0,0);p={key:t.key,cv}; }
  else topoKept.splice(i,1);
- topoKept.unshift(p);topoKept.length=Math.min(topoKept.length,6);
+ topoKept.unshift(p);topoKept.length=Math.min(topoKept.length,8);
  const d=t.d,at=(x,y)=>projLL(d.west+x*t.st,d.north-y*t.st,...v),a=at(t.x0,t.y0),b=at(t.x0+t.w,t.y0),e=at(t.x0,t.y0+t.h);
  c.save();c.beginPath();c.rect(...m);c.clip();c.transform((b[0]-a[0])/t.w,(b[1]-a[1])/t.w,(e[0]-a[0])/t.h,(e[1]-a[1])/t.h,a[0],a[1]);
- c.imageSmoothingEnabled=false;c.drawImage(p.cv,0,0);c.restore(); }
+ c.imageSmoothingEnabled=!!smooth;if(smooth)c.imageSmoothingQuality="high";c.drawImage(p.cv,0,0);c.restore(); }
+// What the picture paints, given shore outlines or none: with outlines
+// from a host (the water tiles) the sea alone under them; with none, all
+// the water; the bundled outlines do it alone (water false)
+const topoWater=(shores,host,lakes)=>({water:!shores||host,lakes:shores?false:lakes});
+function drawTopo(c,m,v,o,db=svt.db){
+ if(!o.water){drawTopoPic(c,m,v,topoGrid(m,v,o,db));return;}
+ // Ground in its coarse blocks, then the water over it at the wet mask's
+ // own resolution, smoothed: the coast need not share the blocks.
+ drawTopoPic(c,m,v,topoGrid(m,v,{...o,water:false},db));
+ drawTopoPic(c,m,v,topoGrid(m,v,{water:true,waterOnly:true,lakes:o.lakes},db),true); }
 
 // The water, with sharp shores over the cells. The sea and tidal water stay when lakes are off
 function drawShores(c,m,v,lakes){ const vb=topoBounds(m,...v); c.fillStyle=WATER;
@@ -80,4 +111,4 @@ function drawTopoScale(c,x,y,m,v,ptr){ const r=topoExtent(m,v),g="#7F8287",k="#3
  TOPO_FT.forEach((ft,i)=>{const yy=Y+(11-i)*17,s=ft/1000+"",w=ft?txtW(c,s,17):0,w2=txtW(c,"0",12),a=X+36-(w+w2)/2; // hundreds of feet, the last figure small
   if(!ft)halo(c,"Sea",X+36,yy,17,"c");else{halo(c,s,a,yy,17);halo(c,"0",a+w+1,yy-3,12);}}); }
 function halo(c,s,x,y,px,al,col=C.w){ for(const[a,b]of[[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,1],[-1,1],[1,-1]])txt(c,s,x+a,y+b,px,"#1D2020",al);txt(c,s,x,y,px,col,al); }
-globalThis.topoTest={topoColor,terrainColor,topoGrid,topoPaint,topoExtent,topoScaleY,unprojLL,projLL,topoScaleOn,mapSetupFields,svtShores}; // for the harness
+globalThis.topoTest={topoColor,terrainColor,topoGrid,topoPaint,topoExtent,topoScaleY,unprojLL,projLL,topoScaleOn,mapSetupFields,svtShores,topoWater}; // for the harness

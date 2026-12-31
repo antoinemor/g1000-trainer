@@ -132,8 +132,9 @@ its `width`/`height` before mounting, to a whole multiple of
   `drawPFD(ctx)` / `drawMFD(ctx)` draw to a context you supply.
 - `setState(patch)` — documented fields: `lat, lon, alt` (indicated
   ft), `altTrue` (defaults to `alt`), `hdg, trk, pitch, roll, slip`
-  (deg, magnetic), `magvar` (variation, east positive; -13 until
-  set), `ias, tas, gs` (kt), `vs` (ft/min), `hdgBug, altBug, crs`,
+  (deg, magnetic), `magvar` (variation, east positive: the World
+  Magnetic Model's where the airplane is, until you set a number; `null`
+  hands it back), `ias, tas, gs` (kt), `vs` (ft/min), `hdgBug, altBug, crs`,
   `baro` (inHg), `windDir, windSpd, oat`, engine levers `throttle, prop, mixture` (0–1, full forward 1; prop selects governed RPM on constant-speed types, mixture 0 is idle cutoff), `cowlFlaps` (0–1, 182T), `flaps` (wing-flap selector in degrees, snapped to the type's detents — 172S/182T UP/10/20/FULL, DA40 UP/T/O/LDG — with the surfaces travelling to it in `step()`; `flapPos` sets where the surfaces are now, for starting configured or replaying a flight), `paused`,
   `time` (s), `engine` (any of `rpm, man, ff, oilP, oilT, cht, egt,
   fuelL, fuelR, volts, essVolts, amps, sbyAmps, vac, engHrs, fuelUsed,
@@ -302,6 +303,10 @@ g.registerCharts({
 });
 ```
 
+[examples/chart-server](https://github.com/gdickinson/g1000-trainer/tree/main/examples/chart-server)
+does this with the FAA's own PDFs, for every airport: a small server, as
+no web page may read them, and the page's side.
+
 `image` is asked while drawing, each time, so start a fetch once and
 answer `null` until it is there. After `false` it is asked again: answer
 `null` when you try again.
@@ -366,7 +371,10 @@ The shapes are those of `app/data-faa.js`, `app/data-map.js` and
   (`["+", 3000]`, `["B", 4000, 3000]` between), `rw` the threshold
   `[lat, lon, elevation ft]`, `freq` the primary frequency as a string,
   `cifp` the CIFP identifier (`"I06-Y"`, `"L31"`) whose first letter
-  tells an ILS from a localizer-only approach. Holds, glidepath
+  tells an ILS from a localizer-only approach. `arcs` are the legs that
+  are a DME arc or a turn of a set radius: `[from, to, lat, lon, NM,
+  "R"]`, the center and the radius, `"L"` to the left. `over` lists its
+  fly-over waypoints. Holds, glidepath
   (`gp: [ft at the threshold, degrees]`), SBAS level and channel are in
   the types. An arrival or departure is `{ name, legs, rwys, trans,
   transLegs, alt, cifp }`, `legs` the part every runway shares and
@@ -387,7 +395,8 @@ The shapes are those of `app/data-faa.js`, `app/data-map.js` and
   the airport it is near; merge each fetched `map` into the set you
   pass, since a call replaces the whole set. Runways need no map, only
   the airport's `rwys` with their ends.
-  Your own may have `bldg` (buildings), `hold` (holding lines) and `way`
+  Your own may have `bldg` (buildings), `lab` (`[letter, east, north]`: where
+  a taxiway's letter goes), `hold` (holding lines) and `way`
   (taxiways by centre line and width) as well, which the FAA's don't.
 - A localizer is where the antenna is (`lat`, `lon`, usually beyond
   the far end), `t` its course inbound in degrees true, `w` the width
@@ -430,8 +439,11 @@ And in use:
   one, nearest first.
 - With data or a source of yours, the nearest VOR on a frequency is the one
   received, up to 130 NM.
-- Variation is yours too: `setState({ magvar })`, east positive. A
-  localizer's `t` is true; the needle shows it magnetic by that variation.
+- Variation follows the airplane by itself; `setState({ magvar })`, east
+  positive, sets yours in its place. A localizer's `t` is true; the needle
+  shows it magnetic by that variation. A VOR's `var` (`"11W"`, `"15E"`) is
+  how the station was aligned: its radials go by that, or by the variation
+  if it has none.
 - Data of the wrong shape throws a `TypeError` naming what is wrong:
   a point without `id`, `lat` or `lon`, obstacles not in fives, an
   airport map without `at` or with a ring that isn't pairs, a
@@ -476,7 +488,14 @@ g.setTerrain({
 - Runways are drawn, and alerts held back near them, for airports that are
   among the waypoints: `addWaypoints()` with `kind: "APT"`. Without
   runways, a landing gives terrain alerts.
-- The maps draw it over their land, which `core` doesn't have.
+- The maps draw it over their land, which `core` doesn't have. Water on
+  the maps is painted from `wet` (the sea always, lakes and rivers where
+  RIVER/LAKE shows them), at the mask's own resolution over the
+  coarser topography cells. `shores`, when given, draw the lakes and
+  wide rivers instead, with sharper edges than the cells — the unit's
+  basemap is vector land data separate from its terrain raster — and
+  `wet` still paints the sea under them, which no shore ring need
+  cover. `sea` rings stay when RIVER/LAKE is off; `lakes` rings go.
 - The arrays are not copied: don't reuse one you have given.
 
 ### Troubleshooting

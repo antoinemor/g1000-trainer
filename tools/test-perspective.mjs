@@ -1229,8 +1229,16 @@ A(html22.includes("max-width:2400px") && html22.includes("flex:1 1 340px") &&
     "slice31 non-towered airport purple (not magenta)");
   c31 = stub31();
   const rstr = P.perspData().wpts.find(w => w.rstr);
+  ctx.__PERSP_TEXT_BOXES__ = [];
   P.drawPerspMapSymbol(c31, rstr, 100, 100, 0);
-  A(c31.rec.texts.includes("R"), "slice31 restricted airport R centred");
+  const rBox = ctx.__PERSP_TEXT_BOXES__.find(b => b.s === "R");
+  ctx.__PERSP_TEXT_BOXES__ = null;
+  A(c31.rec.texts.includes("R") && rBox &&
+    Math.abs((rBox.x0 + rBox.x1) / 2) < 1e-9 &&
+    Math.abs((rBox.y0 + rBox.y1) / 2) < 1e-9 &&
+    (rBox.y1 - rBox.y0) / 0.72 <= 11.5 * 1.1 + 1e-9,
+    "slice31 restricted airport R centred in the disc, sized to fit " +
+    JSON.stringify(rBox));
   const js31 = fs.readFileSync(new URL("../app/perspective.js", import.meta.url), "utf8");
   A(js31.includes("w.svc") && js31.includes("tabs(r + 4.5") &&
     js31.includes("w.soft") && js31.includes("rwyTrue") &&
