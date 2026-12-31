@@ -1708,7 +1708,7 @@ function holdFor(i){ const L=aprLoaded(); if(i<0)return null;
  if(L.hold&&S.proc.missedActive&&i===S.fpl.length-1&&S.fpl[i]===L.hold.fix)return makeHold(L.hold.fix,{...L.hold,dir:"INBOUND",published:true},i);
  return !L.reversed&&i===reversalIdx()?makeHold(L.reversal.fix,{...L.reversal,dir:"INBOUND",published:true,once:true},i):null; }
 function reversalIdx(){ const L=aprLoaded(); return L&&L.reversal&&L.legs===L.all?S.fpl.indexOf(L.reversal.fix,L.start):-1; }
-function enterHold(h){ S.holds=S.holds.filter(x=>x!==h); if(S.hold&&S.hold!==h&&S.hold.idx!==h.idx)S.holds.push(S.hold); S.hold=h; Object.assign(h,{active:true,part:"OUT",since:null,entry:holdEntry(h,S.trk),turning:true});
+function enterHold(h){ S.holds=S.holds.filter(x=>x!==h); if(S.hold&&S.hold!==h&&S.hold.idx!==h.idx)S.holds.push(S.hold); S.hold=h; Object.assign(h,{active:true,part:"OUT",since:null,entry:holdEntry(h,S.trk),turning:true,out:null,in0:null});
  if(h.once)aprLoaded().reversed=true;
  S.directTo=S.dtoFrom=S.dtoIndex=S.obsLeg=null; if(h.idx>0)S.fplActive=h.idx-1;
  S.seqSuspended=true; gpsCrs(); }
@@ -1717,17 +1717,23 @@ function holdSpot(h,d){ const own={lat:S.lat,lon:S.lon},n=distNm(d,own),a=angDif
 // Outbound for the time or the distance, inbound to the fix, and around again [AIM 5-3-8]
 function holdStep(){ const h=S.hold,d=wpt(h.fix),inb=holdInbound(h); if(!d)return;
  if(!h.leaving&&holdDone(h))exitHold(); // on at the next pass over the fix
- const[past]=holdSpot(h,d),before=h.past; h.past=past;
+ const[past,off]=holdSpot(h,d),before=h.past; h.past=past;
  // A procedure turn: outbound as far as a minute goes without wind, a minute at 45 degrees to it, around and back to the course, inside its distance [AIM 5-4-9]
  if(h.pt!=null&&h.part!=="IN"){ const to=h.part==="OUT"?inb+180:h.pt;
   if(h.since==null&&past<=0.05&&Math.abs(angDiff(S.trk,to))<(h.part==="OUT"?45:15))h.since=S.time;
   if(h.part==="OUT"?h.since!=null&&-past>=Math.min(Math.max(S.tas,60)/60,h.max*.4):h.since!=null&&(S.time-h.since>=60||distNm(S,d)>=h.max*.68))Object.assign(h,h.part==="OUT"?{part:"45",since:null}:{part:"IN",turning:true}); }
  else if(h.part==="OUT"){ const out=inb+180;
   if(h.since==null&&past<=0.05&&Math.abs(angDiff(S.trk,out))<45)h.since=S.time; // abeam the fix
-  if(h.since!=null&&(h.mode==="DIST"?-past>=h.len:S.time-h.since>=h.len*60)){h.part="IN";h.turning=true;} }
+  if(h.since!=null&&(h.mode==="DIST"?-past>=h.len:S.time-h.since>=(h.out??h.len*60)))Object.assign(h,{part:"IN",turning:true,in0:null,gsOut:S.gs}); }
  else if(before<0&&past>=0&&Math.abs(angDiff(S.trk,inb))<90){ // back over the fix
+  if(h.mode!=="DIST"&&h.entry==="DIRECT")nextOut(h); // the way back of a teardrop or parallel entry is no lap to go by [I]
   if(h.once||h.leaving){ const i=h.idx??-1; S.hold=null; if(h.fix==="PPOS-H")dropPpos(); if(i>=0)nextLeg(i); return; }
-  Object.assign(h,{part:"OUT",since:null,entry:"DIRECT",turning:true}); } }
+  Object.assign(h,{part:"OUT",since:null,entry:"DIRECT",turning:true}); }
+ else if(h.in0==null&&Math.abs(off)<.1&&Math.abs(angDiff(S.trk,inb))<10)h.in0=S.time; } // on the course inbound
+// The first outbound leg is a minute; each after it is as much longer or shorter as makes the inbound leg the minute, at the speeds
+// flown each way [AIM 5-3-8 timing]. Within 5 s is left alone, and no leg is under 10 s or over 5 times the time set [I].
+function nextOut(h){ const want=h.len*60,late=want-(h.in0==null?0:S.time-h.in0);
+ if(Math.abs(late)>5)h.out=clamp((h.out??want)+late*S.gs/Math.max(h.gsOut||S.gs,30),10,want*5); }
 function holdSteer(d){ const h=S.hold,inb=holdInbound(h),side=h.turn==="LEFT"?-1:1,[,off]=holdSpot(h,d);
  let want,way=side;
  if(h.pt!=null&&h.part!=="IN")return clamp(angDiff(h.part==="OUT"?inb+180+clamp(off*onCourse(),-45,45):h.pt,S.trk)*0.8,-25,25);
@@ -1736,8 +1742,10 @@ function holdSteer(d){ const h=S.hold,inb=holdInbound(h),side=h.turn==="LEFT"?-1
   // diameter to the holding side), not just its direction: direction-only
   // steering lets a crosswind walk the whole pattern downwind, off the
   // depicted racetrack and across the inbound course on the non-holding
-  // side. Entry legs keep their AIM headings [AIM 5-3-8].
-  if(h.entry==="DIRECT")want+=clamp((off-side*2*Math.max(S.gs||110,60)/3600/(3*Math.PI/180))*80,-45,45);
+  // side. The turn is one of the airspeed: a diameter of the slow speed over
+  // the ground into a wind is too near, and the turn back passes the course.
+  // Entry legs keep their AIM headings [AIM 5-3-8].
+  if(h.entry==="DIRECT")want+=clamp((off-side*2*Math.max(S.tas||110,60)/3600/(3*Math.PI/180))*80,-45,45);
   if(h.entry!=="DIRECT")way=0;}
  else{want=inb-clamp(off*onCourse(),-45,45);if(h.entry==="PARALLEL"&&h.pt==null)way=-side;} // a procedure turn has no entry: around the published way, however it was come to [ARINC 424 5.21 PI]
  let turn=angDiff(want,S.trk); if(Math.abs(turn)<100)h.turning=false;
